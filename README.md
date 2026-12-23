@@ -12,6 +12,8 @@ Play **The Black Gate** and **Forge of Virtue** in first or third person, with v
 4. **Select the original game if prompted.** The launcher checks the saved location, GOG's install record, and common GOG folders. If it asks, select the Black Gate folder or its `STATIC` subfolder. The folder must contain files such as `USECODE`, `U7MAP`, `U7CHUNKS`, `SHAPES.VGA`, and `INITGAME.DAT`.
 5. Choose **Enter Britannia**. Click to advance the introduction. Press **H** during play for the full control guide.
 
+The installation check replaces the cloth-map and printed-book quizzes. You still need to investigate the murders, report to Finnigan, and give the gate guard the password. Batlin’s personality questions and Fellowship missions remain. If you failed the book quiz in an older save, speak to Batlin again to finish the ceremony.
+
 For a desktop shortcut, right-click the executable and select **Show more options → Send to → Desktop (create shortcut)**. Leave the actual executable with its files.
 
 ## Controls

@@ -18,6 +18,17 @@ function rangerTitle(record,code,operands){
   return out;
 }
 
+// Only the printed-reference checks are skipped. Finnigan still evaluates
+// the murder report and Batlin still requires the missions and ceremony.
+// Offsets are relative to each function's first instruction.
+const referenceChecks=new Map([
+  [0x886,[0,0x2eb]],         // Both password offers and the later request return true.
+  [0x84f,[0x2d3,0x2d7]],    // Omit Batlin's introduction to the two book questions.
+  [0x41a,[0x06c,0x076]],    // Older failed saves can finish by speaking to Batlin.
+  [0x852,[0,0x265]]          // Original success code clears confusion and flag 0x38.
+]);
+const patchedFunctions=new Set([0x40a,0x434,0x8f2,0x948,...referenceChecks.keys()]);
+
 // Only the 3D tab installs this temporary overlay in MEMFS before
 // Exult opens its files. Never write to the installed game or saves.
 export function installUsecodeFixes(fs,scripts){
@@ -34,13 +45,20 @@ export function installUsecodeFixes(fs,scripts){
   const records=new Map();
   for(let start=0;start<scripts.length;){
     const id=word(start),end=start+4+word(start+2);
-    if(id===0x40a||id===0x434||id===0x8f2||id===0x948){
+    if(patchedFunctions.has(id)){
       const externs=start+6+word(start+4)+4;
       const code=externs+2+2*word(externs);
       const source=scripts.subarray(start,end);
       const offsets=id===0x40a?[0x270,0x277,0x27f]:id===0x8f2?[0x104,0x12d,0x135]:null;
       const bytes=offsets?rangerTitle(source,code-start,offsets):new Uint8Array(source);
       records.set(id,bytes);
+      if(referenceChecks.has(id)){
+        // Replace one three-byte instruction with a relative jump. Leave
+        // the original reward, dialogue and inventory branches in place.
+        const [from,to]=referenceChecks.get(id);
+        const distance=to-(from+3);
+        bytes.set([0x06,distance&255,distance>>8],code-start+from);
+      }
       // Exult docs/usecode_bugs.txt, "Selling flour". The stock script
       // asks for a closed sack AND a butter churn.
       if(id===0x434)bytes[code-start+0x7c]=13;
@@ -48,7 +66,7 @@ export function installUsecodeFixes(fs,scripts){
     }
     start=end;
   }
-  if(records.size!==4)return false;
+  if(records.size!==patchedFunctions.size)return false;
   const patch=new Uint8Array([...records.values()].reduce((n,record)=>n+record.length,0));
   let pos=0;
   for(const bytes of records.values()){
