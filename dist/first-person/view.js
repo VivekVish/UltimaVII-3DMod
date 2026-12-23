@@ -1,0 +1,1533 @@
+import * as T from 'three';
+import {buildArchitecture,streamArchitecture,addGeometry} from './architecture.js';
+import {buildFerryman} from './ferryman.js';
+import {createDoors} from './door-view.js';
+import {mechanism,storePanels} from './store-panels.js';
+import {drawbridges,bridgePart} from './drawbridge.js';
+import {shrineFigure,shrineView,truthShutter,dragonSpeaker,castleMirror,mirrorView,castleMage,isContact,
+  forgeStandIn,forgeCaster,exchangeFloor,exchangeRug,exchangeCrystal} from './fire-isle.js';
+import {lifeTree,lifeBase,ritualStone,stoneHeart,heartRest} from './castambre.js';
+import {createWorkshop,workshopPart,waterContact} from './workshop.js';
+import {hearthFire} from './arch-hearth.js';
+import {bakeryBoxes} from './arch-bakery.js';
+import {shipMotion,hullCenter,onDeck,nearbySail,altitude,mistyFerry,ferryMotion,ferrySeat} from './voyage.js';
+import {isShipPart} from './arch-ships.js';
+import {stablePlacement} from './stable-layout.js';
+import {harpiePlinth,shrineHarpieRest,dragonPatches,dragonRemains} from './arch-remains.js';
+import {bettingMarker,honorFlag} from './relics.js';
+import {vaultedRing} from './arch-offerings.js';
+import {hoardOffset} from './arch-treasure.js';
+import {dragonLoot,hoardFooting} from './dragon-loot.js';
+import {lockFeedback} from './lock-feedback.js';
+import {meteorBounds} from './arch-caddellite.js';
+import {curtainBoxes} from './curtain.js';
+import {storedWorkshopProp,workshopVictim} from './arch-workshop.js';
+import {prepareSigns,coveredKey} from './signs.js';
+import {gateOccluders,paintingBox,touchPanel,preferItem,switchBox,throneSeat,partedDrape,greetingAnimal,greetingWeight,talkMargin,lightPatch,companionHit} from './interaction.js';
+import {createPlacement} from './placement.js';
+import {ritualStage,ritualLighting,ritualCamera} from './core-ritual.js';
+import {coreBeams} from './core-beams.js';
+import {ritualStandIn} from './infinity.js';
+import {materials,updateCloth} from './arch-materials.js';
+import {cubeCrossings} from './cube-crossings.js';
+import {cubeSpan} from './cube-spans.js';
+import {gamePiece,gameTable,wagerGold} from './den-games.js';
+import {denMotion} from './den-motion.js';
+import {drapeActor} from './arch-tapestries.js';
+import {createPerson} from './people.js';
+import {hydraPortrait} from './people-hydra.js';
+import {visionFrame,visionActor} from './vision.js';
+import {hourglassVision,remoteCounsel} from './hourglass-vision.js';
+import {createGemVoice,gemPortrait} from './ether-voice.js';
+import {createBondVoice,bondPortrait} from './bond-voice.js';
+import {westernStudyBox} from './arch-western-study.js';
+import {tableSetting} from './provisions.js';
+import {timeBarrier} from './arch-shrine.js';
+import {createChase,arrivalBearing,cameraCutaway} from './chase.js';
+import {shakeLens} from './earthquake.js';
+import {createAvatar} from './avatar.js';
+import {createArms} from './arms.js';
+import {closeOpponent,focusOpponent,pickOpponent} from './fight.js';
+import {findSeat,trackSteps} from './people-gait.js';
+import {isBed,bedSleeper,turnedDown} from './arch-bed.js';
+import {stairSurfaces} from './stairs.js';
+import {optics} from './optics.js';
+import {magicEffects} from './magic-effects.js';
+import {createStillFlow} from './still-flow.js';
+import {createKeepsakes,reunionShot} from './rowena-keepsakes.js';
+import {createForging} from './zorn-forge.js';
+import {buildFields,animateFields,fieldKind} from './field-effects.js';
+import {isMoongate,moongates,gateSeal} from './moongates.js';
+import {crossingGuide} from './crossing-guide.js';
+import {carpetGround} from './carpet-ground.js';
+import {capturePreview} from './save-preview.js';
+import {buildGround,animateWater} from './terrain.js';
+import {atmosphere,vegetation,hallLights} from './outdoors.js';
+import {townSurvey} from './town-survey.js';
+import {pennantPost} from './arch-pennant.js';
+import {animateTrees,buildTrees} from './trees.js';
+import {buildCrags,entrance,lintel} from './crags.js';
+import {cavern} from './cavern.js';
+import {skyLife} from './life.js';
+import {conversationMotion,settledPose,screensSpeaker} from './conversation-motion.js';
+
+const {sin,cos,atan2,hypot,PI}=Math;
+const mix=(a,b,k)=>a+(b-a)*k;
+const turn=(a,b,k)=>a+atan2(sin(b-a),cos(b-a))*k;
+const idleAngle=o=>PI-o.facing*PI/4;
+const center=o=>new T.Vector3(o.x-(o.w-1)/2,o.z*.5,o.y-(o.d-1)/2);
+const scenery=/wall|fortress|roof|floor|crenellations|stairs|light source|^post$|^pillar$|crossbeam|fence|egg|blood|window|garbage|scorch mark|^dust$|^rock$|^mountain$|^cavern$|^surf$|^barge$/i;
+const contactPatch=new T.PlaneGeometry(1.55,1.16).rotateX(-PI/2);
+
+// A few low chevrons follow the ground at the head of a walking route.
+// Depth testing keeps them behind doors and below occupied floorboards.
+function roadGuide(scene) {
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.Float32BufferAttribute([
+    -.24,0,.1, 0,0,-.12, .24,0,.1, .14,0,.1, 0,0,.005, -.14,0,.1
+  ],3));
+  geometry.setIndex([0,1,4,0,4,5,4,1,2,4,2,3]);
+  const material=new T.MeshBasicMaterial({color:0xffd78d,side:T.DoubleSide,
+    transparent:true,opacity:.75,depthWrite:false,forceSinglePass:true});
+  const arrows=new T.InstancedMesh(geometry,material,12);
+  arrows.frustumCulled=false;arrows.visible=false;scene.add(arrows);
+  const pose=new T.Object3D();
+  return (steps,anchor,time)=>{
+    arrows.visible=!!steps?.length;
+    if(!arrows.visible)return;
+    arrows.count=0;
+    for(let j=0;j<Math.min(12,steps.length-1);j++){
+      const p=steps[j],q=steps[j+1];
+      if(p.door)break;
+      const d=hypot(anchor.x-p.x,anchor.z-p.y);
+      const size=T.MathUtils.smoothstep(d,1.8,3.8)*(1-T.MathUtils.smoothstep(d,8,13));
+      if(!size)continue;
+      pose.scale.setScalar(size*(.84+.14*sin(d*1.35-time*4.6)));
+      pose.position.set(p.x,p.z*.5+.07,p.y);
+      pose.rotation.y=atan2(p.x-q.x,p.y-q.y);
+      pose.updateMatrix();arrows.setMatrixAt(arrows.count++,pose.matrix);
+    }
+    arrows.instanceMatrix.needsUpdate=true;
+  };
+}
+
+function discard(scene,group) {
+  if(!group)return;
+  scene.remove(group);
+  group.traverse(o=>{
+    if(o.isInstancedMesh)o.dispose();
+    else o.geometry?.dispose();
+  });
+}
+function targetBox(o,objects) {
+  const loot=dragonLoot(o);
+  if(loot)return new T.Box3().setFromCenterAndSize(
+    new T.Vector3(loot.x,loot.height/2,loot.z),new T.Vector3(loot.width,loot.height+.05,loot.depth));
+  const study=westernStudyBox(o,objects);
+  if(study)return study;
+  const setting=tableSetting(o,objects);
+  if(setting){
+    const {dx=0,base,width,height,depth=width}=setting;
+    return new T.Box3().setFromCenterAndSize(
+      new T.Vector3(o.x+dx,base+height/2,o.y),new T.Vector3(width,height,depth));
+  }
+  if(castleMirror(o))return new T.Box3().setFromCenterAndSize(
+    new T.Vector3(2215.5,1.73,1506.13),new T.Vector3(1.96,1.46,.42));
+  if(lifeTree(o))return new T.Box3().setFromCenterAndSize(
+    new T.Vector3(2424.7,2.9,1560.6),new T.Vector3(1.38,2.1,1.37));
+  if(shrineFigure(o))return new T.Box3().setFromCenterAndSize(
+    new T.Vector3(o.x,1.75,o.y),new T.Vector3(1,1.5,1));
+  const painting=paintingBox(o,objects);
+  if(painting)return painting;
+  if(o.sign) {
+    const {cx,cy,cz,width,height,vertical,stable}=o.sign;
+    // The stable's horseshoe hangs immediately above its caption.
+    return new T.Box3().setFromCenterAndSize(new T.Vector3(cx,cy+(stable?.55:0),cz),
+      new T.Vector3(vertical?.32:width,height+(stable?1.1:0),vertical?width:.32));
+  }
+  const pos=center(o),small=o.movable && !o.container;
+  if(honorFlag(o))return new T.Box3().setFromCenterAndSize(
+    pos.add(new T.Vector3(0,1.23,0)),new T.Vector3(2.38,2.46,.4));
+  if(bettingMarker(o))return new T.Box3().setFromCenterAndSize(
+    pos.add(new T.Vector3(0,.06,0)),new T.Vector3(.38,.16,.38));
+  const rest=heartRest(o,objects);
+  if(rest)pos.set(rest.x,rest.y,rest.z);
+  const prop=ritualStone(o)?[.146,.94,.32,.94]:o.shape===624?[.095,1.34,.22,1.18]:
+    o.shape===810?[.32,.67,.66,.67]:stoneHeart(o)?[.173,.48,.36,.46]:null;
+  if(prop)return new T.Box3().setFromCenterAndSize(
+    pos.add(new T.Vector3(0,prop[0],0)),new T.Vector3(prop[1],prop[2],prop[3]));
+  // Include the rolled edges of the linen and the instrument's arc.
+  if(o.shape===178)return new T.Box3().setFromCenterAndSize(
+    pos.add(new T.Vector3(0,.063,0)),new T.Vector3(1.12,.18,.87));
+  if(o.shape===650)return new T.Box3().setFromCenterAndSize(
+    pos.add(new T.Vector3(.055,.113,0)),new T.Vector3(.74,.26,.68));
+  if(o.shape===668)return new T.Box3().setFromCenterAndSize(pos.add(new T.Vector3(0,.05,0)),
+    new T.Vector3(o.w>o.d?1.48:.26,.17,o.w>o.d?.26:1.48));
+  const stud=switchBox(o);
+  if(stud)return stud;
+  if(o.shape===788&&o.x===2726&&o.y===931&&o.z===1)return new T.Box3().setFromCenterAndSize(
+    pos.add(new T.Vector3(0,.25,.65)),new T.Vector3(.66,.50,.58));
+  if(o.shape===756)return new T.Box3().setFromCenterAndSize(
+    pos.add(new T.Vector3(0,.14,0)),new T.Vector3(o.w,.32,o.d));
+  const shift=hoardOffset(o);
+  if(shift)return new T.Box3().setFromCenterAndSize(
+    pos.add(new T.Vector3(shift[0],.1,shift[1])),
+    o.shape===641?new T.Vector3(.54,.17,.28):new T.Vector3(.4,.23,.4));
+  if(harpiePlinth(o))return new T.Box3().setFromCenterAndSize(
+    new T.Vector3(1831.5,pos.y+.32,2541.5),new T.Vector3(2.35,.84,2.32));
+  const harpie=shrineHarpieRest(o,objects);
+  if(harpie)return new T.Box3().setFromCenterAndSize(
+    new T.Vector3(harpie.x,.22,harpie.y),new T.Vector3(harpie.w,.44,harpie.d));
+  if(vaultedRing(o))return new T.Box3().setFromCenterAndSize(
+    new T.Vector3(o.x,pos.y+.235,o.y+.19),new T.Vector3(.49,.46,.37));
+  // The fractured stone spans both tiles. Its outer facets extend well
+  // beyond the default pickup box for a coin or a vial.
+  if(o.shape===914)return new T.Box3().setFromCenterAndSize(
+    pos.add(new T.Vector3(0,.22,0)),new T.Vector3(1.38,.51,.72));
+  if(workshopVictim(o))return new T.Box3().setFromCenterAndSize(new T.Vector3(pos.x,.21,pos.z),new T.Vector3(2.52,.42,2.48));
+  if((o.shape===696||o.shape===1011)&&turnedDown(o.frame)&&
+    objects.some(b=>b.shape===o.shape&&b.frame===0&&b.z+1===o.z&&b.x===o.x&&b.y===o.y)){
+    // A turned-down spread rests at its base lift. Its nominal full
+    // height would otherwise intercept the ray above a sleeping NPC.
+    return new T.Box3().setFromCenterAndSize(pos,new T.Vector3(o.w,.1,o.d));
+  }
+  if(o.actor&&o.shape===534)return new T.Box3().setFromCenterAndSize(
+    pos.add(new T.Vector3(0,1.06,0)),new T.Vector3(.66,.68,.66));
+  if(o.actor&&o.shape===494)return new T.Box3().setFromCenterAndSize(
+    pos.add(new T.Vector3(0,.87,0)),new T.Vector3(1.42,.96,1.42));
+  // The ethereal creature occupies five tiles. Aim through the shoulders
+  // and torso, leaving the tiles swept by its claws and tail unobstructed.
+  if(o.actor&&o.shape===230)return new T.Box3().setFromCenterAndSize(
+    pos.add(new T.Vector3(0,1.27,0)),new T.Vector3(3.24,2.4,3.24));
+  if(o.actor&&o.shape===504)return new T.Box3().setFromCenterAndSize(
+    pos.add(new T.Vector3(0,1.2,0)),new T.Vector3(2.88,2.39,2.88));
+  if(o.actor&&o.shape===381)return new T.Box3().setFromCenterAndSize(
+    pos.add(new T.Vector3(0,1.08,0)),new T.Vector3(2.62,2.16,2.62));
+  if(o.body&&o.shape===778&&(o.frame&31)===3)return new T.Box3().setFromCenterAndSize(
+    pos.add(new T.Vector3(0,.25,0)),new T.Vector3(o.frame&32?3.66:3.04,.5,o.frame&32?3.04:3.66));
+  // The Deceit hoard stacks three overlapping sprite footprints.
+  // Keep the exposed centers independently reachable from above.
+  if(small&&(o.shape===604||o.shape===545||o.shape===576)){
+    const size=o.shape===604?.92:.7;
+    return new T.Box3().setFromCenterAndSize(pos.add(new T.Vector3(0,.12,0)),new T.Vector3(size,.24,size));
+  }
+  if(o.actor&&(o.shape===479||o.shape===784))return new T.Box3().setFromCenterAndSize(
+    pos.add(new T.Vector3(0,.62,0)),new T.Vector3(.64,1.28,.64));
+  if(o.shape===251&&(o.frame&4)) {
+    // The open air beneath a raised yard is clear. Aim at the actual
+    // roll of canvas, which extends farther out than the sprite footprint.
+    const side=o.frame&2?1:-1;
+    pos.y+=3.5;
+    if(o.d>o.w)pos.z+=side*1.1;else pos.x+=side*1.1;
+    return new T.Box3().setFromCenterAndSize(pos,new T.Vector3(o.w===2?4.3:.76,.8,o.d===2?4.3:.76));
+  }
+  if(o.shape===199)return new T.Box3().setFromCenterAndSize(pos.add(new T.Vector3(0,3.3,0)),new T.Vector3(.6,6.7,.6));
+  const scene=stablePlacement(o);
+  if(scene) {
+    const {x,z,width,height,depth}=scene;
+    return new T.Box3().setFromCenterAndSize(new T.Vector3(x,pos.y+height/2,z),new T.Vector3(width,height,depth));
+  }
+  const w=o.shape===713?.19:o.actor?.72:small?.6:o.w,d=o.shape===713?.19:o.actor?.72:small?.6:o.d;
+  // A single spindle lying flat reaches .236, and a coin or ring barely
+  // rises off its support. A full lift here catches a ray aimed at a
+  // visible object on the next tile, especially when placing offerings.
+  const low=small&&o.quantity===1&&!o.body;
+  const h=low&&o.shape===654?.247:low&&[296,297,298,627,640,644,759].includes(o.shape)?.16:
+    o.shape===787?.8:o.actor&&o.h>=4?2:Math.max(.37,o.h*.5);
+  return new T.Box3(new T.Vector3(pos.x-w/2,pos.y-.07,pos.z-d/2),new T.Vector3(pos.x+w/2,pos.y+h,pos.z+d/2));
+}
+function targets(objects) {
+  const result=[];
+  for(const o of objects) {
+    if(exchangeRug(o)||lightPatch(o))continue;
+    if(exchangeFloor(o)){
+      if(objects.some(exchangeCrystal))result.push({o,active:true,box:new T.Box3().setFromCenterAndSize(
+        new T.Vector3(2248,.02,1623),new T.Vector3(1,.04,1))});
+      continue;
+    }
+    if(!o.actor&&(o.shape===232||o.shape===222||o.shape===248)){
+      const post=pennantPost(o,objects);
+      if(post)result.push({o,active:true,box:new T.Box3().setFromCenterAndSize(
+        new T.Vector3(post.x+1.59,(post.z+5)*.5+.1,post.y),new T.Vector3(3.25,1.65,.8))});
+      continue;
+    }
+    if(isMoongate(o)) {
+      if(!o.solid)result.push({o,active:false,footpad:true,box:targetBox(o,objects)});
+      continue;
+    }
+    // These pieces have no Use script. Keep solid scenery in the ray
+    // test so we cannot select something through the generator shell.
+    if(!o.actor&&!o.movable&&(
+      (o.shape===364||o.shape===231)&&o.x>=581&&o.x<=622&&o.y>=1253&&o.y<=1290||
+      o.shape>=234&&o.shape<=237&&o.x>=528&&o.x<=543&&o.y>=1104&&o.y<=1119)){
+      if(o.solid&&o.h>1)result.push({o,active:false,box:targetBox(o,objects)});
+      continue;
+    }
+    if(lifeBase(o)){
+      // The roots and trunk share a silhouette. Only the living tree
+      // above the rock is accepted by the original pick script.
+      const tree=objects.find(lifeTree);
+      if(tree){result.push({o:tree,active:true,box:targetBox(o,objects)});continue;}
+    }
+    if(o.shape===257&&!o.actor)result.push(...gateOccluders(o));
+    // Shape 1021 is anchored at the east edge of its cylindrical cell.
+    // Aim at the captive as well as the light around him. Only the
+    // barrier runs his conversation, and it can disappear permanently.
+    if(timeBarrier(o)){
+      result.push({o,active:true,box:targetBox({...o,x:o.x-.5,y:o.y-.5,w:2,d:2},objects)});
+      continue;
+    }
+    // The transparent barrier has a solid collision hull well above its
+    // beams. Let the original script judge a target visible through it.
+    if(o.shape===168||partedDrape(o))continue;
+    if(o.shape===831||o.shape===846||o.shape===863){
+      const boxes=bakeryBoxes(o,objects);
+      if(boxes){
+        for(const box of boxes)result.push({o,active:true,box});
+        continue;
+      }
+    }
+    if(o.shape===657){
+      const panels=curtainBoxes(o);
+      if(panels){
+        for(const box of panels)result.push({o,active:true,box});
+        continue;
+      }
+    }
+    if(dragonRemains(o)){
+      for(const {x,z,w,d,h} of dragonPatches(o)){
+        const pos=center(o).add(new T.Vector3(x,h/2,z));
+        result.push({o,active:true,box:new T.Box3().setFromCenterAndSize(pos,new T.Vector3(w,h,d))});
+      }
+      continue;
+    }
+    const seat=throneSeat(o,objects);
+    if(seat){
+      // Both arms and the high back are part of the same carved seat.
+      const box=new T.Box3().setFromCenterAndSize(
+        new T.Vector3(seat.x+.5,seat.z*.5+.79,seat.y),new T.Vector3(2,1.58,1));
+      result.push({o:seat,active:true,box});
+      continue;
+    }
+    if(o.name==='rug'&&!o.h&&!o.movable&&!o.solid)continue;
+    if(isShipPart(o)) {
+      const target=o.shape===199?nearbySail(o,objects):o;
+      const active=target&&[150,155,251,405,781,888].includes(target.shape);
+      if(active||o.solid&&o.h>1)result.push({o:target??o,active,box:targetBox(o,objects)});
+      continue;
+    }
+    const active=o.shape!==412&&(o.actor||o.door||o.body||o.container||o.movable||o.sign||touchPanel(o)||gamePiece(o)||gameTable(o)||
+      o.shape===305||o.shape===577||!!shrineFigure(o)||castleMirror(o)||truthShutter(o)||lifeTree(o)||ritualStone(o)||o.name&&!scenery.test(o.name));
+    if(o.shape===184&&!o.actor){
+      for(const box of meteorBounds(o))result.push({o,active,box});
+      continue;
+    }
+    if(active || o.solid && o.h>1) result.push({o,active,box:targetBox(o,objects),origin:o.actor?center(o):null});
+  }
+  return result;
+}
+export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
+  const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
+  const gl=renderer.getContext(),gpu=gl.getExtension('WEBGL_debug_renderer_info');
+  const compact=gpu&&/swiftshader|software|llvmpipe/i.test(gl.getParameter(gpu.UNMASKED_RENDERER_WEBGL));
+  renderer.shadowMap.enabled=!compact;
+  renderer.shadowMap.type=T.PCFSoftShadowMap;
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(65,1,.045,135);
+  const towns=!compact&&fs&&townSurvey(fs,readTerrain);
+  const weather=atmosphere(scene,compact,readTerrain,towns);
+  const workshop=createWorkshop(scene,compact);
+  const magic=magicEffects(scene,camera,renderer,compact);
+  const still=createStillFlow(scene);
+  const keepsakes=createKeepsakes(renderer,scene,addGeometry);
+  const forging=createForging(renderer,scene,compact);
+  const counsel=hourglassVision(renderer,compact);
+  const jewel=createGemVoice(renderer);
+  const bonded=createBondVoice(renderer);
+  const gates=moongates(scene,compact);
+  let gateAhead=false;
+  const illuminateCore=ritualLighting(scene);
+  const beams=coreBeams(scene);
+  const animateSky=skyLife(scene,renderer,compact);
+  const draw=optics(renderer,scene,camera,compact);
+  const chase=createChase(),arms=createArms(renderer,scene,camera,compact);
+  const lockResult=lockFeedback(renderer);
+  const doors=createDoors(scene,onSwing);
+  const store=storePanels(scene,onSwing);
+  const bridges=drawbridges(scene);
+  const crossings=cubeCrossings(scene,addGeometry);
+  const games=denMotion(scene,addGeometry);
+  const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
+  const previewGate=gateSeal(scene,reduceMotion);
+  const crossingLight=crossingGuide(scene,reduceMotion);
+  const showGround=carpetGround(scene,reduceMotion);
+  let fallTime=0;
+  const guide=roadGuide(scene);
+  let thirdPerson=false,hero=null,offset=0,behind=false,arrival=null;
+  let lamps=[],chairs=[],beds=[],treads,pileHeight;
+  const people=new Map(),eye=new T.Vector3(),aim=new T.Vector3(),hit=new T.Vector3(),ray=new T.Ray();
+  let ground,trees,architecture,solids=[],bodies=[],previous='',fixed=null,groundCenter=null;
+  let vessel,motion,vesselHeading=0,cargo='',deckView=false,shipPose=null;
+  let ferry;
+  let placement=null,rise=0;
+  let conversation=conversationMotion();
+  let yaw=-1.16,pitch=.045,first=true,quality=1,automatic=true,looking=false,fieldOfView=65;
+  function resize() {
+    camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+    const density=automatic?Math.min(devicePixelRatio,1.5):devicePixelRatio;
+    renderer.setPixelRatio(Math.min(density*quality,(compact?800:3840)/innerWidth,3840/innerHeight));
+    renderer.setSize(innerWidth,innerHeight,false);
+  }
+  resize();window.addEventListener('resize',resize);
+  // Keep the last complete layer in view while new GPU programs compile.
+  // Boarding, landing and teleports must replace it immediately. A late
+  // completion must never restore an earlier part of the flight.
+  let cruise=false,prepareFlight=false;
+  function layer(install){
+    let pending;
+    return group=>{
+      pending=null;
+      if(!cruise||!draw.prepare)return install(group);
+      pending=group;
+      draw.prepare(group).then(()=>{
+        if(pending!==group||!fixed)return discard(scene,group);
+        pending=null;
+        install(group);
+      });
+    };
+  }
+  const replaceBuildings=streamArchitecture(layer(group=>{
+    discard(scene,architecture);architecture=group;scene.add(group);
+  }));
+  const replaceGround=layer(group=>{
+    discard(scene,ground);ground=group;scene.add(group);
+  });
+  const replaceTrees=layer(group=>{
+    discard(scene,trees);trees=group;scene.add(group);
+  });
+  let plannedGround;
+  const groundedCarpet=state=>state.objects.some(o=>o.shape===840&&o.z===0&&!o.actor);
+  const bridgeState=state=>state.objects.filter(o=>o.shape===870&&!o.actor)
+    .map(o=>[o.x,o.y,o.z].join(',')).sort().join('|');
+  function updateGround(state) {
+    if(state!==plannedGround)return;
+    plannedGround=null;
+    replaceGround(buildGround(state,compact,readTerrain));
+    groundCenter={map:state.map,x:state.x,y:state.y,dungeon:state.dungeon,carpet:groundedCarpet(state),
+      bridges:bridgeState(state)};
+  }
+  function rebuild(state,shifts,time) {
+    const boarding=state.ship?.id!==fixed?.ship?.id;
+    const immediate=!fixed||boarding||state.map!==fixed.map||state.dungeon!==fixed.dungeon||state.vision!==fixed.vision||
+      Math.max(Math.abs(state.x-fixed.x),Math.abs(state.y-fixed.y))>14;
+    cruise=!immediate&&state.ship?.carpet&&state.ship.z===10;
+    // The Orb's short-lived gates follow the live snapshot. Keep their
+    // movement and the fixed gates' frame cycles out of the mesh cache.
+    // The Ferryman's original script drives the crossing, even if called
+    // from an empty pier. He and his deck never take over the player helm.
+    const crossing=mistyFerry(state.objects);
+    const ferryChanged=ferry?.id!==crossing?.guide.id||ferry?.count!==crossing?.parts.size;
+    if(ferryChanged){
+      const prior=ferry;
+      discard(scene,ferry?.model);
+      ferry=null;
+      if(crossing){
+        const {guide,parts}=crossing;
+        const model=buildArchitecture([...parts].map(o=>o===guide?{...o,animated:true}:o));
+        const boatman=buildFerryman(guide,addGeometry);
+        model.add(boatman.root);
+        const boxes=targets([...parts]);
+        for(const entry of boxes)entry.o={...entry.o};
+        const animate=prior?.id===guide.id?prior.animate:ferryMotion(guide);
+        // The four spectral lamps and a faint pool of light in front of
+        // the Ferryman travel with the hull, including an empty crossing.
+        const lights=[new T.Vector3(guide.x-.5,2.32,guide.y+.35)];
+        for(const o of parts)if(o.shape===420&&(o.x===guide.x-8||o.x===guide.x+7))
+          lights.push(new T.Vector3(o.x,1.76,o.y));
+        ferry={id:guide.id,count:parts.size,model,boxes,lights,animate,base:guide.x,boatman};
+        scene.add(model);
+      }
+    }
+    const raised=crossings.survey(state,shifts,time);
+    const stationary=state.objects.filter(o=>!o.actor&&!o.aboard&&!(raised&&cubeSpan(o))&&o.shape!==157&&o.shape!==779&&!storedWorkshopProp(o)&&!coveredKey(o,state.objects)&&
+      (!state.vision||o.z<state.skipLift)&&!crossing?.parts.has(o)&&!forgeStandIn(o)&&!ritualStandIn(o));
+    // Loose objects can appear or disappear on a moving deck. A change
+    // of heading alone rotates the cached mesh and its contents together.
+    const aboard=state.ship?state.objects.filter(o=>o.aboard&&!o.actor):[];
+    const contents=aboard.filter(o=>o.body||o.movable||o.shape===912)
+      .map(o=>o.id+':'+o.shape).sort().join(',');
+    if(boarding||contents!==cargo) {
+      cargo=contents;
+      discard(scene,vessel);
+      vessel=null;
+      if(boarding){
+        motion=state.ship?shipMotion(state.ship):null;
+        prepareFlight=!!state.ship?.carpet;
+      }
+      if(boarding&&!state.wizardEye&&!fixed?.wizardEye) {
+        deckView=false;
+        shipPose=null;
+        pitch=state.ship?-.48:-.08;
+      }
+      if(state.ship) {
+        const hull=buildArchitecture(aboard,state);
+        const pivot=hullCenter(state.ship);
+        weather.deck.survey(aboard,pivot);
+        hull.position.set(-pivot.x,-altitude(state.ship),-pivot.z);
+        vessel=new T.Group();
+        vessel.add(hull);
+        scene.add(vessel);
+        vesselHeading=state.ship.dir;
+      }else weather.deck.survey([]);
+    }
+    // A swinging leaf can move to a different chunk and change its
+    // position in the object list. Cache the building by its fixed
+    // doorway, keeping animation and the engine's live bounds separate.
+    const changedDoors=doors.changed(stationary);
+    const leaves=doors.survey(stationary,immediate,state);
+    const changedPanels=store.survey(stationary,immediate,state);
+    const separatePanels=!state.map&&!state.dungeon&&!state.vision;
+    const frames=[...leaves.values()].map(d=>d.key).sort();
+    games.survey(state);
+    const next=frames.join('|')+';'+stationary.filter(o=>o.shape!==668&&(!o.door||!leaves.has(o.id))&&
+      (!separatePanels||!mechanism(o)))
+      .map(o=>[o.id,o.x,o.y,o.z,o.shape,workshopPart(o)||bridgePart(o)||gamePiece(o)||o.shape===990||o.shape===231||o.shape===179||isMoongate(o)||timeBarrier(o)||fieldKind(o)?0:o.frame,o.quality,o.engaged].join(',')).join('|');
+    workshop.survey(state,stationary);
+    still.survey(state,stationary);
+    beams.survey(state);
+    bridges.survey(stationary,immediate);
+    if(towns&&!state.map&&!state.vision)towns.observeBridges(stationary);
+    if(!groundCenter || groundCenter.map!==state.map || groundCenter.dungeon!==state.dungeon ||
+          groundCenter.carpet!==groundedCarpet(state)||groundCenter.bridges!==bridgeState(state)||
+          Math.max(Math.abs(groundCenter.x-state.x),Math.abs(groundCenter.y-state.y))>=8){
+      plannedGround=state;
+      if(immediate)updateGround(state);
+      else requestAnimationFrame(()=>updateGround(state));
+    }
+    const rebuildScene=next!==previous||immediate||ferryChanged;
+    if(rebuildScene) {
+      const structures=stationary.filter(o=>!vegetation(o)).map(o=>o.door&&leaves.get(o.id)?.frame||o);
+      gates.survey(structures);
+      weather.survey(state,structures);
+      chairs=structures.filter(o=>o.shape===292||o.shape===873);
+      beds=structures.filter(isBed);
+      treads=stairSurfaces(structures);
+      pileHeight=state.dungeon&&!state.map?hoardFooting(structures):undefined;
+      prepareSigns(structures,inscriptions);
+      lamps=structures.filter(o=>(o.light||o.shape===338||o.shape===526)&&!hearthFire(o)&&o.shape!==668).map(o=>{
+        const p=center(o);p.y+=o.shape===526?2.85:1.06;return p;
+      });
+      const trees=buildTrees(stationary.filter(vegetation),state,compact);
+      const fields=buildFields(structures.filter(o=>o.z<state.skipLift));
+      if(fields)trees.add(fields);
+      const rocks=structures.filter(o=>o.name==='mountain');
+      const portals=rocks.filter(lintel);
+      const hollow=rocks.length&&(state.dungeon||portals.length)?cavern(structures,rocks,compact,state,addGeometry):null;
+      if(hollow)trees.add(hollow.mesh);
+      if(hollow?.lights)lamps.push(...hollow.lights);
+      if(state.dungeon)for(const portal of portals){
+        const {x,z,east}=entrance(portal);
+        const light=new T.Vector3(x+(east?3:0),1.85,z+(east?0:3));
+        light.entrance=true;
+        lamps.push(light);
+      }
+      const cliffs=state.dungeon?rocks.filter(o=>o.z===0||lintel(o)):rocks;
+      if(cliffs.length)trees.add(buildCrags(cliffs,compact,structures,state));
+      const replaced=new Set(cliffs);
+      const buildings=structures.filter(o=>!workshopPart(o)&&!bridgePart(o)&&(state.map||!gamePiece(o)&&!wagerGold(o))&&!isMoongate(o)&&!fieldKind(o)&&!replaced.has(o)&&!hollow?.replaced.has(o)&&
+        (!separatePanels||!mechanism(o)));
+      replaceBuildings(towns?towns.extendRoofs(buildings,state):buildings,state,immediate);
+      replaceTrees(trees);
+      previous=next;
+    }
+    if(rebuildScene||changedDoors||changedPanels){
+      const structures=stationary.filter(o=>!vegetation(o));
+      if(!rebuildScene)prepareSigns(structures,inscriptions);
+      solids=targets(structures.filter(o=>o.shape!==668));
+      if(ferry)solids.push(...ferry.boxes);
+      chase.rebuild(stationary,solids);
+      placement?.rebuild(stationary);
+    }
+    fixed=state;
+  }
+  function updatePeople(state) {
+    workshop.sample(state);
+    // A workpiece can enter or leave the smith's hands between surveys.
+    // Its visible mesh and its interaction box should move together.
+    while(solids.at(-1)?.o.shape===668)solids.pop();
+    for(const o of state.objects)if(o.shape===668)
+      solids.push({o,active:true,box:targetBox(o,state.objects)});
+    const actors=state.objects.filter(o=>o.actor);
+    if(state.ship)actors.push(state.ship.captain);
+    bodies=targets(actors);
+    const current=new Map(actors.map(o=>[o.id,o]));
+    for(const [id,entry] of people) {
+      const live=current.get(id);
+      // Travellers can carry different items in their hands. Some town
+      // outfits have permanent props, so refit on recruitment or dismissal.
+      if(live&&live.shape===entry.o.shape&&live.liberated===entry.o.liberated&&
+         (live.party===entry.o.party||live.npc===1&&live.shape===465))continue;
+      scene.remove(entry.model);
+      if(entry.preparing)entry.preparing.then(()=>entry.model.userData.dispose());
+      else entry.model.userData.dispose();
+      people.delete(id);
+    }
+    for(const o of actors) {
+      const destination=center(o);
+      if(pileHeight&&o.party)destination.y=pileHeight(o)??destination.y;
+      let entry=people.get(o.id);
+      if(!entry) {
+        const model=createPerson(state.vision?visionActor(o):o);scene.add(model);
+        const contact=compact||!model.userData.soles?new T.Mesh(contactPatch,materials().shadow):null;
+        if(contact){contact.position.y=.025;model.add(contact);}
+        const prints=contact&&model.userData.soles?.map(sole=>{
+          const patch=new T.Mesh(contactPatch,contact.material);
+          model.add(patch);
+          return {patch,sole};
+        });
+        model.position.copy(destination);model.rotation.y=idleAngle(o);
+        const anchor=destination.clone(),seatOffset=new T.Vector3();
+        const seat=findSeat(chairs,o,o.frame);
+        if(seat)seatOffset.set((seat.x-o.x)*.86,0,(seat.y-o.y)*.86);
+        entry={o,model,destination,prints,contact,anchor,seatOffset,advance:trackSteps(anchor),pose:o.human?settledPose(o.frame):null};
+        // A new face far below the carpet can otherwise block the entire
+        // frame while the driver builds its skin and clothing shaders.
+        if(draw.prepare&&!prepareFlight&&state.ship?.carpet&&state.ship.z===10&&!o.aboard){
+          entry.preparing=draw.prepare(model).then(()=>{entry.preparing=null;});
+        }
+        people.set(o.id,entry);
+      }
+      for(const volume of entry.model.userData.pickVolumes??[]){
+        bodies.push({o,volume,active:true,box:new T.Box3().setFromCenterAndSize(
+          volume.point.clone().applyQuaternion(entry.model.quaternion).add(entry.model.position),volume.size)});
+      }
+      if(o.hp<entry.o.hp)entry.flinch=1;
+      entry.o=o;entry.destination=destination;
+      entry.bed=bedSleeper(beds,o);
+    }
+  }
+  const margin=new T.Box3(),candidate=new T.Vector3(),probe=new T.Ray();
+  // Test a proposed standing spot against the interaction geometry.
+  // Do this from eye height even if the chase camera can see over a wall.
+  function canApproach(from,to,npc){
+    const item=to.focus?.id!=null?to.focus:null;
+    if(!npc&&!item)return true;
+    const person=npc&&bodies.find(({o})=>isContact(o,npc))?.o;
+    if(!person&&!item)return true;
+    probe.origin.set(from.x,from.z*.5+1.62,from.y);
+    if(item)candidate.set(item.x,item.height,item.y);
+    else{
+      const torso=person.shape===534?1.06:[479,784].includes(person.shape)?.77:(person.frame&15)===10?1:1.37;
+      candidate.set(to.x,person.z*.5+torso,to.y);
+    }
+    const length=probe.origin.distanceTo(candidate);
+    if(length>(item?5.7:3.55))return false;
+    probe.direction.subVectors(candidate,probe.origin).normalize();
+    for(const {o,box} of solids){
+      if(!o.solid||item&&o.id===item.id||Math.abs(o.x-from.x)>o.w+3||Math.abs(o.y-from.y)>o.d+3)continue;
+      if(probe.intersectBox(box,hit)&&probe.origin.distanceTo(hit)<length-.2)return false;
+    }
+    return true;
+  }
+  // Project a tracked contact from their rendered pose so the marker
+  // follows them between tiles. A wall or closed door hides the icon
+  // while the compass continues to point in the right direction.
+  function contactPosition(npc,state,torso=false){
+    const actor=state.objects.find(o=>isContact(o,npc));
+    const model=actor&&people.get(actor.id)?.model;
+    if(!model?.visible||actor.z>=state.skipLift)return null;
+    const pose=actor.frame&15;
+    const small=actor.shape===479||actor.shape===784;
+    const height=pose===13?.78:small?1.55:pose===10?1.64:npc===2?1.86:2.21;
+    candidate.copy(model.position);
+    candidate.y+=actor.shape===534?(torso?1.06:1.55):torso?(small?.77:height*.62):
+      Math.max(height,(model.userData.eyeHeight??0)+.44);
+    const distance=camera.position.distanceTo(candidate);
+    if(distance<(torso?.4:1.1)||distance>22)return null;
+    probe.origin.copy(camera.position);
+    probe.direction.subVectors(candidate,probe.origin).normalize();
+    candidate.project(camera);
+    if(Math.abs(candidate.x)>.95||Math.abs(candidate.y)>.9||candidate.z>1||candidate.z<0)return null;
+    for(const {o,box} of solids){
+      if(!o.solid||o.z>=state.skipLift)continue;
+      if(probe.intersectBox(box,hit)&&probe.origin.distanceTo(hit)<distance-.18)return null;
+    }
+    return {x:50+50*candidate.x,y:50-50*candidate.y};
+  }
+  function aimRay() {
+    camera.getWorldDirection(ray.direction);ray.origin.copy(camera.position);
+    // Track the visible pose between engine steps, including during a turn.
+    for(const {box,o,origin,volume} of bodies){
+      const entry=people.get(o.id);
+      if(volume){
+        candidate.copy(volume.point).applyQuaternion(entry.model.quaternion).add(entry.model.position);
+        box.setFromCenterAndSize(candidate,volume.size);
+        continue;
+      }
+      if(entry.sleeping) {
+        candidate.copy(entry.model.position);candidate.y+=.25;
+        box.setFromCenterAndSize(candidate,entry.sleeping.size);
+      } else box.translate(candidate.subVectors(entry.model.position,origin));
+      origin.copy(entry.model.position);
+    }
+    return ray;
+  }
+  let focused=0,screened=false;
+  function clearTo(o,state){
+    const target=people.get(o.id)?.model;
+    if(!target?.visible)return false;
+    candidate.copy(target.position);
+    candidate.y+=Math.min(1.45,o.h*.32);
+    probe.origin.copy(eye);
+    probe.direction.subVectors(candidate,eye).normalize();
+    const length=eye.distanceTo(candidate);
+    return !solids.some(solid=>solid.o.solid&&solid.o.z<state.skipLift&&
+      probe.intersectBox(solid.box,hit)&&eye.distanceTo(hit)<length-.05);
+  }
+  function pick(state,zoom) {
+    screened=false;
+    aimRay();
+    if(focused){
+      const foe=bodies.find(b=>b.o.id===focused)?.o;
+      if(!foe||!clearTo(foe,state))return null;
+      // Keep protection and actual collision checks in the simulation.
+      // Report the intervening ally so the player knows to step aside.
+      const length=eye.distanceTo(candidate);
+      if(probe.direction.dot(ray.direction)<.77)return null;
+      screened=foe.obstructed!==0&&bodies.some(({o,box})=>o.party&&probe.intersectBox(box,hit)&&eye.distanceTo(hit)<length-.2);
+      return foe;
+    }
+    const limit=state.targeting?10:state.combat?Math.max(9,state.reach||0):6;
+    // Exult can clear hostility before it replaces a fallen actor with
+    // a body. Neither a strike nor a conversation is valid in that gap.
+    const fallen=o=>!state.targeting&&o.actor&&!o.party&&o.hp<=0&&(state.combat||o.hostile||o.npc<0);
+    let near=limit+offset,choice=null,beside=null;
+    for(const list of [solids,bodies])for(const {box,o,active,footpad} of list) {
+      if(state.ship&&o.id===state.ship.captain.id)continue;
+      // A hanging web can enclose the camera even when its visible
+      // threads are behind us. Keep spell and combat targeting intact.
+      if(!state.combat&&!state.targeting&&o.shape===667&&!o.actor&&!o.movable&&!o.solid)continue;
+      if(o.actor&&people.get(o.id)?.cutaway)continue;
+      if(fallen(o))continue;
+      if(o.z>=state.skipLift||Math.abs(o.x-state.x)>limit+o.w||Math.abs(o.y-state.y)>limit+o.d)continue;
+      // A follower's coarse box extends under their feet and above
+      // their head. Keep the item or raised captive in the crosshairs.
+      // Apply the same rule at the exact object a route has aimed
+      // at, only on a direct hit until the player looks away or moves.
+      if(o.party&&(arrival?.item&&choice?.id===arrival.item&&!state.targeting||
+          preferItem(choice,state,ray.direction.y,near-offset)||
+          choice&&timeBarrier(choice)&&ray.direction.y>.06&&!state.combat&&!state.targeting))continue;
+      if(!(o.door?doors.intersect(o,ray,hit,box):ray.intersectBox(box,hit)))continue;
+      const distance=ray.origin.distanceTo(hit);
+      if(distance>=near)continue;
+      if(offset&&distance<offset-.85)continue;
+      // The shoulder camera looks past companions who are standing
+      // level with or behind the Avatar. Keep them selectable when
+      // there is no door, item or person ahead under the same ray.
+      if(o.party&&(offset&&distance<offset+.12||
+          o.human&&!state.combat&&!state.targeting&&!companionHit(ray,people.get(o.id)?.model))){
+        if(!beside||distance<beside.distance)beside={o,distance};
+        continue;
+      }
+      near=distance;choice=active?o:null;
+      gateAhead=!!footpad&&!state.combat&&!state.targeting;
+    }
+    if(choice?.party&&state.combat&&!zoom){
+      const foe=closeOpponent(state,yaw,pitch,o=>clearTo(o,state));
+      if(foe){screened=foe.obstructed!==0;return foe;}
+    }
+    // A follower can stand over loot or in front of a puzzle handle.
+    // Apply the shoulder camera's cutaway only for a direct hit.
+    if(arrival?.item&&choice?.id===arrival.item&&!state.targeting||
+       (choice?.movable||choice?.shape===177||choice?.shape===788)&&!choice.actor&&preferItem(choice,state,ray.direction.y,near-offset)){
+      for(const {o,box} of bodies){
+        if(o.party&&ray.intersectBox(box,hit)&&ray.origin.distanceTo(hit)<near){
+          const entry=people.get(o.id);
+          if(entry)entry.model.visible=false;
+        }
+      }
+    }
+    if(choice||gateAhead)return choice;
+    if(beside&&beside.distance<near)return beside.o;
+    // For a small miss, aim at the nearest point on the visible object.
+    // Re-test that exact ray against scene geometry, including door frames.
+    let error=Infinity;
+    probe.origin.copy(ray.origin);
+    for(const list of [bodies,solids])for(const {box,o,active} of list){
+      if(o.door&&doors.moving(o))continue;
+      if(state.ship&&o.id===state.ship.captain.id)continue;
+      if(o.actor&&people.get(o.id)?.cutaway)continue;
+      if(state.combat&&!o.hostile||fallen(o))continue;
+      if(!active||!(o.actor||o.movable||o.door||o.container||o.body||o.sign)||o.z>=state.skipLift)continue;
+      const range=box.distanceToPoint(ray.origin);
+      if(range>near||range<.1||offset&&range<offset-.85)continue;
+      const aid=o.actor&&!zoom?talkMargin(state,o,people.get(o.id)?.walking,range):0;
+      const extra=state.combat&&!state.ranged?.24:.06+aid;
+      if(!ray.intersectBox(margin.copy(box).expandByScalar(extra+.042*range),hit))continue;
+      box.clampPoint(hit,candidate);
+      const miss=hit.distanceTo(candidate)/range;
+      if(miss>=error)continue;
+      probe.direction.subVectors(candidate,probe.origin).normalize();
+      const length=probe.origin.distanceTo(candidate);
+      if(length>=near)continue;
+      const obstructed=solids.some(other=>other.o!==o&&other.o.solid&&other.o.z<state.skipLift&&
+        probe.intersectBox(other.box,hit)&&probe.origin.distanceTo(hit)<length-.01);
+      if(!obstructed){choice=o;error=miss;}
+    }
+    if(choice||zoom||!state.combat)return choice;
+    return closeOpponent(state,yaw,pitch,o=>clearTo(o,state));
+  }
+  // Exult confirms each tile after collision and path checks. Interpolate
+  // only confirmed steps, adjusting cadence when the Avatar starts running.
+  const strideStart=new T.Vector3(),foot=new T.Vector3(),tile=new T.Vector3();
+  let stepped=-1,period=.20,returnView=null,jumpOffset=0;
+  function follow(state,time) {
+    const floor=pileHeight?.(state)??state.z*.5;
+    if(state.jump) {
+      // Interpolate the arc only once. Exult confirms each tile crossing
+      // while the continuous position keeps the camera off the stairs.
+      jumpOffset=mix(jumpOffset,floor-state.z*.5,Math.min(1,(time-stepped)*9));
+      foot.set(state.jumpX,state.jumpZ+jumpOffset,state.jumpY);
+      strideStart.copy(foot);
+      tile.set(state.x,floor,state.y);
+      stepped=time;
+      period=.08;
+      eye.copy(foot);eye.y+=1.72;
+      return;
+    }
+    jumpOffset=floor-state.z*.5;
+    if(tile.x!==state.x||tile.z!==state.y||tile.y!==floor) {
+      tile.set(state.x,floor,state.y);
+      const interval=time-stepped;
+      if(first||foot.distanceToSquared(tile)>9) foot.copy(tile);
+      if(interval>.05&&interval<.33)period=mix(period,interval,.52);
+      else if(interval>=.33)period=.2;
+      strideStart.copy(foot);
+      stepped=time;
+    }
+    foot.lerpVectors(strideStart,tile,Math.min(1,(time-stepped)/period));
+    // Exult's frame timer can stay active during a conversation. Only a
+    // change of map elevation should raise or lower the player's viewpoint.
+    eye.copy(foot);eye.y+=1.72;
+  }
+  // A seated speaker cannot turn the chair to face a visitor behind
+  // them. Cut to a clear angle over the table, then restore the player's
+  // view. Never put the conversation camera on the far side of a wall.
+  let seatShot;
+  function chairCamera(person,model,state){
+    const v=model.position,face=idleAngle(person);
+    const angle=atan2(state.x-v.x,state.y-v.z)-face;
+    if(cos(angle)>.35)return null;
+    probe.origin.copy(v);
+    probe.origin.y+=model.userData.eyeHeight||1.3;
+    const side=sin(angle)<0?-1:1;
+    for(const turn of [.92*side,-.92*side,.42*side,-.42*side,0]){
+      probe.direction.set(sin(face+turn),.158,cos(face+turn)).normalize();
+      let distance=1.85;
+      for(const {box,o} of [...solids,...bodies]){
+        if(o.id===person.id||!o.solid||o.z>=state.skipLift)continue;
+        if(probe.intersectBox(box,hit))distance=Math.min(distance,probe.origin.distanceTo(hit)-.26);
+        if(distance<1.05)break;
+      }
+      if(distance>=1.05)return {id:person.id,eye:probe.at(distance,new T.Vector3()),turn,yaw,pitch};
+    }
+    return null;
+  }
+  let samples=0,total=0,lastStage=false,freeLook=false,incantation,raise=0,point=0,forgeSpell=0,embrace=0;
+  let streetShot=false;
+  function render(state,time,dt,dialogue,intro,zoom=false,charge=0,routeSteps,leg) {
+    const track=1-Math.exp(-dt*12);
+    const delivery=conversation(dialogue,state,time,looking);
+    const {shot,speech}=delivery;
+    const stage=ritualStage(state);
+    const forge=forgeCaster(state);
+    forgeSpell=mix(forgeSpell,forge&&(forge.frame&15)===15?1:0,1-Math.exp(-dt*6));
+    if(!stage?.caster)incantation=undefined;
+    else if(dialogue.active)incantation??=dialogue.lineId;
+    const line=incantation==null?-1:dialogue.lineId-incantation;
+    raise=mix(raise,line>=0&&line<4?1:0,1-Math.exp(-dt*5));
+    point=mix(point,line>=2&&line<4?1:0,1-Math.exp(-dt*6));
+    if(!lastStage)freeLook=false;
+    if(stage&&looking)freeLook=true;
+    lastStage=!!stage;
+    illuminateCore(stage,time);
+    looking=false;
+    const face=shot??dialogue.face;
+    const hydra=hydraPortrait(face)&&state.objects.find(o=>o.actor&&o.shape===381&&o.npc===149);
+    const shrine=!stage&&!dialogue.lookAround&&shrineView(shot,dialogue.portraitFrame,state,fixed?.objects);
+    const mirror=!stage&&!dialogue.lookAround&&mirrorView(shot,state,fixed?.objects);
+    // In the chamber, shot 291 is Hook's actor (portrait 273). Only a
+    // portrait number can identify Arcadion in the gem or sword.
+    const arcadion=!stage&&!delivery.chamber;
+    const bond=arcadion&&bondPortrait(shot,dialogue);
+    const stone=arcadion&&!bond&&gemPortrait(shot,dialogue);
+    const golem=(face===288||face===289)&&state.objects.find(o=>o.actor&&o.golemFace===face);
+    const dragon=face===293&&!state.map&&state.objects.find(o=>dragonSpeaker(o,dialogue.concession));
+    const mage=face===286&&!state.map&&state.objects.find(castleMage);
+    const conceding=dragon&&dragon.hp<=0;
+    const speaker=stage?.caster??(!shrine&&!mirror&&!stone&&!bond&&(hydra||golem||dragon||mage||face>0&&state.objects.find(o=>o.actor&&o.npc===face)));
+    // The original Ambrosia trigger starts the exchange just past the
+    // secret door, while the three heads may still be across the hall.
+    const wasStreet=streetShot;
+    streetShot=!!state.quake?.opening&&!dialogue.lookAround;
+    const focus=!streetShot&&!stage&&!dialogue.lookAround&&shot!==null&&speaker&&
+      hypot(state.x-speaker.x,state.y-speaker.y)<(delivery.chamber?42:hydra?27:dragon?20:13);
+    const seated=focus&&speaker.human&&(speaker.frame&15)===10&&!state.ship;
+    const pair=focus&&reunionShot(state,speaker,dialogue.line);
+    if(pair){
+      embrace=pair.embrace?1:reduceMotion.matches?0:Math.max(0,embrace-dt*1.3);
+      pair.close=T.MathUtils.smoothstep(embrace,0,1);
+    }else if(!dialogue.active)embrace=0;
+    const boat=ferry?.animate(state.objects.find(o=>o.id===ferry.id),time);
+    // Usecode 009B asks for portrait 285. Its speaker has no actor entry.
+    const ferryman=boat&&!stage&&!dialogue.lookAround&&shot===285&&hypot(state.x-boat.x,state.y-boat.z)<13;
+    const lord=architecture.userData.timeLord;
+    // Like the Ferryman, portrait 284 has no live actor. Only cut to
+    // the cell at the shrine, never during a remote summons.
+    const captive=lord&&!stage&&!dialogue.lookAround&&shot===284&&
+      hypot(state.x-lord.position.x,state.y-lord.position.z)<10;
+    let cut=streetShot!==wasStreet;
+    const fixedShot=shrine?shrine.id:mirror?mirror.id:captive?lord.uuid:ferryman?ferry.id:null;
+    if(seatShot&&seatShot.id!==(fixedShot??(seated?speaker.id:null))){
+      ({yaw,pitch}=seatShot);seatShot=null;cut=true;
+    }
+    if(fixedShot!=null&&!seatShot){
+      seatShot={id:fixedShot,yaw,pitch};
+      cut=true;
+    }else if(seated&&!seatShot&&people.has(speaker.id)){
+      seatShot=chairCamera(speaker,people.get(speaker.id).model,state);
+      cut=!!seatShot;
+    }
+    const hull=state.ship&&motion?.(state.ship,time,state.flightOffset);
+    const seatShift=ferrySeat(state.hero,boat);
+    const spiritLights=[];
+    workshop.stroke(dt);
+    if(boat){
+      ferry.boatman.update(time,dt,dialogue,state.x-boat.x,state.y-(boat.z-2),reduceMotion.matches);
+      const x=boat.x+.5-ferry.base,shift=x-ferry.model.position.x;
+      ferry.model.position.x=x;
+      if(shift)for(const {box,o} of ferry.boxes){
+        box.min.x+=shift;box.max.x+=shift;o.x+=shift;
+      }
+      for(const lamp of ferry.lights){
+        lamp.x+=shift;
+        lamp.wispPower=lamp===ferry.lights[0] ? .29 : 2.62+.19*sin(time*2.4+lamp.z);
+        spiritLights.push(lamp);
+      }
+    }
+    // The chase camera is well beyond the reach of a targeting ray.
+    const fromDeck=deckView||state.targeting;
+    if(hull&&state.targeting&&!deckView&&!shipPose) {
+      shipPose={yaw,pitch};
+      pitch=-.06;
+    } else if(shipPose&&!state.targeting) {
+      ({yaw,pitch}=shipPose);
+      shipPose=null;
+    }
+    if(hull) {
+      vessel.position.set(hull.x,hull.y,hull.z);
+      vessel.rotation.y=hull.offset+(vesselHeading-state.ship.dir)*PI/2;
+      weather.deck.move(vessel);
+    }
+    for(const entry of people.values()) {
+      const {model,o,destination,pose,advance,prints,contact,anchor,seatOffset}=entry;
+      const aboard=hull&&o.aboard;
+      const bench=ferrySeat(o,boat);
+      if(aboard||bench)anchor.copy(destination);
+      const joining=state.quake?.opening&&o.npc===1;
+      const move=advance(destination,model.rotation.y,time,dt,joining);
+      const walking=move.travel>0;
+      entry.walking=walking;
+      const frame=pose?pose(o.frame,time):o.frame;
+      const seat=!walking&&findSeat(chairs,o,frame);
+      const sleeping=!walking&&!aboard&&!bench&&(frame&15)===13&&entry.bed;
+      entry.sleeping=sleeping;
+      if(bench)seatOffset.set(boat.x+.5-boat.at,0,bench);
+      else if(aboard) {
+        const sit=(frame&15)===10?.86:0;
+        seatOffset.set(-sin(o.facing*PI/4)*sit,0,cos(o.facing*PI/4)*sit);
+      } else if(seat)seatOffset.lerp(candidate.set((seat.x-o.x)*.86,0,(seat.y-o.y)*.86),track);
+      else seatOffset.multiplyScalar(move.warp?0:1-track);
+      model.position.copy(anchor).add(seatOffset);
+      if(sleeping)model.position.copy(sleeping);
+      if(aboard)onDeck(model.position,state.ship,hull);
+      // An actor on the next storey can otherwise show through a cutaway
+      // ceiling, even though the floor already blocks picking and speech.
+      model.visible=!(o.z>=state.skipLift||aboard&&o===state.ship.captain&&fromDeck);
+      if(entry.preparing&&hull&&!aboard&&!state.targeting&&state.ship.z===10)model.visible=false;
+      const framed=focus&&speaker===o||streetShot&&joining;
+      const partner=pair&&(speaker===o||pair.partner===o);
+      const side=o.npc===144?1:-1;
+      if(partner){
+        const spread=mix(.269,.227,pair.close);
+        model.position.set(pair.x+side*spread*cos(pair.yaw),pair.y,pair.z-side*spread*sin(pair.yaw));
+      }
+      const dx=state.x-model.position.x,dz=state.y-model.position.z;
+      const station=o.schedule===13?workshop.station(o,state.objects):undefined;
+      let desired=idleAngle(o);
+      if(o.incomingMs>=0)desired=atan2(dx,dz);
+      else if(walking)desired=move.heading;
+      else if(framed&&!seat&&!bench)desired=atan2(dx,dz)+(model.userData.headPoint?(conceding?.15:.61):0);
+      else if(station?.shape===719&&o.tool===994&&o.stock){
+        const water=waterContact(station,o);
+        desired=atan2(water.x-o.x,water.z-o.y);
+      }
+      model.rotation.y=partner?pair.yaw-side*mix(.57,1.06,pair.close):
+        sleeping?sleeping.yaw:aboard?idleAngle(o)+hull.offset:turn(model.rotation.y,desired,walking?1-Math.exp(-dt*19):track);
+      move.yaw=model.rotation.y;
+      move.surfaces=treads(anchor);
+      if(contact)contact.visible=model.visible&&(!prints||!move.surfaces);
+      const headTurn=atan2(dx,dz)-model.rotation.y;
+      const context={actor:o,hour:state.hour,distance:hypot(dx,dz),watch:atan2(sin(headTurn),cos(headTurn)),move,greeting:0};
+      if(state.opening&&o.npc===1&&o.shape===465)context.opening=true;
+      if(state.quake&&o.human&&context.distance<14)context.quake=state.quake;
+      if(o.shape===337)context.objects=state.objects;
+      if(partner)context.reunion=pair;
+      if(station)context.station=station;
+      if(entry.greeted!=null){
+        const age=time-entry.greeted;
+        if(age>=2||state.combat||!greetingAnimal(o))entry.greeted=null;
+        else context.greeting=greetingWeight(age);
+      }
+      // Telegraph the native combat frames, including attacks by allies.
+      // Only flinch on resolved hits and parries.
+      const stance=o.frame&15,telegraph=o.incomingMs>=0,attack=telegraph||
+        (o.shape!==529&&stance>=4&&stance<=9&&(state.combat||o.hostile));
+      const parried=o.id===state.counterTarget&&entry.parrySerial!==state.parries;
+      if(parried||attack||entry.wind||entry.thrust||entry.flinch){
+        const rate=1-Math.exp(-18*dt);
+        const ready=telegraph?o.incomingMs>115:stance===4||stance===7;
+        entry.wind=mix(entry.wind||0,attack&&ready?1:0,rate);
+        entry.thrust=mix(entry.thrust||0,attack&&!ready?1:0,rate);
+        if(parried){entry.flinch=1;entry.parrySerial=state.parries;}
+        if(entry.wind<.003)entry.wind=0;
+        if(entry.thrust<.003)entry.thrust=0;
+        context.battle={wind:entry.wind,thrust:entry.thrust,flinch:entry.flinch||0};
+        entry.flinch=entry.flinch>.01?entry.flinch*Math.exp(-dt*10):0;
+      }
+      if(o===stage?.caster)context.casting={raise,point};
+      if(o===stage?.caster&&o.shape===528&&(o.frame&15)===12)context.actor={...o,hp:0};
+      if(o===forge)context.casting={raise:forgeSpell,point:0};
+      if(speaker===o&&!stage)context.delivery=delivery;
+      if(o===dragon&&conceding){
+        context.conceding=true;
+        context.offering=dialogue.active&&dialogue.choosing;
+      }
+      if(o===hydra&&dialogue.active&&!dialogue.choosing)
+        context.hydra={face,line:dialogue.line,id:dialogue.lineId};
+      if(framed&&seatShot)context.seatTurn=seatShot.turn;
+      model.userData.animate(time+(o.id%11),walking,speaker===o?speech:0,frame,framed,context);
+      if(model.visible&&model.userData.radiance)spiritLights.push(model.userData.radiance);
+      // A tight shadow under each planted boot keeps contact readable in
+      // diffuse light and on GPUs where the sun shadow map is disabled.
+      if(prints)for(const {patch,sole} of prints) {
+        const size=Math.max(0,1-(sole.y-sole.ground)*7);
+        patch.visible=model.visible&&context.distance<13&&size>.05;
+        if(patch.visible){
+          patch.position.set(sole.x,sole.ground+.026,sole.z);
+          patch.scale.set(.29*size,1,.52*size);
+        }
+      }
+    }
+    const eyeChanged=!!state.wizardEye!==!!returnView;
+    if(eyeChanged) {
+      if(state.wizardEye) {
+        returnView={yaw,pitch};
+        if(state.vision){returnView.frame=visionFrame(state);yaw=returnView.frame.yaw??-1.28;pitch=returnView.frame.pitch??-1.04;}
+        else pitch=state.dungeon?-.29:-.56;
+      } else {
+        ({yaw,pitch}=returnView);
+        returnView=null;
+      }
+      // Do not interpolate through walls when returning from a scout.
+      tile.set(state.x,state.z*.5,state.y);
+      strideStart.copy(tile);foot.copy(tile);
+      stepped=time;period=state.wizardEye?.08:.20;
+    }
+    if(seatShift){
+      tile.set(state.x,.5,state.y);
+      foot.set(state.x+boat.x+.5-boat.at,.5,state.y+seatShift);
+      eye.copy(foot);eye.y+=1.36;
+    }else follow(state,time);
+    const clearance=placement&&!state.locked&&!state.jump?placement.eyeRise(eye):0;
+    rise=mix(rise,clearance,1-Math.exp(-dt*12));
+    eye.y+=placement?Math.min(clearance,rise):rise;
+    let fov=zoom?fieldOfView*.55:fieldOfView,portraitDepth=0;
+    if(state.vision) {
+      // Orbit the script's focus, keeping its ground level in frame.
+      // No navigation, scouting movement or change of Avatar pose.
+      pitch=T.MathUtils.clamp(pitch,-1.48,-.56);
+      const frame=returnView.frame;
+      const radius=frame.span*.5;
+      const distance=radius/Math.sin(fieldOfView*PI/360)/Math.min(1,camera.aspect);
+      eye.set(frame.x-distance*sin(yaw)*cos(pitch),.9-distance*sin(pitch),frame.z+distance*cos(yaw)*cos(pitch));
+    } else if(state.wizardEye) {
+      eye.y+=state.dungeon?.45:6.8;
+    } else if(hull) {
+      if(fromDeck) {
+        eye.copy(people.get(state.ship.captain.id).model.position);
+        eye.y+=1.39;
+      } else {
+        pitch=T.MathUtils.clamp(pitch,-1.31,-.17);
+        // Reserve space underneath the stern for the helm prompts.
+        const range=Math.min(33,(state.ship.carpet?15:24)*Math.max(1,Math.tan(65*PI/360)/Math.tan(fieldOfView*PI/360),1.14/camera.aspect));
+        const radius=range*cos(pitch);
+        eye.set(hull.x-sin(yaw)*radius,hull.y+1.5-range*sin(pitch),hull.z+cos(yaw)*radius);
+      }
+    } else if(streetShot) {
+      // Recruitment sends Iolo across the road in a few native ticks.
+      // Stay on the Avatar's side of the street and let him enter frame.
+      yaw=-1.26;
+      pitch=-.19;
+      fov=54;
+    } else if(intro) {
+      // The original arrival sequence keeps the Avatar invisible. Follow
+      // its live actors from the road until the script gives control back.
+      const iolo=state.objects.find(o=>o.npc===1),petre=state.objects.find(o=>o.npc===11);
+      if(iolo&&petre) {
+        const progress=T.MathUtils.smoothstep(intro,0,19);
+        const target=dialogue.face===11?petre:iolo;
+        const pullBack=T.MathUtils.smoothstep(intro,23,27);
+        aim.set(mix(iolo.x,target.x,progress*.6),1.23,mix((iolo.y+petre.y)/2,target.y,progress*.54));
+        eye.set(mix(state.x,iolo.x+3.4,progress*(1-pullBack)),mix(2.75,1.52,progress),state.y-.1);
+        if(!dialogue.lookAround) {
+          yaw=turn(yaw,atan2(aim.x-eye.x,eye.z-aim.z),first?1:1-Math.exp(-dt*2.6));
+          pitch=mix(pitch,Math.atan((aim.y-eye.y)/Math.max(1,eye.distanceTo(aim))),track);
+        }
+        fov=53;
+      }
+    } else if(stage&&!freeLook) {
+      fov=ritualCamera(stage,eye,aim,camera.aspect);
+      if(stage.caster){
+        // The Core's point light usually falls short of the far side
+        // of the pedestal. Catch its reflection on the caster's hands.
+        const light=aim.clone().lerp(eye,.39);
+        light.y=1.96;
+        light.spellTint=new T.Color(0xaacfff);
+        light.spellPower=stage.caster.shape===528?3.2:.94+.38*point+.105*sin(time*7);
+        spiritLights.push(light);
+      }
+      yaw=turn(yaw,atan2(aim.x-eye.x,eye.z-aim.z),track);
+      pitch=mix(pitch,Math.atan2(aim.y-eye.y,hypot(aim.x-eye.x,aim.z-eye.z)),track);
+    } else if(forge&&!dialogue.lookAround) {
+      // Stay beneath the low ceiling. Show the room emerging behind
+      // the caster, then cut back to his face for the next exchange.
+      const speak=shot===286&&dialogue.active;
+      eye.set(forge.x+(speak?.67:-.62),speak?1.63:2.04,forge.y+(speak?1.97:4.57));
+      yaw=Math.atan2(forge.x-eye.x,eye.z-forge.y);
+      pitch=speak?-.069:-.15;
+      fov=speak?36:61;
+      portraitDepth=speak?1.96:0;
+      const light=new T.Vector3(forge.x+.43,1.99,forge.y+1.05);
+      light.spellTint=new T.Color(0xa8dfff);
+      light.spellPower=.34+forgeSpell*(1.28+.18*sin(time*7));
+      spiritLights.push(light);
+    } else if(mirror) {
+      eye.set(mirror.x,1.69,mirror.z);
+      yaw=mirror.yaw;pitch=mirror.pitch;
+      fov=T.MathUtils.clamp(44/Math.min(camera.aspect,1),44,72);
+      portraitDepth=1.55;
+    } else if(shrine) {
+      eye.set(shrine.x,2.01,shrine.z);
+      yaw=shrine.yaw;pitch=shrine.pitch;
+      fov=T.MathUtils.clamp(37/Math.min(camera.aspect,1),37,63);
+      portraitDepth=2;
+      const {target:k}=shrine;
+      const light=new T.Vector3(k.x+1.18*k.dx-.55*k.dy,2.33,k.y+1.18*k.dy+.55*k.dx);
+      light.spellTint=new T.Color(k.frame===16?0xabcfff:k.frame===15?0xffb095:0xffdd92);
+      light.spellPower=.56+.26*speech;
+      spiritLights.push(light);
+    } else if(captive) {
+      const v=lord.position;
+      yaw=atan2(v.x-state.x,state.y-v.z);
+      eye.set(v.x-2.2*sin(yaw),v.y+1.69,v.z+2.2*cos(yaw));
+      pitch=.014;fov=41;
+      portraitDepth=2.05;
+    } else if(ferryman) {
+      eye.set(boat.x+.25,2.21,boat.z-.09);
+      yaw=-.153;pitch=-.04;fov=49;
+      portraitDepth=1.53;
+    } else if(focus) {
+      if(seatShot)eye.copy(seatShot.eye);
+      if(conceding)eye.y=1.05;
+      const lead=people.get(speaker.id)?.model;
+      let v=lead?.position??center(speaker);
+      if(pair)v=aim.set(pair.x,pair.y,pair.z);
+      const facePoint=lead&&(lead.userData.headPoint??(golem?aim.set(0,lead.userData.eyeHeight,.29):null));
+      if(facePoint){
+        // Frame the speaking animal in three-quarter view. Back up only
+        // through clear space when the player's eye is against the muzzle.
+        probe.direction.subVectors(eye,v).setY(0);
+        let room=(dragon?3.35:2.84)-probe.direction.length();
+        if(room>0){
+          probe.direction.normalize();probe.origin.copy(eye);
+          for(const {o,box} of solids){
+            if(o.solid&&o.z<state.skipLift&&probe.intersectBox(box,hit))
+              room=Math.min(room,eye.distanceTo(hit)-.22);
+          }
+          eye.addScaledVector(probe.direction,Math.max(0,room));
+        }
+        v=aim.copy(facePoint).applyQuaternion(lead.quaternion).add(v);
+      }
+      const dx=v.x-eye.x,dz=v.z-eye.z;
+      let d=Math.max(.2,hypot(dx,dz));
+      // Cut between the five speakers instead of sweeping a long lens
+      // across the chamber. Move up on the Avatar's own sightline to
+      // keep the actors on the far side out of the dungeon haze.
+      if(delivery.chamber)cut=true;
+      const dolly=delivery.chamber?2.25:speaker===hydra?4.15:dragon?3.4:Infinity;
+      if(d>dolly){
+        eye.x=v.x-dx*dolly/d;
+        eye.z=v.z-dz*dolly/d;
+        d=dolly;
+      }
+      yaw=turn(yaw,atan2(dx,-dz),cut?1:track);
+      const height=facePoint?0:lead?.userData.eyeHeight??1.7;
+      const dy=v.y+height-eye.y;
+      // In a one-on-one exchange put the eyes above centre and keep
+      // the mouth clear of the text. Wide shots retain their group framing.
+      const single=speaker.human&&lead?.userData.talkingPortrait&&!pair&&!facePoint&&!delivery.chamber;
+      const margin=seatShot||speaker.headgear ? .465 : .381;
+      const halfSpan=single ? T.MathUtils.clamp(.27/camera.aspect,margin,.585) : .585;
+      const belowEyes=golem ? .245 : conceding ? .18 : facePoint ? .035
+        : speaker.human ? (single ? .30*halfSpan : .176) : .255;
+      pitch=mix(pitch,Math.atan2(dy-belowEyes,d),cut?1:track);
+      // Maintain headroom for a seated or elevated speaker. Focus on
+      // their visible face, which is closer than the foot of the model.
+      portraitDepth=Math.max(.2,hypot(d,dy)-.08);
+      fov=T.MathUtils.clamp(speaker.human?360/PI*Math.atan2(halfSpan,portraitDepth):92/d,8,68);
+      if(pair)fov=T.MathUtils.clamp(360/PI*Math.atan2(Math.max(.64,.79/camera.aspect),portraitDepth),8,82);
+      if(facePoint){
+        const span=dragon?.89+.28*Math.max(0,1.5-lead.userData.eyeHeight):speaker.shape===375?.96:.83;
+        fov=T.MathUtils.clamp(360/PI*Math.atan2(span,portraitDepth),10,74);
+      }
+      if(speaker===hydra){
+        // Keep the listeners in view when the active portrait changes.
+        portraitDepth=Math.max(.2,hypot(d-.98,dy));
+        fov=T.MathUtils.clamp(360/PI*Math.atan2(Math.max(.89,1.45/camera.aspect),portraitDepth),8,77);
+      }
+    }
+    // Return to eye level for precision work and the scripted cameras.
+    // Keep the player's preference across these temporary transitions.
+    const close=!!(dialogue.active||delivery.chamber||intro||streetShot||placement||hull||state.targeting||
+      state.wizardEye||stage||state.boarding);
+    const followHero=!!(thirdPerson&&state.hero&&!close&&!zoom);
+    // The lens can sink during a knockout without changing mouse aim,
+    // saved pitch or the height used to resolve terrain and collisions.
+    const down=state.recovery&&state.hp<=0;
+    fallTime=close?0:T.MathUtils.clamp(fallTime+dt*(down?1.34:-1.9),0,1);
+    const fall=T.MathUtils.smoothstep(fallTime,0,1);
+    const dip=reduceMotion.matches?0:fall;
+    if(focused){
+      const foe=!close&&!zoom&&focusOpponent(state,yaw,0,o=>clearTo(o,state),focused);
+      if(!foe)focused=0;
+      else {
+        // Follow interpolated feet instead of snapping a whole tile at once.
+        // Aim down the shoulder camera's displaced sight line in third person.
+        const dx=candidate.x-eye.x,dz=candidate.z-eye.z,range=Math.max(.5,hypot(dx,dz));
+        const right=offset&&followHero?(camera.position.x-eye.x)*cos(yaw)+(camera.position.z-eye.z)*sin(yaw):0;
+        const heading=arrivalBearing(atan2(dx,-dz),range,Math.min(range*.48,Math.max(0,right)));
+        const rate=1-Math.exp(-dt*12);
+        yaw=turn(yaw,heading,rate);
+        pitch=mix(pitch,atan2(candidate.y-eye.y-(followHero?.16:0),range),rate);
+      }
+    }
+    if(!followHero&&!arrival?.item||state.combat||state.locked||routeSteps||
+        arrival&&(arrival.x!==state.x||arrival.y!==state.y))
+      arrival=null;
+    const changed=behind!==followHero;
+    if(changed)chase.reset();
+    behind=followHero;
+    if(hero&&(!state.hero||hero.shape!==state.hero.shape||hero.id!==state.hero.id)){
+      hero.dispose();hero=null;
+    }
+    if(hero)hero.model.visible=false;
+    offset=0;
+    let lensPitch=pitch;
+    if(!behind)eye.y-=1.23*dip;
+    if(behind){
+      if(!hero){hero=createAvatar(state.hero,compact);scene.add(hero.model);}
+      const followPitch=mix(pitch,-.41,dip);
+      const p=chase.pose(eye,yaw,followPitch,dt,fieldOfView,camera.aspect,arrival?.close,
+        state.combat&&!state.recovery,focused?eye.distanceTo(candidate):0);
+      camera.position.copy(p);offset=p.distance;
+      if(p.visible)lensPitch=(p.pitch??followPitch)-dip*Math.atan2(1.34,Math.max(1.85,p.distance));
+      hero.model.visible=p.visible;
+      if(seatShift){
+        // Animate relative to the moving deck so a seated Avatar does not walk.
+        candidate.copy(foot);candidate.x-=boat.x;
+        hero.pose(state,candidate,yaw,time,dt,treads,charge,arrival);
+        hero.model.position.copy(foot);hero.model.rotation.y=idleAngle(state.hero);
+      }else hero.pose(state,foot,yaw,time,dt,treads,charge,arrival,
+        !state.recovery&&!charge&&!state.guard&&!state.attackMs&&!state.jump&&magic.gesture(time),fall);
+    } else if(first||changed||cut||eyeChanged||hull||seatShift||camera.position.distanceTo(eye)>7)camera.position.copy(eye);
+    else camera.position.lerp(eye,1-Math.exp(-dt*(stage?6:intro?13:32)));
+    // Look underneath the rug without changing the stored seat, aim,
+    // course or field-of-view preference. Keep the projected footprint
+    // centred while the normal hull interpolation carries us forward.
+    const surveying=hull&&state.checkGround&&!state.targeting;
+    if(surveying){
+      const height=hull.y-2.2,back=height*.31;
+      camera.position.set(hull.x-back*sin(yaw),height,hull.z+back*cos(yaw));
+      lensPitch=-atan2(height,back);
+      fov=Math.max(55,Math.min(90,atan2(9,height*camera.aspect)*360/PI));
+    }
+    showGround(surveying?state.ship:null,time);
+    if(Math.abs(camera.fov-fov)>.02) {
+      camera.fov=streetShot!==wasStreet?fov:mix(camera.fov,fov,track);
+      camera.updateProjectionMatrix();
+    }
+    if(!offset&&dip){
+      // A retracted shoulder boom is placed directly at the eye.
+      if(behind)camera.position.y-=1.23*dip;
+      lensPitch=mix(pitch,-.12,dip);
+    }
+    camera.rotation.set(lensPitch,-yaw,offset?0:.19*dip,'YXZ');
+    camera.updateMatrixWorld();
+    workshop.update(camera,state,time,dt,spiritLights);
+    beams.update(state,time,spiritLights);
+    // Test the actual lens in either camera mode, after dialogue framing.
+    for(const entry of people.values()){
+      const {model,o}=entry;
+      const height=model.userData.eyeHeight??o.h*.44;
+      entry.cutaway=model.visible&&!(focus&&speaker===o)&&pair?.partner!==o&&cameraCutaway(
+        camera.position,foot,yaw,offset,model.position,height,o,entry.cutaway);
+      if(entry.cutaway)model.visible=false;
+    }
+    if(shrine||mirror){
+      const lead=mirror?aim.set(2215.5,1,1506.22):aim.set(shrine.target.x,1,shrine.target.y);
+      for(const {model,o} of people.values())if(model.visible&&screensSpeaker(camera.position,lead,1.24,
+        model.position,model.userData.eyeHeight??o.h*.44,o.w))model.visible=false;
+    }
+    if(focus&&!intro){
+      const lead=people.get(speaker.id)?.model;
+      // Visibility is recomputed above each frame, including when the player
+      // looks away. Leave positions, schedules and interaction targets alone.
+      if(lead)for(const {model,o} of people.values()){
+        if(model!==lead&&pair?.partner!==o&&model.visible&&screensSpeaker(camera.position,lead.position,
+          lead.userData.eyeHeight??1.65,model.position,model.userData.eyeHeight??o.h*.44,o.w))model.visible=false;
+      }
+    }
+    first=false;
+    const windows=state.inside&&!state.dungeon?architecture.userData.daylight.filter(p=>{
+      const n=p.windowNormal
+      return Math.abs(p.y-camera.position.y)<1.35&&
+        n.x*(camera.position.x-p.x)+n.z*(camera.position.z-p.z)>-.76
+    }):[]
+    const nearby=lamps.concat(architecture.userData.lights,windows,spiritLights).filter(p=>p.distanceToSquared(camera.position)<180)
+      .sort((a,b)=>a.distanceToSquared(camera.position)-b.distanceToSquared(camera.position));
+    const spellLight=magic.update(state,time,hero);
+    still.update(time,reduceMotion.matches);
+    if(spellLight)nearby.push(spellLight);
+    if(state.dungeon)hallLights(nearby,architecture.userData.lights,camera.position);
+    weather(camera,state,time,nearby,hull,fromDeck,architecture.userData.daylight);
+    gates.update(state,camera.position,time,behind&&hero?.model.visible?foot:null);
+    animateFields(reduceMotion.matches?0:time);
+    // Cool daylight through leaded panes gives way to amber firelight.
+    const daylight=T.MathUtils.smoothstep(Math.sin((state.hour+state.minute/60-6)*PI/12),-.05,.47);
+    materials().glass.color.setRGB(1.48-.19*daylight,.79+.68*daylight,.28+1.66*daylight);
+    architecture.userData.tickClocks?.(state.hour,state.minute);
+    lord?.userData.animate?.(time,camera.position,shot===284&&speech>0);
+    for(const wheel of architecture.userData.wheels){
+      wheel.rotation.x=time*.428;
+      wheel.userData.spray(time);
+    }
+    animateSky(camera,state,time,architecture.userData.chimneys);
+    animateTrees(time,camera,offset?foot:null,state.combat&&!close);
+    updateCloth(time);
+    drapeActor.value.set(foot.x,foot.y,foot.z,offset&&!boat?1:0);
+    animateWater(time,state.rain,state,state.ship?.carpet?null:hull||boat);
+    const canAim=!state.recovery&&!state.locked&&!state.jump&&(!hull||state.targeting);
+    doors.animate(dt,camera.position,yaw,reduceMotion.matches);
+    crossings.animate(time,reduceMotion.matches);
+    store.animate(dt,camera.position,yaw,reduceMotion.matches);
+    bridges.animate(state.objects,dt,reduceMotion.matches);
+    const destination=placement?.update(canAim?aimRay():null,state,bodies);
+    guide(canAim?routeSteps:null,foot,time);
+    crossingLight(canAim&&!state.combat&&state.dungeon&&!state.vision&&!state.wizardEye?leg:null,foot,time);
+    gateAhead=false;
+    const aimed=placement?destination:canAim?pick(state,zoom):null;
+    games.aim(placement?null:aimed,ray,state,fixed.objects);
+    if(forging.draw(dialogue,time,camera.aspect,reduceMotion.matches,workshop.sound))return null;
+    const shake=state.quake&&!reduceMotion.matches&&state.quake.age<state.quake.seconds;
+    if(shake)shakeLens(camera,state.quake);
+    draw((stone||bond) ? .46 : portraitDepth,dt,people,state.jump?null:hero?.model);
+    if(prepareFlight){
+      prepareFlight=false;
+      draw.prepare?.(scene);
+    }
+    if(shake){
+      camera.rotation.set(lensPitch,-yaw,offset?0:.19*dip,'YXZ');
+      camera.updateMatrixWorld();
+    }
+    arms.render(state,time,dt,charge,!!offset||close||!!state.locked||!!state.recovery);
+    if(!close&&!state.combat&&!dialogue.active&&!state.vision&&!state.wizardEye)
+      lockResult.draw(time,camera.aspect,reduceMotion.matches);
+    keepsakes.draw(dialogue,time,camera.aspect,reduceMotion.matches);
+    jewel.draw(stone,state,camera.aspect,time,speech,reduceMotion.matches);
+    bonded.draw(bond,state,camera.aspect,time,speech,reduceMotion.matches,dialogue);
+    counsel.update(remoteCounsel(shot,dialogue,captive),camera.aspect,time,speech>0);
+    // Back off fill rate on integrated graphics without changing UI resolution.
+    if(++samples>10)total+=dt;
+    if(automatic && samples===50 && total>2.25 && quality>.65) {
+      quality-=.2;resize();samples=total=0;
+    }
+    return aimed;
+  }
+  return {
+    hearthSound:workshop.sound,
+    lockFeedback:lockResult,
+    games,
+    get gateAhead(){return gateAhead;},
+    get screened(){return screened;},
+    get focused(){return focused;},
+    unlock(){focused=0;},
+    switchFocus(state){
+      const next=focused&&focusOpponent(state,yaw,0,o=>clearTo(o,state),0,focused);
+      if(next)focused=next.id;
+      return !!next;
+    },
+    challenge(state,hover){
+      return pickOpponent(state,yaw,hover?.id,o=>clearTo(o,state))?.id||0;
+    },
+    focus(state,hover,requested=0){
+      focused=focusOpponent(state,yaw,hover?.id,o=>clearTo(o,state),requested)?.id||0;
+      return focused;
+    },
+    greet(o,time){
+      // Store the gesture on this particular rig. Its lifetime ends on
+      // despawn or restore, even if a subsequent actor reuses the ID.
+      const entry=people.get(o.id);
+      if(entry&&entry.o.shape===o.shape)entry.greeted??=time;
+    },
+    rebuild,updatePeople,render,contactPosition,canApproach,clearTo,previewGate,
+    mechanismsChanged:objects=>doors.changed(objects)||bridges.changed(objects),
+    cast:magic.cast,spark:magic.spark,bless:magic.bless,flights:magic.flights,
+    soulCage(well,time){if(!reduceMotion.matches)magic.soulCage(well,time);},
+    freeSouls(time){if(!reduceMotion.matches)magic.freeSouls(time);},
+    preview(rendered=false){
+      // Repaint on demand. WebGL can discard the buffer between a
+      // rendered frame and the player's save keystroke.
+      const image=capturePreview(canvas,rendered?null:()=>draw(0,0,people,hero?.model));
+      return {image,pose:{yaw,pitch,deckView,thirdPerson}};
+    },
+    reset(){
+      // A new world can reuse every old object ID, even on the same tile.
+      updatePeople({objects:[]});
+      doors.clear();
+      store.clear();
+      bridges.survey([]);
+      crossings.reset();
+      games.reset();
+      if(towns)towns.observeBridges(null);
+      hero?.dispose();hero=null;chase.reset();arms.reset();
+      keepsakes.reset();
+      forging.reset();
+      streetShot=behind=thirdPerson=false;offset=focused=fallTime=0;arrival=null;
+      discard(scene,vessel);
+      discard(scene,ferry?.model);ferry=null;
+      vessel=motion=shipPose=returnView=groundCenter=fixed=plannedGround=seatShot=null;
+      cargo='';
+      conversation=conversationMotion();
+      counsel.clear();
+      jewel.clear();
+      bonded.clear();
+      magic.clear();
+      lastStage=freeLook=looking=deckView=false;
+      incantation=undefined;raise=point=rise=0;
+      stepped=-1;period=.2;first=true;
+      tile.set(Infinity,Infinity,Infinity);
+      yaw=-1.16;pitch=.045;
+    },
+    restorePose(pose,state) {
+      if(!pose||!Number.isFinite(pose.yaw)||!Number.isFinite(pose.pitch))return;
+      // A cut back from a companion to a puzzle can arrive inside the
+      // grace period between speech pages. Release the last speaker.
+      conversation=conversationMotion();
+      yaw=pose.yaw;
+      pitch=T.MathUtils.clamp(pose.pitch,-1.49,1.42);
+      deckView=!!(state.ship&&pose.deckView);
+      thirdPerson=pose.thirdPerson===true;
+    },
+    togglePerson(){
+      thirdPerson=!thirdPerson;
+      if(thirdPerson&&pitch>-.12&&pitch<.25)pitch=-.17;
+      return thirdPerson;
+    },
+    get thirdPerson(){return thirdPerson;},
+    get shoulder(){return offset>0;},
+    toggleDeckView(){deckView=!deckView;pitch=deckView?-.06:-.48;},
+    get deckView(){return deckView;},
+    setPlacement(item,check) {
+      placement?.dispose();
+      placement=item?createPlacement(scene,item,check):null;
+      if(placement&&fixed)placement.rebuild(fixed.objects);
+    },
+    get support(){return placement?.support;},
+    get blocker(){return placement?.blocker;},
+    nudgePlacement(step) {
+      if(!placement||!step)return;
+      const floor=(placement.support?.z+placement.support?.h)*.5||0;
+      const height=camera.position.y-floor;
+      if(height<=0||pitch>=0)return;
+      // At a shallow angle the whole back row of a table can be just
+      // a few screen pixels wide. One notch advances by a full tile.
+      const distance=height/Math.tan(-pitch);
+      const stride=1/Math.max(Math.abs(sin(yaw)),Math.abs(cos(yaw)));
+      pitch=Math.max(-1.49,-Math.atan2(height,T.MathUtils.clamp(distance+step*stride,.1,10)));
+    },
+    groundTarget(state) {
+      aimRay();
+      if(ray.direction.y>=0)return null;
+      const t=(state.z*.5-camera.position.y)/ray.direction.y;
+      if(t<0||t>10)return null;
+      if(solids.some(({box,o})=>o.solid&&o.z<state.skipLift&&
+        ray.intersectBox(box,hit)&&ray.origin.distanceTo(hit)<t-.01))return null;
+      return {dx:Math.round(camera.position.x+ray.direction.x*t-state.x),
+        dy:Math.round(camera.position.z+ray.direction.z*t-state.y)};
+    },
+    setFov(degrees){fieldOfView=T.MathUtils.clamp(degrees,50,90);},
+    resolution(value) {
+      automatic=value==='auto';quality=automatic?1:Number(value);
+      samples=total=0;resize();
+    },
+    get yaw(){return yaw;},
+    get pitch(){return pitch;},
+    faceStation(o,state,dt){
+      const dx=o.x-(o.w-1)*.5-state.x,dz=o.y-(o.d-1)*.5-state.y;
+      const distance=hypot(dx,dz);
+      if(distance<.6)return;
+      const ease=reduceMotion.matches?1:1-Math.exp(-dt*7);
+      yaw=turn(yaw,atan2(dx,-dz),ease);
+      pitch=mix(pitch,atan2((o.z-state.z)*.5+o.h*.29-1.64,distance+offset),ease);
+    },
+    faceRoute(delta,dt,instant,range,state,npc,winch=false,keeper,height,item=winch){
+      const contact=range&&npc&&bodies.find(({o})=>isContact(o,npc))?.o;
+      // The engine points at the foot of a bed. The visible sleeper and
+      // their pick box can be several tiles closer to the pillow.
+      const bed=contact&&people.get(contact.id)?.sleeping;
+      // A seated actor's engine tile is in front of the chair. Aim at
+      // their seated torso, otherwise the reticle can land on a seat.
+      const seat=contact&&findSeat(chairs,contact,contact.frame);
+      if(bed||seat){
+        const dx=(bed?bed.x:mix(contact.x,seat.x,.86))-state.x;
+        const dz=(bed?bed.z:mix(contact.y,seat.y,.86))-state.y;
+        range=Math.max(.1,hypot(dx,dz));
+        delta=atan2(dx,-dz)-yaw;
+      }
+      arrival=range&&(offset||item)?{x:state.x,y:state.y,bearing:yaw+delta,close:range<1.5,item}:null;
+      if(arrival&&offset){
+        const right=(camera.position.x-eye.x)*cos(yaw)+(camera.position.z-eye.z)*sin(yaw);
+        delta=arrivalBearing(delta,range,arrival.close?Math.min(.405,right):right);
+      }
+      yaw+=delta;
+      const short=contact&&[479,784,534].includes(contact.shape);
+      const aim=height!=null?atan2(height-state.z*.5-1.72,range+offset):
+        keeper?atan2(1.82-state.z*.5-1.72,range+offset):
+        winch?atan2(.65-1.72,range+offset):bed?atan2(bed.y+.25-state.z*.5-1.72,range):
+        seat?atan2((contact.z-state.z)*.5+1.04-1.72,range+offset):
+        short?atan2((contact.z-state.z)*.5+(contact.shape===534?1.06:.85)-1.72,range+offset):-.17;
+      pitch=mix(pitch,state.ship?.carpet?(deckView?-.3:-.51):instant?aim:thirdPerson?-.23:-.15,instant?1:1-Math.exp(-dt*3));
+    },
+    look(dx,dy){if(dx||dy){looking=true;arrival=null;}yaw+=dx;pitch=T.MathUtils.clamp(pitch-dy,-1.49,1.42);}
+  };
+}

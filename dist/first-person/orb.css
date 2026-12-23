@@ -1,0 +1,46 @@
+#orbCompass {
+  --diameter:clamp(344px,min(31vw,62vh),540px);
+  position:absolute;right:1vw;top:43%;transform:translateY(-50%);width:var(--diameter);
+  aspect-ratio:1.1;text-align:center;isolation:isolate;white-space:normal;
+  font:clamp(14px,1.12vw,20px)/1.2 Georgia,serif;color:var(--ivory)
+}
+#orbCompass:before {
+  content:"";position:absolute;inset:-22% -15%;background:radial-gradient(ellipse closest-side,#011115fc 28%,#031219b8 63%,transparent 98%);z-index:-1
+}
+.orb-rose {position:absolute;width:53%;left:23.5%;top:50%;transform:translateY(-50%)}
+.orb-rose svg{width:100%;display:block;filter:drop-shadow(0 1px 7px #020604)}
+.orb-needle{filter:drop-shadow(0 0 5px #ff6c3c)}
+#orbCompass button {
+  position:absolute;left:calc(50% + var(--dx));top:calc(50% + var(--dy));transform:translate(-50%,-50%);
+  padding:.24em .36em .32em;min-width:21%;max-width:31%;line-height:1.15;
+  text-shadow:0 1px 3px black,0 0 5px black;background:linear-gradient(90deg,transparent,#071419df 20%,#071419df 80%,transparent);
+  border-block:1px solid transparent
+}
+#orbCompass button span {display:block;font:600 .8em/1.4 system-ui;color:var(--gold);letter-spacing:.045em}
+#orbCompass button b {font-weight:normal;border:1px solid #e8c28894;color:var(--ivory);padding:0 .28em}
+#orbCompass button strong {display:block;margin-top:.22em;font-weight:normal;text-wrap:balance}
+#orbCompass button:is(:hover,:focus-visible,[aria-pressed=true]) {
+  border-image:linear-gradient(90deg,transparent,#ffdb91,transparent) 1;color:#fff7d8;
+  background:linear-gradient(90deg,transparent,#601f18f2 15%,#501b13f2 85%,transparent)
+}
+#orbCompass button.suggested strong::before{content:'◆ ';font-size:.73em;color:#ffd168}
+#orbCompass small {position:absolute;bottom:-3.6%;left:0;width:100%;font:500 .92em system-ui;color:#ffe3ab}
+#hud:has(#orbCompass:not([hidden])) #keys{visibility:hidden}
+#hud:has(#orbCompass:not([hidden])) #target.placing{top:72%;max-width:90vw;white-space:normal}
+@media (max-width:1000px),(max-height:590px) {
+  #orbCompass{top:auto;bottom:1.8%;left:50%;transform:translateX(-50%);width:min(94vw,670px);aspect-ratio:auto;
+    display:grid;grid-template-columns:repeat(4,1fr);gap:2px 4px;font-size:clamp(12px,2.4vw,15px);
+    background:linear-gradient(90deg,transparent,#051315ce 8%,#051315ce 92%,transparent)}
+  #orbCompass:before,.orb-rose{display:none}
+  #orbCompass button{position:static;transform:none;max-width:none;padding:.2em .1em}
+  #orbCompass small{position:static;grid-column:1/-1;order:2;font-size:12px}
+  #hud:has(#orbCompass:not([hidden])) #target.placing{top:auto;bottom:calc(3% + 8em);padding:3px 1em;font-size:16px;line-height:1.28}
+  #hud:has(#orbCompass:not([hidden])) #vitals{visibility:hidden}
+  #hud:has(#orbCompass:not([hidden])) #bark{bottom:auto;top:22%}
+}
+@media(max-height:480px){
+  #orbCompass small,#hud:has(#orbCompass:not([hidden])) .journal-cue{display:none}
+  #orbCompass button span{display:inline;padding-right:.3em}
+  #orbCompass button strong{display:inline}
+  #hud:has(#orbCompass:not([hidden])) #target.placing{bottom:24%;font-size:14px}
+}

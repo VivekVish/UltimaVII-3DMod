@@ -1,0 +1,290 @@
+import {createCaveMap} from './atlas-caves.js';
+import {beeMouth} from './bee-cave.js';
+import {carpetMarker} from './carpet-marker.js';
+import {terfinStatement} from './journal-terfin.js';
+import {shrineSpeaker,golemName,dragonName,arcadionName,mageName} from './fire-isle.js';
+
+// A conversation is a usecode exchange, not a set of subtitles. Record
+// whole statements and only the replies that the game actually accepted.
+// This data travels inside the current save's notebook, never localStorage.
+const validPlace=p=>!!p&&Number.isInteger(p.x)&&Number.isInteger(p.y)&&
+  p.x>=0&&p.x<3072&&p.y>=0&&p.y<3072;
+export const samePoint=(a,b)=>a?.x===b?.x&&a?.y===b?.y&&a?.name===b?.name&&a?.npc===b?.npc;
+export const activeStep=quest=>quest?.steps.find(step=>!step.done);
+
+// The script sometimes puts the reaction on a line of its own, and
+// sometimes embeds it in the answer. Batlin recognizes the Cube and
+// leaves instead. Do not infer honesty from a mere mention of the Cube.
+export function cubeReaction(line){
+  return !line.reply&&(/\b(?:the|your) cube vibrates?\b/i.test(line.text)||
+    line.face===26&&line.text.includes('Thou hast the Cube!'));
+}
+
+// Use the identity learned in a two-way surface conversation. Portraits
+// also stand for apparitions, scripted interjections and unnamed strangers.
+export function knownSpeaker(talk,history){
+  if(talk.map!==0||talk.dungeon)return;
+  const npc=talk.lines[0]?.face;
+  if(!Number.isInteger(npc)||npc<1||npc>255)return;
+  const name=talk.lines.findLast(l=>l.face===npc&&!l.reply&&l.speaker!=='Stranger')?.speaker.replaceAll('_',' ');
+  if(!name||!/[A-Z]/.test(name[0])||name.length>32)return;
+  // An unsolicited update (e.g. Camille's appeal) can end before the
+  // player has a reply. Only reuse a contact established in this save.
+  if(!talk.lines.some(l=>l.reply)){
+    for(const prior of history??[]){
+      if(prior===talk||prior.lines[0]?.face!==npc)continue;
+      const met=knownSpeaker(prior);
+      if(met?.name===name)return met;
+    }
+    return;
+  }
+  return {npc,name};
+}
+
+export function locateSpeaker(speaker,guide){
+  if(!speaker)return;
+  const pos=guide(speaker.npc);
+  const point={...speaker,x:pos%4096,y:Math.floor(pos/4096)};
+  if(Number.isInteger(pos)&&validPlace(point))return point;
+}
+
+// Supply lists can name a building before we've met its occupant. Once
+// introduced, reuse the same moving pin as the conversation index.
+export function supplyDestination(talks,place,contact,guide){
+  for(let i=talks.length-1;i>=0;i--){
+    const speaker=knownSpeaker(talks[i]);
+    if(speaker?.name===contact)return locateSpeaker(speaker,guide)??place;
+  }
+  return place;
+}
+
+// A first visit still leads to a building. Within sight of the destination,
+// let the normal approach and talk controls follow the merchant in the room.
+// Never persist a new acquaintance or look up their remote schedule here.
+const suppliers=[
+  ['Rudyom',1638,1255,74],['Nystul',930,1177,24,40],['Mariah',2682,1546,153],
+  ['Castle Britannia',936,1169,23,40]
+];
+export function nearbySupplier(point,at){
+  if(!point||point.npc||at?.map!==0||at.dungeon||at.ship||at.vision||at.wizardEye)return;
+  const found=suppliers.find(([name,x,y])=>point.name===name&&point.x===x&&point.y===y);
+  // Both castle suppliers can be across the courtyard from their pin.
+  if(!found||Math.max(Math.abs(at.x-point.x),Math.abs(at.y-point.y))>(found[4]??20))return;
+  const npc=found[3],actor=at.actors?.find(o=>o.actor&&o.npc===npc);
+  if(actor&&!actor.party&&!actor.hostile&&!actor.hidden&&!actor.invisible&&actor.hp>0&&
+      Math.max(Math.abs(actor.x-point.x),Math.abs(actor.y-point.y))<=(found[4]??18))return npc;
+}
+
+// Spell vendors quote the regional price in the statement immediately
+// before the purchase decision. Skip to choice can hide that entire page.
+export function spellQuote(lines,face,answers){
+  if(!lines||answers.length!==2||!answers.includes('Yes')||!answers.includes('No'))return;
+  const question=lines.at(-1),price=lines.at(-2);
+  if(question?.face!==face||price?.face!==face||price?.reply||question?.reply||
+      !/^["“]?Agreeable\?["”]?$/.test(question.text))return;
+  const quote=/^["“]?The (.+?) spell will cost (\d+) gold\.["”]?$/.exec(price.text);
+  if(quote)return {name:quote[1],cost:Number(quote[2])};
+}
+
+// The engine pages through each of Batlin's alternatives separately.
+// Redisplay the original statements together only while awaiting that reply.
+export function decisionPrompt(lines,face,answers,tail){
+  if(!lines?.length||!tail||answers.length!==2)return;
+  const last=lines.at(-1);
+  if(last.reply||last.face!==face)return;
+  // A yes/no prompt can start on an earlier subtitle page, including
+  // a companion's whispered warning in the middle of another NPC's sermon.
+  if(answers.includes('Yes')&&answers.includes('No')&&last.text!==tail&&
+    last.text.endsWith(' '+tail))return last.text;
+  if(face!==26||!answers.some(a=>a.startsWith('A:'))||
+      !answers.some(a=>a.startsWith('B:'))||last.text!==tail)return;
+  const parts=[];
+  for(let i=lines.length-1;i>=0&&parts.length<8;i--){
+    const line=lines[i];
+    if(line.reply||line.face!==face)return;
+    parts.unshift(line.text);
+    if(/^["“]?Question (One|Two|Three|Four|Five|Six|Seven|Eight):/.test(line.text)){
+      if(parts.at(-2)?.startsWith('A:')&&tail.startsWith('B:'))
+        return [parts.slice(0,-2).join(' '),...parts.slice(-2)].join('\n');
+      return;
+    }
+  }
+}
+
+function encode(record){
+  const bytes=new TextEncoder().encode(JSON.stringify(record));
+  if(bytes.toBase64)return bytes.toBase64();
+  let raw='';
+  for(let start=0;start<bytes.length;start+=16384)
+    raw+=String.fromCharCode(...bytes.subarray(start,start+16384));
+  return btoa(raw);
+}
+function decode(data){
+  const bytes=Uint8Array.fromBase64?Uint8Array.fromBase64(data):Uint8Array.from(atob(data),c=>c.charCodeAt(0));
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+const empty=()=>({version:1,talks:[],track:null,point:null,documents:[],leftItems:{}});
+const trackedItems=[797,693,642,'plans','folded',955,'locket',749,815,730,286,636];
+// Use the source item from book_mode. Carried and unopened papers, and
+// lookalikes with a different quality, must not grant the same discovery.
+const validDocument=d=>Array.isArray(d)&&d.length===3&&([642,797].includes(d[0])||
+  d[0]===715&&d[1]===0&&d[2]===3)&&
+  d.every(Number.isInteger)&&d[1]>=0&&d[1]<64&&d[2]>=0&&d[2]<256;
+// 0495 uses three separate face IDs for a single actor. The first
+// meeting flag is set even if nobody has introduced the brothers.
+export function hydraSpeaker(face,talks){
+  if(![280,281,282].includes(face))return;
+  const known=talks.some(t=>t.lines.some(l=>l.face===280&&!l.reply&&l.text.includes('My name is Shandu')));
+  return (known?['Shandu','Shanda','Shando']:['Hydra · Left','Hydra · Centre','Hydra · Right'])[face-280];
+}
+// Lord British's equipment offer in 0x417 does not set a global flag.
+const royalGrant=line=>line.face===23&&!line.reply&&
+  /^["“]?Thou art welcome to any of mine equipment\. I keep it in a locked storeroom here in the castle\. Thou wilt find the key in my study\./.test(line.text);
+export function createChronicle(engine,clean){
+  const caves=createCaveMap(),carpet=carpetMarker(engine);
+  let record=empty(),active=null,restored=true;
+  // The engine calls this only after a successful drop, placement or
+  // transfer into a world container. Keep coordinates, never object IDs.
+  engine.fpLeftItem=(shape,x,y,z,map,dungeon,stored,quality,frame)=>{
+    if(shape===955&&frame===2)shape='locket';
+    // Keep the existing 797 key for contracts in older saves. The
+    // ship plans and the folded note can be left in separate places.
+    if(shape===797&&quality!=null){
+      if(quality===11)shape='plans';
+      else if(quality===10)shape='folded';
+      else if(quality!==3)return;
+    }
+    if(!trackedItems.includes(shape)||!validPlace({x,y})||!Number.isInteger(z)||z<0||z>255||
+      !Number.isInteger(map)||map<0||map>255||![0,1].includes(dungeon)||![0,1].includes(stored))return;
+    record.leftItems[shape]={x,y,z,map,dungeon,stored};
+  };
+  engine.fpRoyalGift=false;
+  engine.fpHeardIskander=()=>record.talks.some(t=>t.lines.some(line=>line.face===107&&
+    !line.reply&&line.text.includes('I killed Kalideth in self-defense')));
+  engine.fpReadChronicle=encoded=>{
+    active=null;
+    restored=true;
+    record=empty();
+    caves.load();
+    carpet.load();
+    engine.fpRoyalGift=false;
+    if(!encoded)return;
+    try{
+      const saved=decode(encoded);
+      if(saved?.version!==1||!Array.isArray(saved.talks))return;
+      record.talks=saved.talks.filter(t=>validPlace(t)&&Array.isArray(t.lines)&&t.lines.length&&
+        t.lines.every(line=>typeof line?.text==='string'&&typeof line.speaker==='string'));
+      engine.fpRoyalGift=record.talks.some(t=>t.lines.some(royalGrant));
+      if(Array.isArray(saved.documents))record.documents=saved.documents.filter(validDocument);
+      if(typeof saved.workshop==='boolean')record.workshop=saved.workshop;
+      if(Array.isArray(saved.visits))record.visits=[220,226,240].filter(id=>saved.visits.includes(id));
+      if(Array.isArray(saved.sawmill))
+        record.sawmill=['north','south'].filter(side=>saved.sawmill.includes(side));
+      for(const shape of trackedItems){
+        const spot=saved.leftItems?.[shape];
+        if(spot)engine.fpLeftItem(shape,spot.x,spot.y,spot.z,spot.map,spot.dungeon,spot.stored);
+      }
+      if(record.leftItems[730]&&saved.leftItems[730].cradled===true)record.leftItems[730].cradled=true;
+      if(typeof saved.track==='string')record.track=saved.track;
+      if(validPlace(saved.point)&&typeof saved.point.name==='string'){
+        const {name,x,y,npc}=saved.point;
+        record.point={name,x,y};
+        if(!record.track&&npc&&record.talks.some(t=>{
+          const speaker=knownSpeaker(t);
+          return speaker?.npc===npc&&speaker.name===name;
+        }))record.point.npc=npc;
+      }
+      caves.load(saved.caves);
+      carpet.load(saved.carpet);
+    }catch{/* Missing or malformed optional history must never block a game load. */}
+  };
+  engine.fpWriteChronicle=()=>encode({...record,caves:caves.save(),carpet:carpet.save()});
+  engine.fpStatement=(face,name,words,day,hour,minute,x,y,map,dungeon)=>{
+    const text=terfinStatement(face,clean(words),engine);
+    if(!text)return;
+    if(!active){
+      active={day,hour,minute,x,y,map,dungeon,lines:[]};
+      record.talks.push(active);
+    }
+    const speaker=face===277||face===296?'The Guardian':shrineSpeaker(face,engine.fpPortraitFrame)?.name||
+      golemName(face,engine)||dragonName(face,engine)||arcadionName(face,engine)||mageName(face,engine)||
+      hydraSpeaker(face,record.talks)||clean(name)?.replaceAll('_',' ')||'Stranger';
+    const line={face,speaker,text};
+    active.lines.push(line);
+    if(royalGrant(line))engine.fpRoyalGift=true;
+  };
+  engine.fpReplyAccepted=words=>{
+    const text=clean(words);
+    if(active&&text)active.lines.push({reply:true,speaker:'You',text});
+  };
+  engine.fpConversationEnded=()=>{active=null;};
+  const read=(shape,frame=-1,quality=-1)=>record.documents.some(([s,f,q])=>
+    shape===s&&(frame===-1||frame===f)&&(quality===-1||quality===q));
+  return {
+    caves,carpet,
+    read,
+    decisionPrompt:(face,answers,tail)=>decisionPrompt(active?.lines,face,answers,tail),
+    spellQuote:(face,answers)=>spellQuote(active?.lines,face,answers),
+    openedDocument(shape,frame,quality){
+      const item=[shape,frame,quality];
+      if(validDocument(item)&&!read(...item))record.documents.push(item);
+    },
+    get talks(){return record.talks;},
+    get leftItems(){return record.leftItems;},
+    get visits(){return record.visits??[];},
+    witness(id){
+      record.visits??=[];
+      if(!record.visits.includes(id))record.visits.push(id);
+    },
+    get sawmill(){return record.sawmill??[];},
+    examinedVictim(side){
+      if(side!=='north'&&side!=='south')return;
+      record.sawmill??=[];
+      if(!record.sawmill.includes(side))record.sawmill.push(side);
+    },
+    workshop(ready,at){
+      // 06c1 sets up the scene as far away as the road south of town.
+      // Remember an actual visit separately from that script trigger.
+      if(!ready){record.workshop=false;return false;}
+      if(!at||at.vision||at.wizardEye)return !!record.workshop;
+      const local=at.map===0&&!at.dungeon&&!at.ship;
+      if(local&&at.z===0&&at.x>2215&&at.x<2239&&at.y>=1905&&at.y<1919)
+        record.workshop=true;
+      // Earlier journals recorded only the script flag. Keep a completed
+      // visit for someone already far away when loading an older save.
+      if(record.workshop===undefined)
+        record.workshop=!local||Math.max(Math.abs(at.x-2230),Math.abs(at.y-1910))>48;
+      return record.workshop;
+    },
+    get track(){return record.track;},
+    get point(){return record.point;},
+    choose(track,point){
+      record.track=track||null;
+      record.point=point?{name:point.name,x:point.x,y:point.y}:null;
+      if(!track&&point?.npc)record.point.npc=point.npc;
+    },
+    takeRestore(){
+      const fresh=restored;
+      restored=false;
+      return fresh;
+    }
+  };
+}
+
+export function participants(talk){
+  // The first page may still say 'peasant' when an introduction changes
+  // the speaker's display name. Keep the last known name for the index.
+  const names=new Map();
+  for(const {face,speaker,reply} of talk.lines)
+    if(!reply&&(!names.has(face)||speaker!=='Stranger'))names.set(face,speaker);
+  return [...new Set(names.values())].join(' & ');
+}
+
+export function conversationDestination(talk){
+  // Taylor (usecode 4f2) mentions the honey before giving directions.
+  // Only his actual answer reveals the surface entrance in this exchange.
+  if(talk.lines.some(line=>line.face===242&&!line.reply&&
+    /^["“]?Bee Cave is located to the southwest of the Abbey\./.test(line.text)))
+    return {...beeMouth};
+  return null;
+}

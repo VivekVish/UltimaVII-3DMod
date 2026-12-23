@@ -1,0 +1,41 @@
+#autosave{color:var(--ivory);background:var(--ink);border:1px solid var(--line);font:inherit;width:48%;padding:.35em}
+#checkpoint{
+  position:absolute;left:3vw;top:3vh;display:flex;align-items:center;gap:.55em;color:#ecd4a2;
+  padding:.2em 1.4em .2em .6em;background:linear-gradient(90deg,#091119b8,#09111988 75%,transparent);
+  font:small-caps clamp(15px,1.4vw,21px) Georgia,serif;letter-spacing:.06em;
+}
+#checkpoint svg{width:1.7em;filter:drop-shadow(0 1px 4px #000)}
+#checkpoint[data-mode=writing] svg{animation:save-turn 3.5s linear infinite}
+#checkpoint[data-mode=done]{animation:save-fade 2.1s both}
+#checkpoint[data-mode=error]{color:#ffceac}
+@keyframes save-turn{to{transform:rotate(1turn)}}
+@keyframes save-fade{0%,65%{opacity:1}100%{opacity:0}}
+#recovery{
+  position:absolute;inset:0;z-index:3;pointer-events:none;
+  background:radial-gradient(ellipse 80% 62% at 50% 45%,transparent 15%,#25080a8c 67%,#0f0507fa);
+  color:#ffe3bc;text-align:center;display:grid;align-items:end;
+}
+#recovery[data-stage=fallen]{
+  background:radial-gradient(ellipse 81% 60% at 50% 44%,#0a081324,#08080cd9 74%,#040508 99%);
+}
+body:has(#recovery[data-stage=fallen]:not([hidden])) #world{filter:saturate(.16) brightness(.73)}
+#recovery[data-stage=returning]{background:radial-gradient(ellipse,transparent 40%,#321f106b 78%,#0f1319b5)}
+#recovery>div{
+  min-width:0;padding:9vh 3vw 13vh;
+  background:linear-gradient(transparent,#05090cbf 52%,#05090ce6);
+}
+#recovery strong{
+  display:flex;align-items:center;justify-content:center;gap:.6em;
+  font:normal small-caps clamp(26px,4.4vh,57px) Georgia,serif;letter-spacing:.085em;
+}
+#recovery strong:before,#recovery strong:after{
+  content:"";width:min(20vw,6em);height:1px;background:linear-gradient(90deg,transparent,#bd9562);
+}
+#recovery strong:after{transform:rotate(180deg)}
+#recovery span{font:clamp(15px,2vh,22px) Georgia,serif;color:#e2d8be;letter-spacing:.03em}
+#recovery span:not(:empty){display:block;margin-top:.75em}
+#recovery[data-stage=down] span{white-space:pre-line;line-height:1.55;text-wrap:balance}
+#hud:has(#recovery:not([hidden]))>:not(#recovery,#speech),#hud.cinematic #checkpoint{visibility:hidden}
+#saves .save-row.automatic .save-thumb{border-color:#71aaae}
+.save-facts .save-reason{color:#acd9d3}
+@media(prefers-reduced-motion:reduce){#checkpoint[data-mode=writing] svg{animation:none}}

@@ -1,0 +1,232 @@
+// The dungeon rat (523) has a low, grey-brown body, a pale muzzle and a
+// long, bare tail. Shapes 478 and 521 have their own proportions.
+import * as T from 'three'
+import {legSolver,stepFoot} from './people-stance.js'
+
+const {sin,cos,PI,abs,max}=Math
+const {clamp,damp,lerp}=T.MathUtils
+const sides=[-1,1]
+const umber=0x59423b,agouti=0x816559,fawn=0xb99981,cream=0xddc5a4
+const rose=0xc48177,ear=0x9a645e,tail=0xad7a69,jet=0x180f11
+
+// Fine bands of agouti fur run back from the nose. Thin out the strands
+// in the distance and leave the ears, eyes, feet and whiskers bare.
+function coat(geometry,fur){
+  const mask=new T.BufferAttribute(new Float32Array(geometry.attributes.position.count),1)
+  for(const [start,end] of fur)mask.array.fill(1,start,end)
+  geometry.setAttribute('coat',mask)
+  const m=new T.MeshStandardMaterial({vertexColors:true,roughness:.73})
+  m.onBeforeCompile=s=>{
+    const varying='varying float guardHair;varying vec3 furPoint;\n'
+    s.vertexShader=varying+'attribute float coat;\n'+s.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nguardHair=coat;furPoint=position;')
+    s.fragmentShader=varying+`
+      float fleck(vec2 p){
+        vec3 q=fract(p.xyy*vec3(.1043,.1031,.0987));
+        q+=dot(q,q.yzx+31.87);
+        return fract((q.x+q.y)*q.z);
+      }
+      float mottled(vec2 xy){
+        vec2 p=floor(xy),a=fract(xy);
+        a=a*a*(3.-2.*a);
+        return mix(mix(fleck(p),fleck(p+vec2(1.,0.)),a.x),
+            mix(fleck(p+vec2(0.,1.)),fleck(p+1.),a.x),a.y);
+      }
+    `+s.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      vec3 p=furPoint;
+      float curl=mottled(vec2(89.*p.z+43.*p.y,102.*abs(p.x)-71.*p.y));
+      float u=(abs(p.x)+p.y*.93)+.069*p.z+.003*curl;
+      float strand=mottled(vec2(1268.*u,146.*p.z+126.*p.y));
+      float crossFur=mottled(vec2(1425.*(p.x-p.y*.75),156.*p.z+173.*p.x));
+      float visible=1.-smoothstep(.52,3.2,1242.*length(fwidth(p)));
+      float streak=(.81*strand+.57*crossFur-.69)*visible+.43*(curl-.53);
+      float bands=sin(1518.*p.z+42.*p.x)*(1.-smoothstep(.48,3.,1518.*fwidth(p.z)));
+      diffuseColor.rgb*=1.+guardHair*streak+.19*bands*step(p.z,-.255)*(1.-guardHair);
+      float eye=(1.-guardHair)*step(vColor.r,.013);
+    `).replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      roughnessFactor=mix(.53+.24*guardHair,.16,eye);
+    `)
+  }
+  return m
+}
+
+function face(r,body,fur){
+  const head=r.bone(body,0,195,126),start=r.count
+  r.path(agouti,[[0,193,112,71],[0,211,162,91],[0,217,213,89],
+    [0,199,254,73],[0,177,302,52],[0,171,348,26]],16,.96)
+  r.path(cream,[[0,165,148,52],[0,157,227,66],[0,155,278,52],[0,155,333,22]],14,.66)
+  for(const s of sides){
+    r.path(fawn,[[s*39,227,148,41],[s*55,189,200,46],[s*58,176,242,36],
+      [s*48,173,272,28],[s*21,154,325,18]],11)
+    r.path(umber,[[s*67,220,206,22],[s*61,222,246,23],[s*42,216,279,16]],10)
+  }
+  fur.push([start,r.count])
+  const ears=[],cheeks=[]
+  for(const s of sides){
+    r.bind(head)
+    r.oval(jet,s*64,225,260,19,20,21,14)
+    r.oval(0xfff7e3,s*71,232,277,4,4,3,8)
+    r.oval(0x986754,s*75,217,273,2,3,2,6)
+    // The outer ear is a cupped disk with a rolled helix and inner ridge.
+    const pinna=r.bone(head,s*68,259,162)
+    ears.push({s,pinna})
+    r.path(ear,[[s*82,286,133,24],[s*91,289,144,53],
+      [s*94,294,160,61],[s*97,294,166,52]],16,1.08)
+    r.oval(rose,s*97,295,165,52,53,12,16)
+    r.oval(0x91524e,s*98,286,174,31,33,7,14)
+    const rim=[]
+    for(let j=0;j<=16;j++){
+      const a=2*PI*j/16
+      rim.push([s*(98+53*cos(a)),296+55*sin(a),167+7*cos(a),8+1.6*sin(a)])
+    }
+    r.path(fawn,rim,7)
+    r.path(rose,[[s*102,244,184,11],[s*118,268,187,8],
+      [s*120,293,189,5],[s*109,322,184,1]],7)
+    const cheek=r.bone(head,s*28,163,313)
+    cheeks.push({s,cheek})
+    r.oval(cream,s*26,165,319,33,28,34,12)
+    for(let i=0;i<6;i++){
+      const y=153+i*5,z=322+3*(i%3),end=z+67-i*26
+      r.path(i%2?cream:0x816e58,[[s*46,y,z,1.6],[s*88,y+3,z+12,1.4],
+        [s*137,y+3*i-11,lerp(z,end,.42),1],[s*(165+i*7),y+7*i-33,end,.28]],4)
+    }
+  }
+  const nose=r.bone(head,0,178,341)
+  r.oval(rose,0,179,355,25,17,14,12)
+  for(const s of sides){
+    r.oval(0x5f3536,s*12,182,366,5,4,4,7)
+    r.path(0xe7c489,[[s*7,154,349,8],[s*8,134,345,7],[s*7,119,340,6]],7,.53)
+  }
+  const jaw=r.bone(head,0,143,249)
+  r.oval(0x563731,0,135,277,39,29,41,12)
+  r.oval(ear,0,131,296,31,14,47,10)
+  r.path(fawn,[[0,128,239,39],[0,119,288,33],[0,131,330,19]],11,.57)
+  return {head,ears,cheeks,nose,jaw}
+}
+
+function paw(r,root,s,f,fur){
+  const large=f<0,start=r.count
+  const thigh=r.bone(root,0,0,0)
+  r.path(large?agouti:umber,[[0,39,0,29],[0,-6,0,large?66:41],
+    [s*8,-53,0,large?59:35],[0,-101,0,large?37:26],[0,-114,0,21]],12)
+  if(large)r.oval(agouti,s*41,-39,2,33,54,38,12)
+  const shin=r.bone(root,0,0,0)
+  r.path(fawn,[[0,8,0,18],[0,-14,0,large?35:24],[0,-71,0,16],[0,-85,0,12]],10)
+  fur.push([start,r.count])
+  r.path(rose,[[0,-65,0,16],[0,-97,0,12],[0,-121,0,14]],9)
+  const foot=r.bone(root,0,0,0)
+  r.oval(tail,0,21,16,24,19,38,12)
+  for(let i=0;i<4;i++){
+    const x=(i-1.5)*14,z=69-abs(i-1.5)*9
+    r.path(rose,[[x*.64,24,22,8],[x,16,42,7],[x*1.21,10,z,6]],7)
+    r.path(cream,[[x*1.21,9,z,5],[x*1.3,8,z+9,3],[x*1.29,3,z+14,1]],6)
+  }
+  const rest=new T.Vector3(s*(large ? .114 : .083),0,f*.151)
+  return {s,f,thigh,shin,foot,rest,anchor:rest.clone(),swing:0,
+    hip:new T.Vector3(s*(large ? .074 : .059),large ? .006 : -.01,.111*f),
+    sole:{x:0,y:0,z:0,ground:0}}
+}
+
+// A single curved tail rather than disconnected cylinders. Blend between
+// adjacent bones at each ring, including along the taper into the tip.
+function whip(r,body){
+  const p=[[0,176,-172,24],[0,151,-240,19],[0,92,-276,15],[0,44,-320,13],
+    [0,26,-389,11],[0,24,-456,9],[0,21,-517,7],[0,19,-573,5],[0,17,-624,2]]
+  const bones=[]
+  for(const point of p)bones.push(r.bone(bones.at(-1)??body,...point.slice(0,3)))
+  const start=r.count
+  const curve=new T.CatmullRomCurve3(p.map(point=>new T.Vector3(...point)))
+  r.path(tail,curve.getPoints(32).map((v,j)=>{
+    const i=minIndex(j)
+    return [...v.toArray(),lerp(p[i][3],p[i+1][3],j/4-i)]
+  }),8)
+  function minIndex(j){return Math.min(7,Math.floor(j/4))}
+  function bind({skinWeight,skinIndex}){
+    for(let j=0;j<=32;j++){
+      const i=minIndex(j),w=j/4-i
+      for(let k=start+j*8;k<start+(j+1)*8;k++){
+        skinWeight.setXY(k,1-w,w)
+        skinIndex.setXY(k,bones[i].userData.index,bones[i+1].userData.index)
+      }
+    }
+  }
+  return {bones,bind}
+}
+
+export function createRat(r,obj){
+  const model=new T.Group(),root=r.bone(null,0,0,0),body=r.bone(root,0,192,0)
+  model.name='Rat'
+  r.path(agouti,[[0,191,-235,26],[0,194,-219,63],[0,197,-188,94],[0,199,-150,111],
+    [0,197,-112,117],[0,191,-26,111],[0,183,65,94],[0,178,135,78],[0,192,191,50]],20,1.13)
+  r.path(fawn,[[0,137,-166,55],[0,134,-89,87],[0,133,22,81],
+    [0,139,88,73],[0,148,155,56]],14,.72)
+  const fur=[[0,r.count]],{head,ears,cheeks,nose,jaw}=face(r,body,fur)
+  const legs=sides.flatMap(s=>sides.map(f=>paw(r,root,s,f,fur))),flow=whip(r,body)
+  const mesh=r.finish({padding:.37})
+  flow.bind(mesh.geometry.attributes)
+  mesh.material=coat(mesh.geometry,fur)
+  model.add(mesh)
+  model.userData.soles=legs.map(l=>l.sole)
+  model.userData.dispose=()=>{mesh.skeleton.dispose();mesh.geometry.dispose();mesh.material.dispose()}
+  const solve=legSolver(),hip=new T.Vector3(),ankle=new T.Vector3()
+  const seed=(obj.id??0)%19
+  let last,yaw,phase=.25,pace=0,watch=0
+  model.userData.animate=(time,walking,speaking,frame,framed,context)=>{
+    const move=context?.move,angle=move?.yaw??0,actor=context?.actor??obj
+    const dt=clamp(time-(last??time),0,.1),turn=move?.warp?0:angle-(yaw??angle)
+    last=time;yaw=angle
+    const down=obj.remains||actor.hp<=0||actor.asleep?1:0,live=1-down
+    const travel=move?.warp?0:move?.travel??(walking?dt*1.94:0)
+    const stride=.392,distance=travel+.174*abs(Math.atan2(sin(turn),cos(turn)))
+    phase=move?.warp ? .25 : (phase+distance/stride)%1
+    pace=move?.warp?0:damp(pace,distance>.0001?1:0,21,dt)
+    const {wind=0,thrust=0,flinch=0}=context?.battle??{}
+    const brace=wind*live,bite=thrust*live,pain=flinch*live
+    const roll=sin(phase*PI*2)*pace*live,t=time+seed
+    const sniff=sin(26*t)*live,breath=sin(5.32*t)*live
+    const focus=(context?.distance??12)<5?clamp(context.watch??0,-.62,.62):0
+    watch=damp(watch,focus,9,dt)
+    root.scale.set(1-.27*down,1-.68*down,1-.38*down)
+    root.position.y=.022*down
+    body.position.set(.006*roll,.192+.004*breath+.012*roll*roll+.013*brace-.051*down,
+      -.035*brace+.071*bite-.048*pain)
+    body.rotation.set(-.031*breath-.38*brace+.14*bite-.21*pain,.052*roll,.061*roll+.18*pain+1.29*down)
+    head.rotation.set(.053*breath+.026*sniff-.03*brace-.115*bite-.31*pain+.31*down,
+      (.117*sin(t*2.92)+watch*.72)*live,.077*sin(t*4.2)*live)
+    jaw.rotation.x=.048+.049*sniff+.38*brace+.21*bite+.084*down
+    nose.position.y=.006+.004*sniff
+    for(const {s,pinna} of ears){
+      const twitch=max(0,sin(t*3.73+s))**18*live
+      pinna.rotation.set(-.32-.41*twitch-.58*brace-.43*bite-.79*down,
+        s*(.44+.37*twitch+.12*breath),-s*(.27+.11*sniff))
+    }
+    for(const {s,cheek} of cheeks)cheek.rotation.y=s*(.134*sniff+.37*bite+.73*down)
+    flow.bones[0].position.y=-.016-.172*Math.tan(body.rotation.x)
+    for(const [i,bone] of flow.bones.entries()){
+      // Counter the body's pitching and rolling at the root to keep the
+      // flexible tip close to the floor during lunges and turns.
+      bone.rotation.set(i===0 ? -body.rotation.x : 0,
+        (.133*sin(t*4.11-i*.83)+.085*roll+.114*sin(i*.97))*live+.419*down,
+        i===0 ? -body.rotation.z : 0,'ZXY')
+    }
+    model.userData.eyeHeight=.225+.076*brace-.028*bite-.158*down
+    for(const leg of legs){
+      const {s,f,sole,foot}=leg
+      const p=(phase+(s*f>0 ? .5 : 0))%1
+      const arc=stepFoot(leg,p,pace,dt,move,turn,travel,distance,stride)*live
+      foot.position.x=lerp(foot.position.x,.15+.03*s,down)
+      foot.position.z=lerp(foot.position.z,.11*f,down)
+      foot.position.y=.045*arc+(f>0 ? .072*brace+.029*bite : 0)
+      foot.rotation.y=.179*s+1.34*down
+      sole.x=foot.position.x;sole.y=foot.position.y;sole.z=foot.position.z
+      hip.copy(leg.hip).applyQuaternion(body.quaternion).add(body.position)
+      hip.y=max(hip.y,.079)
+      ankle.copy(foot.position);ankle.y+=.032
+      solve(leg,hip,ankle,.114,.121,s*.43,-f,.074)
+    }
+  }
+  model.userData.animate(0,false,0,obj.frame)
+  return model
+}

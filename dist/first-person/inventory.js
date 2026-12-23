@@ -1,0 +1,706 @@
+import {thumbnail,modeled} from './inventory-art.js';
+import {inspect} from './inspection.js';
+import {fitting} from './fitting.js';
+import {relicName,wispWhistle,honorFlag,bettingMarker,goldLocket} from './relics.js';
+import {silverleafContract} from './forest-items.js';
+import {bondAction} from './forge-trial.js';
+import {conditions, foodValue} from './party-state.js';
+import {damageTypeName} from './combat.js';
+
+// Ready positions are Exult's Ready_type_Exult indices. Empty positions are
+// drop targets, never a limit on the number of items the Avatar can carry.
+const slots = [
+  ['Head', 'M5 18V10a7 7 0 0 1 14 0v8l-4 2v-7l3-2H6l3 2v7z M12 11v5'],
+  ['Backpack', 'M9 6V4q3-3 6 0v2 M5 10q0-5 7-5t7 5v9q0 2-2 2H7q-2 0-2-2z M5 10q7 4 14 0 M12 11v3 M8 18h8'],
+  ['Belt', 'M3 8q9-4 18 0v8q-9 4-18 0z M3 11l6 1v4l-6-1m18-4-6 1v4l6-1 M9 11h6v6H9z M12 14h3'],
+  ['Left hand', 'M5 21l5-5m-6-3 7 7m-5-5L16 5l5-2-2 5L9 18'],
+  ['Left ring', 'M6 9a8 8 0 1 0 12 0 M12 11 7 6l2-3h6l2 3z M7 6h10'],
+  ['Legs', 'M6 3h12l2 17h-5l-3-10-3 10H4z M6 6h12'],
+  ['Feet', 'M6 4h10l-2 9 6 3v4H5v-5l2-2z M6 7h9 M5 17h14'],
+  ['Right ring', 'M6 9a8 8 0 1 0 12 0 M12 11 7 6l2-3h6l2 3z M7 6h10'],
+  ['Right hand', 'M4 6l8-3 8 3v5q0 6-8 10-8-4-8-10z M12 3v18 M4 10h16'],
+  ['Torso', 'M4 6l5-3q3 6 6 0l5 3-3 5v9l-5 1-5-1v-9z M7 16h10 M4 6v5h3m13-5v5h-3'],
+  ['Neck', 'M4 4q1 7 8 9 7-2 8-9 M12 13l-3 4 3 4 3-4z'],
+  ['Quiver', 'M8 9l7 3-4 9-6-2z M10 9l2-5 3-1-1 3-2 1 M13 11l3-5 3-1-1 3-2 1 M7 12l6 3'],
+  ['Back gear', 'M5 2l14 19 M3 9l6-5 2 3-6 5z M12 2q6-1 8 3l-6 5-3-3z'],
+  ['Back shield', 'M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0 M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M3 12h6m6 0h6 M12 3v6m0 6v6'],
+  ['Ears', 'M7 4a2 2 0 1 0 .01 0 M7 8l-3 8 3 4 3-4z M17 4a2 2 0 1 0 .01 0 M17 8l-3 8 3 4 3-4z'],
+  ['Cloak', 'M8 7q1-5 4-5t4 5l5 13-6-1-3 2-3-2-6 1z M8 7l4 3 4-3 M12 10l-3 9m3-9 3 9'],
+  ['Gloves', 'M8 21v-4l-5-6 2-2 3 3V5q1-2 3 0v5-7q1-2 3 0v7-5q2-2 3 0v6-4q2-2 3 0v5l-3 5v4z M8 17h9']
+];
+const layout = [14,0,10,15, 3,9,16,8, 4,5,6,7, 1,12,2,13,11];
+// Keep the compact grid's reading order on small screens. On desktop,
+// place the worn items either side of the wearer and packs underneath.
+const around = [[0,9,16,3,4,5],[14,10,15,8,7,6],[1,12,2,13,11]];
+const weight = tenths => (tenths / 10).toFixed(1);
+const capitalize = text => text.charAt(0).toUpperCase() + text.slice(1);
+const label = item => {
+  // Localized names can already include a stack count.
+  const n = item.quantity + ' ', name = relicName(item);
+  return capitalize((item.quantity > 1 && name.startsWith(n)
+    ? name.slice(n.length) : name) || 'Unknown item');
+};
+const icon = path => '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round" stroke-linecap="round"><path d="' + path + '"/></svg>';
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+function sprite(item, palette) {
+  const model = thumbnail(item);
+  if (model) return model;
+  if (!item.pixels) return el('span', 'inv-missing', label(item)[0]);
+  const canvas = el('canvas');
+  canvas.setAttribute('aria-hidden', 'true');
+  canvas.width = item.width;
+  canvas.height = item.height;
+  const ctx = canvas.getContext('2d');
+  const image = ctx.createImageData(item.width, item.height);
+  for (let i = 0; i < item.pixels.length; i += 2) {
+    const index = parseInt(item.pixels.slice(i, i + 2), 16);
+    if (index === 255) continue;
+    const p = index * 3, offset = i * 2;
+    image.data[offset] = palette[p];
+    image.data[offset + 1] = palette[p + 1];
+    image.data[offset + 2] = palette[p + 2];
+    image.data[offset + 3] = 255;
+  }
+  ctx.putImageData(image, 0, 0);
+  return canvas;
+}
+
+// Surface every possession, including loose items carried without a backpack.
+// Bags are real objects. Keep the full path and don't add their weight twice.
+function possessions(items, path = '') {
+  const rows = [];
+  for (const item of items) {
+    const name = label(item);
+    const equipped = !path && !!slots[item.slot];
+    const displaySlot = item.occupiedSlots ? (item.wearSlot ?? item.slot) : item.slot;
+    rows.push({item, name, equipped, displaySlot, location: path || (equipped ? 'Equipped · ' + slots[displaySlot][0] : 'Carried')});
+    if (item.contents) {
+      rows.push(...possessions(item.contents, path ? path + ' › ' + name : name));
+    }
+  }
+  return rows;
+}
+
+export {el, icon, label, possessions, weight, sprite};
+
+// The engine reports the actual target plus any blocked slots. Only
+// compare with equipped items of the current wearer, never bag contents
+// or a corpse's equipment. These are base attributes, before combat rolls.
+export function compareGear(item,worn) {
+  if (!item.swapSlots?.length || item.keyId || item.shape===641) return;
+  const replaced=worn.filter(i=>i.id!==item.id && item.swapSlots.includes(i.slot));
+  if (!replaced.length) return;
+  const armour=replaced.reduce((total,i)=>total+(i.armour||0),0);
+  const primary=replaced.find(i=>i.slot===item.swapSlots[0]);
+  return {replaced,armour,damage:primary?.damage||0};
+}
+
+function properties(item, comparison) {
+  const stats = el('dl', 'inv-props');
+  const add = (name, value, previous) => {
+    const cell=el('dd','',value);
+    if (previous != null && value !== previous) {
+      const delta=value-previous;
+      const change=el('span','inv-change '+(delta>0?'gain':'loss'),(delta>0?'+':'')+delta);
+      change.title='Equipped · '+previous;
+      cell.append(' ',change);
+    }
+    stats.append(el('dt','',name),cell);
+  };
+  if (item.damage || comparison?.damage) add('Base damage', item.damage||0, comparison?.damage);
+  const type=damageTypeName(item.damageType);
+  if (type) add('Damage type',type);
+  if (item.reach) add('Melee reach',item.reach+(item.reach===1?' tile':' tiles'));
+  if (item.armour || comparison?.armour) add('Armour', item.armour||0, comparison?.armour);
+  if (foodValue(item)) add('Food', '+'+foodValue(item));
+  if (item.contents) add('Inside', item.contents.length);
+  add('Quantity', item.quantity);
+  add(item.contents?.length || item.quantity > 1 ? 'Total weight' : 'Weight', weight(item.weight) + ' st');
+  return stats;
+}
+
+function itemStats(row) {
+  const info=[properties(row.item,row.comparison)];
+  if(row.comparison)info.push(el('span','inv-compare','Replaces '+row.comparison.replaced.map(label).join(' + ')));
+  return info;
+}
+
+// One preview per modal. Keep it outside both scrolling grids, and off the
+// pointer so it can't intercept clicks, drag gestures, or a second hover.
+export function itemTiles(dialog, busy) {
+  const tip = el('div', 'inv-tip');
+  tip.id = 'item-preview';
+  tip.setAttribute('role', 'tooltip');
+  let anchor, viewer;
+  function examine(row) {
+    if (!row || busy() || viewer?.open || !modeled(row.item)) return;
+    hide();
+    viewer=inspect(dialog,row,itemStats(row));
+  }
+  function art(row,palette,compact=false) {
+    const image=sprite(row.item,palette);
+    const active=image.classList.contains('inv-model');
+    const node=el(active?'button':'div',compact?'inv-glance':'inv-art');
+    node.append(image);
+    if(active) {
+      node.setAttribute('aria-label','Inspect in 3D');
+      node.title='Inspect '+row.name+' · F';
+      node.insertAdjacentHTML('beforeend',icon('M10 3a7 7 0 1 0 0 14a7 7 0 1 0 0-14M15 15l6 6M7 10h6M10 7v6'));
+      node.onclick=()=>examine(row);
+    }
+    return node;
+  }
+  function hide() {
+    anchor?.removeAttribute('aria-describedby');
+    anchor = null;
+    tip.remove();
+  }
+  function preview(row) {
+    hide();
+    const {item, name, location, tile} = row;
+    anchor = tile;
+    tip.replaceChildren(el('strong', '', name), el('span', 'inv-location', location), ...itemStats(row));
+    if (item.keyId || item.shape === 641) tip.append(el('span', 'inv-note', 'Opens matching locks automatically.'));
+    if (item.theft) tip.append(el('span', 'inv-warning', 'Taking this counts as theft.'));
+    if (modeled(item))tip.append(el('span','inv-examine','Right-click to inspect'));
+    dialog.append(tip);
+    tile.setAttribute('aria-describedby', tip.id);
+    const box = tile.getBoundingClientRect();
+    const {width, height} = tip.getBoundingClientRect();
+    const x = Math.max(8, Math.min(box.left, innerWidth - width - 8));
+    // Keep a clue above the grid readable while comparing possible items.
+    const hint=dialog.querySelector('.plaque-verse');
+    const above=hint?hint.getBoundingClientRect().bottom:0;
+    const y = box.top >= above + height + 18 || box.bottom + height + 18 > innerHeight
+      ? box.top - height - 10 : box.bottom + 10;
+    tip.style.left = Math.round(x) + 'px';
+    tip.style.top = Math.max(8, Math.min(Math.round(y), innerHeight - height - 8)) + 'px';
+  }
+  for (const event of ['scroll', 'pointerdown', 'dragstart', 'input', 'change']) dialog.addEventListener(event, hide, true);
+  window.addEventListener('resize', hide);
+  dialog.addEventListener('close', () => window.removeEventListener('resize', hide), {once:true});
+  function makeTile(row, palette) {
+    const {item, name, location} = row;
+    const button = row.tile = el('button', 'inv-slot');
+    button.dataset.id = item.id;
+    button.tabIndex = -1;
+    button.setAttribute('aria-label', (item.quantity > 1 ? item.quantity + ' ' : '') + name + ', ' + location);
+    button.setAttribute('aria-pressed', 'false');
+    button.append(sprite(item, palette));
+    if (modeled(item)) button.oncontextmenu=e=>{
+      e.preventDefault();
+      examine(row);
+    };
+    if (item.quantity > 1) button.append(el('span', 'inv-qty', item.quantity));
+    button.onpointerenter = e => { if (e.pointerType !== 'touch' && !e.buttons) preview(row); };
+    button.onfocus = () => { if (button.matches(':focus-visible')) preview(row); };
+    button.onblur = button.onpointerleave = () => { if (anchor === button) hide(); };
+    return button;
+  }
+  return {makeTile,hide,art,examine,
+    key(e) { if(!viewer?.open)return false;viewer.keydown(e);return true; },
+    dismiss() { if(viewer?.open)viewer.close(); }};
+}
+
+const markup = `
+  <div class="inv-heading">
+    <h2 id="inventory-heading">${icon(slots[1][1])}Inventory</h2>
+    <div class="inv-mass">
+      <span>Carry weight</span><strong></strong><i></i>
+    </div>
+    <button class="inv-close" aria-label="Close inventory"><kbd>Esc</kbd> Close</button>
+  </div>
+  <div class="inv-body">
+    <section class="inv-profile" aria-label="Avatar">
+      <div class="inv-row"><h3></h3><span class="inv-level"></span>
+        <span class="fit-rating" title="Total armour from equipment"></span>
+        <button type="button" class="fit-open" aria-label="View outfit" title="View outfit (V)"><kbd>V</kbd> Outfit</button>
+      </div>
+      <div class="inv-vitals"></div>
+      <h4>Equipment</h4>
+      <div class="inv-equipment" role="group" aria-label="Equipment"></div>
+      <dl class="inv-stats"></dl>
+    </section>
+    <div class="inv-bags">
+      <div class="inv-party" role="group" aria-label="Nearby party members" hidden></div>
+      <section class="inv-pack" aria-label="Carried items" data-area="carried">
+        <div class="inv-row">
+          <h3>Carried</h3>
+          <label class="inv-search">${icon('M3 10a7 7 0 1 0 14 0 7 7 0 1 0-14 0 M15 15l6 6')}
+            <input type="search" aria-label="Search carried items" placeholder="Search" autocomplete="off" spellcheck="false">
+          </label>
+          <select aria-label="Sort carried items">
+            <option value="default">Sort by</option>
+            <option value="name">Name</option>
+            <option value="weight">Weight</option>
+            <option value="quantity">Quantity</option>
+          </select>
+        </div>
+        <div class="inv-grid" role="group" aria-label="Carried items"></div>
+      </section>
+    </div>
+    <section class="inv-details" aria-label="Item details" aria-live="polite"></section>
+  </div>
+  <div class="inv-footer">
+    <span class="inv-hint">Hover to inspect · Select for actions · Drag to equip</span>
+    <span class="inv-message" role="status"></span>
+    <span class="fit-message" role="status" hidden></span>
+  </div>`;
+
+export function openInventory({snapshot, action, close, targeting = false, member = 0, initialItem, signedContract=false, companions = [], shortcuts, partyPanel, advised = false}) {
+  const dialog = el('dialog', 'inventory');
+  dialog.setAttribute('aria-labelledby', 'inventory-heading');
+  dialog.innerHTML = markup;
+  const find = selector => dialog.querySelector(selector);
+  if (targeting) {
+    find('.inv-hint').textContent = 'Choose an item as the target, or press Esc to aim in the world.';
+  }
+  const gear = find('.inv-equipment'), pack = find('.inv-pack .inv-grid');
+  const details = find('.inv-details');
+  const party = find('.inv-party');
+  const tiles=itemTiles(dialog,()=>pending);
+  const wearer=fitting(dialog,gear,find('.fit-open'),()=>pending);
+  const {makeTile,hide}=tiles;
+  const search = find('input'), sort = find('select');
+  let avatar, rows, selected, dragging, hovered, pending = false, restoreFocus = false;
+  let recipient;
+  const quick = !targeting && shortcuts?.editor(find('.inv-bags'), () => pending);
+
+  function message(text = '') {
+    find('.inv-message').textContent = text;
+    find('.inv-hint').hidden = !!text;
+  }
+
+  function send(verb, id, slot = -1) {
+    if (pending || !dialog.open) return;
+    pending = true;
+    recipient = verb === 'give' ? avatar.party.find(p => p.id === slot)?.name : '';
+    restoreFocus = !!document.activeElement?.matches('.inventory [data-action]');
+    dialog.setAttribute('aria-busy', 'true');
+    for (const button of dialog.querySelectorAll('[data-action],.inv-give')) button.disabled = true;
+    action(verb, id, slot, verb === 'place' || verb === 'use' ? rows.find(r=>r.item.id===id)?.item : undefined);
+  }
+
+  function meter(node, value, max) {
+    node.style.setProperty('--value', Math.min(100, Math.max(0, value / (max || 1) * 100)) + '%');
+  }
+
+  function profile() {
+    const members = avatar.party || [];
+    party.hidden = targeting || members.length < 2;
+    if (!party.hidden) {
+      find('.inv-hint').textContent = 'Select a name to see gear · Drag an item onto a name to give it';
+      party.replaceChildren(...members.map(p => {
+        const button = el('button', '', p.name);
+        button.dataset.member = p.id;
+        button.setAttribute('aria-pressed', p.id === member);
+        button.title = p.name + ' · ' + weight(p.weight) + ' / ' + p.capacity + ' stones';
+        const stats = companions.find(c=>c.id===p.id);
+        if (stats) {
+          const status = conditions(stats);
+          button.title += ' · Health ' + stats.hp + '/' + stats.maxHp + (status.length ? ' · ' + status.join(' · ') : '');
+          if (stats.hp <= stats.maxHp / 2 || status.length) {
+            button.classList.add('inv-injured');
+            button.style.setProperty('--life', Math.max(0, stats.hp / stats.maxHp * 100) + '%');
+          }
+        }
+        button.onclick = () => {
+          if (p.id === member || pending) return;
+          member = p.id;
+          selected = null;
+          search.value = '';
+          pack.scrollTop = 0;
+          refresh();
+          party.querySelector('[aria-pressed=true]')?.focus();
+        };
+        return button;
+      }));
+    }
+    find('.inv-profile').setAttribute('aria-label', avatar.name || 'Avatar');
+    find('.inv-profile h3').textContent = avatar.name || 'Avatar';
+    find('.inv-level').textContent = 'Level ' + avatar.level;
+    find('.inv-mass strong').textContent = weight(avatar.weight) + ' / ' + avatar.capacity + ' stones';
+    find('.inv-mass').classList.toggle('inv-over', avatar.weight > avatar.capacity * 10);
+    meter(find('.inv-mass'), avatar.weight, avatar.capacity * 10);
+    const vitals = find('.inv-vitals');
+    vitals.replaceChildren();
+    for (const field of ['health', 'mana']) {
+      const bar = el('div', 'inv-' + field);
+      const value = avatar[field], max = avatar['max' + capitalize(field)];
+      bar.append(el('span', '', capitalize(field)), el('span', '', value + ' / ' + max), el('i'));
+      meter(bar, value, max);
+      vitals.append(bar);
+    }
+    const stats = find('.inv-stats');
+    stats.replaceChildren();
+    for (const field of ['strength', 'combat', 'dexterity', 'experience', 'intelligence', 'training']) {
+      stats.append(el('dt', '', capitalize(field)), el('dd', '', avatar[field]));
+    }
+  }
+
+  function tile(row, slot) {
+    if (!row) {
+      const empty = el('div', 'inv-slot inv-vacant');
+      empty.dataset.slot = slot;
+      const reserved=rows.find(r=>r.equipped && r.item.occupiedSlots?.includes(slot));
+      empty.title = slots[slot][0] + (reserved ? ' · Occupied by '+reserved.name : '');
+      if (reserved) empty.classList.add('inv-reserved');
+      empty.innerHTML = icon(slots[slot][1]);
+      return empty;
+    }
+    const {name, equipped} = row;
+    const button = makeTile(row, avatar.palette);
+    button.draggable = !targeting;
+    if (equipped) button.dataset.slot = slot;
+    button.setAttribute('aria-pressed', row === selected);
+    button.onclick = () => select(row);
+    button.ondragstart = event => {
+      if (pending) return event.preventDefault();
+      dragging = row;
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', name);
+      select(row);
+    };
+    return button;
+  }
+
+  // Tab traverses groups and actions even for huge inventories. Arrow keys
+  // move within each group. Keep a return point in the last visited cell.
+  function tabStop(group, cell = group.querySelector('button')) {
+    const prev = group.querySelector('button[tabindex="0"]');
+    if (prev) prev.tabIndex = -1;
+    if (cell) cell.tabIndex = 0;
+  }
+
+  function grid(target, items, empty) {
+    if (!items.length) {
+      target.replaceChildren(el('p', 'inv-empty', empty));
+      return;
+    }
+    const cells = items.map(row => tile(row));
+    target.replaceChildren(...cells);
+    tabStop(target, items.includes(selected) ? selected.tile : cells[0]);
+  }
+
+  function carried() {
+    const q = search.value.trim().toLocaleLowerCase();
+    const items = rows.filter(r => !r.equipped && r.name.toLocaleLowerCase().includes(q));
+    if (sort.value === 'name') items.sort((a, b) => a.name.localeCompare(b.name));
+    else if (sort.value !== 'default') items.sort((a, b) => b.item[sort.value] - a.item[sort.value]);
+    grid(pack, items, q ? 'No matching items' : 'No items carried');
+    return items;
+  }
+
+  function select(row) {
+    selected?.tile?.setAttribute('aria-pressed', 'false');
+    selected = row;
+    wearer.select(avatar,row);
+    details.replaceChildren();
+    for (const cell of gear.querySelectorAll('.inv-replaced')) cell.classList.remove('inv-replaced');
+    details.scrollTop = 0;
+    message();
+    if (quick) quick.select(shortcuts.itemShortcut(row?.item), avatar, !!member);
+    if (!row) {
+      details.append(el('p', 'inv-empty', 'Select an item to inspect it.'));
+      return;
+    }
+    tabStop(row.tile.parentElement, row.tile);
+    row.tile.setAttribute('aria-pressed', 'true');
+    const {item, name, location, equipped} = row;
+    details.append(tiles.art(row,avatar.palette), el('h3', '', name), el('span', 'inv-location', location), ...itemStats(row));
+    for (const old of row.comparison?.replaced||[])
+      gear.querySelector('[data-id="'+old.id+'"]')?.classList.add('inv-replaced');
+
+    const actions = el('div', 'inv-actions');
+    function option(verb, title, destination = -1, subject = item) {
+      const button = el('button', '', title);
+      button.dataset.action = verb === 'place' && destination === 1 ? 'placeOne' : verb;
+      button.disabled = pending;
+      button.onclick = () => send(verb, subject.id, destination);
+      actions.append(button);
+    }
+    const bond=advised&&!member&&!targeting&&bondAction(item,rows);
+    const dispatch=(item.shape===798||item.shape===799)&&(item.quality??item.variant)===1;
+    const sealed=dispatch&&item.shape===798;
+    if(silverleafContract(item))details.append(el('p','inv-note',signedContract?
+      'Signed by Ben. Return it to Salamon.':'Unsigned. The woodcutter must sign this agreement.'));
+    if(wispWhistle(item))details.append(el('p','inv-note','Press E near a quiet Wisp to call it.'));
+    if(sealed)details.append(el('p','inv-note','Opening the box breaks Batlin’s seal. Elynor will know.'));
+    if(bond){
+      details.append(el('p','inv-note',bond.hint));
+      option(bond.verb,bond.label,bond.verb==='equip'?-2:-1,bond.item);
+    } else if (item.contents) {
+      const contents = el('div', 'inv-contents');
+      contents.append(el('h4', '', item.contents.length ? 'Contents · ' + item.contents.length : 'Empty'));
+      for (const child of item.contents) {
+        const button = el('button', '', (child.quantity > 1 ? child.quantity + ' × ' : '') + label(child));
+        button.onclick = () => {
+          const match = rows.find(r => r.item.id === child.id);
+          if (!match) return;
+          if (!match.tile?.isConnected) { search.value = ''; carried(); }
+          select(match);
+          match.tile.focus();
+          match.tile.scrollIntoView({block:'nearest'});
+        };
+        contents.append(button);
+      }
+      details.append(contents);
+    } else if (item.shape === 638 && !targeting && !party.hidden) {
+      details.append(el('p', 'inv-note', 'Equip party shares spare helmets nearby.'));
+    } else if (item.shape===760&&item.frame===14&&!targeting) {
+      details.append(el('p','inv-note','Shows the castle entrance. The crystal may shatter near the island.'));
+    } else if (item.shape===797&&item.frame===1&&item.quality===44&&!targeting) {
+      details.append(el('p','inv-note','Keep this deed with the party to sail the Golden Ankh south of Vesper.'));
+    } else if (item.shape === 785 && !targeting) {
+      details.append(el('p', 'inv-note', 'Aim at open ground. The direction you choose determines where the gate leads.'));
+    } else if (!targeting && (item.shape === 653 || item.shape === 654)) {
+      details.append(el('p', 'inv-note', item.shape === 653
+        ? 'Choose Use, then aim at a spinning wheel to spin thread.'
+        : 'Choose Use, then aim at a loom to weave cloth.'));
+    } else if (foodValue(item) && !targeting) {
+      details.append(el('p', 'inv-note', 'K · Share food with the party'));
+    } else if (honorFlag(item)) {
+      details.append(el('p','inv-note','Keep it with the party. Speak to Syria to return the flag.'));
+    } else if (goldLocket(item.shape,item.frame)) {
+      details.append(el('p','inv-note','Keep it with the party. Speak to Henry to return the locket.'));
+    } else if (bettingMarker(item)) {
+      details.append(el('p','inv-note','Keep your markers together. '+(item.frame?'Daphne':'Ophelia')+' pays winning wagers in one visit.'));
+    } else if (item.shape === 641 || item.keyId) {
+      details.append(el('p', 'inv-note', 'Used automatically when you open a matching lock.'));
+    } else if (member && (item.shape === 642 || item.shape === 797)) {
+      details.append(el('p', 'inv-note', 'Give this to ' + avatar.party[0].name + ' to read it.'));
+    }
+    if (targeting) {
+      option('target', 'Select target');
+    } else {
+      const readable = !member && (item.shape === 642 || item.shape === 797) && item.usable !== false;
+      const consumable = !!foodValue(item) || item.shape === 340;
+      if (readable) option('use', 'Read');
+      // A belt, hand or back slot may be storing wearable gear. Use
+      // the same single operation as drawing it from a quick slot.
+      const preparing=bond?.verb==='equip'&&bond.item===item;
+      if (!preparing && equipped && item.swapSlots) option('equip','Equip · '+slots[item.wearSlot??item.swapSlots[0]][0],-2);
+      if (equipped) option('unequip', 'Unequip');
+      else if (!preparing && !dispatch && item.equippable && !consumable && !readable && item.shape !== 644) option('equip', 'Equip');
+      if (!party.hidden && item.shape === 638) option('fitParty', 'Equip party');
+      if ((!member || wispWhistle(item)) && !readable && item.shape !== 641 && item.shape !== 638 && !item.keyId && !item.contents && item.usable !== false
+        && !honorFlag(item) && !bettingMarker(item) && !goldLocket(item.shape,item.frame)
+        && !(bond?.verb==='use'&&bond.item===item)) option('use', item.shape===707?'Speak to Arcadion':
+          item.shape===730?'Check on':item.shape===761?'Open spellbook':sealed?'Break seal':item.locked ? 'Open' : 'Use');
+      if (!party.hidden) {
+        const others = avatar.party.filter(p => p.id !== member);
+        if (others.length === 1) {
+          option('give', 'Give to ' + others[0].name, others[0].id);
+        } else {
+          const give = el('select', 'inv-give');
+          give.setAttribute('aria-label', 'Give ' + name + ' to a party member');
+          give.append(new Option('Give to…', ''));
+          for (const p of others) give.append(new Option(p.name + ' · ' + weight(p.weight) + ' / ' + p.capacity + ' st', p.id));
+          give.onchange = () => {
+            if (give.value !== '') send('give', item.id, Number(give.value));
+          };
+          actions.append(give);
+        }
+      }
+      if (item.movable !== false) {
+        if (item.quantity > 1) {
+          option('place', 'Place one', 1);
+          option('place', 'Place all ' + item.quantity);
+        } else option('place', 'Place');
+        option('drop', item.shape===730?'Set down':'Drop');
+      }
+    }
+    details.append(actions);
+  }
+
+  function refresh(text = '') {
+    hide();
+    pending = false;
+    dialog.removeAttribute('aria-busy');
+    avatar = snapshot(member);
+    if (!avatar && member) {
+      member = 0;
+      avatar = snapshot(0);
+      text = 'That companion is out of reach.';
+    }
+    if (!avatar) {
+      if (!dialog.open) throw new Error('No inventory available');
+      return close();
+    }
+    const old = selected;
+    const focus = restoreFocus || !!document.activeElement?.matches('.inventory .inv-slot');
+    restoreFocus = false;
+    profile();
+    rows = possessions(avatar.items);
+    for (const row of rows) row.comparison=compareGear(row.item,avatar.items);
+    gear.replaceChildren(...layout.map(slot => {
+      const cell=tile(rows.find(r => r.equipped && r.displaySlot === slot), slot);
+      const side=around.findIndex(column=>column.includes(slot));
+      const index=around[side].indexOf(slot);
+      cell.style.setProperty('--fit-column',side===2?index+2:side?7:1);
+      cell.style.setProperty('--fit-row',side===2?7:index+1);
+      return cell;
+    }));
+    tabStop(gear);
+    const items = carried();
+    const same = rows.find(r => r.item.id === (initialItem??old?.item.id) && r.tile);
+    select(same || items[0] || rows.find(r => r.equipped));
+    if (focus) selected?.tile.focus({preventScroll: true});
+    selected?.tile.scrollIntoView({block: 'nearest'});
+    message(text === 'Transferred' && recipient ? 'Given to ' + recipient : text);
+  }
+
+  search.oninput = sort.onchange = () => {
+    const visible = carried();
+    pack.scrollTop = 0;
+    if (!selected?.equipped && !visible.includes(selected)) select(visible[0]);
+  };
+
+  // The engine validates the destination and performs exactly one operation.
+  function destination(target) {
+    const number = target.closest('[data-quick]');
+    if (number && quick?.active) return {node: number, verb: 'bind', index: Number(number.dataset.quick)-1};
+    const person = target.closest('[data-member]');
+    if (person && Number(person.dataset.member) !== member)
+      return {node: person, verb: 'give', index: Number(person.dataset.member)};
+    const slot = target.closest('[data-slot]');
+    if (slot && dragging.item.equippable && slot !== dragging.tile) {
+      const index=Number(slot.dataset.slot), item=dragging.item;
+      const swap=item.swapSlots && index===(item.wearSlot??item.swapSlots[0]);
+      return {node:slot,verb:'equip',index:swap?(dragging.equipped?-2:-1):index};
+    }
+    const area = target.closest('[data-area]');
+    if (area?.dataset.area === 'carried' && dragging.equipped)
+      return {node: area, verb: 'unequip'};
+  }
+
+  function highlight(node) {
+    if (node === hovered) return;
+    hovered?.classList.remove('inv-target');
+    hovered = node;
+    hovered?.classList.add('inv-target');
+  }
+  dialog.ondragover = event => {
+    if (!dragging) return;
+    const dest = destination(event.target);
+    highlight(dest?.node);
+    if (dest) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+    }
+  };
+  dialog.ondragend = () => { dragging = null; highlight(); };
+  dialog.ondrop = event => {
+    event.preventDefault();
+    if (!dragging) return;
+    const dest = destination(event.target);
+    const {item} = dragging;
+    dialog.ondragend();
+    if (dest?.verb === 'bind') quick.set(dest.index);
+    else if (dest) send(dest.verb, item.id, dest.index);
+  };
+
+  function keydown(event) {
+    if (!dialog.open || event.ctrlKey || event.altKey || event.metaKey) return;
+    if (tiles.key(event) || wearer.key(event)) return;
+    event.stopImmediatePropagation();
+    const code = event.code;
+    if (code==='KeyF' && !event.target.matches('input,select')) {
+      event.preventDefault();
+      if (!event.repeat) tiles.examine(selected);
+      return;
+    }
+    if (quick && quick.clearKey(event)) return;
+    if (code === 'KeyK' && !targeting && partyPanel && !event.target.matches('input,select')) {
+      event.preventDefault();
+      if (!event.repeat && !pending) partyPanel();
+      return;
+    }
+    if (quick?.active && !event.target.matches('input,select') && shortcuts.shortcutIndex(code) >= 0) {
+      event.preventDefault();
+      if (!event.repeat) quick.set(shortcuts.shortcutIndex(code));
+      return;
+    }
+    if (code === 'Escape' || (code === 'KeyI' && event.target !== search)) {
+      event.preventDefault();
+      if (!event.repeat) close();
+    } else if (code === 'Enter' && event.target.classList.contains('inv-slot')) {
+      event.preventDefault();
+      if (!event.repeat) {
+        event.target.click();
+        details.querySelector('[data-action]')?.focus();
+      }
+    } else if (code.startsWith('Arrow') && event.target.classList.contains('inv-slot')) {
+      event.preventDefault();
+      const parent = event.target.parentElement;
+      const cells = [...parent.querySelectorAll('button.inv-slot')];
+      const index = cells.indexOf(event.target);
+      let next;
+      if(parent===gear&&gear.querySelector('.fit-stage')?.clientWidth){
+        // The desktop layout wraps around the model. Move between occupied
+        // slots in the requested direction and skip the rotation controls.
+        const vertical=code==='ArrowUp'||code==='ArrowDown';
+        const direction=code==='ArrowUp'||code==='ArrowLeft'?-1:1;
+        let best=Infinity;
+        for(const cell of cells){
+          const dx=cell.offsetLeft-event.target.offsetLeft,dy=cell.offsetTop-event.target.offsetTop;
+          const distance=(vertical?dy:dx)*direction;
+          const cost=distance+Math.abs(vertical?dx:dy)*2;
+          if(distance>0&&cost<best){best=cost;next=cell;}
+        }
+      } else if (code === 'ArrowLeft' || code === 'ArrowRight') {
+        next = cells[index + (code === 'ArrowLeft' ? -1 : 1)];
+      } else {
+        // The equipment grid may have unoccupied positions. Prefer the
+        // nearest real object in the next non-empty row.
+        const current = event.target;
+        const direction = code === 'ArrowDown' ? 1 : -1;
+        const cost = cell => Math.abs(cell.offsetTop - current.offsetTop) * 10 +
+          Math.abs(cell.offsetLeft - current.offsetLeft);
+        next = cells.filter(cell => (cell.offsetTop - current.offsetTop) * direction > 0)
+          .sort((a, b) => cost(a) - cost(b))[0];
+      }
+      if (next) { next.focus(); next.click(); }
+    }
+  }
+
+  let outside = false;
+  function backdrop(event) {
+    const box = dialog.getBoundingClientRect();
+    return event.target === dialog && (event.clientX < box.left || event.clientX > box.right ||
+      event.clientY < box.top || event.clientY > box.bottom);
+  }
+  dialog.onpointerdown = event => { outside = backdrop(event); };
+  dialog.onclick = event => {
+    event.stopPropagation();
+    if (outside && backdrop(event)) close();
+  };
+  dialog.oncancel = event => { event.preventDefault(); close(); };
+  find('.inv-close').onclick = () => close();
+  refresh();
+  document.body.append(dialog);
+  dialog.showModal();
+  if(initialItem!=null){
+    initialItem=undefined;
+    selected?.tile.focus({preventScroll:true});
+    selected?.tile.scrollIntoView({block:'nearest'});
+  }
+  window.addEventListener('keydown', keydown, true);
+  return {
+    refresh,
+    dismiss() {
+      window.removeEventListener('keydown', keydown, true);
+      tiles.dismiss();
+      wearer.dispose();
+      dialog.close();
+      dialog.remove();
+    }
+  };
+}

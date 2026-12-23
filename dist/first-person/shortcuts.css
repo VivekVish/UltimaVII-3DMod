@@ -1,0 +1,88 @@
+.quick-editor{
+  --quick-size:clamp(32px,5.8vh,47px);
+  align-self:stretch;flex:none;border-top:1px solid #cfb47a45;
+  padding-top:9px;font:12px/1.3 system-ui;color:#bec7be;
+}
+.quick-caption{display:flex;align-items:baseline;justify-content:space-between;gap:4px}
+.quick-caption strong{font:normal 16px Georgia,serif;letter-spacing:.03em;color:var(--gold)}
+.quick-row{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin:7px auto 5px}
+.quick-cell{
+  position:relative;display:grid;place-items:center;
+  background:radial-gradient(ellipse at center,#33454a94,#071015ca);
+  padding:0;border:1px solid #d7b57875;box-shadow:inset 0 0 7px #02060882;
+  height:var(--quick-size);color:var(--ivory);isolation:isolate;
+}
+.quick-cell.empty{background:#0911168c;border-color:#a5906647}
+.quick-cell:disabled{cursor:default}
+.quick-cell b,.quick-cell small{
+  position:absolute;left:2px;top:0;z-index:1;color:#ffe4ac;
+  font:600 12px/1.22 system-ui;text-shadow:0 0 3px black,1px 1px 2px black;
+}
+.quick-cell.empty b{position:static;font:normal 16px Georgia;color:#e4cc9aa3}
+.quick-cell.empty i{display:none}
+.quick-cell small{inset:auto 1px 0 auto;color:#fff9df}
+.quick-cell i{position:absolute;inset:4% 5% 3% 12%;display:grid;place-items:center;font:normal 17px Georgia}
+.quick-cell :is(canvas,svg){position:absolute;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 2px 2px #000b)}
+.quick-cell.spent i{filter:grayscale(1);opacity:.48}
+.quick-cell.spent small{color:#ffb49e}
+.quick-cell:is([aria-pressed=true],.worn){border-color:#face83;box-shadow:inset 0 0 13px #e19f505e}
+.quick-cell:is([aria-pressed=true],.worn):after{
+  content:"";position:absolute;bottom:-3px;left:calc(50% - 3px);
+  width:6px;height:6px;transform:rotate(45deg);background:#ffe3a2;box-shadow:0 0 4px #231706;
+}
+button.quick-cell:is(:hover:enabled,.inv-target){border-color:#ffe1ac;background-color:#91642c80}
+.quick-message{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;min-height:1.3em;text-align:left}
+.grimoire .quick-editor{max-width:340px;margin:1.1em auto 0;--quick-size:clamp(30px,5.1vh,45px);color:#b0c1cd}
+.grimoire .spell-emblem{width:min(18dvh,43%)}
+.quick-bar{
+  --quick-size:clamp(38px,5.6vh,54px);position:absolute;bottom:3.1vh;left:50%;
+  transform:translateX(-50%);display:flex;gap:5px;opacity:.84;
+  filter:drop-shadow(0 2px 4px #0006);transition:opacity .2s;
+}
+.quick-bar .quick-cell{width:var(--quick-size);background-color:#0710159e;border-color:#dcb878b0}
+.quick-bar.battle{opacity:1}
+#hud:has(.hp.critical) .quick-bar .quick-cell.healing{
+  border-color:#aafec5;box-shadow:inset 0 0 11px #62bc82a6,0 0 6px #3cbd8f;
+}
+#hud:has(.hp.critical) .quick-bar .quick-cell.healing::after{
+  content:'+';position:absolute;right:1px;top:-3px;color:#b7ffd1;
+  font:bold 16px system-ui;text-shadow:0 1px 3px #001008;
+}
+.quick-bar:before,.quick-bar:after{
+  content:"";align-self:center;width:19px;height:1px;background:linear-gradient(90deg,transparent,#f3d396);
+}
+.quick-bar:after{transform:scaleX(-1)}
+@media(max-width:1580px){
+  #hud:has(.quick-bar:not([hidden])) #keys{font-size:14px;gap:9px}
+  #hud:has(.quick-bar:not([hidden])) #keys :is(#combat,#travel){position:absolute;right:0;bottom:calc(100% + 12px);white-space:nowrap}
+}
+@media(max-width:1150px){
+  #hud:has(.quick-bar:not([hidden])) #keys{display:grid;grid-template-columns:1fr 1fr;gap:6px 0;bottom:3vh}
+  #hud:has(.quick-bar:not([hidden])) #keys button{text-align:left}
+  .quick-bar{--quick-size:clamp(30px,4.6vw,45px)}
+  .quick-bar:before,.quick-bar:after{display:none}
+}
+@media(max-width:800px){
+  .quick-caption span{font-size:11px}
+  .quick-caption strong{font-size:14px}
+  .quick-row{gap:3px}
+  .quick-editor{font-size:11px}
+  #hud:has(.quick-bar:not([hidden])) #keys button{font-size:0}
+  .quick-bar{left:52%}
+}
+@media(max-width:660px){
+  .inv-bags .quick-row{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .inv-bags .quick-caption span{display:none}
+  .inv-bags .quick-message{font-size:10px;white-space:normal}
+  .grimoire .spell-emblem{width:min(10dvh,80px)}
+}
+@media(max-width:490px){
+  .quick-bar{gap:2px;--quick-size:26px}
+  .quick-bar .quick-cell :is(b,small){font-size:10px}
+}
+@media(max-height:640px){
+  .quick-editor{padding-top:5px;--quick-size:30px}
+  .quick-message{display:none}
+  .quick-row{margin:4px 0}
+  .grimoire .spell-emblem{width:11vh}
+}

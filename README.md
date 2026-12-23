@@ -1,0 +1,61 @@
+# Ultima VII 3D Mod
+
+Play **The Black Gate** and **Forge of Virtue** in first or third person, with voiced conversations, real-time combat, a spell hotbar, and a 3D world. This is an unofficial Windows mod built on Exult.
+
+**You need an installed copy of Ultima VII.** The mod reads the original world, scripts, and other game data from your computer every time you launch it. The tested edition is the unmodified English Black Gate with Forge of Virtue included in [Ultima VII Complete on GOG](https://www.gog.com/en/game/ultima_7_complete).
+
+## Install and play
+
+1. **Install the original game.** In GOG Galaxy or the offline installer, install the Black Gate portion of Ultima VII Complete. Find the folder containing `STATIC`. A typical location is `C:\Program Files\GOG Galaxy\Games\Ultima 7`. If you already have it installed, keep it where it is.
+2. **[Download the mod ZIP](https://github.com/VivekVish/UltimaVII-3DMod/archive/refs/heads/main.zip).** The download is over 1 GB and contains thousands of voice clips. Use **Extract All** to unpack the whole archive to a separate folder such as `C:\Games\U7-3D`. Keep the executable, DLLs and `dist` folder together. Leave the original game folder unchanged.
+3. **Double-click `Play Ultima VII 3D Mod.exe`** in the extracted folder on 64-bit Windows. No compiler, Node.js, or separate Exult installation is required. The executable is unsigned. You can also [build the launcher from source](#build-and-test).
+4. **Select the original game if prompted.** The launcher checks the saved location, GOG's install record, and common GOG folders. If it asks, select the Black Gate folder or its `STATIC` subfolder. The folder must contain files such as `USECODE`, `U7MAP`, `U7CHUNKS`, `SHAPES.VGA`, and `INITGAME.DAT`.
+5. Choose **Enter Britannia**. Click to advance the introduction. Press **H** during play for the full control guide.
+
+For a desktop shortcut, right-click the executable and select **Show more options → Send to → Desktop (create shortcut)**. Leave the actual executable with its files.
+
+## Controls
+
+| Action | Control |
+| --- | --- |
+| Move, look, sprint, jump | WASD, mouse, Shift, Space |
+| Interact or talk | E |
+| Switch first and third person | V |
+| Inventory, spellbook | I, B |
+| Journal, atlas | N, J |
+| Quicksave, load menu | F5, F9 |
+| Toggle fullscreen | F11 or Alt + Enter |
+
+## Installation help
+
+- **Wrong folder or missing file** — Select the installed Black Gate files. A GOG installer download, Serpent Isle directory, DOSBox folder, and saved games are insufficient. Hold **Shift** while launching to choose another location.
+- **File does not match** — The launcher checks all 193 required files for the supported release. Use an unmodified installation and verify or repair the original files in GOG if needed. Other releases, translations, and edited data can fail the check.
+- **Player does not open** — Confirm the ZIP finished extracting and the three WebView2 DLLs are beside the executable. Install the [Microsoft Edge WebView2 Evergreen Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download) if missing. The renderer needs WebGL 2 and a working graphics driver. Start the executable directly. Opening `dist/3d.html` in a browser cannot supply the game data.
+- **Updating** — Close the game and extract the new mod to a clean folder. Your saved location and the player's save profile stay under `%LOCALAPPDATA%\UltimaVII-3DMod`. To back them up, close the player and copy that directory. The mod has a separate save profile from the original DOS game and other browser or desktop versions.
+
+## How the game dependency works
+
+The mod ships the 3D renderer, a WebAssembly build of Exult, supplemental resources, and new voice performances. The original `STATIC` files and complete engine preload are excluded. The player reads the selected installation in read-only mode, checks file sizes and SHA-256 digests, builds the missing portion of the preload in memory, and verifies the complete result before opening the game. WebView2 receives it directly from the player. No local web server, account sign-in, or upload of game files is involved. The check establishes that compatible data is present. It cannot verify a store purchase.
+
+The voice index uses identifiers derived from the game's dialogue, including variable lines such as prices. The recordings themselves contain spoken dialogue.
+
+## Build and test
+
+The included Windows player is ready to run. To rebuild just the player, use Windows PowerShell from the repository root. The build uses the .NET Framework C# compiler and downloads a checksum-verified WebView2 SDK.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launcher\build.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launcher\test.ps1 -GamePath "C:\Program Files\GOG Galaxy\Games\Ultima 7" -Launch
+```
+
+The tests check complete, missing, and altered files in a temporary copy. The optional `-Launch` test starts the actual 3D scene with a temporary profile. See [rebuilding the engine](scripts/REBUILD.md) for the C++ and WebAssembly build.
+
+## Credits
+
+Ultima VII and its original game content belong to their respective rights holders. This fan project is unaffiliated with Electronic Arts or GOG.
+
+- [Exult](https://exult.info/) 1.12.1 with local engine changes, [source](engine/exult), [license](engine/exult/COPYING), and [browser bridge](web)
+- [Three.js](dist/first-person/lib/LICENSE.txt) and [Microsoft WebView2](launcher/third-party/WebView2-LICENSE.txt) with [notices](launcher/third-party/WebView2-NOTICE.txt)
+- [Characters](dist/first-person/people/CREDITS.md), [materials](dist/first-person/materials/CREDITS.md), [landscapes](dist/first-person/wilds/CREDITS.md), and [book sounds](dist/first-person/sounds/CREDITS.md)
+- Music by JD Harding and Roland recordings and sound effects by Simon Quinn from the [Exult audio packs](https://exult.info/download.html)
+

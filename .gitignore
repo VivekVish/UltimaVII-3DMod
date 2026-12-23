@@ -1,0 +1,21 @@
+# Compiler, local installation copies, QA profiles and diagnostics
+/build/
+/.tools/
+__pycache__/
+*.pyc
+*.pdb
+/Probe.exe
+# Only the four split engine files belong in dist.
+*.data
+/STATIC/
+/blackgate/
+/GAMEDAT/
+**/static/
+**/STATIC/
+/dist/engine-3d/build.json
+**/manual.pdf
+**/answers.pdf
+*.sav
+*.u7save
+/node_modules/
+

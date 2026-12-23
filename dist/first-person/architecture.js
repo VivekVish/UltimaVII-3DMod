@@ -1,0 +1,202 @@
+import * as THREE from 'three'
+import { materials } from './arch-materials.js'
+import { carpetSilk } from './arch-carpet.js'
+import { retreatSilk } from './arch-retreat.js'
+import { addOrrery } from './arch-orrery.js'
+import { fallenBody } from './arch-body.js'
+import { planArchitecture } from './arch-layout.js'
+import { batchGeometry, construction } from './arch-geometry.js'
+import { millPaddles } from './arch-town.js'
+import {clockHands} from './arch-sage.js'
+import {timeBarrier,createTimeBarrier,timeLordStatue,shrineDais,shrineSky} from './arch-shrine.js'
+import {createTimeLord} from './arch-timelord.js'
+import {addPrincipleHead} from './arch-principle-head.js'
+import {addSphereFields} from './arch-sphere.js'
+import {addCubeFields} from './arch-cube.js'
+import {addBlackGate} from './arch-black-gate.js'
+import {addTetraFields} from './arch-tetrahedron.js'
+import {falseWall,illusionWall} from './arch-deceit.js'
+import {millSpray} from './life.js'
+import {addCrops} from './arch-crops.js'
+import { isInamo, isChristopher, stablePlacement } from './stable-layout.js'
+import { createChristopher } from './christopher.js'
+import { createInamo } from './inamo.js'
+import { stableStains, wallStains } from './stable-stains.js'
+
+function body(o, x, z, variant) {
+  if (isChristopher(o) || isInamo(o)) {
+    const figure=isChristopher(o)?createChristopher():createInamo()
+    if(isInamo(o)) figure.add(wallStains())
+    figure.position.set(x,o.z*.5,z)
+    return figure
+  }
+  return fallenBody(o,x,z,variant)
+}
+
+export function addGeometry(group,batches) {
+  for (const batch of batches) {
+    const {finish}=batch
+    const finishMaterial=finish==='silk'?carpetSilk():finish==='retreatSilk'?retreatSilk():materials()[finish]
+    const mesh = new THREE.Mesh(batchGeometry(batch), finishMaterial)
+    if (finish==='cloth') mesh.customDepthMaterial=materials().clothDepth
+    if (finish==='pennant') mesh.customDepthMaterial=materials().pennantDepth
+    mesh.name = 'Architecture ' + finish
+    mesh.castShadow = mesh.receiveShadow = !mesh.material.transparent && !mesh.material.isMeshBasicMaterial
+    group.add(mesh)
+  }
+}
+
+// The worker builds the timber. Paint the lettering on the main thread so
+// it uses browser fonts, and keep only textures still in the streamed area.
+const lettering=new Map()
+function paintLetters(text,aspect) {
+  const canvas=document.createElement('canvas')
+  canvas.width=768
+  canvas.height=Math.round(canvas.width/aspect)
+  const c=canvas.getContext('2d')
+  c.font='bold 100px Georgia,serif'
+  c.textAlign='center'
+  c.textBaseline='middle'
+  c.lineJoin='round'
+  c.lineWidth=6
+  c.strokeStyle='#271608'
+  c.fillStyle='#ffebbb'
+  const lines=[text]
+  // Balance two lines when a long single line would waste most of the height.
+  if(c.measureText(text).width>174*aspect&&text.includes(' ')) {
+    let split=0,best=Infinity
+    for(let i=0;i<text.length;i++)if(text[i]===' ') {
+      const longest=Math.max(c.measureText(text.slice(0,i)).width,c.measureText(text.slice(i+1)).width)
+      if(longest<best){best=longest;split=i}
+    }
+    lines.splice(0,1,text.slice(0,split),text.slice(split+1))
+  }
+  const scale=Math.min((canvas.width-12)/Math.max(...lines.map(s=>c.measureText(s).width)),canvas.height/(103*lines.length))
+  c.translate(canvas.width*.5,canvas.height*.5)
+  c.scale(scale,scale)
+  lines.forEach((line,i)=>{
+    const y=(i-(lines.length-1)/2)*99+4
+    c.strokeText(line,0,y)
+    c.fillText(line,0,y)
+  })
+  const map=new THREE.CanvasTexture(canvas)
+  map.colorSpace=THREE.SRGBColorSpace
+  map.anisotropy=4
+  return new THREE.MeshLambertMaterial({map,transparent:true,depthWrite:false,
+    emissive:0x827051,emissiveMap:map})
+}
+
+function addLetters(group,signs) {
+  const used=new Set()
+  for(const {text,cx,cy,cz,vertical,back,width,height} of signs) {
+    const w=width-.395,h=height-.104,key=[text,w,h].join(':')
+    used.add(key)
+    if(!lettering.has(key))lettering.set(key,paintLetters(text,w/h))
+    for(const side of back?[1,-1]:[1]) {
+      const plane=new THREE.Mesh(new THREE.PlaneGeometry(w,h),lettering.get(key))
+      plane.name=text
+      plane.rotation.y=vertical?side*Math.PI/2:side>0?0:Math.PI
+      plane.position.set(cx,cy,cz)
+      plane.translateZ(.131)
+      group.add(plane)
+    }
+  }
+  for(const [key,material] of lettering)if(!used.has(key)) {
+    material.map.dispose()
+    material.dispose()
+    lettering.delete(key)
+  }
+}
+
+function assemble({batches,figures,lights,daylight,stains,chimneys,mills,signs,crops},objects,state) {
+  const group = new THREE.Group()
+  group.name = 'Exult buildings and furnishings'
+  group.userData.lights=lights.map(([x,y,z,power])=>{
+    const point=new THREE.Vector3(x,y,z)
+    if(power)point.wispPower=power
+    return point
+  })
+  group.userData.daylight=daylight.map(([x,y,z,nx,nz])=>{
+    const light=new THREE.Vector3(x,y,z)
+    light.windowNormal=new THREE.Vector3(nx,0,nz)
+    return light
+  })
+  group.userData.chimneys=chimneys.map(p=>new THREE.Vector3(...p))
+  group.userData.wheels=mills.map(([x,y,z,d])=>{
+    const wheel=new THREE.Group(),b=construction()
+    millPaddles(b,d)
+    addGeometry(wheel,b.finish())
+    wheel.position.set(x,y,z)
+    wheel.userData.spray=millSpray(group,x,z,d)
+    group.add(wheel)
+    return wheel
+  })
+  addGeometry(group,batches)
+  for(const o of objects) {
+    addSphereFields(group,o)
+    addCubeFields(group,o)
+    addTetraFields(group,o)
+    if(falseWall(o)&&o.frame!==8)group.add(illusionWall(o,materials().stone))
+    if(shrineDais(o))group.add(shrineSky(o))
+    if(o.shape===854)addPrincipleHead(group,o)
+    if(timeBarrier(o))group.add(createTimeBarrier(o))
+    if(timeLordStatue(o)) {
+      group.userData.timeLord=createTimeLord(o,state)
+      group.add(group.userData.timeLord)
+    }
+  }
+  let hands
+  for(const o of objects)if(o.shape===695&&!o.actor) {
+    hands??=clockHands()
+    const dial=new THREE.Mesh(hands.geometry,materials().iron)
+    dial.name='Clock hands'
+    dial.position.set(o.x,o.z*.5+1.549,o.y+.297)
+    group.add(dial)
+  }
+  if(hands) {
+    group.userData.tickClocks=hands.tick
+    hands.tick(state?.hour,state?.minute)
+  }
+  addOrrery(group,objects)
+  addBlackGate(group,objects)
+  if(crops?.length)addCrops(group,crops)
+  addLetters(group,signs)
+  for (const args of figures) group.add(body(...args))
+  const victims=figures.map(([o])=>o).filter(stablePlacement)
+  if (stains.length || victims.length) group.add(stableStains(stains,victims))
+  return group
+}
+
+export function buildArchitecture(objects,state) {
+  return assemble(planArchitecture(objects,state),objects,state)
+}
+
+// Keep the existing buildings on screen until their replacement is ready.
+// Teleports and the initial view are immediate. A late reply from an old
+// location must never replace the scene after a load or map transition.
+export function streamArchitecture(install) {
+  let worker, revision=0, queued
+  if (typeof Worker!=='undefined') {
+    worker=new Worker(new URL('./arch-worker.js',import.meta.url),{type:'module'})
+    worker.onmessage=({data})=>{
+      if (data.revision!==revision) return
+      const {objects,center}=queued
+      queued=null
+      install(assemble(data,objects,center))
+    }
+    worker.onerror=event=>{
+      console.warn('Building scenery on the main thread',event.message)
+      worker.terminate()
+      worker=null
+      if (queued) install(buildArchitecture(queued.objects,queued.center))
+      queued=null
+    }
+  }
+  return (objects,state,immediate)=>{
+    revision++
+    queued=null
+    if (immediate || !worker) return install(buildArchitecture(objects,state))
+    queued={objects,center:{x:state.x,y:state.y,hour:state.hour,minute:state.minute},revision}
+    worker.postMessage(queued)
+  }
+}

@@ -1,0 +1,113 @@
+body:has(.grimoire[open]) #hud{visibility:hidden}
+.grimoire{
+  --gilt:#d6b377;--gold-faint:#b6915357;--paper:#e4dccc;
+  --space:clamp(12px,2.2vmin,26px);
+  width:min(94vw,124dvh,1120px);height:min(92dvh,828px);max-width:98vw;max-height:98dvh;
+  border:1px solid #af8952;outline:1px solid #f9daa76b;outline-offset:-6px;padding:9px;
+  background:linear-gradient(125deg,#372a20,#594332 45%,#302216 52%,#785334);
+  box-shadow:0 14px 48px #000a,0 0 0 2px #160d09,0 0 0 3px #cc9d64;
+  color:var(--paper);font:clamp(14px,2.12dvh,19px)/1.3 Georgia,serif;overflow:hidden
+}
+.grimoire::backdrop{background:radial-gradient(ellipse,#02060c65 10%,#03060ad6 110%);backdrop-filter:blur(6px)}
+.grimoire .binding{
+  display:grid;height:100%;grid-template-rows:10% 8% minmax(0,1fr) 11%;
+  border:1px solid var(--gilt);
+  background:linear-gradient(120deg,#162b38db,#0a1220e8 49%,#101c2de6 90%),url(materials/old_planks_02_diff_2k.jpg);
+  background-size:cover;box-shadow:inset 0 0 18px #000a
+}
+.grimoire button:disabled{cursor:default}
+.grimoire button:focus-visible{outline-offset:-3px;outline-color:#f2d09d99}
+.grimoire header,.grimoire footer,.grimoire .chapter,.grimoire .spell-actions,.spell-help{display:flex;align-items:center}
+.grimoire header{gap:var(--space);padding:0 var(--space);background:#040a108a}
+.grimoire h2{margin:0;color:#ffe4af;letter-spacing:.065em;font:normal 1.72em Georgia,serif;font-variant:small-caps}
+.grimoire h2:before{content:'✧';margin-right:.35em;color:var(--gilt)}
+.caster-level{margin-left:auto;font-variant:small-caps;letter-spacing:.06em}
+.caster-mana{display:grid;grid-template-columns:1fr auto;width:24%;gap:.12em .65em;align-items:center;color:#bcd9f1}
+.caster-mana b{font:normal .86em system-ui;font-variant-numeric:tabular-nums}
+.caster-mana i{grid-column:1/-1;height:6px;border:1px solid #8b9dad87;transform:skewX(-23deg);background:linear-gradient(90deg,#3d88bc,#ade0f4 var(--mana),#070f18 var(--mana))}
+.grimoire [data-action=close]{font:1.6em/1 Georgia,serif;color:var(--gilt);padding:.2em}
+.circle-pages{display:grid;grid-template-columns:1.5fr repeat(8,1fr);border-block:1px solid var(--gold-faint);background:#0b111b80}
+.circle-pages button{position:relative;font-size:1.05em;letter-spacing:.075em;color:var(--gilt);padding:0;border-right:1px solid #c9a56529}
+.circle-pages button.empty{color:#89909a}
+.circle-pages button:hover,.spell-row:hover{background-color:#d1a56717}
+.circle-pages button[aria-pressed=true]{background:linear-gradient(#c39c5245,#b583331a);color:#ffebc1;box-shadow:inset 0 -2px var(--gilt)}
+.circle-pages .marked:after{content:"";position:absolute;right:9%;top:0;background:#c46245;width:.45em;height:.78em;clip-path:polygon(0 0,100% 0,100% 100%,50% 75%,0 100%)}
+.grimoire .leaves{min-height:0;display:grid;grid-template-columns:44% 56%;background:linear-gradient(90deg,#07101a80,transparent 36%,#04080f85 43.7%,#91704370 44%,#020810b0 44.25%,transparent 52%)}
+.spell-index{display:grid;grid-template-rows:auto minmax(0,1fr);padding:var(--space);min-height:0;min-width:0}
+.grimoire .chapter{justify-content:space-between;border-bottom:1px solid var(--gold-faint);padding:0 .35em .6em}
+.grimoire .chapter h3{font:normal 1.18em Georgia,serif;color:var(--gold)}
+.grimoire h3{margin:0}
+.grimoire .chapter span{font:normal .73em system-ui;letter-spacing:.02em;color:#acbeca}
+.grimoire .chapter .cast-label{margin-left:1.6em}
+.grimoire .chapter h3{margin-right:auto}
+.spell-list{overflow:auto;display:grid;grid-auto-rows:max(35px,12.5%);align-content:start;scrollbar-width:thin}
+.spell-row{min-width:0;display:grid;grid-template-columns:auto 1fr 1em 1.7em;align-items:center;width:100%;text-align:left;gap:.5em;border-bottom:1px solid #d7b4731f;padding:0 .52em}
+.spell-row[aria-pressed=true]{background:linear-gradient(90deg,#2d6885a3,#3a637941 78%,transparent);box-shadow:inset 2px 0 var(--gilt);color:#ffe1a6}
+.spell-row.unavailable{color:#acb2ba}
+.spell-row.unavailable .spell-glyph{filter:saturate(.34);opacity:.76}
+.spell-row small{font:normal .88em Georgia,serif;text-align:center;color:#dbbf8a;font-variant-numeric:tabular-nums}
+.spell-glyph,.spell-glyph svg{display:block;width:clamp(28px,5.3dvh,48px)}
+.row-flag{display:none}
+.bookmarked .row-flag{display:block}
+.spell-row small{grid-column:4}
+.row-flag svg,.spell-actions svg{display:block;width:.78em;fill:#ab583b;stroke:#dbaa77;stroke-width:1.6}
+.blank-page{grid-column:1/-1;padding:.7em}
+.spell-detail{text-align:center;align-content:center;overflow:auto;scrollbar-width:thin;min-height:0;padding:.75em var(--space);background:radial-gradient(ellipse at 50% 24%,#4365855c,transparent 62%)}
+.spell-emblem{width:min(24dvh,57%);position:relative;aspect-ratio:1;margin:0 auto .35em;filter:drop-shadow(0 0 22px #79a4ce26)}
+.spell-emblem>svg{display:block;width:100%;height:100%;opacity:.79;color:var(--gilt)}
+.spell-emblem div{position:absolute;inset:11%;display:grid;place-items:center;color:var(--gilt);font:normal 1.66em Georgia,serif}
+.spell-emblem div svg{width:100%;height:100%}
+.spell-emblem:before,.spell-emblem:after{content:"";position:absolute;top:50%;width:27%;height:1px;background:linear-gradient(90deg,transparent,#caa770)}
+.spell-emblem:before{right:96%}.spell-emblem:after{left:96%;transform:scaleX(-1)}
+@media(prefers-reduced-motion:no-preference){
+  .spell-emblem>svg{animation:orbit 96s linear infinite}
+  .spell-emblem div svg{animation:illuminate .21s ease-out}
+}
+@keyframes orbit{to{transform:rotate(360deg)}}
+@keyframes illuminate{from{opacity:.35;transform:scale(.94)}}
+.spell-detail h3{font:normal 1.92em/1.12 Georgia,serif;color:#ffe8bf}
+.spell-detail .words{letter-spacing:.075em;font-size:1.1em;font-style:italic;color:#dbb675;margin-top:.23em}
+.spell-detail .purpose{margin:.62em auto;max-width:28em;color:#dee3e2;line-height:1.33;font-size:.97em}
+.spell-cost{font:500 .82em/1.4 system-ui;letter-spacing:.02em;color:#b8d9ef}
+.grimoire .ingredients{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:1.25em;margin:.6em auto 0;max-width:25em}
+.ingredient{display:flex;align-items:center;gap:.53em;height:2.18em;font-size:.85em;border-top:1px solid #98c1dc21;text-align:left}
+.ingredient:only-child{grid-column:1/-1;width:52%;justify-self:center}
+.ingredient b{font:normal .94em system-ui;margin-left:auto;color:var(--gilt)}
+.ingredient-art{width:1.8em;height:1.8em;filter:drop-shadow(0 1px 2px #02040a)}
+.ingredient.missing,.ingredient.missing b,.spell-error{color:#f4a488}
+.spell-error:not(:empty){display:block;margin:.6em 0 0;font:.83em/1.3 system-ui}
+.grimoire footer{justify-content:space-between;background:#040a108a;border-top:1px solid var(--gold-faint);padding:0 var(--space)}
+.grimoire kbd{font-size:.82em;letter-spacing:0;vertical-align:1px;border-color:#b1c3ce73;background:#040c1780;color:#d2e1ed}
+.spell-help{font-size:.84em;color:#b0c1cd;gap:1.3em}
+.spell-actions{gap:.8em}
+.spell-actions button{display:flex;align-items:center;gap:.6em;justify-content:center;color:var(--gold);height:clamp(32px,6.1dvh,52px);padding:0 .9em}
+.spell-actions [aria-pressed=false] svg{fill:none}
+.spell-actions [data-action=cast]{min-width:8.35em;background:linear-gradient(#f0d39b,#c99754);color:#19150e;border:1px solid #ffe2ab;box-shadow:inset 0 0 0 2px #77502975;letter-spacing:.05em}
+.spell-actions [data-action=cast] kbd{background:transparent;color:#44331e;border-color:#6345258a}
+.spell-actions [data-action=cast]:hover:enabled{color:#24170d;filter:brightness(1.1)}
+.spell-actions [data-action=cast]:disabled{filter:grayscale(.9);opacity:.47}
+@media(max-height:660px) and (min-width:641px){
+  .grimoire{width:min(97vw,151dvh);height:96dvh;padding:6px}
+  .grimoire .spell-index{padding:9px 12px}.grimoire .spell-row{gap:.25em}
+  .spell-emblem{width:19dvh}.spell-detail h3{font-size:1.65em}.grimoire .chapter{padding-bottom:.35em}
+  .spell-detail .purpose{margin:.4em auto}.grimoire .ingredients{margin-top:.4em}
+}
+@media(max-width:780px){.spell-actions kbd{display:none}.spell-help{gap:.65em}.spell-actions{gap:.15em}}
+@media(max-width:640px){
+  .grimoire{width:96vw;height:min(95dvh,860px);padding:6px;font-size:14px}
+  .grimoire .binding{grid-template-rows:52px 40px minmax(0,1fr) 54px}
+  .grimoire .leaves{grid-template-columns:1fr;grid-template-rows:minmax(104px,36%) minmax(0,1fr);background:transparent}
+  .grimoire h2{font-size:1.45em}.grimoire h2:before,.spell-help{display:none}
+  .grimoire header{gap:.52em}.grimoire .caster-level{font-size:.88em}.caster-mana{width:27%}
+  .grimoire .spell-index{padding:6px 8px 0}
+  .grimoire .chapter{padding-bottom:4px}.grimoire .chapter h3{font-size:1em}
+  .spell-list{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:max(34px,25%)}
+  .spell-row{grid-template-columns:auto 1fr auto;gap:.42em;padding:0 4px;font-size:.93em;line-height:1.04}
+  .spell-glyph,.spell-glyph svg{width:26px}.spell-row small,.cast-label{display:none}
+  .grimoire footer{justify-content:center}.spell-actions button{padding:0 .6em}
+  .spell-emblem{width:min(13dvh,106px)}.spell-detail h3{font-size:1.5em}
+  .spell-detail .words{font-size:1em}.spell-detail .purpose{margin:.37em auto}
+  .grimoire .ingredients{margin-top:.4em}.ingredient{height:2em}
+  .spell-detail{border-top:1px solid var(--gold-faint);padding:.45em .72em}
+  .circle-pages button{font-size:.94em}.circle-pages button:first-child{font-size:.85em}
+}

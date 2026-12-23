@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ultima VII · The Black Gate in 3D</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-32 -32 64 64'%3E%3Ccircle r='32' fill='%23131a1b'/%3E%3Cpath fill='%23ebcd87' d='M0-31L6-7 31 0 6 7 0 31-6 7-31 0-6-7Z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="first-person/game.css">
+<link rel="stylesheet" href="first-person/atlas.css">
+<link rel="stylesheet" href="first-person/cloth-map.css">
+<link rel="stylesheet" href="first-person/inventory.css">
+<link rel="stylesheet" href="first-person/fitting.css">
+<link rel="stylesheet" href="first-person/loot.css">
+<link rel="stylesheet" href="first-person/inspection.css">
+<link rel="stylesheet" href="first-person/panels.css">
+<link rel="stylesheet" href="first-person/reader.css">
+<link rel="stylesheet" href="first-person/grimoire.css">
+<link rel="stylesheet" href="first-person/saves.css">
+<link rel="stylesheet" href="first-person/journal.css">
+<link rel="stylesheet" href="first-person/combat.css">
+<link rel="stylesheet" href="first-person/party.css">
+<link rel="stylesheet" href="first-person/shortcuts.css">
+<link rel="stylesheet" href="first-person/recovery.css">
+<link rel="stylesheet" href="first-person/controls.css">
+<link rel="stylesheet" href="first-person/orb.css">
+<script type="importmap">
+{"imports":{"three":"./first-person/lib/three.module.min.js","three/addons/":"./first-person/lib/"}}
+</script>
+</head>
+<body>
+<canvas id="world" tabindex="0" aria-label="First-person view of Britannia"></canvas>
+<div class="vignette"></div>
+<div id="native">
+  <canvas id="canvas" width="640" height="400" tabindex="-1" aria-label="Exult game controls"></canvas>
+  <p><span id="nativeHint">Close the window in the game to return to first person.</span> <button id="back3d"><kbd>Tab</kbd> First person</button></p>
+</div>
+<main id="title">
+  <section>
+    <svg class="seal" viewBox="-56 -56 112 112" aria-hidden="true" stroke="currentColor" fill="none">
+      <circle r="39"/><circle r="32" stroke-dasharray="1 3"/>
+      <path d="M0 -54L9 -19L36 -35L19 -9L54 0L19 9L36 35L9 19L0 54L-9 19L-36 35L-19 9L-54 0L-19 -9L-36 -35L-9 -19Z" fill="#131a1b"/>
+      <path d="M0 -54L9 -19L0 -10L-9 -19ZM0 54L9 19L0 10L-9 19ZM-54 0L-19 -9L-10 0L-19 9ZM54 0L19 -9L10 0L19 9Z"/>
+      <path d="M0 -54V-10L9 -19ZM0 54V10L-9 19ZM-54 0H-10L-19 -9ZM54 0H10L19 9ZM-35 -35L-7 -7L-19 -9ZM35 35L7 7L19 9ZM-35 35L-7 7L-9 19ZM35 -35L7 -7L9 -19Z" fill="currentColor"/>
+      <circle r="10"/><path d="M0 -6L5 0L0 6L-5 0Z" fill="currentColor"/>
+    </svg>
+    <h1>Ultima <span>VII</span></h1>
+    <div class="subtitle">The Black Gate</div>
+    <div class="commands">
+      <button id="start" disabled>Loading Britannia</button>
+      <button id="loadGame" hidden>Load game</button>
+      <button id="newGame" hidden>New adventure</button>
+      <button data-help>Controls</button>
+    </div>
+    <div id="loading"><progress id="progress" aria-label="Game data"></progress><p id="status" role="status"></p></div>
+  </section>
+  <footer><span>First &amp; third person &nbsp; ◇ &nbsp; 3D Mod</span></footer>
+</main>
+<div id="hud" hidden>
+  <div id="bearing"><div id="scale"></div><span id="marker" hidden></span></div>
+  <div id="location"></div>
+  <div id="caveDial" aria-hidden="true" hidden>
+    <canvas></canvas>
+    <i class="cave-pin" hidden></i>
+    <svg viewBox="-90 -90 180 180">
+      <circle r="86" fill="none" stroke="#edcf8c" stroke-width="4" stroke-dasharray="1 10.26"/>
+      <path d="M-90 0l8 -3v6z M90 0l-8 -3v6z M0 90l-3 -8h6z" fill="#f9da96"/>
+      <path d="M0 -96l10 9 -10 12 -10 -12z" stroke="#c59e60" fill="#10191c"/>
+      <text y="-82" text-anchor="middle" fill="#ffecbc" font-family="Georgia,serif" font-size="12">N</text>
+      <g class="cave-needle">
+        <path d="M0 0L-16 -25Q0 -35 16 -25Z" fill="#9ffffd" opacity=".32"/>
+        <path d="M0 -11L7 7 0 4 -7 7Z" fill="#65f5e7" stroke="#072328" stroke-width="2"/>
+        <path d="M0 -8V3L-5 5Z" fill="#fffbe1"/>
+      </g>
+    </svg>
+  </div>
+  <div id="guidance" hidden></div>
+  <svg id="questContact" viewBox="-16 -16 32 36" aria-hidden="true" hidden>
+    <path fill="#21130c" stroke="#ffc764" stroke-width="1.5" d="M0 -14 10 -4 0 6 -10 -4Z M-11 2 0 11 11 2 0 17Z"/>
+    <path fill="#ffea9d" d="M0 -10 5 -4 0 2 -5 -4Z"/>
+  </svg>
+  <div id="reticle"></div>
+  <div id="target"></div>
+  <aside id="orbCompass" aria-label="Orb of the Moons destinations" hidden></aside>
+  <div id="notice" role="status"></div>
+  <div id="checkpoint" role="status" hidden>
+    <svg viewBox="-20 -20 40 40" fill="none" stroke="currentColor" aria-hidden="true">
+      <circle r="16" stroke-dasharray="1 3"/><path d="M0-19 15 0 0 19-15 0Z"/>
+      <path fill="currentColor" d="M0-11 3-3 10 0 3 3 0 11-3 3-10 0-3-3Z"/>
+    </svg>
+    <span></span>
+  </div>
+  <div id="recovery" role="status" hidden>
+    <div><strong></strong><span></span></div>
+  </div>
+  <div id="generatorWarning" hidden role="status">Tetrahedron charging</div>
+  <div id="vitals"><span class="hp"></span><span class="mp"></span><span id="stamina" hidden></span></div>
+  <div id="keys"><span id="travel" hidden>Auto-walk</span><span id="combat"></span><button id="packKey"><kbd>I</kbd> Inventory</button><button id="journalKey"><kbd>N</kbd> Journal</button><button id="mapKey"><kbd>J</kbd> Atlas</button><button data-help><kbd>H</kbd> Controls</button></div>
+  <div id="bark"></div>
+  <button id="skip" hidden>Skip to choice »</button>
+  <button type="button" id="next" hidden>Click to continue <kbd>Space</kbd></button>
+  <div id="place" hidden><span>Britannia</span><strong>Trinsic</strong></div>
+  <div id="speech" hidden>
+    <h2 id="speaker"></h2>
+    <p id="line"></p>
+    <div id="answers"></div>
+  </div>
+</div>
+<dialog id="atlas" aria-label="World atlas">
+  <div id="chart">
+    <canvas id="geography" aria-label="Surface of Britannia"></canvas>
+    <i id="pin" hidden></i><i id="you"></i>
+    <div class="rose" aria-hidden="true">N</div>
+  </div>
+  <section>
+    <h2>Britannia</h2>
+    <div class="atlasLegend">Your location</div>
+    <strong id="currentPlace"></strong>
+    <div class="atlasLegend">Destination</div>
+    <strong id="destination" aria-live="polite"></strong>
+    <span id="roadInfo" role="status"></span>
+    <button id="followRoute" hidden>Follow route <kbd>P</kbd></button>
+    <p>Click to mark a destination. Shift-click a town name to mark the ground beneath it.</p>
+    <div class="zoom">
+      <button id="farther" aria-label="Zoom out">−</button>
+      <button id="closer" aria-label="Zoom in">+</button>
+      <button id="locate">Find me</button>
+    </div>
+    <button id="clearPin">Clear marker</button>
+    <form method="dialog"><button class="gold" autofocus>Return <kbd>J</kbd></button></form>
+  </section>
+</dialog>
+<dialog id="adventure" aria-labelledby="adventureTitle">
+  <figure>
+    <canvas tabindex="0" aria-label="Avatar preview" aria-describedby="turnAvatar"
+      title="Drag or use the arrow keys to rotate · Double-click or press Space to zoom"></canvas>
+    <figcaption id="turnAvatar">Drag to turn · Double-click to zoom</figcaption>
+  </figure>
+  <form>
+    <h2 id="adventureTitle">New adventure</h2>
+    <label>Avatar name
+      <input id="avatarName" name="avatar" value="Avatar" maxlength="16" pattern="[a-zA-Z0-9 '.\-]+" title="Use up to 16 letters, numbers, spaces, periods, hyphens or apostrophes." required autofocus autocomplete="off">
+    </label>
+    <fieldset>
+      <legend>Appearance</legend>
+      <label><input type="radio" name="appearance" value="male" checked> Male</label>
+      <label><input type="radio" name="appearance" value="female"> Female</label>
+    </fieldset>
+    <p role="status"></p>
+    <div><button type="button">Cancel</button><button type="submit" class="gold">Begin</button></div>
+  </form>
+</dialog>
+<dialog id="help" aria-labelledby="controlsTitle">
+  <header><h2 id="controlsTitle">Controls</h2><button type="button" aria-label="Close controls">×</button></header>
+  <div class="control-page">
+    <section class="guide" aria-label="Keyboard and mouse">
+      <div class="guide-tabs" role="group" aria-label="Control guide">
+        <button type="button" aria-controls="exploreGuide" aria-pressed="true">Explore</button>
+        <button type="button" aria-controls="combatGuide" aria-pressed="false">Combat</button>
+        <button type="button" aria-controls="packGuide" aria-pressed="false">Items &amp; magic</button>
+        <button type="button" aria-controls="travelGuide" aria-pressed="false">Travel</button>
+      </div>
+      <dl id="exploreGuide" tabindex="0">
+        <dt>W A S D · Shift</dt><dd>Move · Hold Shift to run</dd>
+        <dt>Space</dt><dd>Jump, advance dialogue or take all loot.</dd>
+        <dt>V · Hold Z</dt><dd>Switch between first and third person · Look closer</dd>
+        <dt>Mouse · Arrows</dt><dd id="lookHelp">Click the scene to turn on mouse look. Drag to look around, even during dialogue. Arrow keys also turn the camera.</dd>
+        <dt>E · Left click</dt><dd>Talk, read a sign, search, use an object or advance dialogue. Skip to choice stops at your first reply.</dd>
+        <dt>R</dt><dd>Take the selected item or inspect a companion’s gear.</dd>
+        <dt>Tab</dt><dd>Toggle the original overhead view.</dd>
+        <dt>F5 · F9</dt><dd>Quicksave · Saved games. Wait for Game saved before closing the game.</dd>
+        <dt>Esc · H · F</dt><dd>Release mouse · Pause and show controls · Fullscreen</dd>
+      </dl>
+      <dl id="combatGuide" tabindex="0" hidden>
+        <dt>C</dt><dd>Enter or leave combat.</dd>
+        <dt>Left click · X</dt><dd>Tap to strike. For a heavy attack, hold until the ring fills and release. Hold Z to throw a throwable item at range.</dd>
+        <dt>Right mouse · T</dt><dd>Hold to guard in the direction you face. Face the red arc and raise guard as it turns gold to parry. Release and tap attack to counter the same foe.</dd>
+        <dt>Death bolt</dt><dd>On Story or Adventurer, a violet warning points toward the caster. In combat, face the caster and hold guard until the bolt strikes.</dd>
+        <dt>Y · Middle click</dt><dd>Face a nearby enemy to enter combat and lock on. Press again or zoom to release. A and D circle the enemy.</dd>
+        <dt>U · Scroll</dt><dd>Switch targets while locked on.</dd>
+        <dt id="neutralAttack">G + click</dt><dd>In combat, use this shortcut to attack a neutral character. Party members are protected.</dd>
+        <dt>Shift</dt><dd>Sprint near enemies for 8 seconds on Story or 5 on Adventurer. Release Shift to refill the green bar. Veteran slows you near enemies.</dd>
+        <dt>Low health</dt><dd>A green plus marks available healing shortcuts. While unconscious, press F9 to load a save if prompted.</dd>
+      </dl>
+      <dl id="packGuide" tabindex="0" hidden>
+        <dt>I · Inventory</dt><dd>Hover to compare gear. Select Equip to swap it or drag it onto a name to give. Press I while looting to compare packs.</dd>
+        <dt>F · Inspect</dt><dd>Right-click an item with a 3D model or select it and press F. Drag to rotate, scroll to zoom, Home to reset, Esc to return.</dd>
+        <dt>V · Outfit</dt><dd>In inventory, press V for a closer look. Drag to turn. Select gear and press T to try it on. Only Equip makes the change.</dd>
+        <dt>1–6 · Quick slots</dt><dd>Choose an item or spell. Click a slot or press Shift + 1–6 to assign it. Right-click to clear. On foot, press 1–6 to use it. Press again to stow equipped gear.</dd>
+        <dt>E · U</dt><dd>E uses keys in the party’s packs automatically. U tries a lockpick where shown. It can break. At a magical lock, U casts Unlock Magic on the door if learned.</dd>
+        <dt>G · Place</dt><dd>Move a loose object or choose Place in inventory. Scroll to adjust distance. E or click places it. Esc cancels.</dd>
+        <dt>B · Spellbook</dt><dd>← → change circle. ↑ ↓ select a spell. F bookmarks it. Enter casts. On foot, L casts the bookmark with the book closed.</dd>
+        <dt>Targeting</dt><dd>E to confirm, R for yourself, I for an item, 1–9 for a party member. Esc cancels without spending mana or reagents.</dd>
+        <dt>Mana</dt><dd>The pale blue fill tracks recovery. On foot, fed, free of poison and outside anti-magic, recover a point every 8 seconds on Story or 14 on Adventurer. Veteran uses hourly recovery.</dd>
+        <dt>Reading</dt><dd>Turn pages with ← and →. Space advances or finishes. Esc closes the book.</dd>
+      </dl>
+      <dl id="travelGuide" tabindex="0" hidden>
+        <dt>N · Journal</dt><dd>Track a quest, review conversations, write a note or mark a place on your compass.</dd>
+        <dt>J · M</dt><dd>Atlas · Cloth map. A sextant shows your position outdoors. Use Local map in the atlas for streets.</dd>
+        <dt>Shift + M</dt><dd>Show or hide the corner map underground. North stays up. Dots trace your steps. A hollow diamond points toward a distant marker.</dd>
+        <dt>Q · P</dt><dd>Auto-walk · Follow a marker or quest. Underground without a marker, P follows the passage ahead. E talks on arrival. P or movement stops you. Shift runs.</dd>
+        <dt>Underground</dt><dd>Mark an explored passage with J and press P to follow it. Take over at doors, gates and signs of danger.</dd>
+        <dt>K · Party</dt><dd>Choose a member with 1–9 to share food or cast Cure or Heal. Use ← → to set hours to wait. Esc stops waiting.</dd>
+        <dt>Sailing</dt><dd>E at the mast sets sail. W steers where you look. A, S and D move without turning. Shift for speed, Q to auto-sail, V for deck view. E furls the sails. E at the rail lowers the gangplank.</dd>
+        <dt>Flying carpet</dt><dd>Clear nearby enemies, then use E on the rug. WASD steers, Shift speeds up, Q cruises and V changes view. P flies to a pin. Hold Space to check the ground below. L finds a clearing. Move to stop. E lands.</dd>
+        <dt>O · Orb</dt><dd>Look at open ground, scroll or press 1–8 to aim. P aims toward a marked destination. E opens the gate. Esc cancels.</dd>
+        <dt>Shift + O</dt><dd>Use the enchanted hourglass to call the Time Lord once he is free.</dd>
+      </dl>
+    </section>
+    <div class="options">
+      <h3>Settings</h3>
+    <label>Volume <input id="volume" type="range" min="0" max="100" value="70"></label>
+    <label>Look speed <input id="speed" type="range" min="2" max="24" value="10"></label>
+    <label>Ambience <input id="ambience" type="range" min="0" max="100" value="55"></label>
+    <label>Field of view <output id="degrees">65°</output> <input id="fov" type="range" min="50" max="90" value="65"></label>
+    <label class="invert"><input type="checkbox" id="invert"> Invert mouse Y</label>
+    <label class="resolution">Autosave
+      <select id="autosave">
+        <option value="3" selected>3 minutes</option>
+        <option value="8">8 minutes</option>
+        <option value="0">Off</option>
+      </select>
+    </label>
+    <label class="resolution">Combat difficulty
+      <select id="difficulty">
+        <option value="0">Story</option>
+        <option value="1" selected>Adventurer</option>
+        <option value="2">Veteran</option>
+      </select>
+    </label>
+    <label class="resolution">3D resolution
+      <select id="resolution">
+        <option value="auto">Automatic</option>
+        <option value="0.75">75%</option>
+        <option value="1">Native</option>
+        <option value="1.25">125%</option>
+        <option value="1.5">150%</option>
+      </select>
+    </label>
+    <p>Three autosaves cover travel, rest and safe stops after combat. Continue adventure follows your last manual save or load.</p>
+    </div>
+  </div>
+  <div class="help-actions">
+    <form method="dialog"><button class="gold">Return</button></form>
+    <button type="button" id="manageSaves" hidden>Saved games</button>
+  </div>
+</dialog>
+<div id="failure" hidden role="alert"></div>
+<script src="save-sync.js"></script>
+<script src="first-person/boot.js"></script>
+<script type="module" src="first-person/game.js"></script>
+<script src="engine-3d/exult.js" async onerror="Module.fail('The mod engine is missing. Extract the complete mod archive again.')"></script>
+</body>
+</html>

@@ -1,0 +1,2859 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// The 3D camera observes Exult's loaded chunks. Only the normal event loop
+// may start actions or enter usecode. Browser callbacks can run at any yield.
+#include <emscripten.h>
+#include "actions.h"
+#include "actors.h"
+#include "animate.h"
+#include "barge.h"
+#include "cheat.h"
+#include "chunks.h"
+#include "combat.h"
+#include "combat_opts.h"
+#include "dir.h"
+#include "effects.h"
+#include "exult.h"
+#include "frflags.h"
+#include "game.h"
+#include "gameclk.h"
+#include "gamemap.h"
+#include "gamewin.h"
+#include "Gump_manager.h"
+#include "monstinf.h"
+#include "mouse.h"
+#include "npcdollinf.h"
+#include "npctime.h"
+#include "objiter.h"
+#include "party.h"
+#include "paths.h"
+#include "ready.h"
+#include "schedule.h"
+#include "spellbook.h"
+#include "theft_status.h"
+#include "ucmachine.h"
+#include "ucsched.h"
+#include "usefuns.h"
+#include "weaponinf.h"
+
+#include <algorithm>
+#include <charconv>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+extern int u7_fp_transfer(int, Game_object*, Game_object*, int);
+extern bool u7_fp_can_read_scroll(Actor*, Game_object*, Game_object*);
+extern int u7_fp_gear_slot(Game_object*);
+extern int u7_fp_place_transfer(Game_object*, const Tile_coord&, bool, bool, Game_object_shared&, bool);
+extern std::string u7_fp_panels(Game_window*);
+extern bool u7_fp_jump_tick(Game_window*);
+extern bool u7_fp_jumping();
+extern bool u7_fp_over_field();
+extern bool u7_fp_follower_hop(Actor*);
+extern void u7_fp_jump_clear();
+extern std::string u7_fp_jump_state();
+extern bool u7_fp_is_sailor(const Game_object*);
+extern bool u7_fp_file_tick(Game_window*, bool);
+bool u7_fp_manual_combat(Actor*);
+
+namespace {
+constexpr int radius = 52;
+bool ready = false;
+unsigned world_revision = 0;
+unsigned lightning_serial = 0;
+int wait_depth = 0;
+struct Movement {
+    int dx = 0, dy = 0;
+    bool run = false;
+    bool maneuver = false;
+    int route_origin = 0;
+    bool active() const { return dx || dy; }
+};
+Movement desired, walking;
+bool sprint_limited = false, sprint_danger = false;
+struct SprintReserve {
+    unsigned last = 0, spent = 0, delay = 0;
+    bool exhausted = false;
+    static unsigned capacity(int level) { return level == 0 ? 8000 : level == 1 ? 5000 : 0; }
+    bool limited(unsigned now, int level, bool running, bool moving) {
+        const auto length = capacity(level);
+        const auto dt = now - last;
+        last = now;
+        if (!length) return running;
+        if (dt <= 1000) {
+            if (running && moving) {
+                spent = std::min(length, spent + dt);
+                delay = 1100;
+                if (spent == length) exhausted = true;
+            } else if (!running && spent) {
+                const auto rest = std::min(delay, dt);
+                delay -= rest;
+                spent -= std::min(spent, dt - rest);
+                if (spent <= length * 3 / 4) exhausted = false;
+            }
+        }
+        return running && exhausted;
+    }
+} sprint;
+struct Helm {
+    Game_object_weak vessel;
+    unsigned long next_step = 0;
+    bool blocked = false;
+};
+Helm helm;
+Game_object_weak boarding_sail;
+Game_object_weak descending;
+Game_object_weak open_book;
+struct Eye {
+    bool active = false;
+    Tile_coord pos;
+    unsigned long next = 0;
+    bool vision = false;
+};
+Eye eye;
+
+Barge_object* sailing_ship(Game_window* window, Actor* avatar) {
+    auto* ship = window->get_moving_barge();
+    // The landing script clears moving_barge before it lowers the party.
+    if (!ship) {
+        const auto landing = descending.lock();
+        if (landing && Usecode_script::find(landing.get())) ship = landing->as_barge();
+    }
+    return ship && ship->fp_controls() && ship->contains(avatar) ? ship : nullptr;
+}
+
+bool changing_altitude(Barge_object* ship) {
+    return ship && ship->fp_controls()->get_shapenum() == 840 && Usecode_script::find(ship);
+}
+
+void sail(Game_window* window, Barge_object* ship) {
+    if (helm.vessel.lock().get() != ship) helm = {ship->weak_from_this()};
+    sprint_limited = false;
+    if (!desired.active() || !window->main_actor_can_act()) {
+        helm.blocked = false;
+        return;
+    }
+    const auto now = Game::get_ticks();
+    if (now < helm.next_step) return;
+    // A single native step per interval permits precise docking. Get the
+    // anchor *after* rotating. The southeast corner changes on a 90° turn.
+    ship->stop();
+    ship->gather();
+    // Backing off or edging alongside a quay requires a fixed heading.
+    if (!desired.maneuver) ship->face_direction(Get_direction4(-desired.dy, desired.dx));
+    auto dest = ship->get_tile();
+    dest.tx = (dest.tx + desired.dx + c_num_tiles) % c_num_tiles;
+    dest.ty = (dest.ty + desired.dy + c_num_tiles) % c_num_tiles;
+    const int delay = window->get_std_delay() * (desired.run ? 2 : desired.maneuver ? 6 : 4) / 5;
+    helm.next_step = now + std::max(45, desired.dx && desired.dy ? delay * 14 / 10 : delay);
+    helm.blocked = !ship->step(dest);
+}
+constexpr int place_verb = 9; // Only u7_fp_place may queue this action.
+constexpr int magic_verb = 10;
+constexpr int feed_verb = 11;
+constexpr int pick_verb = 12;
+int hours_left = 0, wait_reason = 0;
+bool waiting_hungry = false;
+unsigned next_hour = 0;
+struct Action {
+    Game_object_weak object;
+    unsigned id = 0;
+    int verb = 0; // 0 use in world, 1–6 transfer, 7 use carried item, 8 give
+    int slot = -1;
+    bool world = false;
+    Tile_coord destination, source;
+    Game_object_weak carrier;
+    int map = -1;
+    unsigned pedestal = 0;
+    unsigned tool_target = 0;
+    bool single = false;
+    int bookmark = -1;
+    bool shortcut = false;
+};
+Action pending;
+int take_result = 0, transfer_result = 0, take_excess = 0;
+enum KeyResult { NoResult, Opened, NoChange, OutOfReach, MissingKey, NoPicks, FailedPick, MagicLock };
+KeyResult key_result = NoResult;
+bool classic = false;
+bool resume_control = false;
+Game_object_weak loot;
+Game_object* click_target = nullptr;
+// The bucket, Ether Gem and workshop scripts request a target in a later
+// event. At that point activate() and its ScriptSelection have returned.
+struct DeferredTool {
+    Game_object_weak tool, target;
+    unsigned started = 0;
+} deferred_tool;
+// A script waiting for click_on_item is suspended in Get_click. Its
+// selection must stay separate from a queued real-time world action.
+struct Selection {
+    Game_object_weak object;
+    Tile_coord tile;
+    bool pending = false, resolved = false, ground = false, cancelled = false;
+    int spell_function = -1;
+};
+Selection selection;
+
+// An id is valid for this instance of an object, even when an address is
+// recycled after changing maps or unloading a distant chunk. The renderer
+// must never keep unloaded objects alive.
+struct Handle {
+    Game_object_weak object;
+    unsigned id = 0;
+    unsigned seen = 0;
+    int split_hp = 0;
+};
+std::unordered_map<Game_object*, Handle> handles;
+unsigned next_id = 0, generation = 0;
+
+Handle& handle_for(Game_object* obj) {
+    auto& handle = handles[obj];
+    if (handle.object.expired()) {
+        handle = {obj->weak_from_this(), ++next_id};
+    }
+    handle.seen = generation;
+    return handle;
+}
+
+unsigned identify(Game_object* obj) { return handle_for(obj).id; }
+
+Game_object_shared resolve(unsigned id) {
+    for (const auto& entry : handles)
+        if (entry.second.id == id) return entry.second.object.lock();
+    return {};
+}
+
+bool is_locked(Game_object* item) {
+    const auto& info = item->get_info();
+    return (info.is_door() && item->get_framenum() % 4 >= 2)
+        || (item->as_container() && !item->as_actor() && info.is_container_locked());
+}
+
+// 081b returns frame % 4. On the four standard doors, 0273 can
+// pick 2, whereas 0667 (Unlock Magic) checks for 3. Key script 0815
+// cannot release a 3 even if a key happens to match the quality.
+bool magic_door(Game_object* target) {
+    switch (target->get_shapenum()) {
+    case 270: case 376: case 432: case 433: return target->get_framenum() % 4 == 3;
+    default: return false;
+    }
+}
+
+// Black Gate 0x273 only rolls for these doors and chests. Other locks
+// still go through normal interaction, including any scripted responses.
+bool accepts_pick(Game_object* target) {
+    if (!is_locked(target)) return false;
+    switch (target->get_shapenum()) {
+    case 522: return target->get_quality() == 0 || target->get_quality() == 255;
+    case 270: case 376: case 432: case 433: return target->get_quality() == 0 && !magic_door(target);
+    default: return false;
+    }
+}
+
+// The prompt and the original key action must see the same accessible
+// party inventory, including nested bags but excluding locked containers.
+Game_object* matching_key(Game_window* window, Game_object* target) {
+    // Batlin's dispatch is sealed by script 031e. Its quality identifies
+    // the delivery and must never select a key from a companion's pack.
+    if (target->get_shapenum() == 798 && target->get_quality() == 1) return nullptr;
+    Actor* party[EXULT_PARTY_MAX + 1];
+    const int count = window->get_party(party, 1);
+    for (int i = 0; i < count; ++i) {
+        Game_object_vector keys;
+        party[i]->get_objects(keys, 641, target->get_quality(), c_any_framenum);
+        for (auto* key : keys)
+            if (!key->inside_locked()) return key;
+    }
+    return nullptr;
+}
+
+int carried_picks(Actor* avatar, Game_object** first = nullptr) {
+    Game_object_vector items;
+    avatar->get_objects(items, 627, c_any_qual, c_any_framenum);
+    int total = 0;
+    for (auto* item : items) {
+        if (item->inside_locked()) continue;
+        if (first && !total) *first = item;
+        total += item->get_quantity();
+    }
+    return total;
+}
+
+// Like Exult's Try Keys action, supply one exact click to the original
+// script. Restore any prior intercept even if this script ignores it.
+class ScriptSelection {
+    Usecode_machine* machine;
+    Game_object* item = nullptr;
+    Tile_coord* tile = nullptr;
+public:
+    ScriptSelection(Usecode_machine* owner, Game_object* target) : machine(owner) {
+        machine->save_intercept(item, tile);
+        machine->intercept_click_on_item(target);
+    }
+    ScriptSelection(Usecode_machine* owner, const Tile_coord& target) : machine(owner) {
+        machine->save_intercept(item, tile);
+        machine->intercept_click_on_tile(new Tile_coord(target));
+    }
+    ~ScriptSelection() { machine->restore_intercept(item, tile); }
+};
+
+bool visible(Game_object* obj, Actor* avatar) {
+    if (obj == avatar || !obj->is_findable() || obj->is_invalid()) return false;
+    auto* actor = obj->as_actor();
+    return !actor || (!actor->get_flag(Obj_flags::bg_dont_render)
+        && (!actor->get_flag(Obj_flags::invisible) || actor->is_in_party()));
+}
+
+bool gumps_open(Game_window* window) {
+    auto* manager = window->get_gump_man();
+    return manager->gump_mode() || manager->modal_gump_mode();
+}
+
+bool locked(Game_window* window) {
+    auto* actor = window->get_main_actor();
+    return !ready || wait_depth || gumps_open(window)
+        || !window->main_actor_can_act_charmed() || actor->in_usecode_control()
+        || actor->get_flag(Obj_flags::bg_dont_render);
+}
+
+// The camera chooses one handle. Keep it weak through the windup, then
+// check the actual occupants, equipment and obstructions at contact.
+struct Strike {
+    Game_object_weak target;
+    unsigned id = 0, start = 0;
+    int duration = 0, impact = 0, result = 0, resisted = 0, shape = -1, heading = -1;
+    int resisted_type = -1;
+    bool queued = false, winding = false, heavy = false, force = false, aimed = false, counter = false;
+    int remaining() const {
+        const unsigned elapsed = Game::get_ticks() - start;
+        return elapsed < unsigned(duration) ? duration - int(elapsed) : 0;
+    }
+} strike;
+int swing_serial = 0, block_serial = 0;
+int guard_dir = -1;
+int combat_level = 1;
+struct GeneratorCharge {
+    unsigned last = 0, remaining = 0, period = 0;
+} generator;
+// Only count time in the active world. Never convert a system sleep, a
+// loading screen, accelerated wait or a cutscene into a burst of mana.
+struct ManaRecovery {
+    unsigned last = 0, elapsed = 0, interval = 0;
+    int mana = 0;
+    bool tick(unsigned now, int current, int maximum, int level) {
+        const unsigned period = level == 0 ? 8000 : level == 1 ? 14000 : 0;
+        if (!period || current < 0 || current >= maximum) {
+            *this = {};
+            return false;
+        }
+        const unsigned dt = now - last;
+        last = now;
+        if (period != interval || current < mana) elapsed = 0;
+        else if (dt <= 1000) elapsed += dt;
+        mana = current;
+        interval = period;
+        if (elapsed < period) return false;
+        elapsed -= period;
+        if (++mana >= maximum) *this = {};
+        return true;
+    }
+} recovery;
+int fire_direction = -1;
+unsigned fire_time = 0;
+std::unordered_map<int,unsigned> last_wound;
+std::unordered_map<int,unsigned> last_burn;
+Game_object* manual_target = nullptr;
+
+struct Defence {
+    static constexpr unsigned window = 300, recovery = 680, opening = 1300;
+    unsigned raised = 0, last = 0;
+    bool started = false, timed = false;
+    int serial = 0;
+    Game_object_weak foe;
+
+    int left() const {
+        const auto elapsed = Game::get_ticks() - last;
+        return elapsed < opening && !foe.expired() ? int(opening - elapsed) : 0;
+    }
+    void lower() {
+        timed = false;
+        foe.reset();
+    }
+} defence;
+
+const Weapon_info* equipped(Actor* avatar, int& shape) {
+    int damage;
+    Game_object* item;
+    return avatar->get_weapon(damage, shape, item);
+}
+
+int shield(Actor* avatar) {
+    auto* item = avatar->get_readied(rhand);
+    // A helmet stored in this hand is still a helmet. Use the same
+    // off-hand test as Equip for the first-person model and guard bonus.
+    return item && item->get_info().get_armor_info() && u7_fp_gear_slot(item) == rhand
+        ? item->get_shapenum() : 0;
+}
+
+bool enemy(Actor* actor, Actor* avatar) {
+    if (!actor || actor == avatar || actor->is_in_party() || actor->is_dead()) return false;
+    // Robin, Battles and Leavell already have hostile alignments when
+    // asking for passage. Their boat dialogue (0486) puts all three in
+    // combat. Until then they can be questioned like the other witnesses.
+    const int npc = actor->get_npc_num();
+    if (!classic && npc >= 134 && npc <= 136 && Game::get_game_type() == BLACK_GATE
+        && actor->get_schedule_type() != Schedule::combat) return false;
+    if (Combat_schedule::is_enemy(avatar->get_effective_alignment(),
+            actor->get_effective_alignment())) return true;
+    // A neutral actor can become an aggressor before its alignment changes.
+    auto* victim = actor->get_target();
+    return actor->get_schedule_type() == Schedule::combat && victim &&
+        (victim == avatar || (victim->as_actor() && victim->as_actor()->is_in_party()));
+}
+
+bool can_fight(Game_window* window) {
+    return !classic && !eye.active && !u7_fp_jumping() && !Combat::is_paused()
+        && !window->get_moving_barge() && !window->main_actor_dont_move()
+        && window->main_actor_can_act() && !window->is_dragging()
+        && loot.expired() && open_book.expired() && !u7_fp_is_sailor(boarding_sail.lock().get());
+}
+
+bool guarding() {
+    // The last part of recovery can flow into guard, but cannot start
+    // another strike. A committed heavy attack has a longer vulnerable gap.
+    return guard_dir >= 0 && !strike.queued && !strike.winding && strike.remaining() <= 165;
+}
+
+bool covers(Actor* from, Actor* to) {
+    if (!guarding() || !u7_fp_manual_combat(to) || !from || from == to
+        || !from->get_chunk() || from->get_map() != to->get_map()
+        || !can_fight(Game_window::get_instance())) return false;
+    const int arc = (to->get_direction(from) - guard_dir + 8) % 8;
+    return arc <= 1 || arc >= 7;
+}
+
+void disengage() {
+    guard_dir = -1;
+    defence.lower();
+    if (strike.winding) strike.result = -5;
+    strike.winding = strike.queued = false;
+    strike.target.reset();
+}
+
+// This is the same distinction as Game_window::double_clicked in combat.
+// Usable unlocked doors, open containers, corpses and party stay interactive.
+bool combat_object(Game_object* object) {
+    if (auto* actor = object->as_actor()) return !actor->is_in_party();
+    const auto& info = object->get_info();
+    return !info.is_body_shape() && !(info.is_door() && object->get_framenum() % 4 < 2)
+        && !(info.get_shape_class() == Shape_info::container && !info.is_container_locked());
+}
+
+Game_object_shared strike_target(Game_window* window, Actor* avatar) {
+    auto keep = strike.target.lock();
+    auto* target = keep.get();
+    if (!target || keep != resolve(strike.id) || target == avatar || target->get_owner()
+        || !target->get_chunk() || target->get_map() != avatar->get_map()
+        || !visible(target, avatar) || target->get_lift() >= window->get_render_skip_lift()
+        || !combat_object(target)) return {};
+    auto* actor = target->as_actor();
+    if ((actor && actor->is_dead()) || (!strike.force && !enemy(actor, avatar))) return {};
+    return keep;
+}
+
+bool ranged_attack(const Weapon_info* weapon, int distance) {
+    return weapon && (weapon->get_uses() == Weapon_info::ranged || distance > weapon->get_range());
+}
+
+bool clear_strike(Actor* avatar, Game_object* target, bool ranged) {
+    if (Fast_pathfinder_client::is_straight_path(avatar, target)) return true;
+    // With matching south-east anchors on one axis, Get_closest_edge can
+    // aim across the entire width of a large monster. That ray may cross
+    // a companion beside the Avatar even when the monster is directly ahead.
+    if (ranged || !target->as_actor() || avatar->get_lift() != target->get_lift())
+        return false;
+    const auto body = target->get_block();
+    const auto here = avatar->get_tile();
+    if ((body.w == 1 && body.d == 1) || target->blocks(here)) return false;
+    // Test the adjacent tile directly. When the monster sidesteps, distance()
+    // may measure to the far edge too. A shared face leaves no intervening
+    // tile and excludes diagonal corners. Weapon reach is still checked first.
+    for (int dir = 0; dir < 8; dir += 2) {
+        const auto tile = here.get_neighbor(dir);
+        if (!target->blocks(tile)) continue;
+        // find_blocking only searches the tile's chunk. The monster's
+        // anchor can be in the next chunk while its body occupies this one.
+        const auto* blocker = Game_object::find_blocking(tile);
+        return !blocker || blocker == target;
+    }
+    return false;
+}
+
+int resolve_strike(Game_window* window, Actor* avatar) {
+    if (!strike.id) return -1;
+    const auto keep = strike_target(window, avatar);
+    auto* target = keep.get();
+    if (!target || !window->in_combat()) return -5;
+    int shape;
+    const auto* info = equipped(avatar, shape);
+    if (shape != strike.shape) return -5;
+    const int distance = avatar->distance(target);
+    if (distance > avatar->get_effective_range(info)) return -2;
+    // The opponent can run across the player during the windup. Keep the
+    // stroke in the initial forward arc instead of snapping round after it.
+    if (strike.heading >= 0 && distance && target->as_actor()) {
+        const int delta = (avatar->get_direction(target) - strike.heading + 8) % 8;
+        if (delta > 1 && delta < 7) return -1;
+    }
+    const bool ranged = ranged_attack(info, distance);
+    if (!clear_strike(avatar, target, ranged)) return -3;
+    // A thrown sidearm leaves the hand and can be lost. Only release it
+    // when the player deliberately aims. A step backwards during windup
+    // should otherwise turn a close swing into a miss.
+    if (ranged && !strike.aimed && info->get_uses() != Weapon_info::ranged) return -6;
+    if (info) {
+        Game_object* ammo = nullptr;
+        if (avatar->get_weapon_ammo(shape, info->get_ammo_consumed(), info->get_projectile(),
+                ranged, &ammo) && !ammo && !avatar->ready_ammo()) return -4;
+    }
+    if (!avatar->is_moving())
+        avatar->change_frame(avatar->get_dir_framenum(avatar->get_direction(target), Actor::standing));
+    // A heavy stroke applies only to this direct hit. A projectile keeps
+    // its attack roll in Exult's effect queue and can never buff a later hit.
+    if (ranged) strike.counter = false;
+    manual_target = target;
+    const bool hit = Combat_schedule::attack_target(avatar, target, Tile_coord(-1,-1,0), shape, true);
+    manual_target = nullptr;
+    if (hit && !ranged && strike.resisted) return strike.resisted;
+    return hit ? (ranged ? 2 : 1) : -1;
+}
+
+void strike_tick(Game_window* window, Actor* avatar) {
+    if (!strike.queued && !strike.winding && guard_dir < 0) return;
+    if (!can_fight(window)) { disengage(); return; }
+    if (strike.queued) {
+        // Enter combat before impact, so even the first out-of-range
+        // attempt shows feedback. Sheathing now cancels the windup.
+        if (const auto target = strike_target(window, avatar)) {
+            if (!window->in_combat()) window->toggle_combat();
+            avatar->set_target(target.get());
+        }
+        const auto* info = equipped(avatar, strike.shape);
+        const int dex = std::clamp(avatar->get_effective_prop(Actor::dexterity), 0, 30);
+        strike.queued = false;
+        strike.winding = true;
+        strike.start = Game::get_ticks();
+        strike.impact = strike.counter ? 105 : strike.heavy ? 340 : 145;
+        strike.duration = strike.counter ? 505 - dex * 5 : strike.heavy ? 1040 - dex * 8 : 660 - dex * 7;
+        ++swing_serial;
+        if (info && info->get_sfx() >= 0)
+            Object_sfx::Play(avatar, info->get_sfx(), strike.impact / 2);
+    }
+    if (strike.winding && Game::get_ticks() - strike.start >= unsigned(strike.impact)) {
+        strike.winding = false; // Usecode can suspend this tick during the strike.
+        const int serial = swing_serial, result = resolve_strike(window, avatar);
+        if (serial == swing_serial) strike.result = result;
+    }
+}
+
+// Full snapshots contain several thousand tiles. Reuse the output buffer
+// and append integers directly to avoid repeated stream allocations.
+std::string state;
+void number(int value) {
+    char buffer[16];
+    auto end = std::to_chars(buffer, buffer + sizeof(buffer), value).ptr;
+    state.append(buffer, end);
+}
+
+void field(const char* name, int value) {
+    state += ",\"";
+    state += name;
+    state += "\":";
+    number(value);
+}
+
+// The HUD can switch between a lock and the Avatar's own opponent.
+// Both views need the same cumulative transfer across snapshot reads.
+void append_identity(Game_object* obj) {
+    const auto& handle = handle_for(obj);
+    number(handle.id);
+    if (handle.split_hp) field("splitHp", handle.split_hp);
+}
+
+void append_name(const std::string& name) {
+    state += ",\"name\":\"";
+    for (unsigned char c : name) {
+        if (c == '"' || c == '\\') state += '\\';
+        // Original game text is single-byte, not UTF-8.
+        if (c >= 128) {
+            constexpr char hex[] = "0123456789abcdef";
+            state += "\\u00";
+            state += hex[c >> 4];
+            state += hex[c & 15];
+        } else if (c >= 32) state += c;
+    }
+    state += '"';
+}
+
+// Actor::reduce_health normally puts a defeated opponent to sleep at
+// zero. Constructs like the stone harpie reject that flag and continue
+// attacking until Actor::is_dying(). Count those remaining hits for
+// targeting and the HUD only. Never change the actor's actual health.
+int combat_reserve(Actor* actor) {
+    if (actor->is_in_party() || actor->is_dead()) return 0;
+    // Hook's 01fa only runs on death, not on knockout. Keep his final
+    // points visible and targetable until Exult fires the death event.
+    if (actor->get_npc_num() == 291 && actor->get_shapenum() == 506
+        && Game::get_game_type() == BLACK_GATE && actor->get_map_num() == 0) {
+        const auto tile = actor->get_tile();
+        if (tile.tx >= 2584 && tile.tx < 2616 && tile.ty >= 2580 && tile.ty < 2624)
+            return actor->get_property(Actor::strength) / 3 + 1;
+    }
+    if (actor->get_flag(Obj_flags::asleep)) return 0;
+    const auto* info = actor->get_info().get_monster_info_safe();
+    if (info->sleep_safe() || info->power_safe()
+        || actor->check_gear_powers(Frame_flags::power_safe | Frame_flags::sleep_safe))
+        return actor->get_property(Actor::strength) / 3 + 1;
+    return 0;
+}
+
+// Combat schedules can pursue or switch targets while the camera looks
+// elsewhere. Report only the Avatar's actual target in the loaded scene.
+void append_opponent(Actor* avatar, int skip_lift) {
+    auto* target = avatar->get_target();
+    if (!target || !target->get_chunk() || target->get_map() != avatar->get_map()
+        || !visible(target, avatar) || target->get_lift() >= skip_lift
+        || avatar->distance(target) > radius) return;
+    const auto from = avatar->get_tile(), to = target->get_center_tile();
+    state += ",\"opponent\":{\"id\":";
+    append_identity(target);
+    append_name(target->get_name());
+    field("dx", Tile_coord::delta(from.tx, to.tx));
+    field("dy", Tile_coord::delta(from.ty, to.ty));
+    if (auto* actor = target->as_actor()) {
+        const int reserve = enemy(actor, avatar) ? combat_reserve(actor) : 0;
+        field("hp", actor->get_property(Actor::health) + reserve);
+        field("maxHp", actor->get_property(Actor::strength) + reserve);
+    }
+    state += '}';
+}
+
+// Read the actual equipment after scripts, swaps and restores as well
+// as inventory edits. Two wearables can share a shape but differ in
+// appearance by frame. Keep Exult's physical slots in both arrays.
+void append_outfit(Actor* actor) {
+    for (bool frames : {false, true}) {
+        state += frames ? ",\"outfitFrames\":[" : ",\"outfit\":[";
+        for (int slot = 0; slot < both_hands; ++slot) {
+            if (slot) state += ',';
+            const auto* item = actor->get_readied(slot);
+            number(!item ? 0 : frames ? item->get_framenum() : item->get_shapenum());
+        }
+        state += ']';
+    }
+}
+
+void append_object(Game_object* obj, int x, int y, bool aboard) {
+    auto* actor = obj->as_actor();
+    const auto& info = obj->get_info();
+    const auto frame = obj->get_framenum();
+    const bool building = info.get_shape_class() == Shape_info::building;
+    state += "{\"id\":";
+    append_identity(obj);
+    if (aboard) field("aboard", 1);
+    field("x", x);
+    field("y", y);
+    field("z", obj->get_lift());
+    field("shape", obj->get_shapenum());
+    field("frame", frame);
+    // Signs, headstones and scrolls can share a frame. Quality identifies the
+    // inscription or document in the installed usecode.
+    if (obj->get_shapenum() == 379 || obj->get_shapenum() == 820 || obj->get_shapenum() == 797
+        || obj->get_shapenum() == 642 || obj->get_shapenum() == 295 || obj->get_shapenum() == 715
+        || obj->get_shapenum() == 798 || obj->get_shapenum() == 799
+        || obj->get_shapenum() == 828 || obj->get_shapenum() == 845
+        // The bridge and portcullis winches link to different mechanisms
+        // by quality even when they stand in the same gatehouse.
+        || obj->get_shapenum() == 950 || obj->get_shapenum() == 515 || obj->get_shapenum() == 870)
+        field("quality", obj->get_quality());
+    append_name(obj->get_name()); // Respects NPC introductions and body identity.
+    field("w", info.get_3d_xtiles(frame));
+    field("d", info.get_3d_ytiles(frame));
+    field("h", info.get_3d_height());
+    field("actor", actor != nullptr);
+    if (actor) {
+        field("schedule", actor->get_schedule_type());
+        // The two guardians share a monster shape and have no NPC
+        // numbers. Use their original identity papers for the speaker
+        // camera, including when both brothers are alive again.
+        if (obj->get_shapenum() == 1015) {
+            if (actor->find_item(797, 243, 4)) field("golemFace", 288);
+            else if (actor->find_item(797, 244, 4)) field("golemFace", 289);
+        }
+        if (actor->get_schedule_type() == Schedule::blacksmith) {
+            const auto* tool = actor->get_readied(lhand);
+            field("tool", tool ? tool->get_shapenum() : 0);
+            const auto* stock = actor->find_item(668, c_any_qual, c_any_framenum);
+            field("stock", stock ? stock->get_framenum() + 1 : 0);
+        }
+        // Mirror Actor::activate. A sleep schedule alone also covers
+        // walking to bed and getting up, when a greeting still works.
+        if (actor->get_flag(Obj_flags::asleep) || (actor->get_schedule_type() == Schedule::sleep
+                && (frame & 15) == Actor::sleep_frame)) field("asleep", 1);
+        auto* avatar = Game_window::get_instance()->get_main_actor();
+        const bool hostile = enemy(actor, avatar);
+        const int reserve = hostile ? combat_reserve(actor) : 0;
+        const int hp = actor->get_property(Actor::health) + reserve;
+        // Unnamed Wisps can have an opposing alignment even while their
+        // schedule sends them away from the party. 0216 forwards them to
+        // the same conversation as Xorinia. Only adjust the 3D prompt and
+        // travel warnings. Preserve Exult's alignment and combat checks.
+        const bool listening_wisp = actor->get_shapenum() == 534
+                && (actor->get_schedule_type() == Schedule::shy || actor->get_schedule_type() == Schedule::talk);
+        field("hostile", hostile && !listening_wisp);
+        // Smoke (0301) sets the giant bees to flee without changing
+        // alignment. Expose the live mode, including after save/load.
+        if (hostile && actor->get_attack_mode() == Actor::flee) field("fleeing", 1);
+        // Actor boxes can already be moving toward the next tile. Use the
+        // same occupied-tile check as contact for the close-range prompt.
+        if (hostile && !classic && Game_window::get_instance()->in_combat() && hp > 0) {
+            const int distance = avatar->distance(actor);
+            if (distance <= 5) {
+                int shape;
+                const bool ranged = ranged_attack(equipped(avatar, shape), distance);
+                field("obstructed", !clear_strike(avatar, actor, ranged));
+            }
+        }
+        if (actor != avatar && actor->is_in_party() && Game_window::get_instance()->in_combat()) {
+            int shape = 0;
+            const auto* weapon = equipped(actor, shape);
+            field("weapon", std::max(0, shape));
+            field("ranged", weapon && weapon->get_uses() == Weapon_info::ranged);
+            field("shield", shield(actor));
+        }
+        if (!classic && actor->get_target() == avatar && actor->get_schedule_type() == Schedule::combat) {
+            if (const auto* combat = dynamic_cast<const Combat_schedule*>(actor->get_schedule())) {
+                const int delay = combat->fp_melee_delay();
+                if (delay >= 0) field("incomingMs", delay);
+            }
+        }
+        field("hp", hp);
+        field("maxHp", actor->get_property(Actor::strength) + reserve);
+    }
+    field("npc", actor ? actor->get_npc_num() : -1);
+    field("party", actor && actor->is_in_party());
+    if (actor && actor->is_in_party()) {
+        if (u7_fp_follower_hop(actor)) field("hop", 1);
+        if (const auto* hat = actor->get_readied(head)) field("headgear", hat->get_shapenum());
+        if (actor != Game_window::get_instance()->get_main_actor()) append_outfit(actor);
+    } else if (actor && actor->get_npc_num() == 1 && actor->get_shapenum() == 465) {
+        // Iolo already wears his travelling leathers during the greeting.
+        // His recruitment mid-tremor changes allegiance, not clothing.
+        append_outfit(actor);
+    }
+    field("solid", info.is_solid());
+    field("door", info.is_door());
+    if (info.is_door() || (!actor && obj->as_container())) {
+        field("locked", is_locked(obj));
+        if (magic_door(obj)) field("magicLock", 1);
+        else if (is_locked(obj) && matching_key(Game_window::get_instance(), obj)) field("matchingKey", 1);
+        if (accepts_pick(obj)) field("pickable", 1);
+    }
+    field("light", info.is_light_source());
+    field("building", building);
+    field("roof", building && obj->get_lift() >= 5);
+    field("body", info.is_body_shape());
+    if (obj->get_shapenum() == 414 && ((frame & 31) == 4 || (frame & 31) == 5))
+        field("hasHeart", obj->count_objects(203, c_any_qual, 10) > 0);
+    field("facing", obj->get_dir_facing());
+    // Original NPC type flags are unreliable on first load (actorio.cc).
+    // Use the appearance specified for the shape when it is available.
+    const auto* appearance = info.get_npc_paperdoll();
+    field("female", actor && (appearance ? appearance->is_npc_female()
+        : actor->get_type_flag(Actor::tf_sex)));
+    field("human", info.get_shape_class() == Shape_info::human);
+    const bool movable = !actor && !obj->as_egg() && obj->is_dragable();
+    field("movable", movable);
+    if (movable) field("quantity", obj->get_quantity());
+    field("theft", movable && Theft_status::can_be_theft(
+        obj->get_flag(Obj_flags::okay_to_take), cheat.in_hack_mover(),
+        Game_window::get_instance()->is_in_dungeon()));
+    field("container", !actor && obj->as_container());
+    state += '}';
+}
+
+// Iterate over the same loaded chunks for both arrays. Use the nearest
+// image of each tile at world seams so houses stay together across tile 0.
+template<class Visit>
+void around(Game_map* map, const Tile_coord& pos, Visit visit) {
+    const int first_x = (pos.tx + c_num_tiles - radius) / c_tiles_per_chunk;
+    const int first_y = (pos.ty + c_num_tiles - radius) / c_tiles_per_chunk;
+    const int last_x = (pos.tx + c_num_tiles + radius) / c_tiles_per_chunk;
+    const int last_y = (pos.ty + c_num_tiles + radius) / c_tiles_per_chunk;
+    for (int y = first_y; y <= last_y; ++y) {
+        for (int x = first_x; x <= last_x; ++x) {
+            const int cx = x % c_num_chunks, cy = y % c_num_chunks;
+            if (!map->is_chunk_read(cx, cy)) continue;
+            auto* chunk = map->get_chunk_unsafe(cx, cy); // Never page in scenery here.
+            if (!chunk || !chunk->get_terrain()) continue;
+            visit(chunk, x * c_tiles_per_chunk - c_num_tiles,
+                y * c_tiles_per_chunk - c_num_tiles);
+        }
+    }
+}
+
+void append_terrain(Game_map* map, const Tile_coord& pos, bool compact) {
+    // The live renderer only consumes shape and water. Copy a 22 KB typed
+    // array across the WASM boundary instead of serializing 11,025 objects.
+    // Detailed snapshots retain the frame number for tools and inspection.
+    constexpr int extent = radius * 2 + 1;
+    static unsigned short cells[extent * extent];
+    if (compact) std::fill_n(cells, extent * extent, 0xffff);
+    bool comma = false;
+    around(map, pos, [&](Map_chunk* chunk, int ox, int oy) {
+        for (int y = 0; y < c_tiles_per_chunk; ++y) {
+            if (std::abs(oy + y - pos.ty) > radius) continue;
+            for (int x = 0; x < c_tiles_per_chunk; ++x) {
+                if (std::abs(ox + x - pos.tx) > radius) continue;
+                const auto tile = chunk->get_flat(x, y);
+                if (tile.is_invalid()) continue;
+                if (compact) {
+                    const int at = (oy+y-pos.ty+radius)*extent + ox+x-pos.tx+radius;
+                    cells[at] = tile.get_shapenum() | (tile.get_info().is_water() ? 0x8000 : 0);
+                    continue;
+                }
+                if (comma) state += ',';
+                comma = true;
+                state += "{\"x\":";
+                number(ox + x);
+                field("y", oy + y);
+                field("shape", tile.get_shapenum());
+                field("frame", tile.get_framenum());
+                field("water", tile.get_info().is_water());
+                state += '}';
+            }
+        }
+    });
+    if (compact) {
+        EM_ASM({
+            Module.fpGround = HEAPU16.slice($0 >> 1, ($0 >> 1) + $1);
+        }, cells, extent * extent);
+    }
+}
+
+bool cube_walkway(const Tile_coord& p) {
+    return p.tz == 1 && p.tx >= 1836 && p.tx <= 1874 && p.ty >= 2796 && p.ty <= 2847;
+}
+
+void append_objects(Game_map* map, Actor* avatar, const Tile_coord& pos, bool detailed, Barge_object* ship) {
+    bool comma = false;
+    // The generator can exchange two bridges in one step. Send just the
+    // scripted four-tile spans in the movement sample, including the one
+    // that may have appeared behind the player. The full survey still
+    // owns the stone walkways, glass partitions and all collision data.
+    const bool maze = !detailed && !avatar->get_map_num() && cube_walkway(pos);
+    // The House of Games uses scheduled frame changes and settles bets
+    // by editing real coin piles on the table. A scenery poll can miss
+    // an entire race. Keep these records in the movement snapshot.
+    const bool games = !detailed && !avatar->get_map_num() && pos.tz <= 2
+        && pos.tx >= 1504 && pos.tx <= 1556 && pos.ty >= 1948 && pos.ty <= 1984;
+    around(map, pos, [&](Map_chunk* chunk, int ox, int oy) {
+        // Exult has already promoted RLE terrain (trees, walls, etc.) into
+        // this same object list alongside IFIX, IREG and living actors.
+        Object_iterator next(chunk->get_objects());
+        while (auto* obj = next.get_next()) {
+            // The Core changes frames while the ritual holds input. Drive
+            // its light on the same clock as the onstage actors, without
+            // rebuilding every wall and piece of furniture for each frame.
+            // Scripted gates and the Ferryman can move between full surveys.
+            const int x = ox + obj->get_tx(), y = oy + obj->get_ty();
+            const bool span = maze && x >= 1836 && x <= 1874 && y >= 2796 && y <= 2847
+                && obj->get_lift() == 0
+                && ((obj->get_shapenum() == 368 && obj->get_framenum() == 8)
+                    || (obj->get_shapenum() == 369 && obj->get_framenum() == 5));
+            const int game_piece = games && x >= 1515 && x <= 1546 && y >= 1954 && y <= 1970
+                && obj->get_lift() <= 2 ? obj->get_shapenum() : 0;
+            const bool playing = game_piece == 725 || game_piece == 764 || game_piece == 809
+                || (game_piece == 644 && obj->get_lift() == 2);
+            if (!detailed && !span && !playing && !obj->as_actor() && obj->get_shapenum() != 990
+                && obj->get_shapenum() != 155
+                && obj->get_shapenum() != 157 && obj->get_shapenum() != 779) {
+                // A scheduled actor can open and close a door between
+                // scenery surveys. The near view needs its actual pose
+                // on the same tick as the actor walking through it.
+                if (std::abs(x - pos.tx) > 18 || std::abs(y - pos.ty) > 18) continue;
+                // Follow workshop animation and the changing inscription
+                // between scenery surveys, even during scripted movement.
+                const int shape = obj->get_shapenum();
+                // A winch turns while the player is under script control.
+                // Observe the paired spans through the entire movement.
+                if (shape != 950 && shape != 515 && shape != 870
+                    && shape != 651 && shape != 261 && shape != 820
+                    && shape != 431 && shape != 668 && shape != 719 && shape != 739
+                    && shape != 741 && shape != 991 && shape != 995 && !obj->get_info().is_door()) continue;
+            }
+            if (std::abs(x - pos.tx) > radius || std::abs(y - pos.ty) > radius
+                || !visible(obj, avatar)) continue;
+            if (comma) state += ',';
+            comma = true;
+            append_object(obj, x, y, ship && (obj == ship ||
+                (ship->get_tile_footprint().has_world_point(obj->get_tile().tx, obj->get_tile().ty)
+                    && ship->contains(obj))));
+        }
+    });
+    if (detailed) {
+        for (auto it = handles.begin(); it != handles.end();) {
+            // A full world refresh does not enumerate items inside bags.
+            // Keep handles for these while the object still exists, so an
+            // inventory click or drag survives a concurrent scene rebuild.
+            if (it->second.seen != generation) {
+                const auto obj = it->second.object.lock();
+                if (!obj || !obj->get_owner()) {
+                    it = handles.erase(it);
+                    continue;
+                }
+            }
+            ++it;
+        }
+    }
+}
+
+int queue_action(unsigned id, int verb, bool world, int slot = -1) {
+    if (!ready || wait_depth || !id || pending.id) return 0;
+    const auto item = resolve(id);
+    if (!item) return 0;
+    pending = {item, id, verb, slot, world};
+    deferred_tool = {};
+    key_result = NoResult;
+    take_result = transfer_result = take_excess = 0;
+    desired = {};
+    return 1;
+}
+
+void cancel_pending() {
+    if (pending.verb == magic_verb && pending.slot >= 0)
+        EM_ASM({ Module.fpCast(-1); });
+    if (pending.world && pending.verb == 1) take_result = -static_cast<int>(pending.id);
+    if (pending.verb) transfer_result = -5;
+    pending = {};
+}
+
+// Return true if the normal open action should follow the key script.
+bool unlock(Game_window* window, Actor* avatar, Game_object* target) {
+    if (target->get_outermost() != avatar && !Fast_pathfinder_client::is_grabable(avatar, target)) {
+        key_result = OutOfReach;
+        return false;
+    }
+    // Keep the contents inaccessible until the original usecode changes
+    // shape 798 to 799. The player can break the seal without a key.
+    if (target->get_shapenum() == 798 && target->get_quality() == 1) return true;
+    if (magic_door(target)) {
+        key_result = MagicLock;
+        return true; // Keep the door's original interaction and speech.
+    }
+    if (auto* key = matching_key(window, target)) {
+        {
+            const ScriptSelection selected(window->get_usecode(), target);
+            key->activate();
+        }
+        if (is_locked(target)) { key_result = NoChange; return false; }
+        key_result = Opened;
+        // A script may already have opened the door, removed the lock,
+        // changed maps, started a scene or presented the contents.
+        return (target->get_outermost() == avatar ||
+                (target->get_chunk() && target->get_map() == avatar->get_map()))
+            && !locked(window) && loot.expired()
+            && (target->as_container() || target->is_closed_door());
+    }
+    key_result = MissingKey;
+    // Keep the lock's normal usecode (messages, traps, quest checks).
+    return true;
+}
+} // namespace
+
+unsigned u7_fp_object_handle(Game_object* item) { return identify(item); }
+bool u7_fp_classic_mode() { return classic; }
+bool u7_fp_guided_move() { return !classic && desired.route_origin != 0; }
+
+static bool in_generator_range(const Tile_coord& pos) {
+    return std::max(std::abs(pos.tx - 2743), std::abs(pos.ty - 879)) <= 10;
+}
+
+static bool near_active_generator(Game_window* window, const Tile_coord& pos) {
+    // The egg can stop ticking when the party leaves, and Veteran runs
+    // without a warning timer. The timer alone can't establish safety.
+    return in_generator_range(pos) && !window->get_usecode()->get_global_flag(3);
+}
+
+// Only the Tetrahedron's entry defence uses this cadence. Time spent
+// reading, in forced movement or loading never counts against the party.
+bool u7_fp_generator_fire() {
+    auto* window = Game_window::get_instance();
+    if (classic || combat_level == 2 || window->is_online() || Game::get_game_type() != BLACK_GATE) {
+        generator = {};
+        return true;
+    }
+    const auto pos = window->get_main_actor()->get_tile();
+    if (locked(window) || !in_generator_range(pos)) {
+        generator = {};
+        return false;
+    }
+    const auto now = Game::get_ticks();
+    if (!generator.period) {
+        const unsigned warning = combat_level ? 3500 : 5000;
+        generator = {now, warning, warning};
+        return false;
+    }
+    const auto delta = std::min(200u, now - generator.last);
+    generator.last = now;
+    if (generator.remaining > delta) {
+        generator.remaining -= delta;
+        return false;
+    }
+    generator.period = generator.remaining = combat_level ? 1100 : 1700;
+    return true;
+}
+
+// Keep the larger 3D view distance from giving ordinary monsters knowledge
+// of a party running through other rooms. They can hear close footfalls and
+// follow an existing trail farther than they can acquire a new target.
+bool u7_fp_lost_trail(Actor* creature, Actor* target, bool pursuit) {
+    if (classic || combat_level == 2 || !target || creature->get_schedule_type() != Schedule::combat)
+        return false;
+    if (creature->is_in_party()) {
+        auto* window = Game_window::get_instance();
+        auto* avatar = window->get_main_actor();
+        if (!ready || creature == avatar || target == avatar || target->is_in_party()
+            || window->is_online() || window->get_usecode()->in_usecode()
+            || creature->get_flag(Obj_flags::tournament) || creature->get_flag(Obj_flags::charmed)
+            || creature->in_usecode_control() || Usecode_script::find(creature)) return false;
+        // A companion can always defend against an adjacent attacker.
+        // Measure from the Avatar as well: successive targets mustn't
+        // draw the party from one room into the next down a long corridor.
+        const int range = creature->distance(target);
+        if (range <= 1) return false;
+        const int limit = (combat_level ? 12 : 10) + (pursuit ? 2 : 0);
+        if (range > limit || avatar->distance(target) > limit) return true;
+        // Occupied tiles include other companions. Someone alongside the
+        // Avatar can join the same visible fight even behind a front rank.
+        if (Fast_pathfinder_client::is_straight_path(creature, target)) return false;
+        return creature->distance(avatar) > 5 || !Fast_pathfinder_client::is_straight_path(avatar, target);
+    }
+    if (!creature->is_monster() || creature->get_npc_num() >= 0
+        || creature->get_shapenum() == 230 || creature->get_flag(Obj_flags::tournament)
+        || creature->get_flag(Obj_flags::charmed) || creature->in_usecode_control()
+        || Usecode_script::find(creature)) return false;
+    auto* window = Game_window::get_instance();
+    if (window->is_online() || window->in_combat() || window->get_usecode()->in_usecode()
+        || (target != window->get_main_actor() && !target->is_in_party())) return false;
+    const int range = creature->distance(target);
+    const int hearing = (combat_level ? 5 : 4) + (pursuit ? 3 : 0);
+    const int sight = (combat_level ? 13 : 10) + (pursuit ? 5 : 0);
+    return range > hearing && (range > sight || !Fast_pathfinder_client::is_straight_path(creature, target));
+}
+
+bool u7_fp_avoid_field(Actor* follower, const Tile_coord& to) {
+    if (classic || !ready || to.tx < 0 || to.tx >= c_num_tiles || to.ty < 0 || to.ty >= c_num_tiles)
+        return false;
+    auto* map = follower->get_map();
+    const int cx = to.tx / c_tiles_per_chunk, cy = to.ty / c_tiles_per_chunk;
+    if (!map || !map->is_chunk_read(cx, cy)) return false;
+    auto* chunk = map->get_chunk_unsafe(cx, cy);
+    if (!chunk) return false;
+    if (chunk->need_cache()->field_at(to)) return true;
+    // Formation offsets can put an ally in the swamp beside a dry
+    // path. Use the same gear, immunity and support checks as NPC steps.
+    // Party_manager can still cross a hazard if there's no safe way out.
+    if (to.tz != 0 || !chunk->get_terrain()) return false;
+    bool water, poison;
+    Actor::get_tile_info(follower, Game_window::get_instance(), chunk,
+            to.tx % c_tiles_per_chunk, to.ty % c_tiles_per_chunk, water, poison);
+    return poison;
+}
+
+bool u7_fp_monster_fade(Actor* creature) {
+    auto* window = Game_window::get_instance();
+    return ready && !classic && !window->is_online() && creature->is_monster()
+        && creature->get_schedule_type() == Schedule::combat
+        && enemy(creature, window->get_main_actor());
+}
+
+bool u7_fp_manual_combat(Actor* actor) {
+    return !classic && actor && actor == Game_window::get_instance()->get_main_actor()
+        && actor->can_act_charmed();
+}
+
+void u7_fp_sheathe(Actor* avatar) {
+    if (classic) return;
+    // Keep recovery after contact, but discard unused swings and queued
+    // commands before the next tick can put the party back in combat.
+    if (strike.queued || strike.winding) strike = {};
+    guard_dir = -1;
+    defence.lower();
+    if (u7_fp_manual_combat(avatar)) avatar->set_target(nullptr);
+}
+
+bool u7_fp_direct_hit(Game_object* from, Game_object* to) {
+    return manual_target && manual_target == to && from == Game_window::get_instance()->get_main_actor();
+}
+void u7_fp_resisted(Actor* from, Actor* to, bool immune, int type) {
+    if (!u7_fp_direct_hit(from, to)) return;
+    strike.resisted = immune ? -7 : -8;
+    strike.resisted_type = type;
+}
+bool u7_fp_power_hit(Game_object* from, Game_object* to) {
+    return (strike.heavy || strike.counter) && u7_fp_direct_hit(from, to);
+}
+bool u7_fp_counter_hit(Game_object* from, Game_object* to) {
+    return strike.counter && u7_fp_direct_hit(from, to);
+}
+
+// On Story and Adventurer, dividing a slime divides its remaining
+// health. A heavy blow or parry counter prevents that split outright.
+// Negative means use the original full-health clone on Veteran/classic.
+int u7_fp_slime_split(Actor* from, Actor* to, int remaining) {
+    if (classic || combat_level == 2 || Game_window::get_instance()->is_online()
+        || (from != Game_window::get_instance()->get_main_actor() && !from->is_in_party())) return -1;
+    if (remaining < 4 || u7_fp_power_hit(from, to)) return 0;
+    return remaining / 2;
+}
+
+// Count the actual share only after cloning succeeded. An unseen
+// parent has no prior HUD reading and needs no new object handle.
+void u7_fp_slime_transfer(Actor* parent, int hp) {
+    const auto it = handles.find(parent);
+    if (it != handles.end() && !it->second.object.expired()) it->second.split_hp += hp;
+}
+
+// Called only at contact for a telegraphed, in-range NPC melee attack.
+// One guard edge can deflect one opponent. Holding continues to block.
+bool u7_fp_parry(Actor* from, Actor* to) {
+    const auto now = Game::get_ticks();
+    if (!defence.timed || now - defence.raised > Defence::window
+        || !covers(from, to) || !enemy(from, to) || !visible(from, to)
+        || !Fast_pathfinder_client::is_straight_path(from, to)) return false;
+    defence.timed = false;
+    defence.foe = from->weak_from_this();
+    defence.last = now;
+    ++defence.serial;
+    ++block_serial;
+    return true;
+}
+
+// Scale a weapon roll before the original armour, immunity, difficulty
+// and experience calculations. Never modify scripted damage.
+void u7_fp_blow(Actor* from, Actor* to, int& strength, int& points, bool physical) {
+    const bool manual = u7_fp_direct_hit(from, to);
+    if (physical && manual) {
+        const int bonus = combat_level == 0 ? 5 : combat_level == 1 ? 3 : 0;
+        if (u7_fp_power_hit(from, to)) {
+            points += (points + 1) / 2;
+            strength += strength / 4;
+        }
+        points = std::min(126, points + bonus);
+    }
+    // On Adventurer a single roll from the Black Sword (25 points,
+    // magic damage) can otherwise kill all three brothers (24 HP).
+    // Leave room for a response. A charged hit or counter breaks
+    // through more of the scales. Other modes and spell scripts retain
+    // their original rolls. This does not change the actor or save.
+    if (ready && !classic && combat_level == 1 && to->get_npc_num() == 149
+            && to->get_shapenum() == 381 && (manual || (physical && from && from->is_in_party()))
+            && Game::get_game_type() == BLACK_GATE && !Game_window::get_instance()->is_online()) {
+        const int limit = !manual ? 6 : u7_fp_counter_hit(from, to) ? 16 : u7_fp_power_hit(from, to) ? 13 : 9;
+        const int total = strength / 3 + points;
+        if (total > limit) {
+            strength = strength * limit / total;
+            points = std::min(points, limit - strength / 3);
+        }
+        return;
+    }
+    if (physical && manual) return;
+    // Only scale ordinary hostile blows to the party in the 3D game.
+    // Keep scripted damage, hazards, fixed damage and friendly fire intact.
+    if (!classic && from && !from->is_in_party() && combat_level < 2) {
+        auto* avatar = Game_window::get_instance()->get_main_actor();
+        if ((to == avatar || to->is_in_party()) && enemy(from, avatar)) {
+            // Limit the size of a single high roll, especially for a new
+            // party facing several enemies at once. Exult rolls strength/3
+            // plus the item bonus, then resolves protection and immunity.
+            const int max_roll = std::max(2, to->get_property(Actor::strength) / (combat_level ? 3 : 8));
+            const int total = strength / 3 + points;
+            const int scale = std::min(combat_level ? 76 : 55, 100 * max_roll / std::max(total, 1));
+            strength = (strength * scale + 50) / 100;
+            points = std::clamp((points * scale + 50) / 100, 1, std::max(1, max_roll - strength / 3));
+        }
+    }
+    if (!physical || !covers(from, to)) return;
+    int shape;
+    const int percent = shield(to) ? 30 : equipped(to, shape) ? 50 : 70;
+    strength = (strength * percent + 50) / 100;
+    points = std::max(1, (points * percent + 50) / 100);
+    ++block_serial;
+}
+
+// Followers cannot choose their own timing when crossing repeated wall
+// volleys. Bound the weapon roll, leaving the hit and armour rolls intact.
+int u7_fp_arrow_trap(Actor* target, int points) {
+    auto* window = Game_window::get_instance();
+    if (classic || !ready || combat_level == 2 || window->is_online()
+        || target == window->get_main_actor() || !target->is_in_party()) return points;
+    const int cap = std::max(1, target->get_property(Actor::strength) / (combat_level ? 6 : 10));
+    return std::min(points, cap);
+}
+
+// The floor launchers in the raised maze fire down narrow paths in both
+// directions. Give the player time to turn or jump after a real launch
+// is scheduled. Fire fields, spells and other missile eggs are separate.
+unsigned u7_fp_cube_windup(Game_object* launcher) {
+    auto* window = Game_window::get_instance();
+    if (!ready || classic || combat_level == 2 || window->is_online()
+        || Game::get_game_type() != BLACK_GATE || !launcher || !launcher->is_egg()
+        || !launcher->get_chunk() || launcher->get_map_num() != 0) return 0;
+    if (!cube_walkway(launcher->get_tile())) return 0;
+    return combat_level ? 850 : 1250;
+}
+
+int u7_fp_cube_roll(Game_object* launcher, Actor* target, int points) {
+    if (!u7_fp_cube_windup(launcher) || target != Game_window::get_instance()->get_main_actor()) return points;
+    return std::min(points, combat_level ? 8 : 5);
+}
+
+unsigned u7_fp_impairment(Actor* from, Actor* to, int status) {
+    auto* window = Game_window::get_instance();
+    if (classic || !ready || combat_level == 2 || window->is_online() || !from || from == to
+        || from->is_in_party() || from == window->get_main_actor()
+        || (to != window->get_main_actor() && !to->is_in_party()) || to->in_usecode_control()
+        || to->get_schedule_type() == Schedule::sleep) return 0;
+    if (status == Obj_flags::asleep) return combat_level ? 2600 : 1500;
+    return combat_level ? 3600 : 2000;
+}
+
+void u7_fp_fire_hit(Actor* from, Actor* avatar) {
+    if (classic || !from->get_chunk() || from->get_map() != avatar->get_map()
+        || !enemy(from, avatar)) return;
+    fire_direction = avatar->get_direction(from);
+    fire_time = Game::get_ticks();
+}
+
+// Only a hostile Death Bolt aimed at the Avatar can be guarded. A shot
+// at a companion, an area effect or a scripted health change is untouched.
+bool u7_fp_wardable(Game_object* from, Game_object* to) {
+    auto* window = Game_window::get_instance();
+    return ready && !classic && combat_level < 2 && !window->is_online() && from
+        && Game::get_game_type() == BLACK_GATE && to == window->get_main_actor()
+        && enemy(from->as_actor(), window->get_main_actor());
+}
+
+bool u7_fp_deflect_bolt(Game_object* from, Game_object* to) {
+    if (!u7_fp_wardable(from, to) || !covers(from->as_actor(), to->as_actor())) return false;
+    ++block_serial;
+    return true;
+}
+
+// BG 0689 (shape 397) sets the victim to 1 HP, then deals another 50.
+// Keep it a single dangerous hit on the two assisted difficulties.
+int u7_fp_lich_damage(Actor* actor, int damage) {
+    auto* window = Game_window::get_instance();
+    if (!actor || !ready || classic || combat_level == 2 || window->is_online()
+        || (actor != window->get_main_actor() && !actor->is_in_party())) return damage;
+    if (damage != 50) return 0;
+    const int maximum = actor->get_property(Actor::strength);
+    return std::max(1, (maximum * (combat_level ? 2 : 1) + 4) / 5);
+}
+
+// A two-tile fire field can hit on every step *and* on animation ticks.
+// Pace repeated burns per traveller, independent of the number of fields
+// underfoot. Leave spells, dragon breath, campfires and usecode alone.
+int u7_fp_field_burn(Actor* actor, int damage) {
+    auto* window = Game_window::get_instance();
+    if (classic || combat_level == 2 || window->is_online()) return damage;
+    if (actor == window->get_main_actor()) {
+        if (u7_fp_over_field()) return 0;
+    } else if (!actor->is_in_party()) return damage;
+    const auto now = Game::get_ticks();
+    auto [it, first] = last_burn.try_emplace(actor->get_npc_num(), now);
+    if (!first && now - it->second < (combat_level ? 900u : 1500u)) return 0;
+    it->second = now;
+    return std::min(damage, combat_level ? 2 : 1);
+}
+
+// Give each party member time to react to a group piling on. Count only
+// damage that actually got past armour. A block doesn't buy invulnerability.
+bool u7_fp_followup(Actor* from, Actor* to) {
+    if (classic || combat_level == 2 || !from || from->is_in_party()) return false;
+    auto* avatar = Game_window::get_instance()->get_main_actor();
+    if ((to != avatar && !to->is_in_party()) || !enemy(from, avatar)) return false;
+    const auto now = Game::get_ticks();
+    auto [it, first] = last_wound.try_emplace(to->get_npc_num(), now);
+    if (!first && now - it->second < (combat_level ? 440u : 950u)) return true;
+    it->second = now;
+    return false;
+}
+
+// Keep the original selection of the book. B can find one nested in a
+// companion's bag, and a world double-click can open a loose book.
+bool u7_fp_open_spellbook(Spellbook_object* book) {
+    if (!ready || classic || wait_depth || gumps_open(Game_window::get_instance())) return false;
+    open_book = book->weak_from_this();
+    desired = {};
+    return true;
+}
+
+// display_area is a fixed view. Its own click loop pauses the simulation.
+// Keep the actual Avatar, followers and their current map untouched.
+bool u7_fp_begin_vision(int x, int y) {
+    if (!ready || classic || eye.active) return false;
+    Tile_coord tile(x, y, 0);
+    tile.fixme();
+    eye = {true, tile, 0, true};
+    desired = walking = {};
+    return true;
+}
+
+// Wizard Eye has its own timed SDL event loop. Shift the native viewport
+// and its loaded map chunks without issuing a step for the Avatar.
+bool u7_fp_begin_eye() {
+    if (!ready || classic) return false;
+    eye = {true, Game_window::get_instance()->get_main_actor()->get_tile()};
+    desired = walking = {};
+    return true;
+}
+void u7_fp_eye_tick(unsigned long now) {
+    if (!eye.active || !desired.active() || now < eye.next) return;
+    auto* window = Game_window::get_instance();
+    if (desired.dx > 0) window->view_right();
+    if (desired.dx < 0) window->view_left();
+    if (desired.dy > 0) window->view_down();
+    if (desired.dy < 0) window->view_up();
+    eye.pos.tx = (eye.pos.tx + desired.dx + c_num_tiles) % c_num_tiles;
+    eye.pos.ty = (eye.pos.ty + desired.dy + c_num_tiles) % c_num_tiles;
+    eye.next = now + (desired.dx && desired.dy ? 99 : 70);
+}
+void u7_fp_end_eye() {
+    eye = {};
+    walking = desired = {};
+}
+
+void u7_fp_activate_on(Game_object* item, Game_object* target) {
+    auto* machine = Game_window::get_instance()->get_usecode();
+    machine->init_conversation();
+    const ScriptSelection selected(machine, target);
+    item->activate();
+}
+
+// 029C asks for a destination only after walking to the workpiece
+// and picking it up. Bind the original object, never a replacement.
+static bool workshop_pair(Game_object* item, Game_object* station) {
+    if (item->get_shapenum() != 668 || item->get_framenum() < 8 || item->get_framenum() > 15
+        || station->get_lift() != 0) return false;
+    const auto p = station->get_tile();
+    return (station->get_shapenum() == 739 && p.tx == 2186 && p.ty == 1528)
+        || (station->get_shapenum() == 991 && p.tx == 2189 && p.ty == 1521)
+        || (station->get_shapenum() == 741 && p.tx == 2196 && p.ty == 1521);
+}
+
+static bool delayed_pair(Actor* avatar, Game_object* tool, Game_object* target) {
+    if (workshop_pair(tool, target)) return true;
+    // 032a asks for a target in a later event, after the inventory
+    // activation has returned. Keep only this bucket and pile of flour.
+    if (tool->get_shapenum() == 810 && tool->get_framenum() == 1)
+        return target->get_shapenum() == 658 && target->get_framenum() == 0;
+    if (tool->get_shapenum() == 810 && tool->get_framenum() == 2)
+        return target->get_shapenum() == 331;
+    return tool->get_shapenum() == 760 && tool->get_framenum() == 12
+        && avatar->get_readied(lhand) == tool && target->get_shapenum() == 848
+        && target->get_framenum() == 3 && Game_window::get_instance()->get_usecode()->get_global_flag(0x333);
+}
+
+Game_object* u7_fp_delayed_target(Game_object* caller, int function) {
+    const auto tool = deferred_tool.tool.lock();
+    if (!tool || !caller) return nullptr;
+    auto* avatar = Game_window::get_instance()->get_main_actor();
+    const bool workshop = tool->get_shapenum() == 668;
+    if (workshop && function != 0x29c) return nullptr;
+    if (caller != tool.get() && !(workshop && caller == avatar)) return nullptr;
+    const auto action = std::exchange(deferred_tool, DeferredTool{});
+    if (classic || Game::get_ticks() - action.started > (workshop ? 12000u : 5000u)) return nullptr;
+    const auto target = action.target.lock();
+    if (!target || !avatar || tool->get_outermost() != avatar || tool->inside_locked()
+        || target->get_owner() || !target->get_chunk() || target->get_map() != avatar->get_map()
+        || avatar->distance(target.get()) > (workshop ? 10 : 6) || !visible(target.get(), avatar)
+        || !delayed_pair(avatar, tool.get(), target.get())) return nullptr;
+    return target.get();
+}
+
+// Inventory and the event loop use the same roster. Rebuild it for each
+// action, since an actor may have left the party since the last snapshot.
+std::vector<std::pair<unsigned, Actor*>> u7_fp_party(Game_window* window) {
+    auto* avatar = window ? window->get_main_actor() : nullptr;
+    if (!avatar || !avatar->get_chunk() || avatar->is_dead()) return {};
+    std::vector<std::pair<unsigned, Actor*>> result{{0, avatar}};
+    Actor* party[EXULT_PARTY_MAX];
+    const int count = window->get_party(party, 0);
+    for (int i = 0; i < count; ++i) {
+        auto* member = party[i];
+        if (!member->is_in_party() || member->is_dead() || !member->get_chunk()
+            || member->get_map() != avatar->get_map() || !visible(member, avatar)
+            || member->get_lift() >= window->get_render_skip_lift()
+            || avatar->distance(member) > 10) continue;
+        result.emplace_back(identify(member), member);
+    }
+    return result;
+}
+
+// Use the inventory roster, in Avatar-first order. A cast consumes a
+// single unit in place, so no equipment or stack ever has to move.
+int u7_fp_reagent(Actor* caster, int frame, bool consume) {
+    auto* window = Game_window::get_instance();
+    if (classic || !ready || !window || caster != window->get_main_actor()) {
+        if (consume) return !caster->remove_quantity(1, 842, c_any_qual, frame);
+        return caster->count_objects(842, c_any_qual, frame);
+    }
+    int count = 0;
+    for (const auto& member : u7_fp_party(window)) {
+        Game_object_vector supplies;
+        member.second->get_objects(supplies, 842, c_any_qual, frame);
+        for (auto* item : supplies) {
+            if (item->inside_locked()) continue;
+            if (consume) {
+                item->modify_quantity(-1);
+                return 1;
+            }
+            count += item->get_quantity();
+        }
+    }
+    return count;
+}
+
+// A companion can fall behind. Keep their position in the roster stable,
+// but only offer inventory and click targets within the usual reach.
+static bool needs_food(Actor* actor) {
+    return !actor->get_info().does_not_eat() && !actor->check_gear_powers(Frame_flags::doesnt_eat);
+}
+
+static void recover_mana(Game_window* window, Actor* avatar) {
+    if (combat_level == 2 || classic || hours_left || eye.active || wait_depth
+        || window->is_online() || window->get_moving_barge() || Combat::is_paused()
+        || window->is_time_stopped() || !window->have_focus() || locked(window)
+        || !loot.expired() || !open_book.expired() || avatar->is_dead()
+        || avatar->get_property(Actor::health) <= 0 || avatar->get_flag(Obj_flags::freeze)
+        || avatar->get_flag(Obj_flags::poisoned) || avatar->get_flag(Obj_flags::no_spell_casting)
+        || (avatar->get_property(Actor::food_level) <= 9 && needs_food(avatar))
+        || window->get_effects()->get_weather() == 3) {
+        recovery = {};
+        return;
+    }
+    const int mana = avatar->get_property(Actor::mana);
+    if (recovery.tick(Game::get_ticks(), mana, avatar->get_property(Actor::magic), combat_level))
+        avatar->set_property(Actor::mana, mana + 1);
+}
+
+static void append_party(Game_window* window) {
+    Actor* party[EXULT_PARTY_MAX + 1];
+    const int count = window->get_party(party, 1);
+    const auto nearby = u7_fp_party(window);
+    state += ",\"companions\":[";
+    for (int i = 0; i < count; ++i) {
+        auto* actor = party[i];
+        if (i) state += ',';
+        state += "{\"id\":";
+        number(i ? identify(actor) : 0);
+        append_name(actor->get_npc_name());
+        const bool near_party = std::any_of(nearby.begin(), nearby.end(), [actor](const auto& p) { return p.second == actor; });
+        field("near", near_party);
+        if (!near_party && i && actor->get_chunk() && actor->get_map() == party[0]->get_map()) {
+            const auto from = party[0]->get_tile(), to = actor->get_tile();
+            field("dx", Tile_coord::delta(from.tx, to.tx));
+            field("dy", Tile_coord::delta(from.ty, to.ty));
+            field("dz", to.tz - from.tz);
+        }
+        field("hp", actor->get_property(Actor::health));
+        field("maxHp", actor->get_property(Actor::strength));
+        if (const auto* hat = actor->get_readied(head)) field("headgear", hat->get_shapenum());
+        if (needs_food(actor)) field("food", actor->get_property(Actor::food_level));
+        if (actor->get_flag(Obj_flags::poisoned)) field("poisoned", 1);
+        if (actor->get_flag(Obj_flags::paralyzed)) field("paralyzed", 1);
+        if (actor->get_flag(Obj_flags::asleep)) field("asleep", 1);
+        if (actor->get_flag(Obj_flags::paralyzed) || actor->get_flag(Obj_flags::asleep)) {
+            if (const int ms = actor->need_timers()->fp_recovery_ms()) field("recoveryMs", ms);
+        }
+        if (actor->get_flag(Obj_flags::charmed)) field("charmed", 1);
+        state += '}';
+    }
+    state += ']';
+}
+
+// Waiting uses the ordinary hourly recovery and food costs. Never advance
+// through combat, a scripted sequence, or another player's session.
+static int wait_blocker(Game_window* window, Actor* avatar) {
+    if (!avatar || !avatar->get_chunk() || locked(window) || !can_fight(window)
+        || window->is_online() || window->is_time_stopped() || pending.id
+        || avatar->get_flag(Obj_flags::freeze)) return 1;
+    if (window->in_combat()) return 2;
+    if (window->is_hostile_nearby()) return 3;
+    Actor_vector nearby;
+    avatar->find_nearby_actors(nearby, c_any_shapenum, 16);
+    for (auto* actor : nearby)
+        if (enemy(actor, avatar) && actor->get_property(Actor::health) + combat_reserve(actor) > 0
+            && std::abs(actor->get_lift() - avatar->get_lift()) < 5) return 3;
+    Actor* party[EXULT_PARTY_MAX + 1];
+    const int count = window->get_party(party, 1);
+    int hunger = 0;
+    for (int i = 0; i < count; ++i) {
+        auto* member = party[i];
+        if (member->get_flag(Obj_flags::poisoned)) return 4;
+        if (member->get_flag(Obj_flags::charmed) || member->get_flag(Obj_flags::paralyzed)) return 5;
+        if (needs_food(member)) {
+            const int food = member->get_property(Actor::food_level);
+            if (food <= 9) hunger = std::max(hunger, food <= 0 ? 7 : 6);
+        }
+    }
+    return hunger;
+}
+
+bool u7_fp_open_container(Game_object* item) {
+    if (classic || !ready || !item || item->as_actor() || !item->as_container()
+        || item->inside_locked() || is_locked(item)) return false;
+    auto* actor = item->get_outermost()->as_actor();
+    if (actor && actor != Game_window::get_instance()->get_main_actor()) return false;
+    loot = item->weak_from_this();
+    desired = {};
+    return true;
+}
+
+Game_object* u7_fp_loot() {
+    const auto item = loot.lock();
+    if (!item || is_locked(item.get()) || item->inside_locked()) return nullptr;
+    auto* root = item->get_outermost();
+    if (root->as_actor() && root != Game_window::get_instance()->get_main_actor()) return nullptr;
+    return root->get_chunk() ? item.get() : nullptr;
+}
+
+// Called from Get_click, once per suspended script frame. The coordinates
+// also let legacy callers that only accept a screen point work as before.
+// Return -1 for Escape, 0 to keep waiting, or 1 for a confirmed target.
+int u7_fp_poll_target(int& x, int& y) {
+    if (!selection.pending) return 0;
+    selection.pending = false;
+    if (selection.cancelled) return -1;
+    auto* window = Game_window::get_instance();
+    if (selection.ground) {
+        x = (selection.tile.tx - window->get_scrolltx()) * c_tilesize;
+        y = (selection.tile.ty - window->get_scrollty()) * c_tilesize;
+    } else if (auto item = selection.object.lock()) {
+        window->get_shape_location(item->get_outermost(), x, y);
+        selection.tile = item->get_outermost()->get_tile();
+    } else return 0;
+    selection.resolved = true;
+    return 1;
+}
+
+bool u7_fp_selected_target(Game_object*& item, Tile_coord& tile) {
+    if (!selection.resolved) return false;
+    tile = selection.tile;
+    item = selection.object.lock().get();
+    selection = {};
+    return true;
+}
+
+// A manual spell already asked for this click before spending supplies.
+// Only its own script may take it, including a ground tile with no object.
+bool u7_fp_spell_target(int function, Game_object*& item, Tile_coord& tile) {
+    return selection.spell_function == function && u7_fp_selected_target(item, tile);
+}
+
+// Black Gate's potion function (0x154) can waste a bottle even when
+// click_on_item returns nothing. Aim first. On confirmation, feed that
+// one click to the original script, including its theft and waste checks.
+static void aim_potion(Game_window* window, const Game_object_shared& potion) {
+    int x = 0, y = 0;
+    if (!Get_click(x, y, Mouse::greenselect, nullptr, true)) return;
+    auto pick = std::exchange(selection, Selection{});
+    if (!pick.resolved || classic || potion->inside_locked()
+            || potion->get_outermost() != window->get_main_actor() || !window->main_actor_can_act()) return;
+    if (pick.ground) {
+        const ScriptSelection selected(window->get_usecode(), pick.tile);
+        potion->activate();
+    } else if (auto recipient = pick.object.lock()) {
+        const ScriptSelection selected(window->get_usecode(), recipient.get());
+        potion->activate();
+    }
+}
+
+// Keep a record of the dialogue heard on this adventure. Scripted scenes
+// can run before the first rendered frame or before a full object snapshot.
+static bool transcribing = false;
+void u7_fp_statement(int face, const char* msg) {
+    auto* window = Game_window::get_instance();
+    auto* avatar = window ? window->get_main_actor() : nullptr;
+    if (!avatar || !msg || !*msg) return;
+    const auto pos = avatar->get_tile();
+    auto* clock = window->get_clock();
+    // Use the display name permitted at this stage of the introduction.
+    // Some special faces have no corresponding actor.
+    auto* npc = window->get_npc(face);
+    const std::string name = npc && npc->get_chunk() && npc->distance(avatar) < 52
+        ? npc->get_name() : "";
+    EM_ASM({
+        Module.fpStatement?.($0, UTF8ToString($1), UTF8ToString($2),
+            $3, $4, $5, $6, $7, $8, $9);
+    }, face, name.c_str(), msg, clock->get_day(), clock->get_hour(), clock->get_minute(),
+        pos.tx, pos.ty, avatar->get_map_num(), int(window->is_in_dungeon() != 0));
+    transcribing = true;
+}
+
+void u7_fp_end_conversation() {
+    if (!transcribing) return;
+    transcribing = false;
+    EM_ASM({ Module.fpConversationEnded?.(); });
+}
+
+extern "C" {
+EMSCRIPTEN_KEEPALIVE int u7_fp_flag(int id) {
+    if (!ready || id < 0 || id > c_last_gflag) return 0;
+    return Game_window::get_instance()->get_usecode()->get_global_flag(id);
+}
+
+EMSCRIPTEN_KEEPALIVE int u7_fp_elapsed_hours(int index) {
+    if (!ready || index < 0) return -1;
+    auto* window = Game_window::get_instance();
+    const int start = window->get_usecode()->fp_timer_start(index);
+    return start < 0 ? -1 : static_cast<int>(window->get_clock()->get_total_hours()) - start;
+}
+
+// An unavailable compass destination can also mean someone is invisible
+// or on another map. Only actual deaths settle the bets in Jhelom.
+EMSCRIPTEN_KEEPALIVE int u7_fp_dead(int id) {
+    if (!ready || id <= 0) return 0;
+    auto* actor = Game_window::get_instance()->get_npc(id);
+    return actor && actor->is_dead();
+}
+
+// Compass destinations use the current schedule, even for someone who
+// moved while the party was away. Do not load chunks or move any actor.
+EMSCRIPTEN_KEEPALIVE int u7_fp_guide(int id) {
+    if (!ready || id <= 0) return -1;
+    auto* window = Game_window::get_instance();
+    auto* actor = window->get_npc(id);
+    if (!actor || !actor->get_chunk() || actor->is_dead() || actor->get_map_num() != 0
+        || !visible(actor, window->get_main_actor())) return -1;
+    const auto pos = actor->get_tile();
+    if (pos.tx < 0 || pos.ty < 0 || pos.tx >= c_num_tiles || pos.ty >= c_num_tiles) return -1;
+    return pos.tx + pos.ty * 4096;
+}
+
+// The conversations leave the two friends wandering in different
+// buildings, and the prisoners' only daily destination is their cell.
+// Change just one existing shift once the corresponding exchange has
+// actually been heard. Let Exult handle paths, arrival and persistence.
+EMSCRIPTEN_KEEPALIVE void u7_fp_visit(int id) {
+    if (!ready || classic || eye.active || hours_left || Game::get_game_type() != BLACK_GATE) return;
+    auto* window = Game_window::get_instance();
+    if (locked(window) || window->in_combat()) return;
+    auto* uc = window->get_usecode();
+    const bool prisoner = id == 220 || id == 240;
+    int shift, x, y, duty;
+    if (id == 132 && uc->get_global_flag(0x1cd)) {
+        // Share the evening meal with Constance.
+        shift = 6; x = 2138; y = 2247; duty = Schedule::eat;
+    } else if (id == 226 && uc->get_global_flag(0x2a6)) {
+        // Stay at the tavern for Mole's 9 pm visit.
+        shift = 7; x = 1606; y = 1825; duty = Schedule::eat_at_inn;
+    } else if (prisoner && uc->get_global_flag(id == 220 ? 0x2e2 : 0x2e1)) {
+        shift = 0; x = id == 220 ? 1541 : 1563; y = 1771; duty = Schedule::loiter;
+    } else return;
+    auto* actor = window->get_npc(id);
+    if (!actor || !actor->get_chunk() || actor->get_map_num() || actor->is_dead()
+        || actor->is_in_party() || actor->in_usecode_control()
+        || actor->get_flag(Obj_flags::charmed) || actor->get_schedule_type() == Schedule::combat) return;
+    Schedule_change* list = nullptr;
+    int count = 0;
+    actor->get_schedules(list, count);
+    const Tile_coord dest(x, y, 0);
+    for (int i = 0; i < count; ++i) {
+        if (list[i].get_time() != shift) continue;
+        if (list[i].get_pos() == dest && list[i].get_type() == duty) return;
+        if (prisoner) {
+            // Unlocking the door alone sets the flag. The bars still
+            // need to be open before he can set out.
+            if (actor->distance(window->get_main_actor()) > 40 || !actor->can_act()) return;
+            const auto gate = Tile_coord(id == 220 ? 1546 : 1560, 1759, 0);
+            if (auto* door = Game_object::find_door(gate); door && door->is_closed_door()) return;
+        }
+        actor->set_schedule_time_location(shift, x, y);
+        actor->set_schedule_time_type(shift, duty);
+        if (prisoner || window->get_clock()->get_hour() / 3 == shift)
+            actor->set_schedule_and_loc(duty, dest, 0);
+        return;
+    }
+}
+
+// Surface guidance can examine the next stretch of road. Query the same
+// collision cache as a walking step without moving the actor, paging in an
+// unexplored chunk, triggering an egg or opening a door. Positive results
+// include the support height so a bridge can cross otherwise blocked water.
+EMSCRIPTEN_KEEPALIVE int u7_fp_footing(int x, int y, int lift) {
+    if (!ready || x < 0 || y < 0 || x >= c_num_tiles || y >= c_num_tiles
+        || lift < 0 || lift > 31) return -1;
+    auto* window = Game_window::get_instance();
+    auto* avatar = window->get_main_actor();
+    if (!avatar || !avatar->get_chunk() || avatar->get_map_num() != 0) return -1;
+    const auto pos = avatar->get_tile();
+    if (std::abs(pos.tx - x) > radius || std::abs(pos.ty - y) > radius) return -1;
+    auto* map = avatar->get_map();
+    const int cx = x / c_tiles_per_chunk, cy = y / c_tiles_per_chunk;
+    if (!map->is_chunk_read(cx, cy)) return -1;
+    auto* chunk = map->get_chunk_unsafe(cx, cy);
+    if (!chunk || !chunk->get_terrain()) return -1;
+    Tile_coord next(x, y, lift);
+    if (avatar->is_blocked(next)) {
+        auto* door = Game_object::find_door(Tile_coord(x, y, lift));
+        if (door && door->is_closed_door() && !is_locked(door)) return -2;
+        return -1;
+    }
+    if (!classic && chunk->need_cache()->field_at(next)) return -1;
+    if (next.tz == 0) {
+        const int tx = x % c_tiles_per_chunk, ty = y % c_tiles_per_chunk;
+        if (chunk->get_flat(tx, ty).is_invalid()) return -1;
+        bool water, poison;
+        Actor::get_tile_info(nullptr, window, chunk, tx, ty, water, poison);
+        if (poison) return -1;
+    }
+    return next.tz;
+}
+
+// The pilot's ground view and the clearing search need the same tile data.
+// 0 clear, 1 water, 2 obstruction or unknown, 3 poison. Never load a chunk
+// for the overlay. The original landing script still rechecks the barge.
+static char landing_tile(Game_map* map, int x, int y, int lift) {
+    if (x < 0 || y < 0 || x >= c_num_tiles || y >= c_num_tiles) return '2';
+    const int cx = x / c_tiles_per_chunk, cy = y / c_tiles_per_chunk;
+    if (!map->is_chunk_read(cx, cy)) return '2';
+    auto* chunk = map->get_chunk_unsafe(cx, cy);
+    const int u = x % c_tiles_per_chunk, v = y % c_tiles_per_chunk;
+    if (!chunk || !chunk->get_terrain() || chunk->get_flat(u, v).is_invalid()) return '2';
+    const auto& flat = chunk->get_flat(u, v).get_info();
+    if (flat.is_water()) return '1';
+    if (chunk->get_highest_blocked(lift, u, v) != -1) return '2';
+    return flat.is_poisonous() ? '3' : '0';
+}
+
+// Score possible stops for the flying carpet. Read only the local surface.
+// x,y are the desired coordinates of the Avatar's seat. The carpet's
+// southeast corner is offset from that seat and moves whenever it turns.
+// Build a summed area table once on approach, so each candidate tests the
+// entire rotated footprint in constant time. The landing script still owns
+// the decision to descend and checks again for moving obstructions.
+EMSCRIPTEN_KEEPALIVE int u7_fp_landing(int x, int y) {
+    if (!ready || x < 0 || y < 0 || x >= c_num_tiles || y >= c_num_tiles) return -1;
+    auto* window = Game_window::get_instance();
+    auto* avatar = window->get_main_actor();
+    if (!avatar || !avatar->get_chunk() || avatar->get_map_num() != 0) return -1;
+    auto* ship = sailing_ship(window, avatar);
+    if (!ship || ship->fp_controls()->get_shapenum() != 840 || changing_altitude(ship)
+        || ship->get_lift() <= 0) return -1;
+    const auto pos = avatar->get_tile();
+    const auto anchor = ship->get_tile();
+    const int w = ship->get_xtiles(), h = ship->get_ytiles();
+    const int right = Tile_coord::delta(pos.tx, anchor.tx);
+    const int bottom = Tile_coord::delta(pos.ty, anchor.ty);
+    if (right < 0 || right >= w || bottom < 0 || bottom >= h) return -1;
+    auto* map = avatar->get_map();
+    constexpr int width = 2 * radius + 1, stride = width + 1;
+    const int left = pos.tx - radius, top = pos.ty - radius;
+    std::vector<int> table(stride * stride);
+    for (int j = 0; j < width; ++j) {
+        int row = 0;
+        for (int i = 0; i < width; ++i) {
+            const int a = left + i, b = top + j;
+            row += landing_tile(map, a, b, anchor.tz) != '0';
+            const int k = (j + 1) * stride + i + 1;
+            table[k] = table[k - stride] + row;
+        }
+    }
+    int best = -1, score = -1;
+    for (int j = h; j <= width; ++j) {
+        for (int i = w; i <= width; ++i) {
+            const int k = j * stride + i;
+            if (table[k] - table[k - w] - table[k - h * stride] + table[k - h * stride - w]) continue;
+            const int a = left + i - 1 - right, b = top + j - 1 - bottom;
+            const int dx = x - a, dy = y - b;
+            // Avoid steering to a clearing on a distant shore. Break ties
+            // by preferring the shorter flight from the current position.
+            if (dx * dx + dy * dy > 36 * 36) continue;
+            const int cost = (dx * dx + dy * dy) * 128 + std::abs(pos.tx - a) + std::abs(pos.ty - b);
+            if (best < 0 || cost < score) {
+                best = a + b * 4096;
+                score = cost;
+            }
+        }
+    }
+    return best;
+}
+
+// Recurring journal checks need no item art or serialized inventories.
+// Use the same whole-party count as the original quest scripts.
+EMSCRIPTEN_KEEPALIVE int u7_fp_party_count(int shape, int frame, int quality) {
+    if (!ready || shape < 0) return 0;
+    Actor* party[EXULT_PARTY_MAX + 1];
+    const int count = Game_window::get_instance()->get_party(party, 1);
+    int total = 0;
+    for (int i = 0; i < count; ++i)
+        total += party[i]->count_objects(shape, quality < 0 ? c_any_qual : quality,
+                frame < 0 ? c_any_framenum : frame);
+    return total;
+}
+EMSCRIPTEN_KEEPALIVE int u7_fp_party_has(int shape, int frame, int quality) {
+    return u7_fp_party_count(shape, frame, quality) > 0;
+}
+// The stable trigger indicates proximity. A player can walk past the
+// evidence or ask the mayor about it before picking anything up.
+EMSCRIPTEN_KEEPALIVE int u7_fp_stable_key() {
+    return u7_fp_party_has(641, -1, 253);
+}
+EMSCRIPTEN_KEEPALIVE const char* u7_fp_state(int detailed) {
+    auto* window = Game_window::get_instance();
+    auto* avatar = window ? window->get_main_actor() : nullptr;
+    // Setup can enter the opening conversation before Handle_events starts.
+    if ((!ready && !wait_depth) || !avatar || !avatar->get_chunk()) {
+        return wait_depth ? "{\"ready\":0,\"dialog\":1}" : "{\"ready\":0,\"dialog\":0}";
+    }
+    auto* map = eye.vision ? window->get_map() : avatar->get_map();
+    auto* clock = window->get_clock();
+    const auto pos = eye.active ? eye.pos : avatar->get_tile();
+    // The captain and ship handles belong to this snapshot too.
+    if (detailed) ++generation;
+    state = "{\"ready\":1";
+    field("x", pos.tx);
+    field("y", pos.ty);
+    field("z", pos.tz);
+    field("map", map->get_num());
+    field("revision", world_revision);
+    field("difficulty", combat_level);
+    if (generator.period && !eye.active && !locked(window)
+        && near_active_generator(window, pos)) {
+        field("generatorCharge", 100 - generator.remaining * 100 / generator.period);
+    }
+    if (fire_direction >= 0 && Game::get_ticks() - fire_time < 1550u)
+        field("fireFrom", fire_direction);
+    else fire_direction = -1;
+    field("radius", radius);
+    field("hp", avatar->get_property(Actor::health));
+    field("maxHp", avatar->get_property(Actor::strength));
+    field("level", avatar->get_level());
+    // The resurrection script restores hit points before it releases the
+    // dead flag. Ordinary sleep and temporary knockout have no such flag.
+    if (avatar->is_dead()) field("dead", 1);
+    if (avatar->get_flag(Obj_flags::asleep)) field("asleep", 1);
+    field("mana", avatar->get_property(Actor::mana));
+    field("maxMana", avatar->get_property(Actor::magic));
+    if (recovery.interval && recovery.mana == avatar->get_property(Actor::mana)) {
+        field("manaPeriod", recovery.interval);
+        field("manaProgress", recovery.elapsed);
+    }
+    append_party(window);
+    field("waitHours", hours_left);
+    field("waitReason", wait_reason);
+    if (window->is_special_light()) field("magicLight", 1);
+    if (avatar->get_light_source() > 0) field("torch", 1);
+    if (eye.active) field("wizardEye", 1);
+    if (eye.vision) field("vision", 1);
+    if (pending.verb == magic_verb) field("spellPending", 1);
+    if (const auto book = open_book.lock()) field("spellbook", identify(book.get()));
+    field("day", clock->get_day());
+    field("hour", clock->get_hour());
+    field("minute", clock->get_minute());
+    field("weather", window->get_effects()->get_weather());
+    field("lightning", lightning_serial);
+    field("fog", clock->get_weather_fog() > 0);
+    field("overcast", clock->get_weather_overcast() > 0);
+    field("combat", window->in_combat());
+    int shape;
+    const auto* info = equipped(avatar, shape);
+    field("weapon", std::max(0, shape));
+    field("shield", shield(avatar));
+    append_outfit(avatar);
+    for (int slot : {lfinger, rfinger}) {
+        const auto* item = avatar->get_readied(slot);
+        if (item && item->get_shapenum() == 759 && item->get_framenum() == 1) {
+            field("etherealRing", 1);
+            break;
+        }
+    }
+    field("ranged", info && info->get_uses() == Weapon_info::ranged);
+    if (info && (info->get_uses() == Weapon_info::poor_thrown || info->get_uses() == Weapon_info::good_thrown))
+        field("throwBeyond", info->get_range());
+    field("reach", avatar->get_effective_range(info));
+    field("swing", swing_serial);
+    field("strike", strike.result);
+    if (strike.result == -7) field("resistedType", strike.resisted_type);
+    field("attackDuration", strike.duration);
+    field("impactMs", strike.impact);
+    field("attackMs", strike.remaining());
+    field("heavy", strike.heavy);
+    field("guard", guarding());
+    field("blocks", block_serial);
+    field("parries", defence.serial);
+    field("parryWindow", Defence::window);
+    if (strike.counter) field("counter", 1);
+    if (const int remaining = defence.left()) {
+        const auto foe = defence.foe.lock();
+        if (foe && enemy(foe->as_actor(), avatar) && visible(foe.get(), avatar)) {
+            field("counterMs", remaining);
+            field("counterTarget", identify(foe.get()));
+        }
+    }
+    if (walking.run && walking.active() && sprint_danger) field("sprintDanger", 1);
+    if (walking.run && walking.active() && sprint_limited) field("sprintLimited", 1);
+    if (!classic && sprint.spent && SprintReserve::capacity(combat_level)) {
+        field("stamina", 100 - 100 * sprint.spent / SprintReserve::capacity(combat_level));
+        if (sprint.exhausted) field("winded", 1);
+    }
+    if (window->in_combat()) append_opponent(avatar, window->get_render_skip_lift());
+    // On restore the original renderer samples the cave below a flying
+    // party. Keep the 3D camera outdoors for this surface vehicle only.
+    auto* ship = eye.active ? nullptr : sailing_ship(window, avatar);
+    const bool flying = ship && !avatar->get_map_num() && ship->fp_controls()->get_shapenum() == 840;
+    field("inside", !eye.vision && !flying && window->is_main_actor_inside());
+    field("dungeon", !eye.vision && !flying && window->is_in_dungeon() != 0);
+    field("skipLift", eye.vision ? 4 : flying ? 255 : window->get_render_skip_lift());
+    field("gump", gumps_open(window));
+    field("dialog", wait_depth != 0);
+    // The native boarding script lets each party member walk to a seat.
+    // Its temporary captain is not part of a save until the ship is active.
+    const bool boarding = changing_altitude(ship) || (!ship && u7_fp_is_sailor(boarding_sail.lock().get()));
+    if (boarding) field("boarding", 1);
+    field("locked", locked(window) || boarding || eye.active);
+    const bool steering = ship && helm.vessel.lock().get() == ship;
+    field("moving", window->is_moving() || (steering && desired.active() && !helm.blocked));
+    if (ship) {
+        const auto anchor = ship->get_tile();
+        state += ",\"ship\":{\"id\":";
+        number(identify(ship));
+        auto* controls = ship->fp_controls();
+        field("sail", identify(controls));
+        field("z", anchor.tz);
+        if (controls->get_shapenum() == 840) {
+            field("carpet", 1);
+            field("descending", window->get_moving_barge() != ship);
+            field("landable", !boarding && ship->okay_to_land());
+            if (!boarding && flying) {
+                const auto foot = ship->get_tile_footprint();
+                state += ",\"ground\":\"";
+                for (int j = 0; j < foot.h; ++j)
+                    for (int i = 0; i < foot.w; ++i)
+                        state += landing_tile(map, (foot.x + i) % c_num_tiles, (foot.y + j) % c_num_tiles, anchor.tz);
+                state += '"';
+            }
+        }
+        field("x", pos.tx + Tile_coord::delta(pos.tx, anchor.tx));
+        field("y", pos.ty + Tile_coord::delta(pos.ty, anchor.ty));
+        field("w", ship->get_xtiles());
+        field("d", ship->get_ytiles());
+        field("dir", ship->fp_heading());
+        field("blocked", steering && helm.blocked);
+        state += ",\"captain\":";
+        append_object(avatar, pos.tx, pos.ty, true);
+        state += '}';
+    } else if (!eye.active) {
+        state += ",\"hero\":";
+        append_object(avatar, pos.tx, pos.ty, true);
+    }
+    state += u7_fp_jump_state();
+    field("take", take_result);
+    if (take_result < 0 && transfer_result == -2) field("takeExcess", take_excess);
+    field("keyResult", key_result);
+    field("transfer", transfer_result);
+    auto* container = u7_fp_loot();
+    field("loot", container ? identify(container) : 0);
+    if (!classic && gumps_open(window)) state += u7_fp_panels(window);
+    state += ",\"terrain\":[";
+    if (detailed) append_terrain(map, pos, detailed == 2);
+    state += "],\"objects\":[";
+    append_objects(map, avatar, pos, detailed, ship);
+    state += "]}";
+    return state.c_str();
+}
+
+EMSCRIPTEN_KEEPALIVE void u7_fp_move(int dx, int dy, int run, int maneuver, int route_origin) {
+    if (!ready || wait_depth) return;
+    desired = {std::clamp(dx, -1, 1), std::clamp(dy, -1, 1), run != 0, maneuver != 0, route_origin};
+}
+
+EMSCRIPTEN_KEEPALIVE void u7_fp_difficulty(int level) {
+    if (level != combat_level) {
+        generator = {};
+        last_wound.clear();
+        last_burn.clear();
+        recovery = {};
+        sprint = {};
+    }
+    combat_level = std::clamp(level, 0, 2);
+}
+
+EMSCRIPTEN_KEEPALIVE int u7_fp_attack(unsigned id, int heavy, int force, int aimed = 0, int heading = -1) {
+    auto* window = Game_window::get_instance();
+    if (!window || !ready || pending.id || strike.queued || strike.winding || strike.remaining()
+        || locked(window) || !can_fight(window)) return 0;
+    strike = {};
+    strike.id = id;
+    if (id) strike.target = resolve(id);
+    strike.heavy = heavy != 0;
+    strike.force = force != 0;
+    strike.aimed = aimed != 0;
+    strike.heading = heading;
+    // The opening belongs to this attacker only. A swing into thin air
+    // consumes it as well. Ranged attacks cannot bank a melee bonus.
+    if (!heavy && id && defence.left() && defence.foe.lock() == strike.target.lock()) {
+        int shape;
+        const auto* info = equipped(window->get_main_actor(), shape);
+        strike.counter = !info || info->get_uses() != Weapon_info::ranged;
+    }
+    defence.foe.reset();
+    strike.queued = true;
+    return 1;
+}
+
+EMSCRIPTEN_KEEPALIVE void u7_fp_guard(int held, int facing) {
+    auto* window = Game_window::get_instance();
+    const int before = guard_dir;
+    guard_dir = held && facing >= 0 && facing < 8 && window && ready && window->in_combat() && !locked(window)
+        && can_fight(window) ? facing : -1;
+    if (guard_dir < 0) defence.timed = false;
+    else if (before < 0) {
+        const auto now = Game::get_ticks();
+        defence.timed = guarding() && (!defence.started || now - defence.raised >= Defence::recovery);
+        if (defence.timed) {
+            defence.started = true;
+            defence.raised = now;
+        }
+    }
+}
+
+EMSCRIPTEN_KEEPALIVE int u7_fp_use(unsigned id) {
+    return queue_action(id, 0, true);
+}
+
+// Smithy must pass npc_nearby when the final reel or runner stops.
+// The two stations are farther apart than Hound_schedule's 20-tile
+// reach. Let an on-duty attendant walk across the room before play.
+EMSCRIPTEN_KEEPALIVE int u7_fp_attendant(int call) {
+    if (!ready || classic || Game::get_game_type() != BLACK_GATE) return 0;
+    auto* window = Game_window::get_instance();
+    auto* avatar = window->get_main_actor();
+    auto* smithy = window->get_npc(232);
+    if (!avatar || !smithy || !smithy->get_chunk() || avatar->get_map_num()
+        || smithy->get_map_num() || window->in_combat() || window->is_in_dungeon()
+        || !smithy->can_act() || !avatar->can_act()) return 0;
+    const auto pos = avatar->get_tile(), from = smithy->get_tile();
+    const auto within = [](const Tile_coord& p) {
+        // A previous spin can leave him at the roulette wheel in the
+        // eastern wing. The rooms south of the western bar are private.
+        return p.tx >= 1504 && p.tx < 1552 && p.ty >= 1952 && p.tz <= 2
+            && p.ty < (p.tx >= 1537 ? 1984 : 1967);
+    };
+    if (!within(pos) || !within(from)) return 0;
+    if (window->get_win_tile_rect().has_world_point(from.tx, from.ty)) return 1;
+    const auto duty = smithy->get_schedule_type();
+    if (duty != Schedule::stand && duty != Schedule::hound) return 0;
+    if (smithy->is_moving()) return 3;
+    if (!call) return 2;
+    if (window->get_usecode()->in_usecode() || window->is_online()) return 0;
+    return smithy->walk_path_to_tile(pos, window->get_std_delay(), 0, 3) ? 3 : -1;
+}
+
+EMSCRIPTEN_KEEPALIVE int u7_fp_pick_count() {
+    return ready ? carried_picks(Game_window::get_instance()->get_main_actor()) : 0;
+}
+
+EMSCRIPTEN_KEEPALIVE int u7_fp_pick_lock(unsigned id) {
+    if (classic || !queue_action(id, pick_verb, true)) return 0;
+    return 1;
+}
+
+// Match Game_window::activate_item, including the order of the party's bags.
+static Spellbook_object* carried_book() {
+    if (!ready) return nullptr;
+    Actor* party[EXULT_PARTY_MAX + 1]; // Include the Avatar.
+    const int n = Game_window::get_instance()->get_party(party, 1);
+    for (int i = 0; i < n; ++i) {
+        if (auto* obj = party[i]->find_item(761, c_any_qual, c_any_framenum))
+            return obj->as_spellbook();
+    }
+    return nullptr;
+}
+
+EMSCRIPTEN_KEEPALIVE int u7_fp_has_book() { return carried_book() != nullptr; }
+
+// All 72 Black Gate spells call the same usecode check (0906). It
+// fizzles under sparkle weather, after Exult has charged the caster.
+static bool magic_suppressed() {
+    return Game_window::get_instance()->get_effects()->get_weather() == 3;
+}
+
+// A read-only preparation check. Request -1 for the actual bookmarked
+// spell, or a specific spell the Avatar has been told to bring.
+EMSCRIPTEN_KEEPALIVE const char* u7_fp_spell_status(int requested) {
+    if (!ready || classic || requested < -1 || requested >= 72) return "null";
+    auto* avatar = Game_window::get_instance()->get_main_actor();
+    auto* book = carried_book();
+    const int mark = book ? book->fp_bookmark() : -1;
+    const int spell = requested == -1 ? mark : requested;
+    state = "{\"book\":";
+    number(book != nullptr);
+    field("mark", mark);
+    field("mana", avatar->get_property(Actor::mana));
+    field("level", avatar->get_level());
+    if (spell >= 0 && spell < 72) {
+        field("id", spell);
+        field("cost", cheat.in_wizard_mode() ? 0 : spell / 8);
+        field("learned", book && (book->has_spell(spell) || cheat.in_wizard_mode()));
+        const bool suppressed = magic_suppressed();
+        field("suppressed", suppressed);
+        field("ready", !suppressed && book && book->can_do_spell(avatar, spell));
+        field("unlimited", book && (book->has_ring(avatar) || cheat.in_wizard_mode()));
+        field("mask", book ? book->fp_reagents(spell) : Spellbook_object::fp_bg_reagents(spell));
+        state += ",\"reagents\":[";
+        for (int i = 0; i < 8; ++i) {
+            if (i) state += ',';
+            number(u7_fp_reagent(avatar, i, false));
+        }
+        state += ']';
+    }
+    state += '}';
+    return state.c_str();
+}
+
+static bool shortcut_ready(Game_window* window) {
+    return window && ready && !locked(window) && can_fight(window) && !hours_left &&
+        !strike.queued && !strike.winding && !strike.remaining() && guard_dir < 0;
+}
+
+// Check only when a snapshot is due and again on the actual write tick.
+// A queued save should yield to a new action, enemy or party emergency.
+EMSCRIPTEN_KEEPALIVE int u7_fp_checkpoint_safe() {
+    auto* window = Game_window::get_instance();
+    auto* avatar = window ? window->get_main_actor() : nullptr;
+    if (!avatar || !avatar->get_chunk() || !shortcut_ready(window) || !window->main_actor_can_act()
+            || desired.active() || window->is_moving() || near_active_generator(window, avatar->get_tile())
+            || (fire_direction >= 0 && Game::get_ticks() - fire_time < 4000u)) return 0;
+    const int blocked = wait_blocker(window, avatar);
+    if (blocked && blocked != 6) return 0;
+    Actor* party[EXULT_PARTY_MAX + 1];
+    const int count = window->get_party(party, 1);
+    for (int i = 0; i < count; ++i) {
+        const auto* member = party[i];
+        if (member->is_dead() || member->get_property(Actor::health) <= 0
+                || member->get_flag(Obj_flags::asleep)) return 0;
+    }
+    return count > 0 && avatar->get_property(Actor::health) * 3 >= avatar->get_property(Actor::strength);
+}
+
+static int queue_spell(int spell, bool bookmarked) {
+    auto* window = Game_window::get_instance();
+    auto* book = carried_book();
+    if (!book || spell < 0 || spell >= 72 || (bookmarked && book->fp_bookmark() != spell)
+        || !shortcut_ready(window)) return 0;
+    auto* avatar = window->get_main_actor();
+    if (magic_suppressed() || !book->can_do_spell(avatar, spell)
+            || !queue_action(identify(book), magic_verb, false, spell)) return 0;
+    pending.shortcut = true;
+    pending.carrier = book->get_outermost()->weak_from_this();
+    pending.map = avatar->get_map_num();
+    return 1;
+}
+
+EMSCRIPTEN_KEEPALIVE int u7_fp_quick_cast(int spell) { return queue_spell(spell, true); }
+
+EMSCRIPTEN_KEEPALIVE int u7_fp_cast_favorite(int spell) { return queue_spell(spell, false); }
+
+EMSCRIPTEN_KEEPALIVE int u7_fp_quick_item(int verb, unsigned id) {
+    auto* window = Game_window::get_instance();
+    if (!shortcut_ready(window)) return 0;
+    const auto item = resolve(id);
+    auto* avatar = window->get_main_actor();
+    if (!item || item->get_outermost() != avatar || item->inside_locked()
+        || item->as_container() || item->get_shapenum() == 641) return 0;
+    if (verb == 4 || verb == 5) {
+        if (u7_fp_gear_slot(item.get()) < 0) return 0;
+    } else if (verb != 7 && verb != feed_verb) return 0;
+    const auto motion = desired;
+    if (!queue_action(id, verb, false, verb == 4 ? -2 : verb == feed_verb ? 0 : -1)) return 0;
+    pending.shortcut = true;
+    pending.carrier = avatar->weak_from_this();
+    pending.map = avatar->get_map_num();
+    if (verb == 4 || verb == 5) desired = motion;
+    return 1;
+}
+
+// Same action queue and ownership checks as an inventory shortcut. Keep
+// the selected object for the script's first target request on the game tick.
+EMSCRIPTEN_KEEPALIVE int u7_fp_use_tool(unsigned id, unsigned on) {
+    const auto item = resolve(id), station = resolve(on);
+    if (!on || !item || !station) return 0;
+    if (!item->get_owner() && workshop_pair(item.get(), station.get())) {
+        auto* window = Game_window::get_instance();
+        if (!shortcut_ready(window) || !item->get_chunk() || !queue_action(id, 7, true)) return 0;
+        pending.map = window->get_main_actor()->get_map_num();
+        pending.source = item->get_tile();
+    } else if (!u7_fp_quick_item(7, id)) return 0;
+    pending.tool_target = on;
+    return 1;
+}
+
+// Query only while the book is open. No second table of costs or list of
+// learned spells in the UI. The caster is always the Avatar for this panel.
+EMSCRIPTEN_KEEPALIVE const char* u7_fp_grimoire(unsigned id) {
+    const auto owner = open_book.lock();
+    auto* book = owner ? owner->as_spellbook() : nullptr;
+    if (!book || !ready || classic || identify(book) != id) return "null";
+    auto* actor = Game_window::get_instance()->get_main_actor();
+    state = "{\"id\":";
+    number(id);
+    field("mark", book->fp_bookmark());
+    field("level", actor->get_level());
+    field("mana", actor->get_property(Actor::mana));
+    field("maxMana", actor->get_property(Actor::magic));
+    field("unlimited", book->has_ring(actor) || cheat.in_wizard_mode());
+    const bool suppressed = magic_suppressed();
+    field("suppressed", suppressed);
+    state += ",\"reagents\":[";
+    for (int i = 0; i < 8; ++i) {
+        if (i) state += ',';
+        number(u7_fp_reagent(actor, i, false));
+    }
+    state += "],\"spells\":[";
+    bool comma = false;
+    for (int i = 0; i < 72; ++i) {
+        if (!book->has_spell(i) && !cheat.in_wizard_mode()) continue;
+        if (comma) state += ',';
+        comma = true;
+        state += "{\"id\":";
+        number(i);
+        field("cost", cheat.in_wizard_mode() ? 0 : i / 8);
+        field("mask", book->fp_reagents(i));
+        field("ready", !suppressed && book->can_do_spell(actor, i));
+        state += '}';
+    }
+    state += "]}";
+    return state.c_str();
+}
+
+EMSCRIPTEN_KEEPALIVE int u7_fp_finish_book(unsigned id, int mark, int spell) {
+    const auto owner = open_book.lock();
+    auto* book = owner ? owner->as_spellbook() : nullptr;
+    if (!ready || classic || !book || identify(book) != id) return 0;
+    const auto valid = [book](int n) {
+        return n == -1 || (n >= 0 && n < 72 && (book->has_spell(n) || cheat.in_wizard_mode()));
+    };
+    if (!valid(mark) || !valid(spell)) return 0;
+    if (spell >= 0 && (magic_suppressed()
+            || !book->can_do_spell(Game_window::get_instance()->get_main_actor(), spell))) return 0;
+    if (spell >= 0 || book->fp_bookmark() != mark) {
+        if (!queue_action(id, magic_verb, false, spell)) return 0;
+        pending.bookmark = mark;
+        pending.carrier = book->get_outermost()->weak_from_this();
+        pending.map = Game_window::get_instance()->get_main_actor()->get_map_num();
+    }
+    open_book.reset();
+    return 1;
+}
+
+EMSCRIPTEN_KEEPALIVE void u7_fp_dismiss_book() { open_book.reset(); }
+
+EMSCRIPTEN_KEEPALIVE int u7_fp_take(unsigned id) {
+    return queue_action(id, 1, true);
+}
+
+EMSCRIPTEN_KEEPALIVE int u7_fp_item(int verb, unsigned id, int slot) {
+    if (!((verb >= 1 && verb <= 8) || verb == 13) || !queue_action(id, verb, false, slot)) return 0;
+    if (verb == 7) pending.carrier = loot;
+    return 1;
+}
+
+EMSCRIPTEN_KEEPALIVE int u7_fp_feed(unsigned id, unsigned who) {
+    if (!queue_action(id, feed_verb, false, who)) return 0;
+    pending.carrier = resolve(id)->get_outermost()->weak_from_this();
+    return 1;
+}
+
+EMSCRIPTEN_KEEPALIVE int u7_fp_wait_hours(int hours) {
+    if (hours == -1) { hours_left = wait_reason = 0; return 0; }
+    if (hours < 0 || hours > 12 || hours_left) return 1;
+    auto* window = Game_window::get_instance();
+    const int blocked = wait_blocker(window, window->get_main_actor());
+    // A traveller who needs the shop to open can explicitly wait hungry.
+    // Normal waits still stop on first hunger. Never advance starvation.
+    if (!hours || (blocked && (blocked != 6 || hours > 3))) return blocked;
+    waiting_hungry = blocked == 6;
+    desired = {};
+    hours_left = hours;
+    next_hour = Game::get_ticks();
+    wait_reason = 0;
+    return 0;
+}
+
+EMSCRIPTEN_KEEPALIVE int u7_fp_place(unsigned id, int x, int y, int z, int world, int commit, int single) {
+    // Validate before narrowing to Tile_coord's shorts. The renderer can
+    // report the adjacent copy of a tile when looking over a world seam.
+    if (!id || x < -c_num_tiles || x >= 2*c_num_tiles || y < -c_num_tiles || y >= 2*c_num_tiles
+        || z < 0 || z > 255 || (world != 0 && world != 1) || (commit != 0 && commit != 1)) return -1;
+    auto* window = Game_window::get_instance();
+    auto* avatar = window ? window->get_main_actor() : nullptr;
+    if (!avatar || !avatar->get_chunk() || pending.id || classic || locked(window)) return -5;
+    const auto item = resolve(id);
+    if (!item) return -1;
+    Tile_coord destination(x,y,z);
+    destination.fixme();
+    Game_object_shared pedestal;
+    if (single != 0 && single != 1) return -1;
+    const int result = u7_fp_place_transfer(item.get(), destination, world, false, pedestal, single);
+    if (!commit || result != 1) return result;
+    if (!queue_action(id, place_verb, world)) return -5;
+    if (pedestal) pending.pedestal = identify(pedestal.get());
+    pending.destination = destination;
+    pending.single = single;
+    pending.map = avatar->get_map_num();
+    if (world) pending.source = item->get_tile();
+    else pending.carrier = item->get_outermost()->weak_from_this();
+    return 1;
+}
+
+EMSCRIPTEN_KEEPALIVE void u7_fp_close_loot() { loot.reset(); }
+EMSCRIPTEN_KEEPALIVE void u7_fp_classic(int enabled) {
+    u7_fp_jump_clear();
+    recovery = {};
+    last_burn.clear();
+    if (classic && !enabled) resume_control = true;
+    classic = enabled != 0;
+    deferred_tool = {};
+    disengage();
+    if (auto* window = Game_window::get_instance()) window->set_all_dirty();
+}
+
+// Bind Escape to the current selection. Queuing a simulated SDL key
+// can leave it in the queue when the script yields to another prompt.
+EMSCRIPTEN_KEEPALIVE void u7_fp_cancel_target() {
+    if (!wait_depth || classic || selection.pending) return;
+    selection = {};
+    selection.pending = selection.cancelled = true;
+}
+
+EMSCRIPTEN_KEEPALIVE int u7_fp_target(unsigned id, int dx, int dy) {
+    if (!wait_depth || classic || selection.pending) return 0;
+    auto* avatar = Game_window::get_instance()->get_main_actor();
+    if (!avatar || std::abs(dx) > 10 || std::abs(dy) > 10) return 0;
+    selection = {};
+    if (id) {
+        const auto item = resolve(id);
+        if (!item || item->inside_locked()) return 0;
+        if (item->get_outermost() != avatar && (item->get_owner() || !item->get_chunk()
+            || item->get_map() != avatar->get_map() || avatar->distance(item.get()) > 10
+            || !visible(item.get(), avatar))) return 0;
+        selection.object = item;
+    } else if (dx || dy) {
+        selection.ground = true;
+        selection.tile = avatar->get_tile() + Tile_coord(dx, dy, 0);
+        selection.tile.fixme();
+    } else selection.object = avatar->weak_from_this();
+    selection.pending = true;
+    return 1;
+}
+} // extern "C"
+
+// The orange potion (0154) sets Penumbra's current activity to 7, but
+// her only timetable entry is the original enchanted sleep. Otherwise
+// the next hourly schedule update undoes the potion, even during travel.
+void u7_fp_penumbra_schedule(Actor* mage) {
+    if (Game::get_game_type() != BLACK_GATE || !mage || mage->get_npc_num() != 150 || mage->is_dead()) return;
+    Schedule_change* entries = nullptr;
+    int count = 0;
+    mage->get_schedules(entries, count);
+    if (count != 1 || entries[0].get_time() != 0 || entries[0].get_type() != Schedule::sleep) return;
+    mage->set_schedule_time_type(0, Schedule::tend_shop);
+    if (mage->get_schedule_type() == Schedule::sleep || mage->get_schedule_type() == Schedule::walk_to_schedule)
+        mage->set_schedule_type(Schedule::tend_shop);
+}
+
+void u7_fp_lightning() { ++lightning_serial; }
+
+void u7_fp_ready() {
+    // Repair older saves only with evidence of the original awakening.
+    // 0496 sets 1f8 on first contact. The active schedule also covers a
+    // quicksave made between using the potion and speaking for the first time.
+    auto* window = Game_window::get_instance();
+    if (auto* mage = window->get_npc(150); mage && (mage->get_schedule_type() == Schedule::tend_shop
+            || window->get_usecode()->get_global_flag(0x1f8)))
+        u7_fp_penumbra_schedule(mage);
+    if (!ready) ++world_revision;
+    ready = true;
+}
+
+void u7_fp_clear() {
+    lightning_serial = 0;
+    generator = {};
+    recovery = {};
+    sprint = {};
+    sprint_limited = sprint_danger = false;
+    hours_left = wait_reason = 0;
+    transcribing = false;
+    u7_fp_jump_clear();
+    strike = {};
+    resume_control = false;
+    manual_target = nullptr;
+    guard_dir = -1;
+    swing_serial = block_serial = 0;
+    defence = {};
+    last_wound.clear();
+    last_burn.clear();
+    fire_direction = -1;
+    helm = {};
+    boarding_sail.reset();
+    descending.reset();
+    open_book.reset();
+    eye = {};
+    ready = false;
+    wait_depth = 0;
+    desired = walking = {};
+    pending = {};
+    take_result = transfer_result = take_excess = 0;
+    loot.reset();
+    selection = {};
+    key_result = NoResult;
+    click_target = nullptr;
+    deferred_tool = {};
+    handles.clear();
+}
+
+void u7_fp_wait(bool waiting, bool conversation) {
+    if (waiting) {
+        generator = {};
+        u7_fp_jump_clear();
+        disengage();
+    }
+    wait_depth = waiting ? wait_depth + 1 : std::max(0, wait_depth - 1);
+    // The Guardian can speak while the Avatar stands on a burning grate.
+    // Resume the interval between burns when control returns, so the time
+    // spent reading never consumes the opportunity to turn back.
+    if (!waiting && !wait_depth && conversation && ready && !classic && combat_level != 2
+        && !last_burn.empty() && Game::get_game_type() == BLACK_GATE) {
+        auto* window = Game_window::get_instance();
+        auto* avatar = window->get_main_actor();
+        if (avatar && !window->is_online() && !avatar->get_map_num() && cube_walkway(avatar->get_tile())) {
+            const auto burn = last_burn.find(avatar->get_npc_num());
+            if (burn != last_burn.end()) burn->second = Game::get_ticks();
+        }
+    }
+    desired = {};
+    if (waiting) selection = {};
+    cancel_pending();
+}
+
+// Consumed where a world double-click normally picks an object by pixel.
+// Gumps, path checks, combat and activation all remain in Game_window.
+Game_object* u7_fp_take_target() {
+    return std::exchange(click_target, nullptr);
+}
+
+// Game_window already tries both adjacent headings. If all three are
+// blocked on a sustained approach, let one idle companion clear a tile.
+// Combat schedules deliberately reject normal move_aside (it can swap
+// actors or force another move). Only take a checked, cardinal NPC step.
+static bool make_combat_room(Game_window* window, Main_actor* avatar) {
+    if (classic || !desired.maneuver || !walking.maneuver || !window->in_combat()
+        || desired.dx != walking.dx || desired.dy != walking.dy || window->is_moving()
+        || !window->main_actor_can_act() || !u7_fp_manual_combat(avatar)) return false;
+    const Tile_coord start = avatar->get_tile();
+    const int dir = Get_direction(-desired.dy, desired.dx);
+    const int fan[] = {dir, (dir + 1) % 8, (dir + 7) % 8};
+    for (int h : fan) {
+        const auto p = start.get_neighbor(h);
+        if (u7_fp_footing(p.tx, p.ty, start.tz) >= 0) return false;
+    }
+    Actor* party[EXULT_PARTY_MAX];
+    const int count = window->get_party(party, 0);
+    for (int h : fan) {
+        const auto p = start.get_neighbor(h);
+        for (int i = 0; i < count; ++i) {
+            auto* ally = party[i];
+            if (ally->get_tile() != p || ally->get_map() != avatar->get_map()
+                || ally->get_schedule_type() != Schedule::combat || !ally->can_act()
+                || ally->in_usecode_control() || ally->get_flag(Obj_flags::charmed)
+                || ally->is_moving() || ally->get_action()
+                || (ally->get_framenum() & 15) > Actor::ready_frame) continue;
+            for (int turn : {2, 6, 1, 7, 0}) {
+                const int side = (h + turn) % 8;
+                if (side % 2) continue;
+                auto to = p.get_neighbor(side);
+                if (u7_fp_footing(to.tx, to.ty, p.tz) != p.tz
+                    || ally->is_blocked(to) || to.tz != p.tz) continue;
+                return ally->step(to, ally->get_dir_framenum(side, Actor::standing));
+            }
+        }
+    }
+    return false;
+}
+
+// Remember only an object the player just moved. A world search would give
+// away the notebook before its discovery or reveal an unopened container.
+static void note_forest_item(Game_window* window, Game_object* item) {
+    if (!item || (item->is_invalid() && !item->get_owner())) return;
+    auto* outside = item->get_outermost();
+    if (!outside || !outside->get_chunk() || outside->as_actor()) return;
+    const auto pos = outside->get_tile();
+    auto note = [&](int shape, int quality, int frame) {
+        const bool direct = item->get_shapenum() == shape
+                && (quality == c_any_qual || item->get_quality() == quality)
+                && (frame == c_any_framenum || (item->get_framenum() & 31) == frame);
+        if (!direct && (!item->as_container() || !item->count_objects(shape, quality, frame))) return;
+        EM_ASM({
+            Module.fpLeftItem?.($0, $1, $2, $3, $4, $5, $6, $7, $8);
+        }, shape, pos.tx, pos.ty, pos.tz, outside->get_map_num(),
+            int(window->is_in_dungeon() != 0), int(!direct || outside != item), quality, frame);
+    };
+    note(797, 3, c_any_framenum); // Silverleaf contract
+    note(797, 10, c_any_framenum); // Folded note in Terfin
+    note(797, 11, c_any_framenum); // Owen's ship plans
+    note(730, c_any_qual, 2); // Riky, distinct from the other children
+    note(286, c_any_qual, c_any_framenum); // Kliftin's honor flag
+    note(636, c_any_qual, c_any_framenum); // Serpentine dagger
+    // Other red stone amulets exist. Start remembering drops when
+    // Blorn hands his over and stop after the miner accepts one.
+    auto* usecode = window->get_usecode();
+    if (usecode->get_global_flag(0x259) && !usecode->get_global_flag(0x25f)
+        && !usecode->get_global_flag(0x261))
+        note(815, c_any_qual, 4); // Red-flecked stone chips
+    if (usecode->get_global_flag(0x281) && !usecode->get_global_flag(0x2df))
+        note(955, c_any_qual, 3);
+    if (usecode->get_global_flag(0x17f) && !usecode->get_global_flag(0x1cd))
+        note(955, c_any_qual, 2); // Henry's locket shares the amulet shape
+    if (usecode->get_global_flag(0x20e) && !usecode->get_global_flag(0x20d)
+        && !usecode->get_global_flag(0x20c))
+        note(749, c_any_qual, 30); // The liqueur entrusted to the party
+    note(693, c_any_qual, 1);     // Trellek's whistle
+    note(642, 2, c_any_framenum); // Alagner's notebook
+}
+
+void u7_fp_tick() {
+    if (!ready) return;
+    auto* window = Game_window::get_instance();
+    auto* avatar = window ? window->get_main_actor() : nullptr;
+    if (!avatar || !avatar->get_chunk()) return;
+    // Ambrosia's surface fields reach 31 tiles. The general 120-tile
+    // weather cutoff carries a continuous field through both magic
+    // doors, even after a save and restore. In the caverns use the
+    // actual trigger radius. Scripted weather has no egg and stays.
+    if (!classic && avatar->get_map_num() == 0 && window->is_in_dungeon() && magic_suppressed()) {
+        const auto pos = avatar->get_tile();
+        if (pos.tx >= 2660 && pos.tx < 2864 && pos.ty >= 128 && pos.ty < 416)
+            window->get_effects()->remove_weather_effects(32);
+    }
+    recover_mana(window, avatar);
+    if (hours_left) {
+        const auto now = Game::get_ticks();
+        if (locked(window) || window->in_combat() || now >= next_hour) {
+            wait_reason = wait_blocker(window, avatar);
+            if (waiting_hungry && wait_reason == 6) wait_reason = 0;
+            if (wait_reason) hours_left = 0;
+            else {
+                if (walking.active()) window->stop_actor();
+                desired = walking = {};
+                // increment() already handles midnight, light and schedules.
+                // Like Game_clock::handle_event, mend before spending food.
+                window->mend_npcs();
+                Actor* party[EXULT_PARTY_MAX + 1];
+                const int count = window->get_party(party, 1);
+                for (int i = 0; i < count; ++i) party[i]->use_food();
+                --hours_left;
+                next_hour = now + 470;
+                window->get_clock()->increment(60);
+                return;
+            }
+        } else return;
+    }
+    if (resume_control && !classic) {
+        resume_control = false;
+        // A classic pursuit can already be executing before now_what()
+        // would be called again. Never stop a story-controlled path.
+        auto* action = avatar->get_action();
+        if (action && avatar->get_schedule_type() == Schedule::combat && u7_fp_manual_combat(avatar)
+            && !avatar->in_usecode_control() && !action->as_usecode_path()) {
+            avatar->stop();
+            avatar->set_action(nullptr);
+        }
+    }
+    auto* ship = classic ? nullptr : sailing_ship(window, avatar);
+    if (changing_altitude(ship)) {
+        desired = walking = {};
+        cancel_pending();
+        return;
+    }
+    if (u7_fp_file_tick(window, !classic && !pending.id && !locked(window) &&
+            loot.expired() && open_book.expired() && !eye.active)) return;
+    if (locked(window)) {
+        disengage();
+        u7_fp_jump_clear();
+        if (walking.active() && !avatar->in_usecode_control()) window->stop_actor();
+        walking = desired = {};
+        cancel_pending();
+        return;
+    }
+    if (u7_fp_jump_tick(window)) {
+        disengage();
+        walking = desired = {};
+        cancel_pending();
+        return;
+    }
+    // The cave guide checks one edge at a time. A delayed browser
+    // frame must not reuse its command after the party has moved.
+    if (u7_fp_guided_move()) {
+        const auto tile = avatar->get_tile();
+        if (ship || tile.tx + 4096 * tile.ty + 1 != desired.route_origin) desired = {};
+    }
+    if (walking.active() && !desired.active()) window->stop_actor();
+    // Keep exploration unrestricted. In danger a short burst lets the
+    // player disengage. Don't drain on a wall or charge during a pause.
+    const bool danger = !ship && !classic && desired.active()
+        && (window->in_combat() || window->is_hostile_nearby());
+    const bool limited = !classic && !ship && sprint.limited(Game::get_ticks(), combat_level,
+        danger && desired.run, walking.active() && walking.run && window->is_moving());
+    const bool speed_changed = limited != sprint_limited || danger != sprint_danger;
+    sprint_limited = limited;
+    sprint_danger = danger;
+    if (ship) {
+        sail(window, ship);
+    } else if (desired.active() && (speed_changed || !window->is_moving() || window->get_step_tile_delta() == 1
+        || desired.dx != walking.dx || desired.dy != walking.dy || desired.run != walking.run
+        || desired.route_origin != walking.route_origin)) {
+        if (make_combat_room(window, avatar)) return; // The step can activate an egg.
+        int x, y;
+        window->get_shape_location(avatar, x, y);
+        const int factor = danger && (!desired.run || limited)
+            ? (desired.run ? Mouse::medium_speed_factor : Mouse::medium_combat_speed_factor)
+            : (desired.run ? Mouse::fast_speed_factor : Mouse::medium_speed_factor);
+        window->start_actor(x + desired.dx * 48, y + desired.dy * 48,
+            200 * window->get_std_delay() / factor);
+    }
+    walking = desired;
+    if (strike.winding || strike.queued || guard_dir >= 0) {
+        strike_tick(window, avatar);
+        if (window->get_main_actor() != avatar || !ready || locked(window)) return;
+    }
+    const auto action = std::exchange(pending, Action{});
+    if (!action.id) return;
+    auto target = action.object.lock();
+    if (action.shortcut && (!target || target != resolve(action.id) || action.map != avatar->get_map_num()
+            || !shortcut_ready(window) || target->get_outermost() != action.carrier.lock().get()
+            || (action.verb == magic_verb ? target.get() != carried_book() : target->get_outermost() != avatar))) {
+        if (action.verb == magic_verb) EM_ASM({ Module.fpCast(-1); });
+        else transfer_result = -5;
+        return;
+    }
+    if (action.verb == magic_verb) {
+        auto* book = target ? target->as_spellbook() : nullptr;
+        if (classic || !book || action.map != avatar->get_map_num() || target != resolve(action.id)
+            || target->get_outermost() != action.carrier.lock().get()
+            || !window->main_actor_can_act()) {
+            if (action.slot >= 0) EM_ASM({ Module.fpCast(-1); });
+            return;
+        }
+        if (!action.shortcut) book->fp_bookmark(action.bookmark);
+        if (action.slot < 0) return;
+        if (magic_suppressed() || !book->can_do_spell(avatar, action.slot)) {
+            EM_ASM({ Module.fpCast(-1); });
+            return;
+        }
+        // do_spell spends mana and can remove the last reagent in a
+        // companion's pack. Get the player's decision before that point.
+        if (EM_ASM_INT({ return Module.fpAimSpell($0); }, action.slot)) {
+            int x = 0, y = 0;
+            if (!Get_click(x, y, Mouse::greenselect, nullptr, true) || !selection.resolved) {
+                selection = {};
+                return;
+            }
+            selection.spell_function = BaseSpellsUsecode + action.slot;
+        }
+        EM_ASM({ Module.fpCast($0); }, action.slot);
+        book->do_spell(avatar, action.slot, true);
+        selection = {};
+        return;
+    }
+    if (ship && action.world && !action.verb && target && window->get_moving_barge() == ship
+        && target.get() == ship->fp_controls() && window->main_actor_can_act()) {
+        // The seated Avatar may be more than a normal interaction's reach
+        // from the rigging. Let the actual sail script furl it and stand down.
+        ship->stop();
+        desired = walking = {};
+        helm = {};
+        boarding_sail.reset();
+        if (target->get_shapenum() == 840) descending = ship->weak_from_this();
+        window->get_usecode()->init_conversation();
+        target->activate();
+        return;
+    }
+    if (action.verb == place_verb) {
+        // A save/load, map change, pickup or party handoff can occur at
+        // a yield. Never silently retarget a queued placement.
+        auto pedestal = action.pedestal ? resolve(action.pedestal) : Game_object_shared{};
+        if (classic || !target || target != resolve(action.id) || (action.pedestal && !pedestal)
+            || action.map != avatar->get_map_num()
+            || (action.world ? (!target->get_chunk() || target->get_tile() != action.source)
+                             : target->get_outermost() != action.carrier.lock().get())) {
+            transfer_result = -1;
+        } else {
+            transfer_result = u7_fp_place_transfer(target.get(), action.destination, action.world, true,
+                                                    pedestal, action.single);
+            if (transfer_result == 1) note_forest_item(window, target.get());
+        }
+        return;
+    }
+    if (action.world && action.tool_target) {
+        transfer_result = -5;
+        const auto on = resolve(action.tool_target);
+        if (!target || target != resolve(action.id) || !on || !shortcut_ready(window) || window->in_combat()
+            || action.map != avatar->get_map_num() || target->get_tile() != action.source
+            || !workshop_pair(target.get(), on.get())) return;
+        for (const auto& item : {target, on}) {
+            if (item->get_owner() || !item->get_chunk() || item->get_map() != avatar->get_map()
+                || !visible(item.get(), avatar) || item->get_lift() >= window->get_render_skip_lift()
+                || avatar->distance(item.get()) > 10) return;
+        }
+        deferred_tool = {target, on, Game::get_ticks()};
+        window->get_usecode()->init_conversation();
+        target->activate();
+        if (!pending.id) transfer_result = 1;
+        return;
+    }
+    if (!action.world) {
+        if (action.verb == feed_verb) {
+            transfer_result = -1;
+            if (!target || target->inside_locked()
+                || target->get_outermost() != action.carrier.lock().get() || !window->main_actor_can_act()) return;
+            // Reagent usecode 34a permits feeding garlic (frame 4) via 813.
+            // Other reagents must never be used as meals.
+            if (target->get_shapenum() != 377 &&
+                !(target->get_shapenum() == 842 && (target->get_framenum() & 31) == 4)) return;
+            Actor* recipient = nullptr;
+            bool carried = false;
+            for (const auto& [id, member] : u7_fp_party(window)) {
+                if (id == unsigned(action.slot)) recipient = member;
+                if (member == target->get_outermost()) carried = true;
+            }
+            if (!recipient || !carried || !needs_food(recipient)) return;
+            window->get_usecode()->init_conversation();
+            ScriptSelection selected(window->get_usecode(), recipient);
+            target->activate();
+            transfer_result = 1;
+        } else if (action.verb == 7) {
+            if (!target || target->inside_locked()
+                || !window->main_actor_can_act() || target->get_shapenum() == 641) {
+                transfer_result = -1;
+                return;
+            }
+            if (const auto source = action.carrier.lock(); source && !action.shortcut) {
+                if (classic || action.tool_target || !u7_fp_can_read_scroll(avatar, target.get(), source.get())) {
+                    transfer_result = -5;
+                    return;
+                }
+            } else if (target->get_outermost() != avatar) {
+                // 02b5 plays the actual whistle in place. The original gift
+                // can land in a companion's bag when the Avatar is full.
+                // Recheck reach on the game thread, just as for reagents.
+                transfer_result = -1;
+                if (classic || action.tool_target || target->get_shapenum() != 693
+                    || (target->get_framenum() & 31) != 1) return;
+                const auto nearby = u7_fp_party(window);
+                if (std::none_of(nearby.begin(), nearby.end(), [&](const auto& member) {
+                        return member.second == target->get_outermost();
+                    })) return;
+            }
+            if (action.tool_target) {
+                const auto on = resolve(action.tool_target);
+                transfer_result = -5;
+                if (!on || on->get_owner() || !on->get_chunk() || on->get_map() != avatar->get_map()
+                    || !visible(on.get(), avatar) || on->get_lift() >= window->get_render_skip_lift()
+                    || avatar->distance(on.get()) > (workshop_pair(target.get(), on.get()) ? 10 : 6)
+                    || window->in_combat()) return;
+                const bool mine = target->get_shapenum() == 624 && target.get() == avatar->get_readied(lhand)
+                    && on->get_shapenum() == 932 && (on->get_framenum() == 2 || on->get_framenum() == 3);
+                if (delayed_pair(avatar, target.get(), on.get())) {
+                    deferred_tool = {target, on, Game::get_ticks()};
+                    window->get_usecode()->init_conversation();
+                    target->activate();
+                } else if (mine) u7_fp_activate_on(target.get(), on.get());
+                else return;
+                if (!pending.id) transfer_result = 1;
+                return;
+            }
+            window->get_usecode()->init_conversation();
+            if (!classic && target->get_shapenum() == 340 && Game::get_game_type() == BLACK_GATE)
+                aim_potion(window, target);
+            else if (!is_locked(target.get()) || unlock(window, avatar, target.get())) target->activate();
+            // A cancelled targeting script can yield again while closing.
+            // A new command already waiting owns the next transfer result.
+            if (!pending.id) transfer_result = 1;
+        } else {
+            auto container = loot.lock();
+            transfer_result = target ? u7_fp_transfer(action.verb, target.get(), container.get(), action.slot) : -1;
+            if (transfer_result == 1 && (action.verb == 3 || action.verb == 6))
+                note_forest_item(window, target.get());
+        }
+        return;
+    }
+    // Anton sometimes paces just past ordinary speech range. Allow
+    // calling through his own grille from the corridor directly outside.
+    const auto pos = avatar->get_tile();
+    const bool at_bars = !classic && action.verb == 0 && target && target->as_actor()
+        && target->as_actor()->get_npc_num() == 240 && Game::get_game_type() == BLACK_GATE
+        && avatar->get_map_num() == 0 && pos.tz == 0 && pos.tx >= 1557 && pos.tx <= 1562
+        && pos.ty >= 1760 && pos.ty <= 1762 && target->get_tile().ty < 1759;
+    if (!target || target->get_owner() || !target->get_chunk() || target->get_map() != avatar->get_map()
+        || !visible(target.get(), avatar) || target->get_lift() >= window->get_render_skip_lift()
+        || avatar->distance(target.get()) > (at_bars ? 14 : 10)) {
+        if (action.verb == 1) {
+            take_result = -static_cast<int>(action.id);
+            transfer_result = -5;
+        }
+        key_result = OutOfReach;
+        return;
+    }
+    if (action.verb == pick_verb) {
+        if (classic || window->in_combat() || !window->main_actor_can_act()
+            || !accepts_pick(target.get()) || !Fast_pathfinder_client::is_grabable(avatar, target.get())) {
+            key_result = OutOfReach;
+            return;
+        }
+        Game_object* pick = nullptr;
+        if (!carried_picks(avatar, &pick)) { key_result = NoPicks; return; }
+        window->get_usecode()->init_conversation();
+        const ScriptSelection selected(window->get_usecode(), target.get());
+        pick->activate(); // Original skill roll, trap, breakage and speech.
+        key_result = is_locked(target.get()) ? FailedPick : Opened;
+        return;
+    }
+    if (action.verb == 1) {
+        transfer_result = u7_fp_transfer(1, target.get(), nullptr, -1);
+        // Report the actual shortfall in tenths of a stone, including
+        // contents and stacked items. The transfer restored the loose item.
+        if (transfer_result == -2)
+            take_excess = avatar->get_weight() + target->get_weight() - avatar->get_max_weight() * 10;
+        take_result = static_cast<int>(action.id) * (transfer_result > 0 ? 1 : -1);
+        return;
+    }
+    if (!classic && window->in_combat() && combat_object(target.get())) {
+        u7_fp_attack(action.id, 0, !target->as_actor());
+        return;
+    }
+    if (is_locked(target.get()) && !window->in_combat() && window->main_actor_can_act()
+        && !unlock(window, avatar, target.get())) return;
+    // No pixel hit testing here: the WebGL ray selected this exact object.
+    // Use coordinates outside persistent UI, then drop the override even
+    // when the window ignores the click.
+    if (target->get_shapenum() == 251 && (target->get_framenum() & 4))
+        boarding_sail = target;
+    click_target = target.get();
+    window->double_clicked(-1, -1);
+    click_target = nullptr;
+}

@@ -1,0 +1,133 @@
+#native .panelFrame,#native .panelActions,#native.panelMode>p{display:none}
+#inscription {
+  width: min(94vw, 38rem);
+  outline: none;
+  border: 0;
+  padding: 16px;
+  background: none;
+  text-align: center;
+  color: var(--ivory);
+}
+#inscription::backdrop {
+  background: radial-gradient(ellipse, #08111445, #03080bc9);
+  backdrop-filter: blur(3px);
+}
+#inscription article {
+  --patina: url(materials/rusty_metal_diff_1k.jpg);
+  --rim: #d2a764;
+  --bolt: radial-gradient(circle at center, #ffe7a5 0, #836033 3px, #342c24 4px, transparent 5px);
+  position: relative;
+  color: #ffe6ab;
+  border: 3px ridge var(--rim);
+  outline: 1px solid #1d1510;
+  padding: clamp(24px,5vh,56px) clamp(31px,6vw,65px);
+  background:
+    var(--bolt) left 9px top 9px / 14px 14px no-repeat,
+    var(--bolt) right 9px top 9px / 14px 14px no-repeat,
+    var(--bolt) left 9px bottom 9px / 14px 14px no-repeat,
+    var(--bolt) right 9px bottom 9px / 14px 14px no-repeat,
+    linear-gradient(116deg, #1d2527ed 2%, #374444eb 29%, #182429ec 65%, #303935d9),
+    var(--patina) center / cover;
+  box-shadow: inset 0 0 22px #090909e6, 0 13px 26px #0009;
+  text-shadow: 0 -1px 2px #130e0c, 0 2px 1px #000;
+  cursor: pointer;
+}
+#inscription article::after {
+  content: '';
+  position: absolute;
+  inset: 15px;
+  border-block: 1px solid var(--rim);
+  opacity: .65;
+  margin-inline: 11px;
+  pointer-events: none;
+}
+#inscription article.oak {
+  --patina: url(materials/medieval_wood_diff_2k.jpg);
+  --rim: #925b35;
+  background-blend-mode: normal,normal,normal,normal,soft-light,normal;
+  color: #fff0cd;
+}
+#inscription article.stone {
+  --patina: url(materials/rough_plaster_03_diff_1k.jpg);
+  --bolt: none;
+  --rim: #9a9990;
+  background-blend-mode: normal,normal,normal,normal,multiply,normal;
+  color: #ebeadf;
+}
+#inscription p {
+  margin: 0;
+  color: inherit;
+  text-wrap: balance;
+  min-height: .8em;
+  font: clamp(21px,min(4.7vw,5vh),36px)/1.36 Georgia,serif;
+  letter-spacing: .035em;
+  overflow-wrap: anywhere;
+}
+#inscription button {
+  margin: 24px auto 5px;
+  padding: 11px 18px;
+  border: 1px solid var(--line);
+  background: #0a1519f0;
+  box-shadow: 0 4px 12px #0005;
+}
+#inscription button kbd { margin-right: .4em; }
+#native.panelMode {
+  display:grid;
+  grid-template:1fr 0 70px 1fr / 100%;
+  place-items:center;
+  overflow:hidden;
+  background:radial-gradient(ellipse,#07101442,#040b11a8);
+  backdrop-filter:blur(3px);
+}
+#native.panelMode.panelArt {grid-template-rows:1fr var(--crop-height) 70px 1fr}
+#native.panelMode #canvas {
+  grid-area:2/1/3/2;
+  position:absolute;
+  left:calc(50% + var(--canvas-left));
+  top:calc(50% + var(--canvas-top));
+  width:var(--canvas-width)!important;
+  height:var(--canvas-height)!important;
+  clip-path:var(--crop);
+  outline:none;
+  visibility:hidden;
+}
+#native.panelMode.panelArt #canvas {visibility:visible}
+#native.panelMode.panelArt .panelFrame {
+  display:block;
+  grid-area:2/1;
+  width:var(--crop-width);
+  height:var(--crop-height);
+  pointer-events:none;
+  box-shadow:0 0 0 1px #cda76677,0 0 0 7px #0c171b,0 0 0 8px #cba969,
+    0 0 0 11px #101718,0 18px 65px 15px #0009;
+}
+#native.panelMode .panelActions {
+  display:flex;
+  grid-area:3/1;
+  align-self:end;
+  gap:clamp(10px,2vw,22px);
+  font-size:clamp(14px,1.3vw,18px);
+}
+#native .panelActions button {
+  min-height:42px;
+  padding:8px clamp(9px,1.4vw,22px);
+  border:1px solid #c8a66396;
+  background:linear-gradient(#1b2c2eef,#0a1418f5);
+  box-shadow:0 6px 18px #06090a66;
+}
+#native .panelActions button:hover,#native .panelActions button:focus-visible {
+  border-color:var(--gold);
+  background:#263837;
+}
+#native .panelActions kbd {margin-right:5px;color:var(--gold);border-color:#daba7e77}
+.number-prompt {width:min(93vw,540px);padding:clamp(18px,4vw,36px);text-align:center}
+.number-prompt form {display:grid;gap:16px}
+.number-prompt label {font:clamp(18px,2vw,23px)/1.35 Georgia,serif}
+.number-prompt div {display:flex;align-items:center;justify-content:center;gap:12px}
+.number-prompt input,.number-prompt button {height:42px;padding:0 12px;background:#12292a;border:1px solid #caab7266}
+.number-prompt input {width:7em;font:22px Georgia,serif;text-align:center;background:#081318;color:var(--ivory);appearance:textfield}
+.number-prompt input::-webkit-inner-spin-button {appearance:none}
+.number-prompt button:hover,.number-prompt [type=submit] {border-color:var(--gold);color:var(--gold)}
+.number-prompt button[aria-label] {width:42px;font-size:22px}
+.number-prompt small {font:14px system-ui;color:var(--gold);margin-top:-9px}
+.number-prompt kbd {margin-right:6px;font-size:12px}

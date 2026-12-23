@@ -1,0 +1,143 @@
+// Test the actual camera ray to the speaker's upper chest. A companion
+// in the foreground can obscure the shot even with a clear path at eye level.
+export function screensSpeaker(camera,lead,eyes,other,height,width=1){
+  const x=lead.x-camera.x,z=lead.z-camera.z,length=x*x+z*z;
+  if(length<.01)return false;
+  const dx=other.x-camera.x,dz=other.z-camera.z,t=(x*dx+z*dz)/length;
+  if(t<=0||t>=1)return false;
+  const y=camera.y+(lead.y+eyes*.84-camera.y)*t-other.y;
+  if(y<0||y>height+.18)return false;
+  // Allow for a raised shield or a shoulder across the edge of the portrait.
+  const radius=.5*width+.16*t;
+  return (dx-t*x)**2+(dz-t*z)**2<radius*radius;
+}
+
+// Usecode 0608 shows the original portraits while the chamber uses
+// a second set of actors. Outside this room 26 is Batlin in Britain.
+const chamberCast={
+  26:{npc:301,name:'Batlin'},273:{npc:291,name:'Hook'},
+  274:{npc:298,name:'Forskis'},275:{npc:299,name:'Abraham'},276:{npc:300,name:'Elizabeth'}
+};
+export function gatePortrait(face,state){
+  if(state?.map===0&&!(state.z>4)&&state.x>=2584&&state.x<2616&&state.y>=2580&&state.y<2624)
+    return chamberCast[face];
+}
+
+// Narration shares the speaker's text box. Quoted dialogue may follow
+// a stage direction, and a spoken line may continue on an unquoted page.
+const wispLight=/^The Wisp glows brightly\b/i;
+// The first offer is narrated for all four Emps. Their other greetings
+// mix narration and spoken text. Never mute an introduction with quotes.
+function empDirection(face,text){
+  if(![6,98,100,101].includes(face)||!text||/["“”]/.test(text))return;
+  const line=text.trim();
+  if(/^The ape-like creature slowly and cautiously walks up to you\./.test(line)&&
+    line.includes('points to the honey'))return 'honey';
+  if(face===98&&/^The (?:ape-like female|female Emp) appears nervous\./.test(line))return 'nervous';
+  if(face===101&&/^You see a wizened female (?:ape-like creature|Emp)\./.test(line))return 'elder';
+}
+function narrated(line) {
+  if(/["“”]/.test(line))return false;
+  const action=/^(?:[A-Z]\w+|(?:A|An|The) [^.!?]{1,55}) (?:smiles|beams|grins|nods|frowns|winks|shakes|looks|laughs|bows|shrugs|sighs|turns)\b/;
+  return /^You see\b/.test(line)||action.test(line)||wispLight.test(line.trim());
+}
+
+// Only act on stage directions. Words inside spoken quotes, commands to
+// the player and references to another character aren't performance cues.
+function reaction(text,name,face) {
+  const stage=text.replace(/["“][^"”]*(?:["”]|$)/g,' ');
+  const action=/\b([A-Z][\w'-]*|he|she|[Tt]he [\w -]{1,30}?) (?:smiles|grins|beams|frowns|nods|winks)\b/g;
+  const cue={};
+  if(wispLight.test(stage.trim()))cue.wispGlow=true;
+  // 04fb and 04e1 describe the two introductions on the same page
+  // as the spoken words. Don't time Sintag's grunt to the narration.
+  if(face===251||face===225){
+    const bow=face===251&&/\bThe man overdoes a majestic bow\./.test(stage);
+    const grunt=face===225&&/\bthe man grunts\./.test(stage);
+    if(bow||grunt||stage.trim()==='Danag says.'||stage.trim()==='The Cube vibrates.')
+      cue.spoken=text.match(/["“][^"”]*["”]/)?.[0]||'';
+    if(bow)cue.bow=cue.spoken ? .44 : 0;
+  }
+  for(const [phrase,subject] of stage.matchAll(action)){
+    if(!/^(?:s?he|the .+)$/i.test(subject)&&subject!==name)continue;
+    if(phrase.endsWith('nods'))cue.nod=true;
+    else if(phrase.endsWith('winks'))cue.wink=true;
+    else cue.smile=phrase.endsWith('frowns')?-.65:1;
+  }
+  if(/\bs?he says, beaming\b/i.test(stage))cue.smile=1;
+  return cue;
+}
+
+// Exult ends a click wait between pages, even while the same NPC is still
+// speaking. Keep the shot through that gap, independently of the mouth pose.
+export function conversationMotion() {
+  let shot=null,portrait,lastVisible=-Infinity,lineId=-1,start=0,duration=0,cue;
+  let pointAt=-Infinity;
+  return (dialogue,state,time,looking=false)=>{
+    const line=dialogue.active||dialogue.bark;
+    if(dialogue.active)portrait=gatePortrait(dialogue.face,state);
+    if(line && dialogue.lineId!==lineId) {
+      lineId=dialogue.lineId;
+      start=time;
+      const text=dialogue.active?dialogue.line:dialogue.barkText;
+      cue=dialogue.active?reaction(text||'',portrait?.name??state.objects?.find(o=>o.actor&&o.npc===dialogue.face)?.name,dialogue.face):null;
+      if(cue)cue.emp=empDirection(dialogue.face,text);
+      const spoken=cue?.spoken??text;
+      const gesture=dialogue.active&&portrait?.npc===291&&text?.trim()==='Hook points to you.';
+      if(gesture)pointAt=time;
+      const words=dialogue.active&&(gesture||cue?.emp||narrated(text))?0:spoken?.match(/\S+/g)?.length||0;
+      duration=words?Math.min(6,.28+words*.28):0;
+    }
+    if(dialogue.active) {
+      shot=portrait?.npc??dialogue.face;
+      lastVisible=time;
+    } else if(dialogue.bark || time-lastVisible>(state.locked?1.1:.26) ||
+      (!state.locked && (state.moving || looking))) {
+      shot=null;portrait=undefined;
+    }
+    const age=time-start;
+    // A quick attack and a soft release. Leave the lips still while the
+    // reader waits to advance or chooses an answer.
+    const recorded=line?dialogue.voice?.level():undefined;
+    const speech=recorded??(line&&!dialogue.choosing ?
+      Math.max(0,Math.min(1,age/.12,(duration-age)/.26)):0);
+    const result={shot,speech};
+    if(recorded!==undefined)result.mouth=recorded;
+    if(portrait)result.chamber=true;
+    // Carry the motion into the following line if the player advances
+    // early. The direction itself is silent, even while the arm rises.
+    const elapsed=time-pointAt;
+    if(shot!==291||!portrait)pointAt=-Infinity;
+    else if(elapsed>=0&&elapsed<2.2){
+      const u=Math.min(1,elapsed/.5,(2.2-elapsed)/.88);
+      result.point=u*u*(3-2*u);
+    }
+    if(cue?.wispGlow&&dialogue.active&&age<1.65)
+      result.wispGlow=Math.sin(Math.PI*age/1.65)**2;
+    if(cue?.emp&&dialogue.active&&age<3.6){
+      result.emp=cue.emp;
+      result.empAge=age;
+    }
+    if(cue&&dialogue.active&&!dialogue.choosing){
+      if(cue.bow!=null&&age>cue.bow&&age<cue.bow+1.68)
+        result.bow=Math.sin(Math.PI*(age-cue.bow)/1.68)**2;
+      if(cue.smile&&age<3.2)result.smile=cue.smile*Math.min(1,age/.36,(3.2-age)/.86);
+      if(cue.nod&&age<.92)result.nod=.5-.5*Math.cos(age*2*Math.PI/.92);
+      if(cue.wink&&age>.23&&age<.63)result.wink=Math.min(1,(age-.23)/.11,(.63-age)/.14);
+    }
+    return result;
+  };
+}
+
+// A single 2D recoil frame can reuse kneeling or prone art. Require a
+// sustained change before dropping a standing 3D character to the ground.
+// The initial pose, standing up, and ordinary action frames are immediate.
+export function settledPose(frame) {
+  let shown=frame&15, candidate=shown, since=0;
+  return (frame,time)=>{
+    const pose=frame&15;
+    if(candidate!==pose) { candidate=pose; since=time; }
+    if(pose<10||pose>13||time-since>=.3)shown=pose;
+    return (frame&~15)|shown;
+  };
+}

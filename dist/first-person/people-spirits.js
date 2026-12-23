@@ -1,0 +1,198 @@
+import * as T from 'three';
+import {isSpirit} from './people-spirit-portraits.js';
+
+// Keep the original mesh, vertex dyes and animated normals. The current of
+// light lives on the resting fabric, so it follows every joint in motion.
+const skinVertex=`
+  attribute float spiritPart;
+  uniform float time,travel;
+  varying float part;
+  varying vec3 dye,rest,N,toEye;
+  #include <skinning_pars_vertex>
+  #include <fog_pars_vertex>
+  void main(){
+    dye=color;
+    part=spiritPart;
+    rest=position;
+    #include <skinbase_vertex>
+    #include <beginnormal_vertex>
+    #include <skinnormal_vertex>
+    #include <begin_vertex>
+    #include <skinning_vertex>
+    float drift=1.-smoothstep(.09,.94,rest.y);
+    transformed.x+=.009*drift*sin(time*2.1+rest.y*8.);
+    transformed.z-=.041*drift*travel;
+    #include <project_vertex>
+    N=normalMatrix*objectNormal;
+    toEye=-mvPosition.xyz;
+    #include <fog_vertex>
+  }
+`;
+const skinFragment=`
+  varying float part;
+  uniform float time,voice;
+  uniform vec3 tint;
+  varying vec3 dye,rest,N,toEye;
+  #include <fog_pars_fragment>
+  void main(){
+    vec3 n=normalize(N),v=normalize(toEye);
+    float mask=smoothstep(1.23,1.61,rest.y);
+    float rim=pow(1.-clamp(dot(n,v),0.,1.),2.7);
+    float key=max(0.,dot(n,vec3(-.49,.77,.405)));
+    float shade=.17+.39*key+.44*pow(max(.0,dot(n,v)),.74);
+    float value=dot(dye,vec3(.25,.58,.17));
+    // A deep core and a bright contour keep the silhouette legible
+    // both in the open ruins at noon and against the walls at midnight.
+    float hair=step(3.5,part),iris=step(2.5,part)-hair;
+    float face=step(.5,part);
+    float skin=face-step(1.5,part);
+    vec3 light=vec3(.004,.015,.043)+tint*value*shade;
+    vec3 person=mix(light,dye*shade,.23+.21*hair+.19*step(1.5,part));
+    person*=1.+skin*.43;
+    person+=iris*dye*(.48+.25*voice+.08*sin(time*2.3));
+    float fiber=sin(rest.x*1260.+rest.z*1170.+.53*sin(rest.y*310.)+4.*sin(rest.y*31.));
+    person*=1.+.2*hair*fiber*(1.-smoothstep(.001,.0032,length(fwidth(rest))));
+    float a=rest.y*8.-time*1.82+sin(rest.x*13.+2.4*rest.z+time);
+    float b=rest.z*32.+rest.x*8.+sin(a*.81)+.71*cos(time+rest.y*13.);
+    float wave=.51*sin(a)+.27*cos(b)+.22*sin(2.3*a-.74*b);
+    float strand=1.-smoothstep(.0,.08+fwidth(wave),abs(wave-.21));
+    float mist=1.-smoothstep(.13,1.49,rest.y);
+    float aura=(.31*rim+.27*rim*rim)*(1.-.71*face)+.18*smoothstep(.6,1.,wave)*(1.-mask);
+    aura+=.14*face*smoothstep(.071,.19,abs(rest.x))*(.65+.35*sin(rest.y*21.-time*1.83));
+    aura+=hair*.11*smoothstep(.43,.94,wave);
+    vec3 edge=tint+vec3(.3,.45,.34);
+    vec3 result=person*(1.+.08*voice+.11*wave*(1.-mask));
+    result+=edge*(aura*(1.+.23*voice)+.12*mist*strand);
+    float alpha=.76+.23*mask-.47*mist+.12*rim+.16*wave*(1.-mask);
+    alpha*=smoothstep(-.12,.29,rest.y+wave*.092);
+    if(alpha<.018)discard;
+    gl_FragColor=vec4(result,min(alpha,.97+.027*face));
+    #include <colorspace_fragment>
+    #include <fog_fragment>
+  }
+`;
+
+// Fine streamers and floating specks share the same draw. Positions
+// encode the length, width and index of each coiling ribbon or light.
+const wakeVertex=`
+  uniform float time,travel;
+  varying float opacity;
+  varying vec2 q;
+  varying float kind;
+  #include <fog_pars_vertex>
+  void main(){
+    float i=position.z;
+    q=position.xy;
+    vec3 center;
+    float radius=0.;
+    if(i<5.){
+      kind=0.;
+      float u=q.x;
+      float wave=sin(8.*u-time*2.3+2.16*i);
+      float y=u*(.96+.21*sin(i*4.))-.85;
+      float a=i*2.39996+u*1.4+time*.32+.39*wave;
+      float r=.202+.07*u+.056*cos(7.*u+i+time*.65)+q.y*.065;
+      center=vec3(cos(a)*r,y+.037*q.y*wave,sin(a)*r-.23*travel*(1.-u));
+      opacity=sin(3.14159*u)*(.56+.29*cos(i+9.*u-time*1.8));
+    }else if(i<9.){
+      kind=1.;
+      float j=i-5.;
+      center=vec3(.065*sin(time+j*2.),-.57+j*.45,-.07);
+      radius=.55-.11*step(2.5,j);
+      opacity=.17+.035*sin(time*2.+i);
+    }else{
+      kind=2.;
+      float t=fract(i*.61803+time*(.13+.047*cos(i*13.9)));
+      float a=i*2.39996+6.*t;
+      float r=.36+.11*sin(i*2.3)+.056*sin(4.*t+i);
+      center=vec3(cos(a)*r,t*2.1-.86,sin(a)*r-.19*travel*(1.-t));
+      radius=.023+.014*cos(i);
+      opacity=sin(3.14159*t)*(.64+.35*cos(time*3.7+i*3.4));
+    }
+    vec4 mvPosition=modelViewMatrix*vec4(center,1.);
+    mvPosition.xy+=radius*q;
+    gl_Position=projectionMatrix*mvPosition;
+    #include <fog_vertex>
+  }
+`;
+const wakeFragment=`
+  uniform float voice,time;
+  uniform vec3 tint;
+  varying float opacity,kind;
+  varying vec2 q;
+  #include <fog_pars_fragment>
+  void main(){
+    float alpha=opacity;
+    if(kind<.5){
+      float w=q.y+.24*sin(q.x*18.-time*2.)+.07*sin(q.x*39.-time);
+      alpha*=(1.-abs(q.y))*(.155+.31*(1.-smoothstep(.0,.057+fwidth(w),abs(w))));
+    }else{
+      float r=dot(q,q);
+      alpha*=kind<1.5?exp(-r*4.7):exp(-r*29.)+.13*exp(-r*6.);
+    }
+    #ifdef USE_FOG
+      alpha*=1.-smoothstep(fogNear,fogFar,vFogDepth);
+    #endif
+    gl_FragColor=vec4(tint*1.3,alpha*(1.+.37*voice));
+    #include <colorspace_fragment>
+  }
+`;
+
+function makeWake(){
+  const vertices=[],index=[];
+  for(let i=0;i<35;i++){
+    const at=vertices.length/3;
+    if(i>=5){
+      vertices.push(-1,-1,i,1,-1,i,1,1,i,-1,1,i);
+      index.push(at,at+1,at+2,at,at+2,at+3);
+    }else for(let j=0;j<=20;j++){
+      vertices.push(j/20,-1,i,j/20,1,i);
+      if(j){
+        const a=at+2*j;
+        index.push(a-2,a-1,a,a-1,a+1,a);
+      }
+    }
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+  geo.setIndex(index);
+  geo.boundingSphere=new T.Sphere(new T.Vector3(0,.11,0),1.53);
+  return geo;
+}
+
+let wake,users=0;
+export function spiritAppearance(actor,obj){
+  if(obj.remains||!isSpirit(obj.npc,obj.shape))return;
+  const tint=new T.Color(.081,.455,.837).lerp(new T.Color(.177,.71,.567),
+    (Math.sin(obj.npc*2.39996)+1)*.5);
+  const uniforms={...T.UniformsUtils.clone(T.UniformsLib.fog),tint:{value:tint},
+    time:{value:0},voice:{value:0},travel:{value:0}};
+  const skin=actor.material=new T.ShaderMaterial({uniforms,vertexColors:true,
+    vertexShader:skinVertex,fragmentShader:skinFragment,transparent:true,fog:true});
+  actor.castShadow=actor.receiveShadow=false;
+  const wisps=new T.Mesh(wake??=makeWake(),new T.ShaderMaterial({uniforms,
+    vertexShader:wakeVertex,fragmentShader:wakeFragment,side:T.DoubleSide,forceSinglePass:true,
+    transparent:true,depthWrite:false,fog:true,blending:T.AdditiveBlending}));
+  // Sitting, sleeping and kneeling all move the root bone. Anchor the
+  // streamers there so they follow the posture without moving the camera.
+  actor.skeleton.bones[0].add(wisps);
+  users++;
+  let last,disposed=false;
+  return {
+    animate(time,walking,speaking,context){
+      const dt=T.MathUtils.clamp(time-(last??time),0,.1);
+      last=time;
+      uniforms.time.value=time+(obj.npc*.618034%1)*6.28;
+      uniforms.travel.value=T.MathUtils.damp(uniforms.travel.value,+walking,6,dt);
+      uniforms.voice.value=T.MathUtils.damp(uniforms.voice.value,speaking||0,9,dt);
+      wisps.visible=(context?.distance??0)<14;
+    },
+    dispose(){
+      if(disposed)return;
+      disposed=true;
+      skin.dispose();
+      wisps.material.dispose();
+      if(--users===0)wake.dispose();
+    }
+  };
+}

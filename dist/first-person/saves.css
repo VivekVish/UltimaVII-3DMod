@@ -1,0 +1,132 @@
+body:has(#saves[open]) #hud{visibility:hidden}
+.help-actions{display:flex;align-items:baseline;justify-content:center}
+#manageSaves{color:var(--gold);margin-left:1.3em;border-bottom:1px solid #c2a16d88;padding:.5em}
+#saves{
+  --rim:#b89b6659;--pad:clamp(14px,2.4dvh,29px);--muted:#bfc9c7;
+  width:min(95vw,142dvh,1190px);height:min(92dvh,805px);padding:7px;overflow:hidden;
+  color:#f7ebd2;border:1px solid #c8aa73;outline-offset:-5px;outline-color:#101315;
+  background:linear-gradient(127deg,#9c7844,#413924 20%,#181f23 52%,#635033 85%,#c2a064);
+  box-shadow:0 18px 95px #000b,0 0 0 2px #110e09,0 0 0 3px #b3996177;
+  font:clamp(14px,2.1dvh,19px)/1.28 Georgia,serif;
+}
+#saves::backdrop{background:radial-gradient(ellipse,#06111988,#03070be0);backdrop-filter:blur(8px)}
+.save-body{
+  height:100%;border:1px solid #ac8d5e;display:grid;grid-template-rows:auto minmax(0,1fr) auto;
+  background:radial-gradient(ellipse at 80% 22%,#2d494ddd,transparent 72%),linear-gradient(136deg,#122326f5,#030b0ff7),url(materials/old_planks_02_diff_2k.jpg) center/cover
+}
+#saves[aria-busy=true] .save-main,#saves[aria-busy=true] button{pointer-events:none;opacity:.72}
+#saves header,#saves footer,.save-facts,.save-actions,.save-row,#saves [data-action=new]{display:flex;align-items:center}
+#saves header{height:clamp(50px,9.1dvh,86px);gap:1em;border-bottom:1px solid var(--rim);padding:0 var(--pad);background:linear-gradient(90deg,#081216,#0e1c207d)}
+#saves header svg{height:65%;color:var(--gold)}
+#saves h2{margin:0;font:normal small-caps 1.72em Georgia,serif;letter-spacing:.065em;color:#ffe7b8}
+#saves header:after{content:"";height:1px;flex:1;background:linear-gradient(90deg,var(--rim),transparent)}
+#saves [data-action=close]{order:1;font:1.8em/1 Georgia,serif;color:var(--gold);padding:.15em}
+.save-main{display:grid;grid-template-columns:36% minmax(0,1fr);min-height:0}
+.save-index,.save-detail{min-height:0;min-width:0}
+.save-index{display:flex;flex-direction:column;padding:var(--pad) 0;background:#07111587;border-right:1px solid var(--rim)}
+.save-rows,.save-detail{overflow:auto;scrollbar-width:thin;scrollbar-color:#a5895585 transparent}
+#saves [data-action=new]{flex:none;margin:0 var(--pad) .7em;color:var(--gold);letter-spacing:.045em;font-size:1.07em;gap:.65em;justify-content:center;min-height:2.6em;border:1px solid var(--rim)}
+#saves [data-action=new] span{font:1.28em/1 Georgia,serif}
+.save-row{width:100%;text-align:left;padding:.78em var(--pad);gap:.85em;border-bottom:1px solid #c8a36826}
+.save-row:hover,#saves [data-action=new]:hover{background:#ad915b17}
+#saves [aria-pressed=true]{color:#ffe2a4;background:linear-gradient(90deg,#39717a91,#2e505948);box-shadow:inset 3px 0 #d7af65}
+#saves button:focus-visible{outline-offset:-3px}
+.save-thumb{display:grid;place-items:center;width:30%;flex:none;aspect-ratio:1.55;background:#131e21;border:1px solid #bc9459aa;color:var(--gold)}
+.save-thumb img,.save-scene img{width:100%;height:100%;object-fit:cover;display:block}
+.save-thumb img{aspect-ratio:1.55}
+.save-caption{min-width:0;line-height:1.55}
+.save-caption b,.save-caption small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.save-caption b{font-weight:normal;font-size:1.06em}
+.save-caption small,.save-facts,#saves footer [role=status]{font:.77em/1.6 system-ui;color:var(--muted);font-variant-numeric:tabular-nums}
+.save-detail{display:flex;flex-direction:column;padding:var(--pad) calc(1.28 * var(--pad)) var(--pad)}
+.save-scene{position:relative;flex:auto;min-height:110px;overflow:hidden;border:1px solid #b99255;outline:1px solid #f6d79e63;outline-offset:-5px;box-shadow:0 2px 16px #0007;background:linear-gradient(#001b3388,#031418aa),url(britannia.png) center/cover}
+.save-scene img{position:absolute;inset:0}
+.save-scene>div{position:absolute;inset:auto 0 0;display:flex;align-items:baseline;justify-content:space-between;padding:2em 1.25em 1em;gap:.55em;flex-wrap:wrap;background:linear-gradient(transparent,#01090cce);text-shadow:0 2px 6px #000}
+.save-scene b{font:normal 1.84em/1.15 Georgia,serif}
+.save-scene span{color:#ffe0a5;font-size:1.05em}
+.save-facts{gap:1.1em;padding:.92em 0;min-height:3.4em}
+.save-date{margin-left:auto;white-space:nowrap}
+.save-party{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.save-facts b{color:#e7cf9a;font-weight:500;white-space:nowrap}
+.save-detail label{font:.82em/1.5 system-ui;color:#ddd1b7;letter-spacing:.04em}
+#saves input{display:block;margin:.38em 0 0;padding:.56em .78em;background:#040a0d88;border:1px solid #a68d5e94;border-radius:0;font:1.27em Georgia,serif;color:var(--ivory);user-select:text}
+#saves input:focus{outline:1px solid #e9b967;outline-offset:1px}
+#saves h3{font:normal 1.4em/1.35 Georgia,serif;color:#f9deb2;margin:0;overflow-wrap:anywhere}
+.save-actions,.save-check section>div{gap:.85em;margin-top:var(--pad);justify-content:flex-end}
+.save-actions button,.save-check button{min-width:6.5em;padding:.65em 1.33em;border:1px solid #a68d61a1;background:#051015ad}
+#saves [data-action=load],.save-actions [data-action=save]:has(+[hidden]),#saves [data-action=confirm]{border:1px solid #ffdc9fa8;outline:1px solid #5f461e95;outline-offset:-4px;background:linear-gradient(#f7dca0,#bc8c4c);color:#281b08;text-shadow:none}
+#saves [data-action=remove]{color:#dfaa98;border:none;padding-left:0;background:none;margin-right:auto;text-align:left;min-width:0}
+.save-actions button:hover,.save-check button:hover{filter:brightness(1.18)}
+#saves footer{min-height:clamp(38px,6.8dvh,64px);gap:1em;justify-content:space-between;padding:0 var(--pad);border-top:1px solid var(--rim);background:#03090e8a}
+#saves footer [role=status]{color:#f6d59c;font-size:.9em}
+#saves [data-action=back]{white-space:nowrap;font-size:.92em}
+#saves [data-action=exit]{margin-left:auto;font-size:.94em;color:var(--gold)}
+.save-rows:empty:before{content:"Press F5 during play to keep a quicksave alongside your named saves.";display:block;padding:1em var(--pad);font:.92em/1.65 Georgia,serif;color:#b4bdbc}
+.save-check{position:absolute;inset:0;background:#020609ab;display:grid;place-items:center;backdrop-filter:blur(4px)}
+.save-check section{width:min(92%,26em);padding:1.8em;background:linear-gradient(145deg,#1d3034,#071117);border:1px solid #d7b976;outline:1px solid #cba5724d;outline-offset:-5px;box-shadow:0 5px 35px #000b}
+.save-check section>div{display:flex}
+#title:has(#loadGame:not([hidden])) .commands{gap:1.25vh;margin-top:5vh}
+#adventure{width:min(94vw,810px);max-height:96dvh;padding:9px;background:linear-gradient(125deg,#20393c,#061116 85%)}
+#adventure[open]{display:grid;grid-template-columns:44% minmax(0,1fr)}
+#adventure figure{position:relative;min-height:min(58dvh,500px);margin:0;
+  background:radial-gradient(ellipse at 48% 38%,#485e57,#203939 52%,#0e2024 86%);
+  border-right:1px solid #cfb58352;overflow:hidden;isolation:isolate}
+#adventure figure:before{content:"";position:absolute;width:82%;aspect-ratio:1;left:9%;top:41%;transform:translateY(-50%);
+  border-radius:50%;border:1px solid #ebc78335;outline:1px dashed #ebc78347;outline-offset:9px}
+#adventure canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#adventure canvas.full-figure{height:calc(100% - 34px)}
+#adventure canvas.full-figure+figcaption{padding-top:.6em;background:none}
+#adventure canvas:active{cursor:grabbing}
+#adventure canvas:focus-visible{outline:1px solid var(--gold);outline-offset:-4px}
+#adventure figcaption{pointer-events:none;position:absolute;inset:auto 0 0;text-align:center;
+  padding:2.5em 0 1.2em;font:13px Georgia,serif;letter-spacing:.025em;color:var(--ivory);
+  background:linear-gradient(transparent,#041015eb 89%)}
+#adventure[open]:has(figure[hidden]){width:min(94vw,460px);display:block}
+#adventure form{margin:0;text-align:left;align-self:center;padding:clamp(16px,3.2vw,40px)}
+#adventure h2{font-variant:small-caps;letter-spacing:.055em;color:var(--gold);text-align:left}
+#adventure label,#adventure legend{font-size:18px}
+#adventure input[name=avatar]{font:20px Georgia,serif;background:#071316a6;border:1px solid #cfb58380;color:var(--ivory);padding:.57em .73em;user-select:text}
+#adventure fieldset{border:1px solid #af915452;margin:.8em 0 1.4em;display:flex;justify-content:space-around;min-width:0}
+#adventure fieldset label{cursor:pointer;display:flex;align-items:center;gap:.5em}
+#adventure legend{font-size:15px;color:var(--gold);padding:0 .5em}
+#adventure input[type=radio]{width:auto}
+#adventure p{line-height:1.54}
+#adventure form>div{display:flex;gap:1.9em;align-items:center;justify-content:flex-end;margin-top:1.5em}
+@media(max-width:680px){
+  #adventure[open]{grid-template-columns:100%;width:min(94vw,460px)}
+  #adventure figure{min-height:clamp(165px,35dvh,295px);border:0;border-bottom:1px solid #cfb58352}
+  #adventure figcaption{font-size:12px;padding-bottom:.66em}
+}
+@media(max-width:680px),(max-height:570px){
+  #adventure form{padding:16px}
+  #adventure h2{font-size:24px;margin-bottom:.6em}
+  #adventure input[name=avatar]{padding:.42em .65em;margin:.32em 0}
+  #adventure fieldset,#adventure p{margin:.6em 0}
+  #adventure p{font-size:14px}
+  #adventure form>div{margin-top:1em}
+}
+@media(max-height:660px){
+  #title:has(#newGame:not([hidden])) .commands{margin-top:3vh;gap:4px}
+  #title:has(#newGame:not([hidden])) .seal{display:none}
+  #title:has(#newGame:not([hidden])) .commands button:not(#start){padding:7px}
+}
+@media(max-width:830px),(max-height:560px){
+  #saves{height:96dvh;width:96vw;padding:5px;--pad:12px}
+  .save-row{gap:9px}.save-caption small{font-size:11px}
+  .save-detail{padding:var(--pad)}.save-facts{min-height:2.5em;padding:.48em 0}
+  .save-scene b{font-size:1.5em}
+  .save-scene>div{padding:1.5em .87em .7em}
+}
+@media(max-width:640px){
+  #saves{--pad:10px}
+  #saves h2{font-size:1.44em}
+  .save-main{grid-template-columns:100%;grid-template-rows:minmax(105px,32%) minmax(0,1fr)}
+  .save-index{border-right:0;border-bottom:1px solid var(--rim);padding:6px 0}
+  #saves [data-action=new]{min-height:2em;margin-bottom:.25em}
+  .save-thumb{width:17%;max-width:72px}.save-row{padding:.32em var(--pad)}
+  .save-caption{flex:1;display:flex;align-items:center;gap:.4em;justify-content:space-between}
+  .save-party{display:none}.save-actions{gap:.52em}
+  .save-actions button,.save-check button{min-width:unset;padding:.65em 1em}
+  .save-check section{padding:1.3em}
+  .save-scene span{font-size:.92em}
+}

@@ -1,0 +1,76 @@
+#help{
+  --pad:clamp(15px,2.4vw,34px);
+  width:min(94vw,1100px);height:min(92dvh,730px);padding:8px;
+  background:linear-gradient(115deg,#9f824c,#3c3625 20%,#141b1e 54%,#6d5734 83%,#d1b779);
+  color:#f8ebd2;overflow:hidden;outline-color:#151415;outline-offset:-5px;
+  box-shadow:0 20px 90px #000b,0 0 0 2px #100d0a,0 0 0 3px #af955fa1;
+}
+#help[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#help header,#help .help-actions{
+  display:flex;gap:1.2em;align-items:center;padding:clamp(9px,1.65dvh,16px) var(--pad);
+  background:linear-gradient(105deg,#0b1418,#193032);border-bottom:1px solid #b297604f;
+}
+#help h2,#help h3{margin:0;letter-spacing:.055em;font-variant:small-caps;text-align:left}
+#help h2{font-size:clamp(22px,3.7vh,31px)}
+#help header:before{
+  content:'';width:19px;aspect-ratio:1;transform:rotate(45deg);
+  border:1px solid var(--gold);background:linear-gradient(135deg,#ffde95,#886933);
+  box-shadow:inset 0 0 0 5px #0d171a;
+}
+#help header:after{content:'';flex:1;height:1px;background:linear-gradient(90deg,#ceb37573,transparent)}
+#help header button{order:1;color:var(--gold);font:26px/1 system-ui}
+#help .control-page{
+  min-height:0;display:grid;grid-template-columns:minmax(0,1fr) clamp(287px,31%,346px);
+  background:radial-gradient(ellipse at 20% 0%,#192e31,#0a1418 75%);
+}
+#help .guide{display:flex;flex-direction:column;min-height:0;padding:0 var(--pad)}
+#help .guide-tabs{display:flex;justify-content:space-between;gap:4px;border-bottom:1px solid #bfa56b46}
+#help .guide-tabs button{
+  padding:clamp(13px,2.3dvh,20px) 5px;color:#c6d2ca;white-space:nowrap;
+  font:small-caps clamp(15px,1.57vw,20px)/1.24 Georgia,serif;letter-spacing:.02em;
+}
+#help .guide-tabs button[aria-pressed=true]{
+  color:var(--gold);box-shadow:0 2px var(--gold);background:linear-gradient(transparent,#b6934e18)
+}
+#help .guide-tabs button:hover{color:#fff4dc}
+#help dl{
+  margin:0;display:grid;grid-template-columns:max(27%,136px) 1fr;overflow:auto;min-height:0;align-content:start;
+  font:clamp(15px,1.97dvh,18px)/1.35 Georgia,serif;gap:0;scrollbar-width:thin;
+  scrollbar-color:#836d47 transparent;overscroll-behavior:contain;
+}
+#help dl:focus-visible{outline:1px solid #ebc78380;outline-offset:-1px}
+#help dd,#help dt{padding:clamp(8px,1.45dvh,14px) 8px;border-bottom:1px solid #a1bca619}
+#help :is(#packGuide,#travelGuide)>*{padding-block:clamp(6px,1dvh,11px)}
+#help dt{font-weight:bold;padding-left:5px}
+#help .options{
+  display:flex;flex-direction:column;gap:clamp(6px,1.6dvh,15px);min-height:0;
+  background:#060d118c;padding:clamp(12px,2dvh,23px) min(2vw,25px);
+  border-left:1px solid #bda47940;overflow:auto;scrollbar-width:thin;scrollbar-color:#836d47 transparent;
+}
+#help h3{font:small-caps 21px Georgia;color:#efcf93}
+#help .options label{font-size:14px}
+#help .options input[type=range]{display:block;margin:5px 0 0}
+#help .options select,#help .options #resolution{flex:0 0 47%;min-width:108px;border-color:#b398596b;background:#142225}
+#help .options p{font:14px/1.42 Georgia;color:#b7c8c7;border-top:1px solid #bfa56b44;padding-top:12px;margin:0}
+#help .help-actions{justify-content:flex-end;flex-direction:row-reverse;border-top:1px solid #b297604f;border-bottom:0;background:#0b1215}
+#help .help-actions form{margin:0 0 0 auto}
+#help #manageSaves{margin:0}
+@media(max-height:660px){
+  #help{height:95dvh}
+  #help header,#help .help-actions{padding-block:6px}
+  #help .gold{padding-block:8px}
+  #help .options{gap:7px}
+  #help .options label{font-size:13px}
+  #help .options input[type=range]{margin:0}
+}
+@media(max-width:760px){
+  #help{width:96vw;--pad:12px}
+  #help .control-page{display:block;overflow:auto}
+  #help .guide{padding-bottom:10px}
+  #help .guide-tabs button{padding-inline:0;font-size:clamp(13px,3.6vw,16px);letter-spacing:0}
+  #help dl{display:grid;grid-template-columns:32% 1fr;font-size:14px;overflow:visible}
+  #help dd,#help dt{padding:8px 4px}
+  #help .options{padding:14px 20px;border-top:1px solid #bda47940}
+  #help .help-actions{gap:6px;font-size:14px}
+  #help .gold{padding-inline:14px}
+}

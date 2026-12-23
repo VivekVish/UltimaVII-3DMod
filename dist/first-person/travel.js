@@ -1,0 +1,28 @@
+// Exult accepts eight directions. Carry forward the fraction of a tile
+// left over from the last confirmed step so a long walk holds its bearing.
+// Never retry an old correction after a collision, turn or map transition.
+export function travelHeading() {
+  let previous=null,carryX=0,carryY=0;
+  function steer(state,yaw){
+    if(!state){previous=null;carryX=carryY=0;return;}
+    const east=Math.sin(yaw),south=-Math.cos(yaw);
+    const length=Math.max(Math.abs(east),Math.abs(south));
+    const dx=east/length,dy=south/length;
+    if(!previous||state.map!==previous.map||Math.cos(yaw-previous.yaw)<.975){
+      carryX=carryY=0;
+    } else if(previous.x!==state.x||previous.y!==state.y){
+      if(state.x===previous.x+previous.moveX&&state.y===previous.y+previous.moveY){
+        carryX+=previous.dx-previous.moveX;
+        carryY+=previous.dy-previous.moveY;
+      }else carryX=carryY=0;
+    }
+    const axis=(v,error)=>Math.abs(v)===1?v:Math.round(v+error);
+    const moveX=axis(dx,carryX),moveY=axis(dy,carryY);
+    previous={x:state.x,y:state.y,map:state.map,yaw,dx,dy,moveX,moveY};
+    return [moveX,moveY];
+  }
+  // This is the unrounded part of the last confirmed move, never the
+  // next requested tile. A flying carpet can show the continuous course.
+  steer.fraction=()=>({x:carryX,z:carryY});
+  return steer;
+}

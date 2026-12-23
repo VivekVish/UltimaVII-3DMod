@@ -1,0 +1,308 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+// The HTML, renderer and workers use one stable HTTPS origin. Only the
+// validated data package uses a second, intercepted origin.
+internal sealed class GameWindow : Form
+{
+    private readonly WebView2 view = new WebView2();
+    private const string Host = "u7mod.example";
+    private const string Origin = "https://" + Host;
+    private const string Url = Origin + "/3d.html";
+    private const string PackageUrl = "https://data.u7mod.invalid/exult.data";
+    private readonly byte[] package;
+    private readonly string profile;
+    private readonly bool smoke;
+    private string smokeResult;
+    private bool servedPackage;
+    private Rectangle restoreBounds;
+    private bool fullscreen, closing, allowClose;
+    private TaskCompletionSource<bool> flushed;
+
+    [DllImport("user32.dll")] private static extern bool SetProcessDpiAwarenessContext(IntPtr context);
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr window);
+    [DllImport("user32.dll")] private static extern bool ShowWindowAsync(IntPtr window, int command);
+
+    internal static void Play(byte[] data)
+    {
+        bool first;
+        using (var instance = new Mutex(true, @"Local\UltimaVII_3DMod_Player", out first))
+        {
+            if (!first)
+            {
+                using (var current = Process.GetCurrentProcess())
+                foreach (var player in Process.GetProcessesByName(current.ProcessName))
+                using (player)
+                {
+                    var handle = player.MainWindowHandle;
+                    if (player.Id == current.Id || handle == IntPtr.Zero) continue;
+                    if (IsIconic(handle)) ShowWindowAsync(handle, 9); // SW_RESTORE
+                    SetForegroundWindow(handle);
+                    break;
+                }
+                return;
+            }
+            try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } // Per-monitor DPI v2
+            catch (EntryPointNotFoundException) { }
+            Application.EnableVisualStyles();
+            var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "UltimaVII-3DMod", "Player");
+            using (var window = new GameWindow(data, profile, false)) Application.Run(window);
+        }
+    }
+
+    // Use the same executable and rendering path without joining an existing
+    // game, opening the player's save profile or activating a visible window.
+    internal static bool Smoke(byte[] data, string report)
+    {
+        string profile = Path.Combine(Path.GetTempPath(), "UltimaVII-3DMod-" + Guid.NewGuid().ToString("N"));
+        string result = "FAIL Player stopped before the world loaded.";
+        try
+        {
+            Application.EnableVisualStyles();
+            using (var window = new GameWindow(data, profile, true))
+            {
+                Application.Run(window);
+                if (window.smokeResult != null) result = window.smokeResult;
+            }
+        }
+        catch (Exception error) { result = "FAIL " + error; }
+        finally
+        {
+            // Wait briefly for WebView2 to release the unique temporary profile.
+            for (int tries = 0; tries < 12 && Directory.Exists(profile); ++tries)
+            {
+                try { Directory.Delete(profile, true); break; }
+                catch (IOException) { Thread.Sleep(180); }
+                catch (UnauthorizedAccessException) { Thread.Sleep(180); }
+            }
+        }
+        File.WriteAllText(report, result + Environment.NewLine);
+        return result.StartsWith("PASS", StringComparison.Ordinal);
+    }
+
+    protected override bool ShowWithoutActivation { get { return smoke; } }
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var parameters = base.CreateParams;
+            if (smoke) parameters.ExStyle |= 0x08000000; // WS_EX_NOACTIVATE
+            return parameters;
+        }
+    }
+
+    private GameWindow(byte[] data, string saveProfile, bool check)
+    {
+        package = data;
+        profile = saveProfile;
+        smoke = check;
+        Text = "Ultima VII - The Black Gate in 3D";
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        BackColor = Color.FromArgb(8, 13, 18);
+        StartPosition = FormStartPosition.Manual;
+        if (smoke)
+        {
+            ShowInTaskbar = false;
+            FormBorderStyle = FormBorderStyle.None;
+            var desktop = SystemInformation.VirtualScreen;
+            Bounds = new Rectangle(desktop.Left - 1500, desktop.Top - 900, 1280, 720);
+        }
+        else
+        {
+            var area = Screen.FromPoint(Cursor.Position).WorkingArea;
+            int width = Math.Min(1440, area.Width * 4 / 5);
+            int height = Math.Min(width * 9 / 16, area.Height * 4 / 5);
+            Bounds = new Rectangle(area.X + (area.Width - width) / 2, area.Y + (area.Height - height) / 2, width, height);
+            ToggleFullscreen();
+        }
+        view.DefaultBackgroundColor = BackColor;
+        view.Dock = DockStyle.Fill;
+        Controls.Add(view);
+        Shown += StartPlayer;
+        FormClosing += CheckExit;
+    }
+
+    private void ToggleFullscreen()
+    {
+        var screen = Screen.FromControl(this);
+        if (!fullscreen)
+        {
+            restoreBounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+            WindowState = FormWindowState.Normal;
+            FormBorderStyle = FormBorderStyle.None;
+            Bounds = screen.Bounds;
+        }
+        else
+        {
+            FormBorderStyle = FormBorderStyle.Sizable;
+            Bounds = restoreBounds;
+        }
+        fullscreen = !fullscreen;
+    }
+
+    private async void StartPlayer(object sender, EventArgs args)
+    {
+        try
+        {
+            CoreWebView2EnvironmentOptions options = null;
+            if (smoke)
+            {
+                StartTimeout();
+                options = new CoreWebView2EnvironmentOptions();
+                options.AdditionalBrowserArguments = "--mute-audio --disable-background-timer-throttling " +
+                    "--disable-renderer-backgrounding --disable-backgrounding-occluded-windows --disable-features=CalculateNativeWinOcclusion";
+            }
+            var environment = await CoreWebView2Environment.CreateAsync(null, profile, options);
+            if (IsDisposed) return;
+            await view.EnsureCoreWebView2Async(environment);
+            if (IsDisposed) return;
+            var web = view.CoreWebView2;
+            web.SetVirtualHostNameToFolderMapping(Host, Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "dist"),
+                CoreWebView2HostResourceAccessKind.Deny);
+            web.AddWebResourceRequestedFilter(PackageUrl, CoreWebView2WebResourceContext.All,
+                CoreWebView2WebResourceRequestSourceKinds.All);
+            web.WebResourceRequested += (s, e) =>
+            {
+                if (e.Request.Uri != PackageUrl || e.Request.Method != "GET")
+                {
+                    e.Response = environment.CreateWebResourceResponse(Stream.Null, 403, "Forbidden", "");
+                    return;
+                }
+                // WebView2 reads this stream asynchronously after the callback returns.
+                e.Response = environment.CreateWebResourceResponse(new MemoryStream(package, false), 200, "OK",
+                    "Content-Type: application/octet-stream\r\nContent-Length: " + package.Length +
+                    "\r\nAccess-Control-Allow-Origin: " + Origin + "\r\nCache-Control: no-store\r\n");
+                servedPackage = true;
+            };
+            var settings = web.Settings;
+            if (smoke)
+            {
+                web.IsMuted = true;
+                settings.AreDefaultScriptDialogsEnabled = false;
+            }
+            settings.AreBrowserAcceleratorKeysEnabled = false;
+            settings.AreDefaultContextMenusEnabled = false;
+            settings.IsZoomControlEnabled = false;
+            settings.IsPinchZoomEnabled = false;
+            settings.IsSwipeNavigationEnabled = false;
+            settings.IsStatusBarEnabled = false;
+            web.NavigationStarting += (s, e) => e.Cancel = e.Uri != Url;
+            web.NewWindowRequested += (s, e) => e.Handled = true;
+            web.WebMessageReceived += (s, e) =>
+            {
+                if (e.Source != Url || smoke) return;
+                switch (e.TryGetWebMessageAsString())
+                {
+                    case "fullscreen": ToggleFullscreen(); break;
+                    case "quit": BeginInvoke(new Action(Close)); break;
+                    case "flushed": if (flushed != null) flushed.TrySetResult(true); break;
+                    case "flush-failed": if (flushed != null) flushed.TrySetResult(false); break;
+                }
+            };
+            await web.AddScriptToExecuteOnDocumentCreatedAsync("window.ultimaPlayer = true;");
+            web.Navigate(Url);
+            if (smoke) await TestPlayer(web);
+            else view.Focus();
+        }
+        catch (Exception error)
+        {
+            if (IsDisposed) return;
+            if (smoke) { EndSmoke("FAIL " + error); return; }
+            MessageBox.Show(this, "Could not start the 3D player. Check that the Microsoft Edge WebView2 Runtime is installed.\n\n" +
+                error.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            allowClose = true;
+            Close();
+        }
+    }
+
+    private async void StartTimeout()
+    {
+        await Task.Delay(150000);
+        EndSmoke("FAIL Startup timed out. Data served: " + servedPackage);
+    }
+
+    private void EndSmoke(string result)
+    {
+        if (IsDisposed || smokeResult != null) return;
+        smokeResult = result;
+        allowClose = true;
+        BeginInvoke(new Action(Close));
+    }
+
+    private async Task TestPlayer(CoreWebView2 web)
+    {
+        // canvas.dataset.view is assigned after view.render() in the 3D frame loop.
+        // Require two completed samples to catch startup failures just after Enter.
+        const string test = @"(() => {
+            const el = id => document.getElementById(id);
+            if (!el('failure')) return 'loading';
+            if (!el('failure').hidden) return 'FAIL ' + el('failure').textContent;
+            if (!window.Module?.play || !el('start')) return 'loading';
+            if (!el('title').hidden) {
+                if (!el('start').disabled) el('start').click();
+                return 'entering';
+            }
+            const canvas = el('world');
+            if (el('hud').hidden || !canvas.dataset.view || !canvas.width || !canvas.height) return 'drawing';
+            const state = JSON.parse(Module.ccall('u7_fp_state', 'string', ['number'], [0]));
+            if (!state.ready || !(state.hp > 0)) return 'starting';
+            return 'PASS ' + canvas.dataset.view + ' ' + canvas.width + 'x' + canvas.height +
+                ' position ' + state.x + ',' + state.y + ' HP ' + state.hp;
+        })()";
+        int samples = 0;
+        while (!IsDisposed && smokeResult == null)
+        {
+            await Task.Delay(300);
+            if (IsDisposed || smokeResult != null) return;
+            string value = (await web.ExecuteScriptAsync(test)).Trim('"');
+            if (value.StartsWith("FAIL", StringComparison.Ordinal)) { EndSmoke(value); return; }
+            if (value.StartsWith("PASS", StringComparison.Ordinal))
+            {
+                if (++samples == 2) EndSmoke(servedPackage ? value : "FAIL Package was not served by the player.");
+            }
+            else samples = 0;
+        }
+    }
+
+    private async void CheckExit(object sender, FormClosingEventArgs args)
+    {
+        if (smoke || allowClose || args.CloseReason == CloseReason.WindowsShutDown || view.CoreWebView2 == null) return;
+        args.Cancel = true;
+        if (closing) return;
+        closing = true;
+        try
+        {
+            // Finish pending disk writes without replacing the player's
+            // quicksave. Closing the title screen needs no confirmation.
+            var web = view.CoreWebView2;
+            if (await web.ExecuteScriptAsync("!!document.getElementById('title')?.hidden") == "true"
+                && MessageBox.Show(this, "Quit to the desktop? Progress since your last save will be lost.", Text,
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            flushed = new TaskCompletionSource<bool>();
+            await web.ExecuteScriptAsync(@"if (window.Module?.flush && Module.play) {
+                Module.flush().then(() => chrome.webview.postMessage('flushed'),
+                    () => chrome.webview.postMessage('flush-failed'));
+            } else chrome.webview.postMessage('flushed');");
+            if (await Task.WhenAny(flushed.Task, Task.Delay(6000)) != flushed.Task || !flushed.Task.Result)
+                throw new IOException("Could not confirm the last save finished writing.");
+        }
+        catch (Exception error)
+        {
+            if (MessageBox.Show(this, error.Message + "\n\nQuit anyway?", Text, MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+        }
+        finally { closing = false; }
+        allowClose = true;
+        BeginInvoke(new Action(Close));
+    }
+}

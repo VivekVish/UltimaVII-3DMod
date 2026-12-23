@@ -1,0 +1,3112 @@
+import {createView} from './view.js';
+import {lifeTree,ritualStone,ritualAction} from './castambre.js';
+import {castleStation,forgeAction} from './forge-trial.js';
+import {exhibitFocus,coreOffering} from './infinity.js';
+import {gatePortrait} from './conversation-motion.js';
+import {openingBarks} from './dialogue-voice.js';
+import {addressPage} from './dialogue-address.js';
+import {correctSpelling} from './spelling.js';
+import {readInscriptions,penumbraPlaque,inscription,inscriptionReader} from './signs.js';
+import {installUsecodeFixes} from './usecode-fixes.js';
+import {terfinStatement} from './journal-terfin.js';
+import {interactionVerb,takeOnUse,pedestalRing,hearthStatus,stationeryDetail,wispToCall,doorwayAim,winchSelected,canGreet,greetingAnimal,textileRecipe,textileOutput,bakingRecipe,craftPrompt,bakeryTarget} from './interaction.js';
+import {inspect} from './inspection.js';
+import {bridgeAction,deckHint} from './bridge-control.js';
+import {shrineSpeaker,shrineFigure,keeperTarget,studyTarget,golemName,nameTrialDragon,dragonName,arcadionName,castleMirror,mirrorAction,fireVision,
+  mageName,presentCastleMage,isContact,dragonAudience,courageReward,crossingDragonDoor,
+  truthLever,truthShutter,courageLever,glassOffering,helmStand} from './fire-isle.js';
+import {gateThrone} from './arch-thrones.js';
+import {shipAction,crossingLabel} from './voyage.js';
+import {ferryRoute,ferryman,shoreHorn,seancePrompt,passageFare} from './misty-channel.js';
+import {createPanels,numberPrompt} from './panels.js';
+import {foodSale,foodOrder,foodSummary} from './food-trade.js';
+import {healerQuote} from './healer-trade.js';
+import {createReader} from './reader.js';
+import {atCell,prisonFocus,castleExit} from './prison.js';
+import {createClothMap} from './cloth-map.js';
+import {createGrimoire} from './grimoire.js';
+import {createSaveStore} from './save-store.js';
+import {createSaveGallery} from './saves.js';
+import {recoveryStage,showRecovery,checkpointPlan,checkpointIndicator} from './recovery.js';
+import {createJournal} from './journal.js';
+import {pickOutcome} from './lock-feedback.js';
+import {inBeeCave,hiveTarget} from './bee-cave.js';
+import {findQuestItem,forestFocus} from './forest-items.js';
+import {canEat,canTreat,helmetReport} from './party-state.js';
+import {reachedNoise,inRetreatCave,inAmbrosia,insideCube} from './cube.js';
+import {watchSpans,bridgeMessage} from './cube-spans.js';
+import {putStake,wagerPrompt,gamePrompt,settlement,gamingDoor} from './den-games.js';
+import {caveTerrain} from './atlas-caves.js';
+import {incantations,spells,spellNeedsTarget,castBookmark,castShortcut,spellStatus,unlockMagic,unlockPrompt} from './spells.js';
+import {createShortcuts,shortcutIndex} from './shortcuts.js';
+import {openInventory,possessions,weight} from './inventory.js';
+import {openPlaque,placeBeside} from './plaque.js';
+import {characterPreview} from './fitting.js';
+import {openLoot} from './loot.js';
+import {mouseLook} from './mouse-look.js';
+import {createAtlas,placeAt,localPlace,route,terrainReader,caveDestination,atSpirituality,inDeceit} from './atlas.js';
+import {createCaveDial} from './cave-dial.js';
+import {timeBarrier} from './arch-shrine.js';
+import {createAmbience} from './ambience.js';
+import {createMusic} from './music.js';
+import {weatherCycle} from './weather-cycle.js';
+import {travelHeading} from './travel.js';
+import {carpetRoute,carpetWarning,landingStatus,clearGround} from './carpet-route.js';
+import {boardingTile} from './carpet-marker.js';
+import {createRoads} from './roads.js';
+import {walkingRoute} from './footpath.js';
+import {arrivalAction,lastDirections} from './arrival.js';
+import {createCombatHud,dangerWarning} from './combat.js';
+import {createParty} from './party.js';
+import {orbBearing,orbRoute,forestCarpetGate,orbPrompt,stepOrb,gateSpot,watchCrossing,caveCrossing} from './orb.js';
+import {createOrbCompass} from './orb-compass.js';
+import {approachStep,beyondReach,createFight,facing} from './fight.js';
+import {relicName,foldedNote,prismSocket,penumbraStand,placeOffering,blackGateState} from './relics.js';
+import {caineLab,caineDevice,fitBottle,formulaFocus,mixingFormula} from './alchemy.js';
+import {skaraAction,skaraFocus,isBedside} from './skara-actions.js';
+import {storeEntrance,storeCrossing,loftHop,loftPlacement} from './store-panels.js';
+import {workshopVictim,workshopFocus,sceneCrystal} from './arch-workshop.js';
+import {sawmillVictim,sawmillDetail} from './sawmill.js';
+import {fieldWarning,spikeJump} from './field-effects.js';
+
+const $=id=>document.getElementById(id), canvas=$('world'), engine=window.Module;
+engine.fpMusic=createMusic(()=>engine.SDL2?.audioContext);
+const player=window.ultimaPlayer&&window.chrome?.webview;
+if(player){
+  $('neutralAttack').textContent='Ctrl + click';
+  $('lookHelp').textContent='Move the mouse or use the arrow keys to look around. Esc frees the cursor. Click the scene to resume mouse look. Drag to look during conversations.';
+  const quit=document.createElement('button');
+  quit.type='button';
+  quit.textContent='Exit game';
+  quit.onclick=()=>player.postMessage('quit');
+  document.querySelector('#title footer').append(quit);
+  const leave=quit.cloneNode(true);
+  leave.onclick=quit.onclick;
+  $('manageSaves').after(leave);
+  window.addEventListener('keydown',event=>{
+    if(event.code!=='F11'&&!(event.altKey&&event.code==='Enter'))return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if(!event.repeat)player.postMessage('fullscreen');
+  },true);
+}
+const {PI,round,sin,cos}=Math;
+const input=new Set(), dialogue={active:false,face:-1,line:'',lineId:0,bark:false};
+const stateFromEngine=detail=>JSON.parse(engine.ccall('u7_fp_state','string',['number'],[detail]));
+const key=(code,ctrl=false)=>engine._u7_fp_key(code,Number(ctrl));
+let view,playing=false,paused=false,classic=false,native=false,waiting=false;
+let state,lastScene,hover,take,refresh=0,barkTimer,noticeTimer,ready=false;
+let selection=0,dialogSerial=0,firstTime=0,intro=false,lastTick=0,lastRead=0,lastWorld=0;
+let opening=false,skipping=false,advanceTimer,submitted=-1,unlockedAt=0;
+let quake;
+let elapsed=0,lastMovement='',lastTarget='',aimName='';
+const climate=weatherCycle();
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+let readingSign=0,inspecting=0,deskViewer;
+const options='123456789abcdefghijklmnopqrstuvwxyz';
+let atlas,autoWalk=false,lastStep=0,region='',arrivalTimer,sound;
+let walker,journey=0,planning=false,routeStep,manualLook=0,greeting,talkOnArrival;
+let inventory=null,inventoryAction='',targeting=false,tryingLock=false;
+let usingOrb=false,usingWand=false,crossing=null;
+let carpetUse=null,flightRoute=null;
+let placing=null,placementPending=null,plaquePose=null;
+let shutterUntil=0;
+let jumping=false,saveWhenReady=false;
+const saves=createSaveStore(engine,notice);
+const checkpoints=checkpointPlan(),checkpointStatus=checkpointIndicator($('checkpoint'));
+let lastCheckpointSample,openAfterCheckpoint=false,arriving=false,hasRecovery=false;
+const packOf=(id=0)=>JSON.parse(engine.ccall('u7_fp_pack','string',['number'],[id]));
+const stakes=()=>JSON.parse(engine.ccall('u7_fp_stakes','string',[],[]));
+const wager=wagerPrompt(stakes,(...args)=>engine._u7_fp_place(...args));
+const gameResult=settlement();
+let tablePrompt;
+const shortcuts=createShortcuts(engine,$('hud'),packOf);
+let quickPending=null,confirmSpell=null,cagePending,directSpell;
+const company=createParty({
+  open:openParty, snapshot:packOf,
+  wait:hours=>engine._u7_fp_wait_hours(hours),
+  feed:(item,id)=>engine._u7_fp_feed(item,id),
+  fitParty(id){
+    if(quickPending||!engine._u7_fp_item(verbs.fitParty,id,-1))return false;
+    quickPending={verb:'fitParty'};
+    return true;
+  },
+  status:id=>spellStatus(engine,id),
+  treat(person,spell){
+    const live=stateFromEngine(0);
+    const patient=live.companions?.find(p=>p.id===person.id&&p.name===person.name);
+    if(!canTreat(patient)||live.locked||live.spellPending)return notice('Cannot cast now.');
+    const error=castShortcut(engine,live,spell);
+    if(error)return notice(error);
+    directSpell={id:person.id,spell};
+  },
+  finish(){resume();lastRead=0;engine.canvas.focus({preventScroll:true});}
+});
+function openParty(){
+  if(!playing||paused||native||!canSave()||company.advancing||placing||state.wizardEye)return;
+  freeMouse();
+  engine._u7_web_pause(1);paused=true;
+  try {company.show(stateFromEngine(0),localPlace(state));}
+  catch(error){resume();console.error(error);notice('Could not open the party panel.');}
+}
+const gallery=createSaveGallery(saves,{
+  start:()=>$('start').click(),
+  report:message=>notice(message),
+  close(loaded,prompt=false) {
+    if(playing) {
+      if(loaded){
+        lastRead=0;
+        state=hover=null;
+        aimName='';
+      }
+      resume();
+      engine.canvas.focus({preventScroll:true});
+      if(loaded&&!prompt)notice('Game restored');
+    }
+  }
+});
+const reader=createReader(()=>engine._u7_fp_continue(),(opening,level)=>sound.paper(opening,level));
+const tablet=inscriptionReader(()=>{
+  // The first correct offering cuts to the companion behind us. Wait for
+  // the next clue to close before returning to the player's actual aim.
+  if(plaquePose?.reading&&state.x===plaquePose.x&&state.y===plaquePose.y){
+    view.restorePose(plaquePose,state);
+  }
+  plaquePose=null;
+  engine._u7_fp_continue();
+});
+let atlasAfterMap=false;
+const cloth=createClothMap(action=>{
+  if(action==='save')saveWhenReady=true;
+  atlasAfterMap=action==='atlas';
+  engine._u7_fp_continue();
+},()=>sound.paper(true,Number($('volume').value)));
+const reading=()=>reader.open||tablet.open||cloth.open;
+const journal=createJournal(engine,{
+  clean,snapshot:packOf,
+  location:()=>state&&{x:state.x,y:state.y,z:state.z,map:state.map,dungeon:state.dungeon,ship:state.ship,
+    walkingRoute:!!walker?.running,combat:state.combat,
+    etherealRing:state.etherealRing,objects:lastScene?.objects,actors:state.objects,weapon:state.weapon,
+    companions:state.companions,hour:state.hour,difficulty:state.difficulty,weather:state.weather,wizardEye:state.wizardEye,vision:state.vision},
+  paper:opening=>sound.paper(opening,Number($('volume').value)),
+  finish(save,selection){
+    resume();
+    engine.canvas.focus({preventScroll:true});
+    if(selection)return openPack(selection.owner,selection.id);
+    if(save)quickSave();
+  }
+});
+const caveDial=createCaveDial($('caveDial'),journal.caves);
+const spans=watchSpans((x,y)=>caveTerrain(journal.caves,x,y)==='trail');
+let spanCue;
+let spellWords,aimedSpell=-1,castId=-1,castAt=-Infinity;
+const grimoire=createGrimoire({
+  shortcuts,
+  paper:opening=>sound.paper(opening,Number($('volume').value)),
+  finish(id,mark,spell,save) {
+    if(!engine._u7_fp_finish_book(id,mark,spell)) {
+      if(spell>=0)return false;
+      engine._u7_fp_dismiss_book();
+    }
+    resume();
+    refresh=1;
+    engine.canvas.focus({preventScroll:true});
+    if(save)saveWhenReady=true;
+    return true;
+  }
+});
+const panels=createPanels(key);
+const updateCombat=createCombatHud($('hud'));
+const fight=createFight({
+  attack(id,heavy,force){
+    const accepted=engine._u7_fp_attack(id,heavy,force,Number(input.has('KeyZ')),facing(view.yaw));
+    if(accepted){lastRead=0;autoWalk=false;$('travel').hidden=true;}
+    return accepted;
+  },
+  guard(held,heading){
+    if(!engine.u7Exited)engine._u7_fp_guard(held,heading);
+    lastRead=0;
+  }
+});
+function canFight(world=state){
+  return playing&&ready&&world?.ready&&!engine.u7Exited&&!paused&&!inventory&&!native&&!reading()&&
+    !dialogue.active&&!opening&&!waiting&&!targeting&&!world.locked&&!world.recovery&&!world.ship&&!world.wizardEye&&
+    !placing&&!placementPending&&!quickPending&&!jumping&&!take&&!saves.blocking&&!company.advancing;
+}
+let pendingFocus=null,enteringCombatUntil=0;
+function requestCombat(){
+  key(99);
+  enteringCombatUntil=elapsed+.65;
+  lastRead=0;
+}
+function toggleFocus(){
+  if(pendingFocus){pendingFocus=null;return;}
+  if(view.focused)return view.unlock();
+  if(input.has('KeyZ'))return notice('Release zoom to lock on.');
+  const message='Face a nearby enemy to lock on.';
+  if(!state.combat){
+    const id=view.challenge(state,hover);
+    if(!id)return notice(message);
+    // The SDL event is processed on a later tick. If the original foe
+    // disappears, never redirect the camera to someone else.
+    release();
+    pendingFocus={id,until:elapsed+.65};
+    if($('notice').textContent===message)notice('');
+    // C can still be queued for SDL, or already applied between two
+    // samples. A second toggle here would sheathe and lose the lock.
+    if(elapsed>=enteringCombatUntil&&!stateFromEngine(0).combat)requestCombat();
+    lastRead=0;
+    return;
+  }
+  if(!view.focus(state,hover))notice(message);
+  else if($('notice').textContent===message)notice('');
+}
+const verbs={take:1,takeAll:2,store:3,equip:4,unequip:5,drop:6,use:7,give:8,fitParty:13};
+const completed={take:'Taken',takeAll:'Taken all',store:'Stored',equip:'Equipped',unequip:'Unequipped',drop:'Dropped',give:'Transferred',unseal:'Seal broken'};
+const errors=['','This item is no longer available.','Too heavy to carry.','No room in that container.',
+  'No free compatible equipment slot.','Out of reach or blocked.','This item cannot be moved.','Nothing to take.',
+  'This prism does not fit here.'];
+const keyMessages=['','Unlocked','The lock did not turn.','Move closer to the lock.','Locked · No matching key',
+  'Carry a lockpick in your inventory to try this lock.','Still locked','This door needs Unlock Magic'];
+const jumpErrors=['','Not enough headroom.','No clear landing here.'];
+const settings=['volume','speed','ambience','fov','invert','resolution','difficulty','autosave'];
+const preferences='u7.3d.controls';
+let showCaveMap=true;
+const steer=travelHeading();
+function applyPreferences() {
+  $('degrees').textContent=$('fov').value+'°';
+  view?.setFov(Number($('fov').value));
+  const values=Object.fromEntries(settings.map(id=>[id,id==='invert'?$(id).checked:$(id).value]));
+  try {localStorage.setItem(preferences,JSON.stringify({...values,showCaveMap}));}catch{}
+}
+try {
+  const saved=JSON.parse(localStorage.getItem(preferences));
+  showCaveMap=saved?.showCaveMap!==false;
+  for(const id of settings)if(saved?.[id]!=null) {
+    if(id==='invert')$(id).checked=saved[id]===true;
+    else if(!$(id).options||Array.from($(id).options).some(o=>o.value===saved[id]))$(id).value=saved[id];
+  }
+}catch{}
+for(const id of settings)$(id).addEventListener('input',applyPreferences);
+$('volume').dispatchEvent(new Event('input'));
+$('resolution').onchange=()=>view?.resolution($('resolution').value);
+$('difficulty').onchange=()=>engine._u7_fp_difficulty(Number($('difficulty').value));
+
+const sprintNotice='Enemies nearby · Running speed reduced';
+const windedNotice='Winded · Release Shift to recover';
+const saveBlocked='Finish the conversation or action before saving.';
+let routeDoor;
+let picksBefore;
+function matchNotice(){
+  // Keep one copy of a repeated system acknowledgement. An actual
+  // line from a speaker is independent, even if the wording matches.
+  const notice=$('notice'),text=$('bark').textContent;
+  $('bark').hidden=dialogue.face<0&&dialogue.bark&&!!text&&
+    (notice.textContent===text||!!notice.dataset.picks?.startsWith(text+' · '));
+}
+function clearLockFeedback(){
+  if(!$('notice').hasAttribute('data-picks'))return;
+  delete $('notice').dataset.picks;
+  view?.lockFeedback.show(null);
+}
+const continueHint='Door open · P to continue the route';
+function notice(message,doorId) {
+  routeDoor=doorId;
+  clearTimeout(noticeTimer);
+  clearLockFeedback();
+  $('notice').textContent=message;
+  matchNotice();
+  noticeTimer=setTimeout(()=>{
+    routeDoor=undefined;
+    clearLockFeedback();
+    $('notice').textContent='';
+    matchNotice();
+  },2900);
+}
+function doorSwing(event){
+  sound.door(event,Number($('volume').value));
+  if(event.mechanism){
+    const {dx,dz}=event;
+    const direction=Math.abs(dx)>Math.abs(dz)?dx<0?'west':'east':dz<0?'north':'south';
+    if(event.mechanism==='shutter')notice('A metal gate '+(event.rising?'rises':'lowers')+' to the '+direction);
+    else notice('Stone turns to the '+direction);
+    return;
+  }
+  if(routeDoor!=null&&event.id===routeDoor&&event.opening&&!walker.running)
+    notice(continueHint,event.id);
+  else if(routeDoor===event.id&&!event.opening&&$('notice').textContent===continueHint)
+    notice('');
+}
+function release() {
+  confirmSpell=null;
+  pendingFocus=null;
+  journey++;planning=false;routeStep=null;greeting=null;
+  flightRoute=talkOnArrival=null;
+  walker?.stop();
+  if(journal?.caves.waypoint?.instruction)journal.caves.retrace(null);
+  $('hud').classList.remove('navigating');
+  view?.unlock();
+  fight.cancel();
+  autoWalk=false;
+  steer(null);
+  $('travel').hidden=true;
+  input.clear();
+  if(playing&&!engine.u7Exited)engine._u7_fp_move(0,0,0,0);
+  lastMovement='';
+}
+function pointCamera(heading,dt,focus){
+  const {range=0,npc,winch,keeper,height,item}=focus??{};
+  const d=heading-view.yaw;
+  const instant=!!focus;
+  const diff=Math.atan2(sin(d),cos(d));
+  const step=instant?diff:Math.min(dt*2.4,Math.max(-dt*2.4,diff*(1-Math.exp(-dt*4))));
+  view.faceRoute(step,dt,instant,range,state,npc,winch,keeper,height,item);
+}
+function focusExhibit(dest){
+  const exhibit=dest?.focus??workshopFocus(dest,lastScene.objects)??prisonFocus(dest,lastScene.objects,state)??exhibitFocus(dest,lastScene.objects)??forestFocus(dest,lastScene.objects)??formulaFocus(dest,lastScene.objects)??skaraFocus(dest,lastScene.objects);
+  if(!exhibit)return false;
+  const dx=exhibit.x-state.x,dz=exhibit.y-state.y;
+  pointCamera(Math.atan2(dx,-dz),0,{range:Math.hypot(dx,dz),height:exhibit.height,item:exhibit.id});
+  return true;
+}
+const carriedOrb=()=>possessions(packOf().items).find(({item})=>item.shape===785)?.item;
+const carriedWhistle=()=>findQuestItem(693,packOf)?.item;
+const carriedSmoke=()=>possessions(packOf()?.items||[]).find(({item})=>item.shape===769)?.item;
+const heardMessage=()=>!!engine._u7_fp_flag(0x134);
+const orbAim=()=>orbBearing(view.groundTarget(state),heardMessage());
+const orbCompass=createOrbCompass($('orbCompass'),aimOrb,turnOrb);
+let pickedOrb=null,lastTurn=-Infinity;
+function markGate(dest){
+  if(state.map||state.dungeon&&(dest||!journal.shrine))return;
+  if(dest&&journal.carpet.detour){
+    const gate=forestCarpetGate(placeAt(state),state,journal.carpet.detour);
+    if(gate)return gate;
+  }
+  const there=dest?placeAt(dest.toward??dest):journal.shrine?'Shrine of Spirituality':null;
+  return orbRoute(placeAt(state),there,heardMessage(),dest?journal.contact:undefined);
+}
+function carpetCrossing(){
+  if(!journal.carpet.detour||state.ship||state.map||state.dungeon)return;
+  const gate=markGate(journal.carpet.detour);
+  if(gate?.via&&!engine._u7_fp_flag(4)&&engine._u7_fp_party_has(785,-1,-1))
+    return 'O for Orb · P to aim for '+gate.name+' · E to open the gate';
+}
+function aimOrb(index){
+  if(!targeting||!usingOrb||!Number.isInteger(index)||index<0||index>7)return;
+  // Turn the actual camera. A wall can still block the new ground ray.
+  // Don't submit the previous tile if E arrives before the next render.
+  pickedOrb=index;
+  const spot=gateSpot(index,state,engine._u7_fp_footing);
+  const delta=(spot?Math.atan2(spot.dx,-spot.dy):index*PI/4)-view.yaw;
+  const down=spot?Math.atan2(1.72,Math.hypot(spot.dx,spot.dy)):.46;
+  view.look(Math.atan2(sin(delta),cos(delta)),view.pitch+down);
+}
+function turnOrb(event){
+  if(!targeting||!usingOrb||!event.deltaY||event.ctrlKey||event.metaKey)return;
+  event.preventDefault();
+  if(elapsed-lastTurn<.12)return;
+  lastTurn=elapsed;
+  aimOrb(stepOrb(orbAim(),view.yaw,event.deltaY));
+}
+// The journal refreshes several times a second. A working NPC can be
+// across the room by then. Follow the latest visible position on foot.
+function destination(){
+  if(state.dungeon)return caveDestination(state,journal.caves.waypoint);
+  const rug=journal.carpet.detour;
+  // A follower or seat can occupy the centre of the rug. Reaching
+  // any of its boarding panels is enough, even on a corner tile.
+  if(rug&&lastScene&&Math.max(Math.abs(state.x-rug.x),Math.abs(state.y-rug.y))<=6&&
+      boardingTile(state,lastScene.objects))return {...rug,x:state.x,y:state.y};
+  const mark=rug??atlas.destination;
+  const shrine=journal.shrineApproach;
+  if(shrine&&!state.ship&&mark?.name===shrine.name&&mark.x===shrine.x&&mark.y===shrine.y)return shrine;
+  // Approach along the four open lanes. Face into the passage even
+  // when the path's last step was diagonal across the hillside.
+  if((mark?.name==='Retreat Cave'||mark?.name==='Ambrosia Caverns')&&!state.ship)return {...mark,range:0,turn:0};
+  const entrance=storeEntrance(mark,lastScene?.objects)??gamingDoor(mark,lastScene?.objects);
+  if(entrance&&!state.dungeon&&!state.map&&!state.ship)return entrance;
+  if(mark&&journal.castleRoute&&!state.ship){
+    const stop={...mark,passage:true};
+    if(mark.name==='Weston’s cell'||mark.name==='West passage')stop.range=1;
+    if(mark.name==='Castle prison stairs')stop.z=mark.y===1216?0:5;
+    if(mark.name==='Royal storeroom'||mark.name.endsWith(' battlement')||mark.name==='Castle spellbook')stop.z=5;
+    if(mark.name==='King’s study')stop.z=0;
+    return stop;
+  }
+  const exit=castleExit(state,mark);
+  if(exit)return exit;
+  const ferry=ferryRoute(state,mark,lastScene?.objects);
+  if(ferry)return ferry;
+  // The approach to Mordra's house resolves to a particular shelf only
+  // when the engine has loaded the bottles. Keep walking through that change.
+  if(mark&&journal.formulaRoute&&!journal.contact&&!state.ship)
+    return {...mark,passage:true,range:mark.name==='Caine’s apparatus'?0:2};
+  if(mark&&!state.ship&&!journal.contact&&mark.x<=345){
+    const focus=skaraFocus(mark,lastScene?.objects);
+    if(focus)return isBedside(mark)?{...mark,focus,z:0,range:0}:{...mark,focus,range:2};
+  }
+  if(!mark||state.ship||!journal.contact)return mark;
+  const person=state.objects.find(o=>isContact(o,journal.contact));
+  return person?{...mark,x:person.x,y:person.y,z:person.z}:mark;
+}
+function noRoute(dest){
+  if(state.dungeon)return 'No safe route on this map · Choose a connected passage';
+  const place=placeAt(dest);
+  if(place==='Skara Brae'&&dest.x<448&&state.x>=496&&state.x<=592&&state.y>=1560&&state.y<=1680)
+    return 'Cross the Misty Channel by ferry · Speak to the Ferryman with Seance';
+  const gate=markGate(dest);
+  if(gate&&!engine._u7_fp_flag(4)&&carriedOrb())
+    return 'No walking route · O for Orb · Aim '+gate.bearing+' for '+gate.name;
+  if(place!==placeAt(state)&&['Terfin','Spektran','Serpent’s Hold','New Magincia','Jhelom','Moonglow','Meditation Retreat','Buccaneer’s Den'].includes(place))
+    return !journal.carpet.detour&&journal.carpet.location?'No walking route · J to find your flying carpet':'No walking route · Try a ship or flying carpet';
+  return 'No walking route found · Try a closer waypoint';
+}
+async function followRoute(findGround=false,speakTo=null){
+  if(walker?.running||planning||flightRoute){release();return;}
+  if(!state?.ready||state.locked||state.ship&&!state.ship.carpet||state.wizardEye||paused||native||jumping||
+    dialogue.active||placing||waiting||opening||targeting)return;
+  // An immediate P after a jump or a crossing must plan from this side,
+  // even when the regular journal refresh is still a few frames away.
+  if(state.dungeon&&!state.combat&&!destination())journal.update(performance.now(),false,true);
+  if(!state.combat&&!destination()&&(inBeeCave(state)&&journal.leavingBeeCave||state.dungeon&&journal.leavingMine||
+      inDeceit(state)&&journal.leavingDeceit||inRetreatCave(state)&&journal.leavingRetreat||
+      state.dungeon&&inAmbrosia(state)&&journal.leavingAmbrosia)){
+    journal.caves.retrace(state);
+    if(!destination())return notice('No connected trail to the entrance · J for cave map');
+  }
+  if(!findGround&&!speakTo&&!state.dungeon&&!state.ship&&!state.combat){
+    journal.update(performance.now(),false,true);
+    journal.routeToCarpet(state);
+  }
+  const dest=findGround===true?null:destination()??(state.dungeon?journal.caveLeg:null);
+  if(state.map)return notice('Return to the surface to follow a route.');
+  if(state.dungeon&&!dest&&!state.combat&&!state.ship){
+    const sprint=['ShiftLeft','ShiftRight'].find(code=>input.has(code));
+    release();
+    if(!walker.explore(state,view.yaw,elapsed))return notice('No clear passage ahead · J for cave map');
+    if(sprint)input.add(sprint);
+    manualLook=0;
+    $('hud').classList.add('navigating');
+    $('travel').textContent='Following passage · P to stop';
+    $('travel').hidden=false;
+    return;
+  }
+  if(!dest&&!findGround&&!state.ship&&!state.combat&&journal.shrine&&atSpirituality(state)){
+    const cell=lastScene?.objects.find(timeBarrier);
+    if(cell){
+      // The glowing cylinder is centred one tile west and north of
+      // the native anchor. Aim above the party on the entrance steps.
+      const dx=cell.x-1-state.x,dz=cell.y-1-state.y;
+      release();
+      pointCamera(Math.atan2(dx,-dz),0,{range:Math.hypot(dx,dz),height:3.54,item:cell.id});
+      return;
+    }
+  }
+  if(state.combat)return notice('Leave combat to follow a route.');
+  if(!dest&&findGround!==true)return notice('Choose a destination with J or track a quest with N.');
+  if(routeDoor!=null)notice('');
+  if(!state.ship&&walker.arrived(state,dest)&&(state.dungeon||!journal.contact||dest.channel)){
+    if(dest.instruction||dest.turn!=null){
+      pointCamera(dest.turn,0,{range:0});
+      return;
+    }
+    const keeper=keeperTarget(dest);
+    const target=keeper??studyTarget(dest);
+    if(!focusExhibit(dest)&&target){
+      const dx=target.x-state.x,dz=target.y-state.y;
+      pointCamera(Math.atan2(dx,-dz),0,{range:Math.hypot(dx,dz),keeper});
+    }
+    return notice('Arrived · '+dest.name);
+  }
+  const running=input.has('ShiftLeft')?'ShiftLeft':input.has('ShiftRight')?'ShiftRight':null;
+  release();
+  if(running)input.add(running);
+  if(state.ship){
+    flightRoute=carpetRoute(state,dest,engine._u7_fp_landing,elapsed);
+    manualLook=0;
+    $('travel').textContent=dest?'Flying to destination':'Finding clear ground';
+    $('travel').hidden=false;
+    return;
+  }
+  const connection=dest&&markGate(dest);
+  if(connection?.via&&!engine._u7_fp_flag(4)&&carriedOrb()){
+    notice('Cross to '+connection.name+' · O for Orb, P to aim, E to open the gate');
+    return;
+  }
+  const id=journey;
+  if(speakTo&&Math.abs(speakTo)===journal.contact)talkOnArrival=speakTo;
+  planning=true;
+  $('hud').classList.add('navigating');
+  $('travel').textContent='Finding a route…';
+  $('travel').hidden=false;
+  if(dest.instruction)journal.caves.followLeg(dest);
+  const line=await walker.plan(state,dest).catch(()=>null);
+  if(id!==journey)return;
+  planning=false;
+  if(!line||!walker.begin(state,destination(),elapsed)){
+    release();notice(noRoute(dest));
+    return;
+  }
+  manualLook=0;
+  $('travel').textContent=!state.dungeon&&journal.contact&&!dest.channel?arrivalPrompt():'Following route · P to stop';
+}
+function freeMouse(manual=false) {
+  release();
+  if(manual)mouse.stop();
+  else mouse.suspend();
+}
+function snapshot() {
+  const {day,hour,minute}=state,location=localPlace(state);
+  const pack=JSON.parse(engine.ccall('u7_fp_pack','string',['number'],[0]));
+  return {...view.preview(),day,hour,minute,location,name:location+' · Day '+(day+1),
+    level:pack.level,party:pack.party.map(p=>p.name),shortcuts:shortcuts.snapshot()};
+}
+function canLoad(){
+  return state?.ready&&!state.locked&&!state.loot&&!state.boarding&&!carpetUse&&!opening&&!dialogue.active&&!company.advancing&&
+    !waiting&&!jumping&&!placementPending&&!quickPending&&!take&&!inventoryAction&&!targeting&&!saves.blocking&&
+    (!state.recovery||state.recovery==='down');
+}
+function canSave(){return canLoad()&&!state.recovery;}
+function openSaves() {
+  if(saves.capturing){openAfterCheckpoint=true;return;}
+  if(gallery.visible||saves.busy)return;
+  if(!playing){gallery.open();return;}
+  if(!canLoad())return notice('Finish the current action before opening saved games.');
+  if(state.recovery&&!saves.entries().length)return;
+  cancelPlacement();freeMouse();
+  engine._u7_web_pause(1);paused=true;
+  try {gallery.open(state.recovery?{}:snapshot(),!!state.recovery);}
+  catch(error){resume();console.error(error);notice('Could not open saved games.');}
+}
+async function quickSave(){
+  if(state?.recovery||state?.dead||state?.hp<=0)return;
+  if(saves.busy&&!saves.capturing)return;
+  // An earlier confirmation may still be visible on a second F5.
+  // Only report success once this write has reached browser storage.
+  notice('Saving…');
+  if(saves.capturing){saveWhenReady=true;return;}
+  release();
+  engine._u7_web_pause(1);paused=true;
+  try {
+    await saves.request(-1,false,'Quicksave',snapshot());
+    notice('Game saved');
+  } catch(error){notice(error.message||'Saving game failed!');}
+  finally{resume();}
+}
+function automaticSave(){
+  // Run after drawing, while the WebGL buffer still contains this frame.
+  // Avoid building inventory thumbnails or redrawing the scene to save.
+  if(lastCheckpointSample===state)return;
+  lastCheckpointSample=state;
+  const free=canSave()&&!saves.busy&&!document.hidden&&!native&&!placing&&!autoWalk&&!planning&&!walker.running&&
+    !flightRoute&&!fight.busy&&!tryingLock&&!usingOrb&&!usingWand&&!saveWhenReady&&!openAfterCheckpoint;
+  const reason=checkpoints.observe(state,region,elapsed,Number($('autosave').value),free);
+  if(!reason||!engine._u7_fp_checkpoint_safe())return;
+  const captured=state,location=region,time=elapsed;
+  const {day,hour,minute,companions}=captured;
+  checkpointStatus('writing');
+  saves.checkpoint({...view.preview(true),location,reason,day,hour,minute,level:captured.level,
+    party:companions.map(p=>p.name),shortcuts:shortcuts.snapshot()}).then(()=>{
+    checkpoints.committed(captured,location,time);
+    checkpointStatus('done');
+  },error=>{
+    if(error.interrupted){$('checkpoint').hidden=true;return;}
+    checkpoints.failed(elapsed);
+    checkpointStatus('error');
+    console.warn('Automatic save failed',error);
+  });
+}
+$('loadGame').onclick=openSaves;
+const adventure=$('adventure'),newCharacter=adventure.querySelector('form');
+const showAppearance=characterPreview(adventure);
+$('newGame').onclick=()=>{
+  newCharacter.querySelector('p').textContent=engine.FS.analyzePath('/first-person/blackgate/gamedat/saveinfo.dat').exists?
+    'Start again in Trinsic. Your last saved game will be kept as “Previous adventure” in a separate slot.':
+    'Begin in Trinsic. Your existing save slots will stay available.';
+  adventure.showModal();
+  showAppearance();
+  $('avatarName').select();
+};
+newCharacter.querySelector('[type=button]').onclick=()=>adventure.close();
+newCharacter.onsubmit=async event=>{
+  event.preventDefault();
+  if(saves.busy||playing)return;
+  const name=$('avatarName').value.trim();
+  if(!name){$('avatarName').focus();return;}
+  engine.fpName=name;
+  engine.fpFemale=newCharacter.elements.appearance.value==='female';
+  try {
+    const result=saves.restart();
+    if(saves.busy){adventure.close();$('start').click();}
+    await result;
+  } catch(error){
+    if(playing)notice(error.message);
+    else newCharacter.querySelector('p').textContent=error.message;
+  }
+};
+function savesFromHelp(){
+  $('help').addEventListener('close',openSaves,{once:true});
+  $('help').close();
+}
+$('manageSaves').onclick=savesFromHelp;
+const guides=$('help').querySelectorAll('.guide-tabs button');
+for(const button of guides)button.onclick=()=>{
+  for(const item of guides){
+    const panel=$(item.getAttribute('aria-controls'));
+    panel.hidden=item!==button;
+    item.setAttribute('aria-pressed',String(item===button));
+    if(!panel.hidden)panel.scrollTop=0;
+  }
+};
+$('help').querySelector('header button').onclick=()=>$('help').close();
+function help() {
+  if(jumping)return;
+  if($('help').open){$('help').close();return;}
+  cancelPlacement();
+  stopAdvance();
+  freeMouse();
+  if(playing){engine._u7_web_pause(1);paused=true;}
+  $('manageSaves').hidden=!playing||!canLoad();
+  $('help').showModal();
+  $('help').querySelector('.control-page').scrollTop=0;
+}
+function returnToWorld(){
+  if(document.querySelector('dialog[open]'))return;
+  if(paused)resume();
+  if(playing)engine.canvas.focus({preventScroll:true});
+}
+$('atlas').onclose=$('help').onclose=returnToWorld;
+function openAtlas() {
+  if(paused||native||!state?.ready||state.locked||state.recovery||waiting||opening||jumping)return;
+  cancelPlacement();
+  freeMouse();
+  try {
+    atlas.open(state,view.yaw);
+    engine._u7_web_pause(1);paused=true;
+  } catch(error){console.error(error);notice('The world atlas could not be opened.');}
+}
+$('mapKey').onclick=openAtlas;
+function openJournal(){
+  if(paused||native||!canSave())return;
+  cancelPlacement();freeMouse();
+  engine._u7_web_pause(1);paused=true;
+  try{journal.open(state);}
+  catch(error){
+    $('journal').close();resume();
+    console.error(error);notice('Unable to open your journal.');
+  }
+}
+$('journalKey').onclick=openJournal;
+document.querySelectorAll('[data-help]').forEach(button=>button.onclick=help);
+function setNative(next) {
+  if(native===next)return;
+  if(next){openingLines.clear();sound?.voice?.stop();stopQuake();}
+  if(next)stopAdvance(true);
+  native=next;
+  freeMouse();
+  $('native').classList.toggle('open',native);
+  $('hud').hidden=native;
+  engine.canvas.focus({preventScroll:true});
+  if(!native){refresh=1;if(!player)notice('Drag to look · Click for mouse look');}
+}
+function toggleClassic() {
+  if(!state?.ready)return;
+  if(native&&(state.gump||waiting)&&!classic) {
+    if(state.gump||!dialogue.active)key(27);
+    return;
+  }
+  classic=!native;
+  engine._u7_fp_classic(Number(classic));
+  setNative(classic);
+  if(!classic&&dialogue.active)showChoices();
+}
+$('back3d').onclick=toggleClassic;
+
+// Timed lines run on Exult's clock. Dialogue pages wait for exactly one
+// input. Only advance a page if it is still the same wait with no answers.
+function stopAdvance(finished=false) {
+  if(finished&&opening)arriving=true;
+  clearTimeout(advanceTimer);
+  engine.fpHurry=skipping=false;
+  if(finished)opening=false;
+  $('skip').hidden=!opening;
+  $('skip').textContent='Skip to choice »';
+  $('hud').classList.remove('skipping');
+}
+function continuePage() {
+  if(dialogue.active&&!engine.fpAnswers.length&&!native&&!paused)answer(0);
+}
+function advanceOpening(all=false) {
+  if(!opening||paused||native||skipping||engine.fpAnswers.length)return;
+  if(quake?.opening)stopQuake();
+  if(all||!dialogue.active){
+    dialogue.voice?.stop();
+    clearTimeout(barkTimer);
+    dialogue.bark=false;
+    $('bark').textContent='';
+  }
+  if(all) {
+    openingLines.clear();
+    skipping=true;
+    $('skip').textContent='Stop fast-forward';
+    $('hud').classList.add('skipping');
+    $('place').hidden=true;
+  }
+  if(dialogue.active)continuePage();
+  else {
+    // Drain lines already delivered by Exult before advancing its clock.
+    // Otherwise the first conversation can cut off the queued speakers.
+    if(!all&&openingLines.advance())return;
+    engine.fpHurry=true;
+  }
+  clearTimeout(advanceTimer);
+  // Cold shader compilation can take longer than the timed opening.
+  // A choice, a manual stop or the end of the script still stops instantly.
+  advanceTimer=setTimeout(()=>stopAdvance(),all?45000:3000);
+}
+$('skip').onclick=()=>skipping?stopAdvance():advanceOpening(true);
+$('next').onclick=()=>advanceOpening();
+$('speech').addEventListener('click',event=>{
+  if(!event.target.closest('button'))continuePage();
+});
+
+function clean(str) {
+  return (str||'').replace(/@/g,'').replace(/\^(.)/g,(_,c)=>c.toUpperCase())
+    .replace(/\s+/g,' ').trim().replace(/\*$/,'');
+}
+const numbers=numberPrompt(key);
+engine.fpClothMap=(x,y,sextant)=>{
+  if(classic||!playing||!atlas)return;
+  gallery.yieldToPrompt();
+  freeMouse();
+  try{cloth.show(atlas,x,y,sextant);}
+  catch(error){
+    // Leave the original click wait and painted chart available.
+    cloth.dismiss();
+    console.error(error);
+  }
+};
+engine.fpInscription=(shape,raw)=>{
+  if(classic||!playing)return;
+  const content=inscription(shape,raw);
+  if(!content)return;
+  gallery.yieldToPrompt();
+  freeMouse();
+  if(plaquePose)plaquePose.reading=shape===51;
+  try {
+    tablet.show(content);
+    // Only the original stone reader supplies this epitaph. Walking
+    // past the grave or drawing the letters on its mesh is not a read.
+    if(content.material==='stone'&&content.lines.join(' ')==='Julius May His Spirit Rest Forever')
+      journal.openedDocument(715,0,3);
+  } catch(error) {
+    tablet.dismiss();
+    console.error(error);
+  }
+};
+engine.fpRead=(text,scroll,level,shape,frame,quality)=>{
+  if(classic||!playing)return 0;
+  gallery.yieldToPrompt();
+  freeMouse();
+  try {
+    const record=()=>journal.openedDocument(shape,frame,quality);
+    const clue=scroll&&shape===797&&quality===1;
+    // The description of the Emps is at the end of Taylor's book.
+    const forest=!scroll&&shape===642&&quality===58;
+    reader.show(text,scroll,level,clue?{motley:true,onLastPage:record}:
+      forest?{onLastPage:record}:
+      scroll&&foldedNote({shape,frame,quality})?{folded:true}:
+      scroll&&shape===797&&quality===11?{narwhal:true}:
+      scroll&&shape===797&&quality===3?{silverleaf:true}:undefined);
+    if(!clue&&!forest)record();
+    return 1;
+  } catch(error) {
+    // Keep the native text available even if a browser cannot draw the book.
+    console.error(error);
+    reader.dismiss();
+    return 0;
+  }
+};
+engine.fpNumber=(min,max,step,value)=>{
+  if(classic)return 0;
+  gallery.yieldToPrompt();
+  freeMouse();
+  const question=clean(engine.fpQuestion)||dialogue.line;
+  const order=foodOrder(dialogue,question);
+  dialogue.foodOffer=null;
+  numbers.show(correctSpelling(question),min,max,step,value,order);
+  return 1;
+};
+engine.fpFinishNumber=()=>numbers.finish();
+const openingLines=openingBarks(showBark);
+engine.fpBark=(str,npc,shape)=>{
+  if(dialogue.active||skipping)return;
+  // Exult can follow its save confirmation with a party remark in the
+  // very same tick. Keep both visible, without changing the dialogue.
+  const text=clean(str);
+  if(text==='Game saved'||text==='Saving game failed!')return notice(text);
+  // A passing dog or other bystander must not replace the opening
+  // subtitle, interrupt its voice or consume the player's next click.
+  if(intro&&npc!==1&&npc!==11)return;
+  if(engine.fpHurry)stopAdvance();
+  if((intro||!ready)&&!classic&&!document.hidden&&dialogue.voice&&(npc===1||npc===11))
+    return openingLines.push(text,npc);
+  showBark(text,npc,shape);
+};
+async function showBark(text,npc,shape){
+  dialogue.bark=true;
+  dialogue.lineId++;
+  dialogue.barkText=text;
+  dialogue.choosing=false;
+  dialogue.face=npc??-1;
+  $('bark').textContent=correctSpelling(text);
+  matchNotice();
+  clearTimeout(barkTimer);
+  const lineId=dialogue.lineId;
+  function hide(){
+    if(lineId===dialogue.lineId)dialogue.voice?.stop();
+    dialogue.bark=false;$('bark').textContent='';
+  }
+  barkTimer=setTimeout(hide,2900);
+  if(!skipping&&!classic&&!document.hidden&&npc&&dialogue.voice){
+    const seconds=await dialogue.voice.play({lineId,face:npc,line:text,kind:'bark',shape});
+    if(!seconds||!dialogue.bark||lineId!==dialogue.lineId)return;
+    clearTimeout(barkTimer);
+    barkTimer=setTimeout(hide,Math.max(2900,seconds*1000+100));
+    return seconds;
+  }
+}
+engine.fpLine=(face,str)=>{
+  openingLines.clear();
+  dialogue.face=face;
+  dialogue.portraitFrame=engine.fpPortraitFrame;
+  dialogue.freed=face===284&&!!engine._u7_fp_flag(4);
+  dialogue.concession=face===293&&!!engine._u7_fp_flag(0x311)&&!engine._u7_fp_flag(0x2ef);
+  dialogue.lineId++;
+  dialogue.line=terfinStatement(face,clean(str),engine);
+};
+engine.fpWaiting=(active,conversation,x,y,w,h,selecting=false)=>{
+  // Direct spells and items can submit a target to this prompt only.
+  // Leave the next number press free as soon as control returns.
+  const direct=active&&selecting?(directSpell?.spell===aimedSpell?directSpell.id:quickPending?.on):null;
+  if(active&&aimedSpell>=0)directSpell=null;
+  if(active&&quickPending?.verb==='use')quickPending=null;
+  if(active)gallery.yieldToPrompt();
+  if(active)cancelPlacement();
+  if(!active&&reading()){
+    if(reader.open)reader.dismiss();
+    if(tablet.open)tablet.dismiss();
+    if(cloth.open)cloth.dismiss();
+    engine.canvas.focus({preventScroll:true});
+  }
+  if(targeting&&!active){
+    usingOrb=usingWand=false;
+    aimedSpell=-1;
+    lastRead=0; // Refresh the input lock on the first frame after aiming.
+  }
+  targeting=!!(active&&selecting);
+  if(targeting&&usingOrb){
+    pickedOrb=null;lastTurn=-Infinity;
+    if($('notice').textContent.startsWith('No walking route'))notice('');
+  }
+  panels.wait(active&&!conversation&&!reading()&&!numbers.open,x,y,w,h,targeting);
+  waiting=active;
+  dialogue.active=active&&conversation;
+  dialogSerial++;
+  if(direct!=null&&targeting){
+    const serial=dialogSerial;
+    // Let Exult enter its targeting loop before submitting the same
+    // object the player aimed at. Never retarget a later request.
+    setTimeout(()=>{
+      if(serial===dialogSerial&&targeting&&!engine._u7_fp_target(direct,0,0))
+        notice('That target moved. Aim again or press Esc.');
+    },0);
+  }
+  if(active&&(!conversation||engine.fpAnswers.length))stopAdvance(true);
+  else if(active&&!skipping&&engine.fpHurry)stopAdvance();
+  engine.fpHurry=skipping&&!active;
+  if(dialogue.active) {
+    if(quake?.opening)stopQuake();
+    showRecovery($('recovery'),null);
+    intro=false;
+    dialogue.lookAround=false;
+    if([sprintNotice,windedNotice].includes($('notice').textContent))$('notice').textContent='';
+    freeMouse();
+    clearTimeout(barkTimer);
+    dialogue.bark=false;
+    dialogue.choosing=engine.fpAnswers.length>0;
+    $('bark').textContent='';
+    showChoices();
+    if(!skipping&&!classic&&!document.hidden)dialogue.voice?.play(dialogue,clean(engine.fpQuestion));
+    else dialogue.voice?.stop();
+    if(skipping) {
+      const serial=dialogSerial;
+      setTimeout(()=>{if(skipping&&dialogSerial===serial)continuePage();},0);
+    }
+  } else {
+    dialogue.voice?.advance();
+    $('speech').hidden=true;
+  }
+  if(!active)refresh=performance.now()+180;
+};
+function highlight(n) {
+  const buttons=$('answers').children;
+  if(!buttons.length)return;
+  selection=(n+buttons.length)%buttons.length;
+  for(let i=0;i<buttons.length;i++)buttons[i].classList.toggle('active',i===selection);
+  buttons[selection].scrollIntoView({block:'nearest'});
+}
+function answer(i) {
+  if(!dialogue.active||submitted===dialogSerial)return;
+  const button=$('answers').children[i];
+  if(!button)return;
+  submitted=dialogSerial;
+  dialogue.voice?.advance();
+  // The displayed list can omit a stale topic. Exult still expects the
+  // original index for mouse clicks, keyboard shortcuts and Enter.
+  i=Number(button.dataset.reply);
+  if(engine.fpAnswers.length&&!options[i])engine.fpReply=i;
+  key(engine.fpAnswers.length&&options[i]?options.charCodeAt(i):32);
+}
+function showChoices() {
+  const serial=dialogSerial;
+  const portrait=gatePortrait(dialogue.face,state);
+  const speaker=state?.objects.find(o=>o.actor&&o.npc===(portrait?.npc??dialogue.face));
+  // Black Gate uses face 277 for the disembodied voice and 296 for
+  // the full portrait. A triggered line has no clicked NPC to name it.
+  const guardian=dialogue.face===277||dialogue.face===296;
+  $('speaker').textContent=guardian?'The Guardian':dialogue.face===284?'Time Lord':
+    shrineSpeaker(dialogue.face,dialogue.portraitFrame)?.name||golemName(dialogue.face,engine)||dragonName(dialogue.face,engine)||
+    arcadionName(dialogue.face,engine)||mageName(dialogue.face,engine)||portrait?.name||
+    journal.hydraSpeaker(dialogue.face)||(speaker&&relicName(speaker))||aimName||'';
+  $('speech').hidden=false;
+  const question=journal.decisionPrompt(dialogue.face,engine.fpAnswers,dialogue.line);
+  $('speech').classList.toggle('question',!!question);
+  $('line').textContent=correctSpelling(question||addressPage(dialogue.line,dialogue.face,clean(engine.fpQuestion)));
+  $('line').scrollTop=0;
+  dialogue.foodOffer=foodSale(engine,dialogue,question||dialogue.line);
+  const spell=journal.spellQuote(dialogue.face,engine.fpAnswers);
+  const treatment=healerQuote(engine,dialogue.face,question||dialogue.line);
+  const fare=dialogue.face===285&&passageFare(dialogue.face,engine.fpAnswers,question||dialogue.line,engine._u7_fp_party_count(644,-1,-1));
+  let trade=$('foodTrade');
+  if(!trade&&(dialogue.foodOffer||spell||fare||treatment)){
+    trade=document.createElement('p');
+    trade.id='foodTrade';trade.className='trade-note';
+    $('answers').before(trade);
+  }
+  if(spell){
+    const gold=engine._u7_fp_party_count(644,-1,-1);
+    trade.textContent=spell.name+' · '+spell.cost+' gold  ·  Party has '+gold+
+      (spell.cost>gold?'  ·  Short by '+(spell.cost-gold):'  ·  '+(gold-spell.cost)+' left after purchase');
+  }else if(trade)trade.textContent=fare||treatment||foodSummary(dialogue.foodOffer);
+  const direction=lastDirections(dialogue.face,engine.fpAnswers);
+  // Morfin accepts the vial even before the confession. His script
+  // consumes the evidence that Garritt's "found venom" topic needs.
+  const surrender=dialogue.face===172&&engine.fpAnswers.includes('return venom')&&!engine._u7_fp_flag(0x218);
+  let hint=$('lastDirections');
+  if((direction||surrender)&&!hint){
+    hint=document.createElement('p');
+    hint.id='lastDirections';
+    $('answers').before(hint);
+  }
+  if(hint)hint.textContent=direction?'Last chance to ask for directions.':
+    surrender?'Returning the vial now will leave you without evidence to confront the thief.':'';
+  $('answers').replaceChildren();
+  const choices=engine.fpAnswers.length?engine.fpAnswers:['Continue'];
+  const stale=journal.completedTopic(dialogue.face,choices);
+  choices.forEach((text,reply)=>{
+    if(reply===stale)return;
+    const i=$('answers').children.length;
+    const button=document.createElement('button'),shortcut=document.createElement('kbd');
+    button.dataset.reply=reply;
+    shortcut.textContent=engine.fpAnswers.length?(options[i]?.toUpperCase()||'↵'):'Space';
+    button.append(shortcut,' '+correctSpelling(clean(text)));
+    if(direction===text||surrender&&text==='return venom')button.className='directions';
+    button.onmouseenter=()=>highlight(i);
+    button.onclick=()=>{if(dialogSerial===serial)answer(i);};
+    $('answers').append(button);
+  });
+  highlight(0);
+}
+
+function resume() {
+  engine._u7_web_pause(0);
+  paused=false;
+  lastTick=performance.now();
+}
+function examineStationery(item,detail){
+  freeMouse();
+  engine._u7_web_pause(1);paused=true;
+  try{
+    const name=relicName(item)||'Item';
+    const row={item,name:name[0].toUpperCase()+name.slice(1),location:localPlace(state)};
+    deskViewer=inspect(document.body,row,[detail],()=>{
+      deskViewer=null;
+      returnToWorld();
+    });
+  }finally{
+    if(!deskViewer){returnToWorld();notice(detail);}
+  }
+}
+function showSpells(id) {
+  freeMouse();
+  engine._u7_web_pause(1);paused=true;
+  try {
+    const data=JSON.parse(engine.ccall('u7_fp_grimoire','string',['number'],[id]));
+    if(!data)throw Error('Spellbook is no longer available');
+    grimoire.show(data,spellWords);
+  } catch(error) {
+    grimoire.dismiss();
+    engine._u7_fp_dismiss_book();
+    resume();
+    console.error(error);
+    notice('Could not open the spellbook.');
+  }
+}
+engine.fpAimSpell=id=>{
+  if(!spellNeedsTarget(id))return false;
+  // A frame can be drawn before the picker opens. Its label and direct
+  // target must not expire with the previous cast's animation timer.
+  aimedSpell=id;
+  return true;
+};
+engine.fpCast=id=>{
+  aimedSpell=-1;
+  directSpell=null;
+  shortcuts.invalidate();
+  if(dialogue.barkText&&spellWords?.includes(dialogue.barkText)) {
+    clearTimeout(barkTimer);
+    dialogue.bark=false;
+    $('bark').textContent='';
+  }
+  castId=id;castAt=elapsed;
+  if(id<0)notice('Cannot cast now.');
+  else view?.cast?.(id,elapsed);
+  refresh=1;
+};
+function stopQuake(){
+  if(!quake)return;
+  sound.quake(0);
+  quake=null;
+}
+engine.fpQuake=ticks=>{
+  // Let the original renderer and sound mixer handle classic mode.
+  if(!ready||!playing||native||classic)return 0;
+  if(skipping||engine.fpHurry||document.hidden)return 1;
+  // In the opening the earth settles before Iolo speaks again. Carry
+  // a quieter aftershock through the remaining scripted pause.
+  const seconds=opening?3.85:Math.max(1,ticks)*.1;
+  quake={opening,start:elapsed,seconds,age:0};
+  sound.quake(seconds,Number($('volume').value));
+  return 1;
+};
+engine.fpSpark=(id,x,y,z,delay)=>{
+  if(!playing||classic)return;
+  const start=elapsed+delay*.001;
+  if(id===7&&state?.map===0&&state.x===x+1&&state.y===y+1&&
+     state.objects.some(o=>o.npc===23&&Math.hypot(o.x-state.x,o.y-state.y)<8)&&
+     engine._u7_fp_flag(0x30c)&&engine._u7_fp_flag(0x30d))
+    view?.bless(state.x,state.y,state.z,start);
+  else view?.spark?.(id,x,y,z,start);
+};
+engine.fpLaunch=(...args)=>{
+  if(playing&&!classic&&state?.ready)view?.flights.launch(elapsed,state,...args);
+};
+engine.fpAdvance=(...args)=>{
+  if(playing&&!classic)view?.flights.advance(elapsed,...args);
+};
+engine.fpContact=id=>{
+  if(!playing||classic||!view?.flights.contact(id)||!state?.combat)return;
+  const confirm=document.querySelector('#fightSight .confirm');
+  confirm?.animate([{opacity:1},{opacity:1,offset:.25},{opacity:0}],260);
+};
+function closePack() {
+  lastTarget='';
+  shortcuts.invalidate();
+  inventory?.dismiss();
+  inventory=null;
+  inventoryAction='';
+  engine._u7_fp_close_loot();
+  // A second keypress can arrive before the next engine snapshot.
+  if(state)state.loot=0;
+  resume();
+  refresh=1;
+  engine.canvas.focus({preventScroll:true});
+}
+// The item stays where it is until the engine accepts the exact spot
+// shown in the last frame. Cancelling never needs an inventory rollback.
+function beginPlacement(item,world,single=false) {
+  if(world&&item&&fieldWarning(item))return notice(fieldWarning(item));
+  if(!item?.movable) {
+    notice(item?errors[6]:'Aim at a loose item to move it.');
+    return;
+  }
+  release();
+  hover=null;
+  readingSign=inspecting=0;
+  notice('');
+  const place=(x,y,z,commit=0)=>engine._u7_fp_place(item.id,x,y,z,Number(world),commit,Number(single));
+  if(single)item={...item,quantity:1,name:'1 of '+relicName(item)};
+  placing={item,place};
+  view.setPlacement(item,(x,y,z)=>place(x,y,z));
+}
+function cancelPlacement() {
+  if(!placing)return;
+  view.setPlacement(null);
+  hover=placing=null;
+  release();
+}
+function confirmPlacement() {
+  if(!placing||!hover||hover.result!==1)return;
+  const {x,y,z}=hover;
+  const result=placing.place(x,y,z,1);
+  if(result===1)placementPending=placing.item;
+  else notice(errors[-result]||errors[5]);
+  cancelPlacement();
+}
+function packAction(verb,id,slot=-1,item) {
+  if(inventoryAction)return;
+  if(state.ship&&(verb==='place'||verb==='drop'))return inventory.refresh(state.ship.carpet?'Land before moving cargo.':'Furl the sails before moving cargo.');
+  if(verb==='place') {
+    closePack();
+    beginPlacement(item,false,slot===1);
+    return;
+  }
+  if(verb==='target') {
+    if(engine._u7_fp_target(id,0,0))closePack();
+    else inventory.refresh(errors[1]);
+    return;
+  }
+  if(verb==='drop')slot=(round(view.yaw*4/PI)+8)%8;
+  if(!engine._u7_fp_item(verbs[verb],id,slot))return inventory?inventory.refresh(errors[1]):notice(errors[1]);
+  // Run the mutation on the game thread. A usecode script can itself
+  // open a conversation, another container, or a targeting prompt.
+  if(verb==='use') {
+    if(inventory&&item?.shape===798&&(item.quality??item.variant)===1){
+      // Script 031e changes the existing item in place. Re-read its
+      // contents after the engine confirms the action, preserving selection.
+      inventoryAction='unseal';
+      resume();
+      return;
+    }
+    usingOrb=item?.shape===785;
+    usingWand=item?.shape===771;
+    tryingLock=true;
+    if(inventory)closePack();
+    if(usingOrb&&engine._u7_fp_flag(4)&&engine._u7_fp_flag(0x12))
+      notice('The Orb lost its power when the Sphere fell.');
+    return;
+  }
+  inventoryAction=verb;
+  resume();
+}
+function openPack(member=0,initialItem,plaque=null) {
+  if(inventory||paused||native||!state?.ready||(!targeting&&(state.locked||state.recovery||waiting||quickPending))||opening||jumping||placementPending)return;
+  cancelPlacement();
+  freeMouse();
+  engine._u7_web_pause(1);paused=true;
+  try {
+    if(plaque){
+      readingSign=0;
+      inventory=openPlaque({plaque,snapshot:packOf,close:closePack,place(item,commit){
+        if(!placeBeside(plaque,item,lastScene.objects,engine._u7_fp_place,commit))return false;
+        if(commit){
+          closePack();
+          if(plaque.quality===7)plaquePose={x:state.x,y:state.y,yaw:view.yaw,pitch:view.pitch,thirdPerson:view.thirdPerson,until:elapsed+3};
+          placementPending=item.quantity>1?{...item,name:'1 of '+relicName(item),quantity:1}:item;
+        }
+        return true;
+      }});
+      return;
+    }
+    const open=state.loot&&!targeting?openLoot:openInventory;
+    inventory=open({
+      targeting,member,initialItem,signedContract:!!engine._u7_fp_flag(0x12b),companions:state.companions,shortcuts,
+      advised:!!engine._u7_fp_flag(0x338)&&!engine._u7_fp_flag(0x330),
+      partyPanel:()=>{if(!inventoryAction&&canSave()){closePack();openParty();}},
+      snapshot:packOf,
+      action:packAction,
+      close:()=>{if(!inventoryAction)closePack();}
+    });
+  } catch(error) {
+    closePack();
+    console.error(error);
+    notice('Could not open inventory.');
+  }
+}
+$('packKey').onclick=()=>openPack();
+
+// Re-resolve at the instant of input. The HUD count can be a fraction
+// of a second behind after a spell, theft, transfer or scripted gift.
+function useShortcut(index,world){
+  if(!canFight(world)||world.spellPending||world.spellbook)return;
+  const slot=shortcuts.get(index);
+  if(!slot)return notice('Select an item in I or a spell in B · Shift + '+(index+1)+' to assign');
+  if(fight.busy||world.attackMs)return notice('Finish your attack or release guard first.');
+  notice('');
+  if(slot.kind==='spell'){
+    if(slot.spell===64&&(confirmSpell?.index!==index||performance.now()>=confirmSpell.until)){
+      confirmSpell={index,until:performance.now()+2500};
+      return notice('Armageddon has lasting consequences · Press '+(index+1)+' again to cast');
+    }
+    confirmSpell=null;
+    const error=castShortcut(engine,world,slot.spell);
+    if(error)return notice(error);
+    release();
+  }else{
+    const {item,worn}=shortcuts.supply(slot);
+    if(!item)return notice(slot.name+' · Not in your pack');
+    if(item.shape===785&&world.combat)return notice('Leave combat to use the Orb shortcut.');
+    if(slot.kind==='eat'&&!canEat(world.companions?.[0]?.food))
+      return notice(world.companions?.[0]?.food==null?'You need no food.':'You’re already full.');
+    const verb=slot.kind==='gear'?worn?'unequip':'equip':slot.kind;
+    if(!engine._u7_fp_quick_item(verb==='eat'?11:verbs[verb],item.id))
+      return notice('Finish your current action first.');
+    quickPending={verb,name:slot.name};
+    if(slot.kind!=='gear'){
+      release();
+      usingOrb=item.shape===785;
+      usingWand=item.shape===771;
+      if(usingOrb&&engine._u7_fp_flag(4)&&engine._u7_fp_flag(0x12))
+        notice('The Orb lost its power when the Sphere fell.');
+    }
+  }
+  shortcuts.pulse(index);
+  lastRead=0;
+}
+function chooseTarget(self=false) {
+  if(usingOrb){
+    if(pickedOrb!=null)return;
+    const point=orbAim();
+    if(!point)return notice('Aim at open ground a few steps away.');
+    if(!engine._u7_fp_target(0,point.dx,point.dy))notice('Out of reach.');
+    else crossing=watchCrossing(state,elapsed);
+    return;
+  }
+  const ground=self||hover?null:view.groundTarget(state);
+  if(!self&&!hover&&!ground){notice('Aim at a nearby object or the ground.');return;}
+  if(!engine._u7_fp_target(self?0:hover?.id||0,ground?.dx||0,ground?.dy||0))
+    notice('That target is out of reach.');
+}
+// These are operated by the gate guards' dialogue. Other portcullises can
+// have their own scripts, including levers and puzzles.
+function guardedGate(o) {
+  return state.map===0&&o.z===0&&(
+    (o.shape===271&&o.x===1102&&o.y===2217)||
+    (o.shape===272&&o.x===1017&&(o.y===2097||o.y===2334)));
+}
+function offeringAtTarget(){
+  if(state.combat||state.map)return;
+  const stand=penumbraStand(hover,lastScene.objects);
+  if(stand&&journal.knowsPedestals)return stand;
+  return prismSocket(hover,lastScene.objects)||glassOffering(hover,lastScene.objects)||helmStand(hover,lastScene.objects)||
+    (hover&&(hover.shape===990||hover.shape===718||hover.shape===955)&&
+      (engine._u7_fp_flag(0x30e)||engine._u7_fp_flag(0x341))&&!engine._u7_fp_flag(0x30c)&&
+      coreOffering(hover,lastScene.objects,engine._u7_fp_party_has));
+}
+function labAtTarget(){
+  if(hover?.shape!==177||state.map||state.combat||!engine._u7_fp_flag(0x1bf)||engine._u7_fp_flag(0x1d0))return;
+  return caineLab(hover,lastScene.objects);
+}
+let riteSupplies,riteSurvey,pumping,workFocus,clothWork;
+function riteAtTarget(fresh=false){
+  const reward=!state.map&&!state.combat&&courageReward(hover,lastScene.objects);
+  if(reward)return {verb:'take',on:reward,label:'Take Talisman of Courage'};
+  const mirror=!state.map&&castleMirror(hover);
+  const forge=!state.map&&castleStation(hover)&&engine._u7_fp_flag(0x312);
+  const recipe=!state.ship&&(textileRecipe(hover)||bakingRecipe(hover));
+  if(state.combat||(!forge&&!mirror&&!recipe&&!lifeTree(hover)&&!ritualStone(hover)))return;
+  // Keep the HUD off the inventory bridge between world surveys. Pressing
+  // E always reads fresh handles, even if the backpack changed this tick.
+  if(fresh||riteSurvey!==lastWorld||!riteSupplies){
+    riteSupplies=[];
+    const visit=contents=>{
+      for(const item of contents){
+        if([623,624,668,810,760,653,654,698,863,658].includes(item.shape))riteSupplies.push(item);
+        if(item.contents)visit(item.contents);
+      }
+    };
+    visit(JSON.parse(engine.ccall('u7_fp_supplies','string',[],[])));
+    riteSurvey=lastWorld;
+  }
+  if(recipe){
+    const prompt=craftPrompt(recipe,riteSupplies);
+    if(prompt&&clothWork?.on.id===hover.id)prompt.result=clothWork.result;
+    return prompt;
+  }
+  if(forge)return forgeAction(hover,state.objects,riteSupplies,engine._u7_fp_flag(0x337));
+  if(mirror)return mirrorAction(hover,riteSupplies,engine._u7_fp_flag(0x333));
+  return ritualAction(hover,lastScene.objects,riteSupplies,engine._u7_fp_flag(0x321),state.objects);
+}
+function performRite({verb,item,label,on=hover},held){
+  if(!verb)return notice(label);
+  if(verb==='take'){
+    if(engine._u7_fp_take(on.id))take=on;
+    return;
+  }
+  if(verb==='activate'){
+    if(engine._u7_fp_use(on.id)){
+      refresh=1;
+      if(on.shape===431)workFocus={on,until:elapsed+1};
+      if(held&&on.shape===431)pumping={id:on.id,next:elapsed+1.05};
+    }
+    return;
+  }
+  if(verb==='place'){
+    // Keep the approach to the trunk open. Validate the actual ground,
+    // occupants, distance and line of sight with the usual Place command.
+    for(const [x,y] of [[2426,1564],[2424,1564],[2426,1563],[2424,1563]]){
+      if(engine._u7_fp_place(item.id,x,y,0,0,1,0)===1){placementPending=item;return;}
+    }
+    return notice('Move closer to the south side of the tree.');
+  }
+  const queued=verb==='use'?engine._u7_fp_use_tool(item.id,on.id):engine._u7_fp_quick_item(verbs[verb],item.id);
+  if(!queued)return notice('Finish your current action first.');
+  if(item.shape===668)workFocus={on,piece:item.id,until:elapsed+12};
+  quickPending={verb,name:item.shape===760?relicName(item):item.shape===623?'Hammer':'Pick',ritual:true};
+}
+// Follow the station through the original scripted walk. Manual look
+// and movement immediately release the camera and any repeat action.
+function followStation(dt){
+  if(!workFocus)return;
+  if(dialogue.active||state.combat||targeting||state.map||state.recovery||
+      elapsed>workFocus.until){workFocus=null;return;}
+  const {on,piece}=workFocus;
+  // Walking, taking the item and placing it run on three separate
+  // callbacks. In between them the Avatar may briefly be unlocked.
+  if(piece){
+    const moved=state.objects.find(o=>o.id===piece);
+    if(moved&&moved.x===on.x&&moved.y===on.y-(on.shape===739?1:0)){
+      workFocus.piece=null;
+      workFocus.until=elapsed+.7;
+    }
+  }else if(state.locked)workFocus.until=elapsed+.7;
+  view.faceStation(on,state,dt);
+}
+// Holding E repeats only the same bellows. The next action always
+// needs a fresh press, even when someone steps under the reticle.
+function workBellows(){
+  if(!pumping||state.locked||elapsed<pumping.next)return;
+  const air=state.objects.find(o=>o.id===pumping.id&&o.shape===431&&castleStation(o));
+  if(air&&!targeting&&!placing&&!quickPending&&!waiting&&!state.combat&&!state.map){
+    const action=forgeAction(air,state.objects,[],engine._u7_fp_flag(0x337));
+    if(action?.verb==='activate'&&action.on.id===pumping.id){
+      if(air.frame===3){
+        pumping=null;
+        performRite(action,true);
+      }
+      return;
+    }
+  }
+  pumping=null;
+}
+function canPlayOnArrival(){
+  return journal.contact===144&&!engine._u7_fp_flag(0x1aa)&&!engine._u7_fp_flag(0x1a9)&&
+    engine._u7_fp_flag(0x1b3)&&engine._u7_fp_party_has(752,-1,-1);
+}
+function arrivalPrompt(){
+  if(talkOnArrival===-144)return 'Play music box on arrival · R Cancel · P Stop';
+  if(talkOnArrival)return 'Talk on arrival · E Cancel · P Stop';
+  return (canPlayOnArrival()?'R Play music box on arrival · ':'')+'E Talk on arrival · P Stop';
+}
+function towerPrompt(){
+  const follow=greeting?.follow&&greeting.npc===144;
+  const actor=follow?state.objects.find(o=>o.npc===144):hover;
+  const action=skaraAction(state,actor,engine._u7_fp_flag,engine._u7_fp_party_has,!!follow);
+  if(!action?.speaker||view.clearTo(action.speaker,state))return action;
+}
+function useOnTarget(action){
+  const item=possessions(packOf().items).find(({item})=>item.shape===action.shape&&
+    (action.frame==null||item.frame===action.frame))?.item;
+  if(!item)return notice('Move the item from your companion’s pack to yours first.');
+  release();
+  if(!engine._u7_fp_quick_item(verbs.use,item.id))return notice('Finish your current action first.');
+  quickPending={verb:'use',name:relicName(item),on:action.target,ritual:true};
+  if(action.shape===747)cagePending={well:action.frame===1,until:elapsed+4};
+  refresh=1;
+}
+function interact(pickup=false,held=false) {
+  if(state?.wizardEye)return;
+  if(dialogue.active)return answer(selection);
+  if(targeting)return chooseTarget(pickup);
+  if(!state||state.locked||state.recovery||native||inventory||take||jumping||placementPending||quickPending||picksBefore!=null)return;
+  if(placing)return confirmPlacement();
+  const tower=towerPrompt();
+  if(tower?.speaker&&!pickup)hover=tower.speaker;
+  else if(tower?.key===(pickup?'R':'E'))return useOnTarget(tower);
+  if(!pickup&&greeting?.follow&&!state.combat&&greeting.npc===journal.contact)
+    return followRoute(false,greeting.npc);
+  if(state.ship) {
+    if(pickup)return;
+    release();
+    if(state.ship.carpet&&!state.ship.landable)
+      return notice(landingStatus(state.ship)+' · Hold Space to look down · L to find ground');
+    engine._u7_fp_use(state.ship.sail);
+    refresh=1;
+    return;
+  }
+  const cell=atCell(state,lastScene?.objects,hover,view);
+  if(cell){
+    release();
+    const actor=pickup?cell.gate:cell.prisoner;
+    aimName=pickup?'':relicName(actor);
+    tryingLock=!!(engine._u7_fp_use(actor.id)&&pickup);
+    refresh=1;
+    return;
+  }
+  if(!pickup&&wispToCall(state,hover,journal.contact)){
+    const whistle=carriedWhistle();
+    if(whistle){
+      // Invoke the actual item. Its script handles the music, range and
+      // schedule change. The Wisp then approaches of its own accord.
+      release();
+      packAction('use',whistle.id,-1,whistle);
+      refresh=1;
+      return;
+    }
+  }
+  if(!hover){notice('Aim at a person or object nearby.');return;}
+  // Arriving at a moving contact can replace the aimed square with a
+  // speaker between frames. Never stake a coin on a Talk interaction.
+  const play=!hover.actor&&view.games.action&&tablePrompt;
+  if(play&&!state.combat&&(!pickup||play.kind==='take'||play.locked)){
+    release();
+    if(play.kind==='hint')return notice(play.label);
+    if(play.kind==='call'){
+      const result=engine._u7_fp_attendant(1);
+      return notice(result===3?'The attendant is on the way.':result===1?'The attendant is here.':
+        result<0?'Leave a clear path to the table.':'Wait for the attendant to return.');
+    }
+    if(play.kind==='take'){
+      if(engine._u7_fp_take(play.coin.id))take=play.coin;
+    }else if(play.kind==='stake'){
+      const carried=stakes().filter(o=>o.id===play.id&&o.carrier===play.carrier);
+      if(!carried.length)return notice('The coin moved. Aim at the square again.');
+      const result=putStake(play,carried,engine._u7_fp_place);
+      if(result?.item)placementPending=result.item;
+      else notice(result?.error||'Aim at an empty betting square.');
+    }else if(engine._u7_fp_use(play.id)){
+      // Retire the last betting prompt before the dealer's call.
+      if($('notice').textContent.startsWith('Bet 1 gold'))notice('');
+      refresh=1;
+    }
+    return;
+  }
+  if(caineDevice(hover)&&engine._u7_fp_flag(0x1d0)&&mixingFormula(lastScene.objects))
+    return notice('Wait for the vial to fill.');
+  if(!pickup&&!state.combat&&truthShutter(hover))return notice('Look for the lever on the west wall.');
+  if(fieldWarning(hover))return notice(fieldWarning(hover));
+  if(!pickup&&!state.combat&&hover.shape===233)return notice('Step onto the platform');
+  if(hover.party&&pickup)return openPack(hover.id);
+  // The rescue reminder in 02da has no branch for a child already home.
+  if(!pickup&&hover.shape===730&&!state.map&&!state.dungeon&&journal.rikyResting(hover,lastScene.objects))
+    return notice('Riky is resting in his cradle.');
+  if(!pickup&&hover.asleep&&!hover.hostile&&!state.combat)
+    return notice(hover.npc===150?'The mage is deep in an enchanted sleep.':relicName(hover)+' is asleep · K to wait');
+  if(hover.party&&state.combat)return notice('Press R for '+hover.name+'’s inventory.');
+  if(!pickup&&dragonAudience(state,hover,engine)){
+    const item=packOf().items.find(i=>i.shape===707&&i.slot===3);
+    if(!item)return notice('Equip the Black Sword first.');
+    release();
+    return packAction('use',item.id,-1,item);
+  }
+  if(!pickup&&hover.actor&&(state.combat||hover.hostile)) {
+    if(!hover.hostile)return notice('Leave combat with C to speak.');
+    if(canFight()&&fight.begin('use',state,hover))fight.release('use',state,hover);
+    return;
+  }
+  if(pickup&&!state.map&&!state.combat&&hover.shape===718){
+    const reward=courageReward(hover,lastScene.objects);
+    if(reward){
+      release();
+      return performRite({verb:'take',on:reward});
+    }
+  }
+  if(!state.combat&&workshopVictim(hover)&&inspecting===hover.id){
+    const crystal=pickup&&sceneCrystal(hover,lastScene.objects);
+    inspecting=0;
+    if(crystal){
+      const dx=crystal.x-state.x,dz=crystal.y-state.y;
+      pointCamera(Math.atan2(dx,-dz),0,{range:Math.hypot(dx,dz),height:1.38,item:crystal.id});
+      notice('Crystal ball · '+round(Math.hypot(dx,dz))+' tiles');
+    }
+    return;
+  }
+  if(pickup&&!state.combat&&hover.sign?.text&&penumbraPlaque(hover))return openPack(0,null,hover);
+  if(pickup&&!state.combat&&clothWork?.on.id===hover.id&&clothWork.result)
+    return performRite({verb:'take',on:clothWork.result});
+  if(pickup&&!hover.movable){notice('You cannot carry that.');return;}
+  release();
+  const gateway=!pickup&&!state.combat&&blackGateState(hover,lastScene);
+  if(gateway){
+    if(gateway!=='open')return notice('The Gate is protected.');
+    const wand=possessions(packOf().items).find(({item})=>item.shape===771)?.item;
+    if(wand)return packAction('use',wand.id,-1,wand);
+    return notice(engine._u7_fp_party_has(771,-1,-1)?
+      'Move the wand into your own inventory first.':'Walk through the Gate to leave Britannia.');
+  }
+  const lab=!pickup&&labAtTarget();
+  const rite=!pickup&&riteAtTarget(true);
+  if(rite&&!rite.craft)return performRite(rite,held);
+  const socket=!pickup&&offeringAtTarget();
+  if(socket){
+    if(socket.filled)return notice(socket.name+' already in place');
+    if(socket.occupied){
+      if(engine._u7_fp_take(socket.occupied.id))take=socket.occupied;
+      return;
+    }
+    const pack=packOf();
+    for(const member of [pack,...pack.party.filter(p=>p.id).map(p=>packOf(p.id))]){
+      const items=possessions(member?.items??[]).map(row=>row.item);
+      const item=placeOffering(socket,items,engine._u7_fp_place);
+      if(item){placementPending=item;return;}
+    }
+    if(!engine._u7_fp_party_has(socket.shape,socket.frame,-1))return notice(socket.name+' needed');
+    if(socket.hint)return notice('Move closer and leave the '+(socket.shape===726?'floor beside the Core':'top of the Core')+' clear.');
+    return notice(socket.shape===604?'Stand beside the mark and leave it clear.':'Move closer to the pedestal with the '+socket.name.toLowerCase()+'.');
+  }
+  if(lab){
+    if(lab.count===4&&!lab.wrong){
+      engine._u7_fp_use(lab.burner.id);
+      refresh=1;
+    }else{
+      const pack=packOf();
+      const items=[pack,...pack.party.filter(p=>p.id).map(p=>packOf(p.id))]
+        .flatMap(member=>possessions(member?.items??[]).map(row=>row.item));
+      const {item,error}=fitBottle(lab,items,(...args)=>engine._u7_fp_place(...args,0),state);
+      if(item)placementPending=item;
+      else notice(error);
+    }
+    return;
+  }
+  // Penumbra's five clues are static on read. The offering trigger is
+  // separate. Leave other plaques' scripted interactions intact.
+  if(!pickup&&!state.combat&&hover.sign?.text&&(!hover.sign.plaque||penumbraPlaque(hover))) {
+    readingSign=readingSign?0:hover.id;
+    return;
+  }
+  if(!pickup&&!state.combat&&stationeryDetail(hover))return examineStationery(hover,stationeryDetail(hover));
+  if(!pickup&&!state.combat&&(sawmillVictim(hover)||hearthStatus(hover))){
+    inspecting=inspecting===hover.id?0:hover.id;
+    if(inspecting&&sawmillVictim(hover))journal.examinedVictim(sawmillVictim(hover));
+    return;
+  }
+  if(pickup||takeOnUse(hover)&&!state.combat) {
+    if(engine._u7_fp_take(hover.id))take=hover;
+  } else {
+    if(!state.combat&&guardedGate(hover))notice('Speak to the guard to open the gate.');
+    aimName=hover.actor?relicName(hover):'';
+    const used=engine._u7_fp_use(hover.id);
+    // This fixed picture has no inventory. Offer the nearby crystal
+    // after sending the original use event to the game.
+    if(used&&!state.combat&&workshopVictim(hover))inspecting=hover.id;
+    if(used&&hover.shape===788&&hover.x===2183&&hover.y===1954)shutterUntil=performance.now()+1800;
+    // Preserve the full native activation, including the cow's party barks.
+    if(used&&canGreet(state,hover,view.clearTo))view.greet(hover,elapsed);
+    if(used&&hover.shape===840)carpetUse={since:elapsed};
+    tryingLock=!!(used&&hover.locked&&!state.combat&&!(hover.shape===798&&hover.quality===1));
+    usingOrb=!!used&&hover.shape===785;
+  }
+  refresh=performance.now()+200;
+}
+window.addEventListener('keydown',event=>{
+  if(confirmSpell&&shortcutIndex(event.code)!==confirmSpell.index)confirmSpell=null;
+  const code=event.code;
+  if(engine.u7Exited||event.metaKey||event.altKey)return;
+  // The desktop player owns its window. Keep movement responsive when
+  // the player is holding Ctrl to strike, without intercepting browser keys.
+  if(event.ctrlKey&&!(player&&state?.combat&&canFight()&&/^Key[WASD]$/.test(code)))return;
+  if(code!=='KeyE')pumping=workFocus=null;
+  if(!playing) {
+    if(code==='F9'&&!$('loadGame').hidden&&!$('help').open&&!adventure.open){event.preventDefault();openSaves();}
+    return;
+  }
+  if(saves.blocking){event.stopImmediatePropagation();event.preventDefault();return;}
+  if(deskViewer?.open){
+    if(code!=='F5'&&code!=='KeyE')return deskViewer.keydown(event);
+    event.stopImmediatePropagation();event.preventDefault();
+    if(!event.repeat){
+      deskViewer.close();
+      if(code==='F5')quickSave();
+    }
+    return;
+  }
+  if(company.key(event)){
+    if(code==='F5'&&!event.repeat)quickSave();
+    return;
+  }
+  if(company.advancing) {
+    event.stopImmediatePropagation();event.preventDefault();
+    if(!event.repeat&&['Escape','KeyK','F5'].includes(code)){
+      company.stop();notice('Wait stopped');
+      if(code==='F5')saveWhenReady=true;
+    }
+    return;
+  }
+  if(inventory) {
+    if(code==='F5'){
+      event.stopImmediatePropagation();event.preventDefault();
+      if(!event.repeat&&!inventoryAction&&!targeting){closePack();quickSave();}
+    }
+    return;
+  }
+  if(paused){
+    if($('help').open||$('atlas').open) {
+      event.stopImmediatePropagation();
+      if(code==='F9'&&$('help').open&&!$('manageSaves').hidden&&!event.repeat){
+        event.preventDefault();savesFromHelp();return;
+      }
+      if(code==='F5'){
+        event.preventDefault();
+        if(event.repeat)return;
+        const panel=$('help').open?$('help'):$('atlas');
+        panel.addEventListener('close',()=>{
+          if(state?.boarding||carpetUse)saveWhenReady=true;
+          else if(dialogue.active||waiting||state?.locked||opening||targeting)
+            notice(saveBlocked);
+          else quickSave();
+        },{once:true});
+        panel.close();
+        return;
+      }
+      // close events arrive on a later frame. Resume on the keypress so
+      // the next input (often C or a guard) reaches the game immediately.
+      if(!event.repeat&&(code==='KeyH'&&$('help').open||code==='KeyJ'&&$('atlas').open)){
+        $(code==='KeyH'?'help':'atlas').close();
+        returnToWorld();
+      }
+      if(code==='KeyP'&&$('atlas').open&&!event.repeat&&!$('followRoute').hidden)$('followRoute').click();
+    }
+    return;
+  }
+  if(native&&code!=='Tab')return;
+  event.stopImmediatePropagation();event.preventDefault();
+  if(event.repeat)return;
+  if(player&&/^Key[WASD]$/.test(code))mouse.request();
+  if(state?.wizardEye) {
+    if(state.vision){
+      if(['Escape','Space','Enter','KeyE'].includes(code))engine._u7_fp_continue();
+      else if(code.startsWith('Arrow')||code==='KeyZ')input.add(code);
+    }else if(code==='Escape'){release();key(27);}
+    else if(/^(Key[WASDZ]|Arrow)/.test(code))input.add(code);
+    return;
+  }
+  if(code==='F5'&&(state?.boarding||carpetUse)) {
+    saveWhenReady=true;
+    notice(state.ship?.carpet||carpetUse?'Saving after the carpet settles.':'Saving once everyone is seated.');
+    return;
+  }
+  if(code==='F5'&&(dialogue.active||waiting||state?.locked||opening)&&!jumping) {
+    notice(saveBlocked);
+    return;
+  }
+  if(targeting) {
+    if(code==='Escape')engine._u7_fp_cancel_target();
+    else if(usingOrb&&/^Digit[1-8]$/.test(code))aimOrb(Number(code.slice(-1))-1);
+    else if(usingOrb&&code==='KeyP'){
+      const route=markGate(destination());
+      if(route)aimOrb(route.index);
+      else notice('No direct gate for this route.');
+    }
+    else if(!usingOrb&&/^Digit[1-9]$/.test(code)){
+      const who=state.companions?.[Number(code.slice(-1))-1];
+      if(!who?.near||!engine._u7_fp_target(who.id,0,0))notice('That party member is out of reach.');
+    }
+    else if(code==='KeyE'||code==='Enter'||code==='Space')chooseTarget();
+    else if(code==='KeyR'&&!usingOrb)chooseTarget(true);
+    else if(code==='KeyI'&&!usingOrb)openPack();
+    else if(code.startsWith('Arrow')||code==='KeyZ')input.add(code);
+    return;
+  }
+  if(state?.recovery&&!dialogue.active&&!waiting){
+    if(code==='F9')openSaves();
+    else if(code==='KeyH'||code==='Escape')help();
+    return;
+  }
+  // A second use can replace the native transfer result before the next
+  // frame reads it. Leave movement, camera control and queued saves live.
+  if(quickPending&&!dialogue.active){
+    if(code==='F5')saveWhenReady=true;
+    else if(/^(Key[WASDZ]|Arrow|Shift)/.test(code))input.add(code);
+    else if(code==='Escape')freeMouse(true);
+    return;
+  }
+  if(code==='Tab'){if(!jumping&&!placementPending){cancelPlacement();toggleClassic();}return;}
+  if(skipping) {
+    if(code==='Escape')stopAdvance();
+    return;
+  }
+  if(placing) {
+    if(code==='Escape'||code==='KeyG')return cancelPlacement();
+    if(code==='KeyE'||code==='Enter')return confirmPlacement();
+    if(!/^(Key[WASDZFIJHN]|Arrow|Shift|F5$)/.test(code))return;
+  }
+  if(code==='Escape'&&(readingSign||inspecting)){readingSign=inspecting=0;return;}
+  if(code==='Escape'&&(mouse.active||autoWalk||planning||walker?.running||flightRoute)){freeMouse(mouse.active);return;}
+  if(opening&&!dialogue.active&&['Space','Enter','KeyE'].includes(code))return advanceOpening();
+  if(code==='KeyF'&&!dialogue.active){
+    if(player)return player.postMessage('fullscreen');
+    const mode=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();
+    mode?.catch(()=>notice('Use the browser fullscreen command.'));
+    return;
+  }
+  if(dialogue.active) {
+    const idx=options.indexOf(event.key.toLowerCase());
+    if(['ArrowDown','ArrowRight'].includes(code))highlight(selection+1);
+    else if(['ArrowLeft','ArrowUp'].includes(code))highlight(selection-1);
+    else if(['Space','Enter'].includes(code)||code==='KeyE'&&!engine.fpAnswers.length)answer(selection);
+    else if(idx>=0&&idx<engine.fpAnswers.length)answer(idx);
+    else if(code==='Escape'){dialogue.voice?.stop();key(27);}
+    return;
+  }
+  if(code==='KeyH'||code==='Escape'&&!waiting&&!state?.locked&&!opening)return help();
+  if(code==='F9')return openSaves();
+  if(!state?.ready)return;
+  let spellState=state;
+  const shortcut=shortcutIndex(code);
+  if(state.locked) {
+    // The spellbook or targeting loop can close between two frames.
+    // Use the live mana and lock state for a quick return to casting.
+    if(code!=='KeyB'&&code!=='KeyO'&&code!=='KeyL'&&shortcut<0)return;
+    spellState=stateFromEngine(0);
+    if(!spellState.ready||spellState.locked||spellState.spellPending||spellState.spellbook)return;
+  }
+  if(placementPending&&code!=='F5')return;
+  if(code==='KeyM'&&event.shiftKey){
+    showCaveMap=!showCaveMap;
+    applyPreferences();
+    return notice('Underground map · '+(showCaveMap?'On':'Off'));
+  }
+  if(code==='Space'&&state.ship?.carpet&&!state.boarding){
+    if($('notice').textContent.includes('Hold Space to look down'))notice('');
+    input.add(code);
+    return;
+  }
+  if((code==='KeyE'||code==='KeyR'&&canPlayOnArrival())&&(walker.running||planning)&&!state.dungeon&&journal.contact&&!destination()?.channel){
+    const request=code==='KeyR'?-144:journal.contact;
+    talkOnArrival=talkOnArrival===request?null:request;
+    $('travel').textContent=arrivalPrompt();
+    return;
+  }
+  if(code!=='KeyE'&&code!=='F5'&&!(code==='KeyR'&&greeting?.npc===144))greeting=null;
+  if((planning||walker?.running||flightRoute)&&!(/^(Arrow|Shift)/.test(code)||['KeyZ','KeyV'].includes(code))){
+    release();if(code==='KeyP'||code==='KeyQ'||(code==='KeyL'&&state.ship))return;
+  }
+  if(jumping) {
+    if(code==='F5')saveWhenReady=true;
+    if(/^(Key[WASDZ]|Arrow|Shift)/.test(code))input.add(code);
+    return;
+  }
+  if(state.ship) {
+    if(code==='KeyV')return view.toggleDeckView();
+    if(code==='KeyL'&&state.ship.carpet)return followRoute(true);
+    if(['KeyG','Space','KeyC','KeyR'].includes(code))return notice(state.ship.carpet?'Land with E to go on foot.':'Furl the sails with E to move about the deck.');
+  }
+  if(code==='KeyV') {
+    notice(view.togglePerson()?'Third person · V to switch':'First person · V to switch');
+    return;
+  }
+  if(shortcut>=0)return useShortcut(shortcut,spellState);
+  if(code==='KeyL'&&canFight(spellState)){
+    const error=castBookmark(engine,spellState);
+    if(error)return notice(error);
+    release();lastRead=0;
+    return;
+  }
+  if(canFight()&&code==='KeyY')return toggleFocus();
+  if(canFight()&&code==='KeyU'&&view.focused)return switchFocus();
+  if(code==='KeyU'&&hover?.magicLock&&hover.door&&!state.combat&&canFight()){
+    const live=stateFromEngine(0);
+    if(!canFight(live)||live.combat||live.spellPending||live.spellbook||directSpell)return;
+    const prompt=unlockPrompt(hover,lastScene.objects,spellStatus(engine,unlockMagic));
+    if(!prompt.cast)return notice(prompt.hint);
+    const error=castShortcut(engine,live,unlockMagic);
+    if(error)return notice(error);
+    directSpell={id:hover.id,spell:unlockMagic};
+    release();lastRead=0;
+    return;
+  }
+  if(code==='KeyU'&&canFight()&&!state.combat&&hover?.npc===150&&hover.asleep&&engine._u7_fp_party_has(340,4,-1))
+    return useOnTarget({shape:340,frame:4,target:hover.id});
+  if(code==='KeyU'&&!state.ship&&!state.combat&&canFight()&&(textileRecipe(hover)||bakingRecipe(hover))){
+    const prompt=riteAtTarget(true);
+    if(!prompt)return;
+    const {item,label}=prompt;
+    if(!item)return notice(label);
+    release();
+    // Water asks on a later usecode tick. The engine retains and
+    // revalidates the exact flour pile through that short delay.
+    const delayed=item.shape===810;
+    const queued=delayed?engine._u7_fp_use_tool(item.id,hover.id):engine._u7_fp_quick_item(verbs.use,item.id);
+    if(!queued)return notice('Finish your current action first.');
+    quickPending={verb:'use',name:label,on:delayed?undefined:hover.id,ritual:true};
+    if(hover.shape===651||hover.shape===261){
+      const existing=new Set(lastScene.objects.filter(o=>o.shape===654||o.shape===851).map(o=>o.id));
+      clothWork={on:hover,existing,until:elapsed+4};
+    }
+    refresh=1;
+    return;
+  }
+  if(code==='KeyU'&&canFight()&&hiveTarget(state,hover,view.focused)){
+    const gift=carriedSmoke();
+    if(gift){
+      release();
+      return packAction('use',gift.id,-1,gift);
+    }
+  }
+  if(code==='KeyU'&&hover?.pickable&&!state.combat&&!state.ship&&!waiting&&!opening&&!take&&!placementPending){
+    if(tryingLock)return;
+    if(hover.matchingKey)return interact(false,true);
+    release();
+    const before=engine._u7_fp_pick_count();
+    tryingLock=!!engine._u7_fp_pick_lock(hover.id);
+    if(tryingLock)picksBefore=before;
+    refresh=1;
+    return;
+  }
+  if(canFight()&&code==='KeyX'){fight.begin(code,state,hover);return;}
+  if(canFight()&&code==='KeyT'&&state.combat){fight.raise(code,view.yaw);return;}
+  if(code==='Space'&&!waiting&&!opening)return jump();
+  if(code==='KeyJ')return openAtlas();
+  if(code==='KeyK')return openParty();
+  if(code==='KeyN')return openJournal();
+  if(code==='KeyP')return followRoute();
+  if(code==='KeyO'&&!opening&&!waiting&&!take&&!state.loot){
+    if(event.shiftKey&&engine._u7_fp_flag(4)){
+      if(state.ship)return notice('Step ashore to use the hourglass.');
+      if(state.combat)return notice('Leave combat to call the Time Lord.');
+      if(!canFight(spellState)||state.vision)return;
+      const glass=findQuestItem(839,packOf)?.item;
+      if(!glass)return notice('No one is carrying the enchanted hourglass.');
+      release();
+      return packAction('use',glass.id,-1,glass);
+    }
+    if(state.ship)return notice(state.ship.carpet?'Land before using the Orb.':'Furl the sails before using the Orb.');
+    if(state.combat)return notice('Leave combat to use the Orb shortcut.');
+    const orb=carriedOrb();
+    if(!orb)return notice('You are not carrying the Orb of the Moons.');
+    release();
+    return packAction('use',orb.id,-1,orb);
+  }
+  if(code==='KeyQ'&&!opening&&!waiting) {
+    steer(null);
+    autoWalk=!autoWalk;
+    $('travel').textContent='Auto-walk';
+    lastStep=elapsed;
+    $('travel').hidden=!autoWalk||!!state.ship;
+    return;
+  }
+  if(autoWalk&&['KeyW','KeyS','KeyA','KeyD'].includes(code))release();
+  if(code==='KeyG'&&!waiting&&!opening&&!take){
+    // Keep the deliberate attack modifier away from browser shortcuts.
+    // G still moves loose objects, including while a weapon is drawn.
+    if(!player&&state.combat&&canFight()&&!hover?.movable){
+      input.add(code);
+      return;
+    }
+    return beginPlacement(hover,true);
+  }
+  if(code==='KeyE'||code==='KeyR')return interact(code==='KeyR',code==='KeyE');
+  if(code==='KeyI')return openPack();
+  if(code==='KeyB'&&!engine._u7_fp_has_book())return notice('No one in the party is carrying a spellbook.');
+  if(code==='F5') {
+    cancelPlacement();
+    return quickSave();
+  }
+  if(code==='KeyC'){
+    release();
+    if(!state.combat)requestCombat();
+    else key(99);
+    return;
+  }
+  const bindings={KeyM:109,KeyB:98,Escape:27};
+  if(bindings[code]) {release();key(bindings[code]);return;}
+  input.add(code);
+},true);
+window.addEventListener('keyup',event=>{
+  if(event.code==='KeyE')pumping=null;
+  input.delete(event.code);
+  if(event.code==='KeyX'||event.code==='KeyT'){
+    if(canFight())fight.release(event.code,state,hover);
+    else fight.cancel();
+  }
+  if(playing&&!native&&!paused)event.stopImmediatePropagation();
+},true);
+let combatClick=false;
+const mouse=mouseLook(canvas,{
+  dragStart(button){if(button===0)fight.cancelPress('left');},
+  enabled:()=>playing&&ready&&!inventory&&!paused&&!native&&!reading()&&!engine.u7Exited&&!skipping&&!company.advancing,
+  turn(dx,dy) {
+    if(!dx&&!dy)return;
+    pumping=workFocus=null;
+    greeting=null;
+    manualLook=elapsed+2.3;
+    dialogue.lookAround=true;
+    const speed=Number($('speed').value)*.00022*(input.has('KeyZ')?.53:1);
+    view.look(dx*speed,dy*speed*($('invert').checked?-1:1));
+  },
+  click(event) {
+    if(state?.vision)return engine._u7_fp_continue();
+    if(walker?.running||planning||flightRoute){release();return;}
+    if(combatClick){
+      combatClick=false;
+      if(!mouse.active&&canFight())mouse.start(event);
+      return;
+    }
+    if(dialogue.active)return continuePage();
+    if(opening)return advanceOpening();
+    if(mouse.active||placing||targeting&&usingOrb)return interact();
+    mouse.start(event);
+    notice('Mouse look on · Esc to release');
+  },
+  release
+});
+// Pointer lock delivers ordinary mouse events even when no pointer events
+// are dispatched. Listen for the release outside the canvas as well.
+canvas.addEventListener('mousedown',event=>{
+  confirmSpell=null;
+  if(event.button===1&&canFight()){event.preventDefault();return toggleFocus();}
+  if(event.button===0)combatClick=false;
+  if(!canFight()||!state.combat&&!(mouse.active&&hover?.hostile))return;
+  if(event.button===0) {
+    combatClick=true;
+    if(!player&&event.ctrlKey&&hover?.actor&&!hover.hostile&&!hover.party){
+      notice('Release Ctrl. Hold G and click to attack.');
+      return;
+    }
+    const force=hover?.actor&&!player?input.has('KeyG'):event.ctrlKey;
+    fight.begin('left',state,hover,force);
+  } else if(event.button===2&&state.combat)fight.raise('right',view.yaw);
+},true);
+window.addEventListener('mouseup',event=>{
+  if(event.button!==0&&event.button!==2)return;
+  if(canFight())fight.release(event.button===0?'left':'right',state,hover);
+  else fight.cancel();
+},true);
+canvas.addEventListener('pointercancel',fight.cancel);
+function switchFocus(){
+  if(!view.switchFocus(state))return notice('No other enemy in sight.');
+  fight.cancel();
+  hover=null;
+}
+window.addEventListener('blur',()=>{pumping=workFocus=null;freeMouse();stopAdvance();openingLines.clear();});
+// Chrome handles Ctrl+W before the game can consume the movement key.
+// Give the player a chance to stay if they close the tab during a fight.
+window.addEventListener('beforeunload',event=>{
+  if(!playing||engine.u7Exited||!state?.combat)return;
+  event.preventDefault();
+  event.returnValue=true;
+});
+canvas.addEventListener('wheel',event=>{
+  if(targeting&&usingOrb)return turnOrb(event);
+  if(view?.focused&&canFight()&&!event.ctrlKey&&!event.metaKey){
+    event.preventDefault();
+    if(elapsed>=nextSwitch){switchFocus();nextSwitch=elapsed+.24;}
+    return;
+  }
+  if(!placing||paused||event.ctrlKey||event.metaKey)return;
+  event.preventDefault();
+  view.nudgePlacement(-Math.sign(event.deltaY));
+},{passive:false});
+let nextSwitch=0;
+canvas.oncontextmenu=e=>e.preventDefault();
+engine.canvas.oncontextmenu=e=>e.preventDefault();
+const axis=(a,b)=>Number(input.has(a))-Number(input.has(b));
+function movement(jumping=false) {
+  if(routeStep)return [routeStep.dx,routeStep.dy,Number(!routeStep.slow&&(input.has('ShiftLeft')||input.has('ShiftRight'))),Number(!!routeStep.maneuver)];
+  const forward=autoWalk?1:axis('KeyW','KeyS'),right=axis('KeyD','KeyA');
+  const angle=round((view.yaw+Math.atan2(right,forward))*4/PI)*PI/4;
+  const step=autoWalk&&!state.ship?steer(state,view.yaw):forward||right?[round(sin(angle)),round(-cos(angle))]:[0,0];
+  const approach=!jumping&&!!view.focused&&!autoWalk&&forward===1&&!right&&!state.ranged&&!state.ship;
+  const [x,y]=approach?
+    approachStep(state,view.focused,step,engine._u7_fp_footing):step;
+  return [x,y,Number(input.has('ShiftLeft')||input.has('ShiftRight')),Number(approach||!!state.ship&&forward<=0)];
+}
+function jump() {
+  if(take||state.loot)return;
+  const [x,y,run]=movement(true);
+  const hop=!x&&!y&&!run&&loftHop(state,lastScene?.objects,view.yaw);
+  const result=engine._u7_fp_jump(x,hop?-1:y,run);
+  if(result<0)notice(jumpErrors[-result]);
+  if(result!==1)return;
+  fight.cancel();
+  if(jumpErrors.includes($('notice').textContent))$('notice').textContent='';
+  jumping=true;
+  engine._u7_fp_move(0,0,0,0);
+  lastMovement='';
+  hover=null;
+}
+function control(dt) {
+  if(!state||state.recovery||native||paused||inventory||company.advancing||!state.wizardEye&&!targeting&&(state.locked||waiting))return;
+  const turnTime=dt*(input.has('KeyZ')?.4:1);
+  view.look(axis('ArrowRight','ArrowLeft')*turnTime*1.9,axis('ArrowDown','ArrowUp')*turnTime*1.25);
+  if(state.vision)return;
+  if(targeting||jumping)return;
+  if(walker.running||flightRoute){
+    if([...input].some(code=>code.startsWith('Arrow')||code==='KeyZ'))manualLook=elapsed+2.3;
+    const next=flightRoute?flightRoute.update(state,elapsed,lastScene?.objects):walker.update(state,destination(),elapsed);
+    if(next?.replan){followRoute(false,talkOnArrival);return;}
+    if(!next||next.message){
+      const requested=talkOnArrival,contact=state.dungeon||destination()?.channel?null:journal.contact;
+      let doorId;
+      release();
+      if(next?.turn==null&&next?.range===0)focusExhibit(destination());
+      if(next?.turn!=null){
+        const aim=doorwayAim(state,lastScene?.objects,next);
+        doorId=aim.doorId;
+        const person=next.door||next.winch||next.bank?null:contact;
+        const stop=next.door||next.winch||next.bank?null:destination();
+        const keeper=keeperTarget(stop);
+        const focus=next.door||next.winch||person||keeper||studyTarget(stop);
+        if(!focusExhibit(stop))pointCamera(aim.turn,dt,{range:focus?aim.range:0,npc:person,winch:next.winch,keeper});
+      }
+      if(next?.turn!=null&&!next.door&&!next.winch&&!next.bank&&contact){
+        greeting={npc:contact,until:elapsed+3.5};
+        if(requested&&Math.abs(requested)===contact){
+          const person=state.objects.find(o=>isContact(o,contact));
+          if(person&&!person.hostile&&person.hp>0&&person.z<state.skipLift&&walker.arrived(state,person)){
+            hover=person;
+            if(requested===-144){
+              const play=towerPrompt();
+              if(play?.key==='R')useOnTarget(play);
+              else notice('Check the music box and Seance before playing.');
+            }else interact();
+            return;
+          }
+        }
+      }
+      if(next?.message&&next.message!==journal.caveLeg?.instruction)
+        notice(next.threat?dangerWarning(next.threat,state,view.yaw):next.message,doorId);
+      return;
+    }
+    routeStep=next;
+    if(next.sliding&&performance.now()-lastWorld>360)refresh=1;
+    if(flightRoute&&next.approach)$('travel').textContent='Lining up · '+next.approach+(next.approach===1?' tile':' tiles');
+    if(elapsed>=manualLook&&next.bearing!=null)pointCamera(next.bearing,dt);
+  }
+  if(autoWalk&&elapsed-lastStep>1.2)release();
+  const direction=movement();
+  // Bind a checked underground route step to its starting tile.
+  // Zero (the default) keeps all manual controls continuous.
+  if(routeStep&&state.dungeon&&walker.running)direction.push(1+state.x+4096*state.y);
+  const signature=direction.join();
+  if(signature!==lastMovement) {
+    engine._u7_fp_move(...direction);lastMovement=signature;
+  }
+}
+
+const marks=Array.from({length:72},(_,i)=>{
+  const label=i%9===0;
+  const el=document.createElement(label?'span':'i');
+  if(label)el.textContent=['N','NE','E','SE','S','SW','W','NW'][i/9];
+  $('scale').append(el);return el;
+});
+let seanceSurvey,boardingHint,lockSurvey,lockId,lockPrompt;
+function hud() {
+  showRecovery($('recovery'),waiting||dialogue.active||targeting?null:state.recovery,hasRecovery&&canLoad(),state);
+  // Casting briefly locks the actor during the incantation. Keep the
+  // combat display steady while the spell plays, including at low FPS.
+  const casting=castId>=0&&!waiting&&!state.gump;
+  const locked=state.locked&&!casting;
+  caveDial(state,view.yaw,showCaveMap&&!locked&&!intro&&!opening&&!targeting&&!dialogue.active&&
+    !placing&&!waiting&&!state.loot&&!state.spellbook&&!company.advancing);
+  shortcuts.update(elapsed,!locked&&!targeting&&!placing&&!opening&&!dialogue.active&&
+    !state.ship&&!state.wizardEye&&!company.advancing&&!state.loot&&!state.spellbook,state.combat);
+  $('next').hidden=!opening||dialogue.active||skipping;
+  $('hud').classList.toggle('cinematic',!!intro||!!quake?.opening||dialogue.active||!!locked&&!targeting&&!state.wizardEye);
+  $('hud').classList.toggle('wizard-eye',!!state.wizardEye);
+  $('hud').classList.toggle('crystal-vision',!!state.vision);
+  const degrees=(view.yaw*180/PI%360+360)%360;
+  marks.forEach((mark,i)=>{
+    const angle=(i*5-degrees+540)%360-180;
+    mark.hidden=Math.abs(angle)>56;
+    if(!mark.hidden)mark.style.left=50+angle*.93+'%';
+  });
+  const town=placeAt(state),name=localPlace(state,town);
+  if(!state.vision&&region!==name) {
+    if(region&&!state.locked&&name!=='Britannia'&&name!=='Underground'){
+      const panel=$('place');
+      panel.querySelector('strong').textContent=name;
+      panel.hidden=false;
+      for(const animation of panel.getAnimations()){animation.cancel();animation.play();}
+      clearTimeout(arrivalTimer);
+      arrivalTimer=setTimeout(()=>panel.hidden=true,5000);
+    }
+    region=name;
+  }
+  const dest=destination(),info=route(state,dest);
+  if(info?.arrived&&!state.ship)info.arrived=walker.arrived(state,dest);
+  const marker=$('marker'),guidance=$('guidance');
+  const contact=$('questContact'),who=!state.dungeon&&!dest?.channel&&journal.contact;
+  // A follower can cross the reticle while a moving witness finishes
+  // a step. If the speaker leaves, let the player follow without
+  // accidentally using a shopkeeper's stock or a lab instrument.
+  if(greeting){
+    if(who!==greeting.npc||!info||state.locked||
+        state.combat||placing||targeting||info.distance>7)greeting=null;
+    else{
+      const person=state.objects.find(o=>isContact(o,who));
+      const action=arrivalAction(person,hover,view.contactPosition(who,state,true),
+        person&&view.canApproach(state,person,who));
+      // Do not switch speakers under a stationary reticle just because
+      // a companion caught up. Movement or mouse look still releases it.
+      if(elapsed>=greeting.until&&!(action==='talk'&&(hover?.party||hover===person)))greeting=null;
+      else{
+        greeting.follow=action==='follow'?dest.name:null;
+        if(action==='talk')hover=person;
+        else if(greeting.follow)hover=null;
+      }
+    }
+  }
+  // Up close the point above a witness's head can leave the screen.
+  // Keep a marker over the reticle only when we can actually talk to
+  // that witness, never through a wall or on a different character.
+  const pin=who&&info&&!state.locked&&!state.combat&&!placing&&!targeting&&
+    (view.contactPosition(who,state)||
+      (info.distance<=2&&isContact(hover,who)&&{x:64,y:39}));
+  contact.toggleAttribute('hidden',!pin);
+  if(pin){
+    contact.style.left=pin.x+'%';
+    // Keep the head marker clear of the compass and route text even
+    // at conversation distance and on short screens.
+    contact.style.top=Math.abs(pin.x-50)<18?'max(calc(4vh + 118px), '+pin.y+'%)':pin.y+'%';
+  }
+  const crossing=state.ship||targeting||placing||state.combat?'':crossingLabel(state);
+  const message=spanCue&&elapsed<spanCue.until?bridgeMessage(spanCue,state):'';
+  if(!message)spanCue=null;
+  const cue=!crossing&&!info&&!state.combat&&!state.locked&&!targeting&&!placing?message:'';
+  marker.hidden=!info;
+  guidance.hidden=!info&&!crossing&&!cue;
+  guidance.classList.toggle('span',!!cue);
+  if(cue)guidance.textContent=cue;
+  if(crossing){
+    marker.hidden=true;
+    guidance.textContent=crossing+(dest?.channel&&crossing.includes('Shore to')&&!dest.focus?' · P Disembark':'');
+  }else if(info){
+    const offset=(info.bearing*180/PI-degrees+540)%360-180;
+    marker.style.left=50+Math.max(-39,Math.min(39,offset*.93))+'%';
+    marker.textContent=offset<-42?'‹':offset>42?'›':'◆';
+    marker.hidden=info.arrived;
+    const walking=routeStep&&!flightRoute;
+    const tiles=walking?routeStep.remaining:info.distance;
+    const distance=tiles+(tiles===1?' tile':' tiles')+(walking?' on foot':'');
+    guidance.textContent=dest.name+' · '+(info.arrived&&!walking?'Arrived':distance);
+    if(!state.ship&&!state.combat&&!targeting&&!placing&&!state.dungeon&&
+       (journal.carpet.detour||town==='New Magincia'||town==='Moonglow'||town==='Yew'&&journal.contact===173)){
+      const connection=markGate(dest);
+      if((connection?.via||connection?.optional)&&!engine._u7_fp_flag(4)&&engine._u7_fp_party_has(785,-1,-1))
+        guidance.textContent+=' · O for '+connection.name+' gate';
+    }
+    if(info.arrived&&autoWalk)release();
+  }
+  $('location').textContent=name+'  ·  '+String(state.hour).padStart(2,'0')+'∶'+String(state.minute).padStart(2,'0');
+  for(const [which,val,max] of [['hp',state.hp,state.maxHp],['mp',state.mana,state.maxMana]]) {
+    const el=document.querySelector('#vitals .'+which);
+    el.style.setProperty('--fraction',Math.max(0,Math.min(100,val/Math.max(1,max)*100))+'%');
+    el.setAttribute('aria-label',(which==='hp'?'Health ':'Mana ')+val+' / '+max);
+    if(which==='mp'){
+      const progress=state.manaPeriod?state.manaProgress/state.manaPeriod:0;
+      el.classList.toggle('recovering',!!state.manaPeriod);
+      if(state.manaPeriod)el.style.setProperty('--charging',(val+progress)/max*100+'%');
+      if(el.dataset.mana!==String(val))el.dataset.mana=String(val);
+    }
+  }
+  const warning=$('generatorWarning');
+  warning.hidden=state.generatorCharge==null;
+  if(!warning.hidden)warning.style.setProperty('--charge',state.generatorCharge+'%');
+  const stamina=$('stamina');
+  stamina.hidden=state.stamina==null||!!state.ship;
+  if(!stamina.hidden){
+    stamina.classList.toggle('winded',!!state.winded);
+    stamina.style.setProperty('--fraction',state.stamina+'%');
+    stamina.setAttribute('aria-label','Stamina '+state.stamina+'%');
+  }
+  const fire=view.flights.fireThreat(state,elapsed);
+  state.incomingFire=fire?.source;
+  state.jumpFire=fire?.jump;
+  state.wallArrows=view.flights.arrowSource(state);
+  state.deathBolt=view.flights.boltSource(state);
+  updateCombat(state,view.yaw,targeting||!!placing,fight.charge,hover,sound,Number($('volume').value),view.focused);
+  const orb=targeting&&usingOrb,gate=orb&&orbAim();
+  const gateRoute=orb&&markGate(dest);
+  if(orb)pickedOrb=null;
+  orbCompass(orb,orb&&heardMessage(),gate,gateRoute);
+  view.previewGate(gate,state,elapsed);
+  // The generator scripts deliberately leave the party at the entrance.
+  // Keep real health warnings but avoid five redundant Away labels.
+  company.update(state,targeting&&!orb,!!engine._u7_fp_flag(0x39));
+  if(readingSign!==hover?.id||targeting||state.combat)readingSign=0;
+  if(inspecting!==hover?.id||targeting||placing||state.combat||state.locked)inspecting=0;
+  const inspection=inspecting&&(workshopVictim(hover)?'Alagner':
+    sawmillDetail(hover,lastScene?.objects??[])||hearthStatus(state.objects.find(o=>o.id===inspecting)??hover));
+  if(!targeting&&!placing&&(hover?.shape===292||journal.carpet.detour&&info?.distance<=9))
+    hover=boardingTile(state,lastScene.objects,hover,!!journal.carpet.detour)??hover;
+  if(!targeting&&!placing&&hover?.shape===718)
+    hover=pedestalRing(state,hover,lastScene.objects,view.canApproach)??hover;
+  if(!targeting&&!placing&&!state.combat&&hover)
+    hover=bakeryTarget(hover,lastScene.objects);
+  const ground=state.checkGround?landingStatus(state.ship):'';
+  const table=!placing&&!targeting&&!state.combat&&!hover?.actor&&view.games.action;
+  const nextBet=gamePrompt(table,state.objects,()=>engine._u7_fp_attendant(0),state.hour,gameResult.playing(table?.game));
+  const play=tablePrompt=wager(nextBet,state,elapsed);
+  const carpetDanger=carpetWarning(state,hover)||(!ground&&state.ship?.landable&&!clearGround(state.ship)?'Poisonous ground · L to find clear ground':'');
+  const tooFar=hover?.hostile&&beyondReach(state,hover,input.has('KeyZ'));
+  const animalInReach=!targeting&&!placing&&canGreet(state,hover,view.clearTo);
+  const listening=!targeting&&!placing&&wispToCall(state,hover,who);
+  const hive=!targeting&&!placing&&hiveTarget(state,hover,view.focused)&&engine._u7_fp_party_has(769,-1,-1);
+  const cell=targeting||placing?null:atCell(state,lastScene?.objects,hover,view);
+  const audience=!targeting&&!placing&&dragonAudience(state,hover,engine);
+  const lab=!targeting&&!placing&&labAtTarget();
+  const tower=!targeting&&!placing&&towerPrompt();
+  const pouring=!targeting&&!placing&&!state.combat&&caineDevice(hover)&&engine._u7_fp_flag(0x1d0)&&mixingFormula(lastScene.objects);
+  const rite=!targeting&&!placing&&riteAtTarget();
+  const socket=!targeting&&!placing&&offeringAtTarget();
+  const awaken=hover?.npc===150&&hover.asleep&&!state.combat&&engine._u7_fp_party_has(340,4,-1);
+  const carried=socket&&!socket.filled&&engine._u7_fp_party_has(socket.shape,socket.frame,-1);
+  const gateway=!placing&&!state.combat&&blackGateState(hover,lastScene);
+  const hasWand=gateway==='open'&&engine._u7_fp_party_has(771,-1,-1);
+  const winch=!state.combat&&bridgeAction(hover,lastScene.objects);
+  const deck=!state.combat&&deckHint(hover,lastScene.objects);
+  const keyReady=!state.combat&&hover?.matchingKey;
+  if(hover?.magicLock&&hover.door&&!targeting&&!placing&&!state.combat&&!state.ship&&!view.focused){
+    if(lockSurvey!==lastWorld||lockId!==hover.id||!lockPrompt){
+      lockSurvey=lastWorld;lockId=hover.id;
+      lockPrompt=unlockPrompt(hover,lastScene.objects,spellStatus(engine,unlockMagic));
+    }
+  }else lockPrompt=null;
+  const hop=!targeting&&!placing&&loftHop(state,lastScene?.objects,view.yaw);
+  const spikes=!targeting&&!placing&&(!hover||hover.shape===756)&&
+    spikeJump(state,lastScene?.spikes,view.yaw,engine._u7_fp_footing);
+  const boatman=!state.combat&&!targeting&&!placing&&ferryman(hover);
+  if(boatman&&!engine._u7_fp_flag(0x1b3)){
+    if(seanceSurvey!==lastWorld||!boardingHint){
+      seanceSurvey=lastWorld;
+      boardingHint=seancePrompt(spellStatus(engine,38));
+    }
+  }else boardingHint='';
+  const spirit=hover?.name==='ghost'&&isContact(hover,who)&&dest?.name;
+  const label=[cell?.prisoner.id,hover?.id,hover?.name,spirit,winch,(hover?.door||courageLever(hover))&&hover.frame,hover?.quality,hover?.schedule,hover?.asleep,hover?.z,hover?.theft,hover?.locked,hover?.magicLock,keyReady,hover?.pickable,hover?.party,hover?.hostile,state.combat,targeting,readingSign,view.focused,view.screened,hover?.obstructed,tooFar,
+    inspection,deck,hop,animalInReach,socket?.filled,socket?.occupied?.id,socket?.hint,carried,gateway,hasWand,usingWand,lab?.count,lab?.wrong,rite?.label,rite?.hint,audience,listening?.id,hive,hover?.fleeing,placing?.item.id,hover?.result,view.support?.id,view.blocker?.id,hover?.x,hover?.y,boardingHint,lockPrompt?.hint,
+    spikes,pouring,awaken,rite?.result?.id,tower?.label,tower?.hint,state.ship?.id,state.ship?.blocked,state.ship?.landable,state.boarding,carpetDanger,view.deckView,autoWalk,!!flightRoute,flightRoute?.local,!!dest,state.wizardEye,aimedSpell,view.gateAhead,orb,gate?.bearing,gateRoute?.index,orb&&state.hp<=3,greeting?.follow].join();
+  const prompt=label+ground+(play?.label||'');
+  if(prompt===lastTarget)return;
+  lastTarget=prompt;
+  const box=$('target');box.replaceChildren();
+  box.classList.toggle('enclosedPrism',hover?.shape===968&&hover.frame===1&&!targeting&&!placing&&!state.combat);
+  box.classList.toggle('gameTable',!!play);
+  box.classList.toggle('signPrompt',!!hover?.sign&&!targeting&&!state.combat);
+  box.classList.toggle('readingSign',!!readingSign);
+  box.classList.toggle('placing',!!placing||orb);
+  const sailing=!!state.ship&&!targeting;
+  box.classList.toggle('sailing',sailing);
+  $('reticle').hidden=sailing||!!state.wizardEye;
+  if(state.wizardEye) {
+    const viewer=fireVision(state)?'Castle of Fire':state.map===0&&state.x===2892&&state.y===1420?'Orrery viewer':'Crystal ball';
+    box.textContent=state.vision?viewer+'  ·  Drag to look  ·  Hold Z to zoom  ·  E to return':
+      'Wizard Eye  ·  WASD to move  ·  Esc to return';
+    return;
+  }
+  if(sailing) {
+    const flying=state.ship.carpet;
+    if(flying&&state.boarding){
+      box.textContent=state.ship.descending?'Landing…':'Taking flight…';
+      return;
+    }
+    const cruise=flying?'Auto-fly':'Auto-sail';
+    const camera=flying?view.deckView?'Chase view':'Seat view':view.deckView?'Ship view':'Deck view';
+    const controls=ground?(flightRoute?[[flightRoute.local?'L':'P','Stop']]:[['WASD','Steer']]):
+      flightRoute?[[flightRoute.local?'L':'P','Stop'],['Shift','Speed'],['V',camera]]:
+      flying?[['WASD','Steer'],['Q',autoWalk?'Stop':cruise],['V',camera]]:
+      [['W','Steer'],['ASD','Maneuver'],['Q',autoWalk?'Stop':cruise],['V',camera]];
+    if(flying)controls.push(['Space',ground?'Release to return':'Look down']);
+    if(ground){
+      const status=document.createElement('strong');
+      status.textContent=ground;
+      box.append(status,document.createElement('br'));
+    }
+    if(!flightRoute){
+      if(flying&&dest&&!ground)controls.push(['P','Fly to pin']);
+      controls.push(flying&&!state.ship.landable?['L','Find ground']:['E',flying?'Land':'Furl sails']);
+    }
+    for(const [code,action] of controls) {
+      const key=document.createElement('kbd');key.textContent=code;
+      const group=document.createElement('span');
+      group.append(key,' '+action);
+      box.append(group);
+    }
+    if(carpetDanger){
+      const warning=document.createElement('em');
+      warning.textContent=carpetDanger;
+      box.append(document.createElement('br'),warning);
+    }
+    return;
+  }
+  if(placing) {
+    const title=document.createElement('strong');
+    title.textContent=relicName(placing.item).replace(/^./,c=>c.toUpperCase());
+    box.append(title);
+    if(placing.item.theft) {
+      const warning=document.createElement('em');
+      warning.textContent=' · Theft risk';
+      box.append(warning);
+    }
+    const top=view.support,blocker=view.blocker;
+    if(hover&&top&&top.h>0&&top.name&&!/floor|stairs|dais/i.test(top.name)) {
+      const row=document.createElement('small');
+      row.textContent=top.name;
+      if(top.w>1&&top.d>1) {
+        const dx=hover.x-top.x+(top.w-1)/2,dy=hover.y-top.y+(top.d-1)/2;
+        const area=(dy<0?'north':dy>0?'south':'')+(dx<0?'west':dx>0?'east':'');
+        row.textContent+=' · '+(area||'center');
+      }
+      const edge=loftPlacement(placing.item,top,hover);
+      if(top.w>1||top.d>1)row.textContent+=' · '+(edge||'Scroll to adjust');
+      box.append(row);
+    }
+    const desc=document.createElement('div');
+    if(hover?.result===1) {
+      const e=document.createElement('kbd');e.textContent='E';
+      desc.append(e,' or click to place');
+    } else {
+      const hint=document.createElement(hover?'em':'span');
+      hint.textContent=hover?(errors[-hover.result]||errors[5]).replace(/\.$/,''):
+        blocker?'Step to the side of '+(blocker.name||'this person'):'Aim at a nearby surface';
+      desc.append(hint);
+    }
+    const esc=document.createElement('kbd');esc.textContent='Esc';
+    desc.append(' · ',esc,' Cancel');
+    box.append(desc);
+    return;
+  }
+  if(targeting) {
+    if(orb)return orbPrompt(box,gate,state.hp,gateRoute);
+    if(usingWand&&gateway==='open'){
+      const use=document.createElement('kbd'),cancel=document.createElement('kbd');
+      use.textContent='E';cancel.textContent='Esc';
+      box.append(use,' Destroy the Black Gate · ',cancel,' Cancel');
+      return;
+    }
+    if(aimedSpell>=0)box.append(spells[aimedSpell][0],document.createElement('br'));
+    for(const [code,description] of [['E',hover?relicName(hover):'Choose target'],['R','Self'],['I','Item'],['Esc','Cancel']]){
+      const k=document.createElement('kbd');k.textContent=code;
+      box.append(k,' '+description+'  ');
+    }
+    return;
+  }
+  if(play){
+    if(play.kind!=='hint'){
+      const key=document.createElement('kbd');key.textContent='E';box.append(key,' ');
+    }
+    box.append(play.label);
+    return;
+  }
+  if(gateway){
+    if(gateway!=='open'){box.textContent='The Black Gate · Protected';return;}
+    if(hasWand){
+      const key=document.createElement('kbd');key.textContent='E';
+      box.append(key,' Ready Rudyom’s Wand',document.createElement('br'));
+    }
+    box.append('Walk through to leave Britannia');
+    return;
+  }
+  if(cell){
+    const talk=document.createElement('kbd'),gate=document.createElement('kbd');
+    talk.textContent='E';gate.textContent='R';
+    box.append(talk,' Talk through bars · '+(journal.prisonRoute?'Weston':relicName(cell.prisoner)),document.createElement('br'),
+      gate,cell.gate.matchingKey?' Unlock door':' Try locked door');
+    return;
+  }
+  if(listening&&carriedWhistle()){
+    const key=document.createElement('kbd');key.textContent='E';
+    box.append(key,' Call Wisp · Use whistle');
+    return;
+  }
+  if(tower){
+    const key=document.createElement('kbd');key.textContent='E';
+    if(tower.key==='E'){
+      box.append(key,' '+tower.label);
+      if(hover?.shape===748)box.append(document.createElement('br'),'Well of Souls');
+    }else{
+      box.append(key,greeting?.follow?' Follow and talk to Rowena':' Talk to '+(who===144?'Rowena':relicName(hover)),document.createElement('br'));
+      if(tower.hint)box.append(tower.hint);
+      else{
+        const play=document.createElement('kbd');play.textContent='R';
+        box.append(play,' '+tower.label);
+      }
+    }
+    return;
+  }
+  if(hop){
+    const key=document.createElement('kbd');key.textContent='Space';
+    box.append(key,' '+hop);
+    if(hover)box.append(document.createElement('br'));
+  }
+  if(greeting?.follow){
+    const key=document.createElement('kbd');key.textContent='E';
+    box.append(key,' Follow and talk to '+greeting.follow);
+    return;
+  }
+  if(spikes){
+    box.textContent='Caltrops · Running jump';
+    box.append(document.createElement('br'));
+    for(const key of ['Shift','W','Space']){
+      const k=document.createElement('kbd');k.textContent=key;
+      box.append(k);
+    }
+    return;
+  }
+  if(!hover){
+    if(view.gateAhead)box.textContent='Walk through the moongate';
+    return;
+  }
+  function smokeHint(){
+    if(!hive||!carriedSmoke())return;
+    const use=document.createElement('kbd');use.textContent='U';
+    box.append(document.createElement('br'),use,' Use smoke');
+  }
+  if(fieldWarning(hover)){
+    box.textContent=fieldWarning(hover);
+    return;
+  }
+  if(hover.party&&state.combat){
+    const key=document.createElement('kbd');key.textContent='R';
+    box.append(key,' Inventory · '+hover.name);
+    return;
+  }
+  if(audience){
+    const key=document.createElement('kbd');key.textContent='E';
+    box.append(key,' Speak to Arcadion',document.createElement('br'),hover.name);
+    return;
+  }
+  if(hover.actor&&!hover.party&&(hover.hostile||state.combat)){
+    const key=document.createElement('kbd');
+    if(hover.hostile&&state.combat){
+      key.textContent='Y';
+      box.append(key,view.focused?' Unlock · ':' Lock on · ',relicName(hover));
+      const hint=tooFar&&view.focused&&!state.ranged?'Move closer · W':
+        view.screened?'Ally in the way · Sidestep':hover.obstructed?'Obstructed · Sidestep':tooFar?'Move closer':
+        hover.shape===381&&hover.npc===149&&!state.ranged&&state.difficulty===1?'Hold X to strike through the scales':
+        hover.shape===529&&!state.ranged&&state.difficulty<2?'Hold X for a heavy strike to prevent splitting':'';
+      if(hint)box.append(document.createElement('br'),hint+(view.focused&&hover.obstructed?' or U to switch':''));
+    }else{
+      key.textContent=hover.hostile?'Click':'C';
+      box.append(key,hover.hostile?' Strike ':greetingAnimal(hover)?' Leave combat to greet ':' Leave combat to talk to ',relicName(hover));
+      if(hover.hostile){
+        const lock=document.createElement('kbd');
+        lock.textContent='Y';
+        box.append('  ',lock,' Lock on');
+      }else if(hover.hp>0&&!hover.body){
+        const attack=document.createElement('kbd');
+        attack.textContent=$('neutralAttack').textContent;
+        box.append(document.createElement('br'),attack,' Attack');
+      }
+    }
+    if(hover.fleeing)box.append(document.createElement('br'),'Fleeing');
+    else smokeHint();
+    return;
+  }
+  if(hover.asleep&&!state.combat){
+    if(hover.npc===150) {
+      box.textContent='Mage · Enchanted sleep';
+      if(awaken){
+        const key=document.createElement('kbd');key.textContent='U';
+        box.append(document.createElement('br'),key,' Use potion of awakening');
+      }
+      return;
+    }
+    const key=document.createElement('kbd');key.textContent='K';
+    box.append(relicName(hover)+' · Asleep',document.createElement('br'),key,' Wait');
+    if(hover.party){
+      const pack=document.createElement('kbd');pack.textContent='R';
+      box.append('  ',pack,' Inventory');
+    }
+    return;
+  }
+  if(hover.shape===233&&!state.combat) {
+    box.textContent='Step onto the platform';
+    return;
+  }
+  if(hover.sign&&!state.combat) {
+    const {kind,text,crossing}=hover.sign;
+    const noun=crossing?.length>1?'Street signs':kind;
+    const badge=document.createElement('kbd');badge.textContent='E';
+    const offer=()=>{
+      if(!penumbraPlaque(hover))return;
+      const r=document.createElement('kbd');r.textContent='R';
+      box.append('  ',r,' Place an item');
+    };
+    if(!readingSign) {
+      box.append(badge,' Read '+noun.toLowerCase());
+      offer();
+      return;
+    }
+    const title=document.createElement('div');
+    title.textContent=noun;
+    box.append(title);
+    for(const line of crossing?.length?crossing:[{text}]) {
+      const row=document.createElement('p');
+      if(line.axis) {
+        const axis=document.createElement('span');
+        axis.textContent=line.axis;
+        row.append(axis);
+      }
+      row.append(line.text);
+      box.append(row);
+    }
+    box.append(badge,' Close');
+    offer();
+    return;
+  }
+  const action=interactionVerb(hover,state.combat,guardedGate(hover),lastScene?.objects);
+  if(action==='Greet'&&!animalInReach){
+    box.textContent=relicName(hover)+' · Move closer';
+    return;
+  }
+  const badge=document.createElement('kbd');badge.textContent='E';
+  if(!state.combat&&workshopVictim(hover)){
+    if(!inspection)box.append(badge,' Examine Alagner’s body');
+    else{
+      box.append('Alagner’s body',document.createElement('br'),badge,' Close');
+      if(sceneCrystal(hover,lastScene.objects)){
+        const face=document.createElement('kbd');face.textContent='R';
+        box.append('  ',face,' Look toward crystal ball');
+      }
+    }
+    return;
+  }
+  if(rite&&!rite.craft){
+    if(rite.verb)box.append(badge,' ');
+    box.append(rite.label);
+    if(rite.hint)box.append(document.createElement('br'),rite.hint);
+    return;
+  }
+  if(winch){
+    box.append(badge,' '+winch+' · Winch');
+    return;
+  }
+  if(!state.combat){
+    if(!state.map&&castleMirror(hover)){box.append(badge,' Speak to the mirror');return;}
+    const keeper=shrineFigure(hover);
+    if(keeper){box.append(badge,' Speak to the Shrine of '+keeper.name);return;}
+    if(truthShutter(hover)){box.textContent='Iron shutter · Operated by a lever';return;}
+    if(truthLever(hover)){box.append(badge,' Pull lever');return;}
+    if(courageLever(hover)){box.append(badge,hover.frame&1?' Reset lever':' Pull lever');return;}
+  }
+  if(deck){
+    box.textContent=deck;
+    return;
+  }
+  if(hover.shape===1021&&!state.combat){
+    box.append(badge,' Speak through the time barrier');
+    return;
+  }
+  if(socket){
+    if(socket.occupied&&!socket.filled)box.append(badge,' Take '+relicName(socket.occupied));
+    else if(carried)box.append(badge,' '+(socket.hint||'Place '+socket.name.toLowerCase()));
+    else box.append(socket.name+(socket.filled?' in place':' needed'));
+    return;
+  }
+  if(pouring){
+    box.append('Distilling · Wait for the vial to fill');
+    return;
+  }
+  if(lab){
+    box.append(badge,lab.wrong?' Check bottles':lab.count===4?' Light burner':' Fit a bottle · '+lab.count+' / 4');
+    return;
+  }
+  const shipVerb=!state.combat&&shipAction(hover);
+  if(boatman){
+    box.append(badge,' Talk to the Ferryman');
+    if(boardingHint){
+      box.append(document.createElement('br'));
+      if(/^[LB] /.test(boardingHint)){
+        const cast=document.createElement('kbd');cast.textContent=boardingHint[0];
+        box.append(cast,boardingHint.slice(1));
+      }else box.append(boardingHint);
+    }
+    return;
+  }
+  if(!state.combat&&shoreHorn(hover)){
+    box.append(badge,' Blow ferry horn');
+    return;
+  }
+  if(shipVerb){
+    box.append(badge,' '+shipVerb);
+    if(carpetDanger){
+      const warning=document.createElement('em');
+      warning.textContent=carpetDanger;
+      box.append(document.createElement('br'),warning);
+    }
+    return;
+  }
+  const targetName=gateThrone(hover)?'throne':
+    spirit||golemName(hover.golemFace,engine)||relicName(hover)||'object';
+  if(inspection)box.append(targetName+' · '+inspection,document.createElement('br'),badge,' Close');
+  else if(!state.combat&&hover.shape===798&&hover.quality===1)box.append(badge,' Break seal on Batlin’s package');
+  else box.append(badge,' '+action+' '+targetName+(hover.magicLock?' · Magically locked':keyReady?' · Key in pack':hover.locked&&!/locked/i.test(hover.name)?' · Locked':'')+
+    (action==='Take'&&hover.theft?' · theft risk':''));
+  smokeHint();
+  if(rite?.result){
+    const key=document.createElement('kbd');key.textContent='R';
+    box.append(document.createElement('br'),key,' Take '+relicName(rite.result));
+  }
+  if(rite?.craft&&(!rite.result||rite.item)){
+    box.append(document.createElement('br'));
+    if(rite.item){
+      const use=document.createElement('kbd');use.textContent='U';
+      box.append(use,' ');
+    }
+    box.append(rite.label);
+  }
+  if(lockPrompt){
+    box.append(document.createElement('br'));
+    if(lockPrompt.cast){
+      const key=document.createElement('kbd');key.textContent='U';
+      box.append(key,' ');
+    }
+    box.append(lockPrompt.hint);
+  }else if(hover.pickable&&!state.combat&&!keyReady){
+    const count=engine._u7_fp_pick_count();
+    const pick=document.createElement('kbd');pick.textContent='U';
+    if(count)box.append(document.createElement('br'),pick,' Try lockpick · '+count+' left');
+    else box.append(document.createElement('br'),'No lockpicks in your pack');
+  }
+  if(hover.party&&!state.combat) {
+    const r=document.createElement('kbd');r.textContent='R';
+    box.append(document.createElement('br'),r,' Inventory');
+  } else if(hover.movable&&!hover.party) {
+    const take=document.createElement(hover.theft?'em':'span');
+    if(action!=='Take') {
+      const r=document.createElement('kbd');r.textContent='R';
+      take.append(r,hover.shape===730?' Pick up  ':' Take  ');
+    }
+    const g=document.createElement('kbd');g.textContent='G';
+    take.append(g,' Move');
+    if(hover.theft&&action!=='Take')take.append(' · theft risk');
+    box.append(document.createElement('br'),take);
+  }
+}
+let revision;
+function sample(now) {
+  const light=stateFromEngine(0);
+  if(elapsed-castAt>1)castId=-1;
+  if(state?.wizardEye!==light.wizardEye){release();refresh=1;}
+  if(placing&&(!light.ready||light.locked||light.loot||light.gump||light.map!==state?.map))cancelPlacement();
+  if(!light.ready)placementPending=null;
+  if(!light.ready){if(opening)stopAdvance(true);state=null;lastScene=null;jumping=saveWhenReady=false;return;}
+  nameTrialDragon(light,engine);
+  presentCastleMage(light,engine);
+  const restored=revision!==light.revision;
+  if(restored||light.recovery)atlasAfterMap=false;
+  if(restored||light.combat||light.locked)enteringCombatUntil=0;
+  light.recovery=recoveryStage(light,restored?null:state?.recovery);
+  if(light.recovery&&!state?.recovery){
+    saveWhenReady=openAfterCheckpoint=false;
+    hasRecovery=light.recovery==='down'&&saves.entries().length>0;
+    freeMouse();
+    cancelPlacement();
+  }
+  if(restored){
+    stopQuake();
+    arriving=false;
+    directSpell=null;
+    clothWork=null;
+    pumping=workFocus=null;
+    cagePending=null;
+    quickPending=null;
+    confirmSpell=null;
+    shortcuts.restore(saves.shortcuts());
+    carpetUse=crossing=null;
+    walker.reset();
+    journal.reset();
+    atlas.resetSurvey();
+    if(revision!=null){
+      release();cancelPlacement();stopAdvance(true);
+      openingLines.clear();
+      dialogue.voice?.stop();
+      clearTimeout(barkTimer);clearTimeout(arrivalTimer);
+      dialogue.bark=false;$('bark').textContent='';$('place').hidden=true;
+      hover=take=placementPending=plaquePose=state=lastScene=null;
+      aimedSpell=castId=-1;tryingLock=saveWhenReady=intro=usingOrb=usingWand=false;
+      picksBefore=undefined;
+      clearLockFeedback();
+      readingSign=inspecting=0;lastTarget=aimName=region='';
+      updateCombat(light,view.yaw,true);
+      view.reset();
+    }
+    revision=light.revision;
+  }
+  journal.carpet.observe(light);
+  jumping=!!light.jump;
+  const passage=!light.recovery&&!state?.recovery&&(caveCrossing(state,light)||storeCrossing(state,light));
+  if(passage){
+    if(walker?.running)release();
+    if(!reducedMotion.matches)
+      document.querySelector('.vignette').animate([
+        {backgroundColor:'#06152cc9',boxShadow:'inset 0 0 14vh #68c5fc70'},
+        {backgroundColor:'transparent',boxShadow:'inset 0 0 14vh transparent'}
+      ],{duration:520,easing:'ease-out'});
+    if(passage==='repelled')notice('The Sphere’s moongate sent you back');
+    else if(!$('notice').textContent)notice('You’ve been teleported');
+  }
+  if(crossing){
+    const result=crossing(light,elapsed);
+    if(result)notice(result);
+    if(result!==null)crossing=null;
+  }
+  // During the walk to the seats the native carpet script has no
+  // active captain. Defer a quicksave without trapping a player who
+  // needs to walk away or defend the party during boarding.
+  if(carpetUse){
+    const age=elapsed-carpetUse.since;
+    if(light.ship||light.combat||age>18||age>.6&&light.hero?.schedule!==16)carpetUse=null;
+    else if(!carpetUse.seating&&light.hero?.schedule===16){
+      carpetUse.seating=true;
+      if(!saveWhenReady)notice('Boarding · Waiting for the party to take their seats');
+    }else if(age>9&&!carpetUse.retry){
+      carpetUse.retry=true;
+      notice('Still waiting for the party · Aim at the rug and press E to retry');
+    }
+  }
+  const result=company.tick(light);
+  if(result){refresh=1;notice(result);light.rested=!light.waitReason;}
+  if(light.boarding&&!state?.boarding){
+    if(light.ship?.carpet)notice(light.ship.descending?'Landing…':'Taking flight…');
+    else notice('Boarding · Waiting for the party to take their seats');
+  }
+  if(state?.boarding&&!light.boarding&&(light.ship||state.ship?.carpet))notice('');
+  const boarding=lastScene?.ship?.id!==light.ship?.id;
+  if(boarding)release();
+  if(reachedNoise(state,light)&&!engine._u7_fp_flag(5)){
+    release();
+    notice('The noise hurts · Step back or press forward again');
+  }
+  if(light.ship?.blocked&&!state?.ship?.blocked) {
+    if(autoWalk)release();
+    notice(light.ship.carpet?'Flight blocked · Change course':'Passage blocked · Change course or furl the sails');
+  }
+  const shifts=spans.update(light);
+  if(view.games.sample(light))refresh=1;
+  const payout=gameResult(light,now);
+  if(payout)notice(payout);
+  if(restored||!insideCube(light)||light.wizardEye||light.vision||light.recovery)spanCue=null;
+  if(shifts){
+    light.spanSound=shifts[0];
+    spanCue=shifts[0].distance<=16?{...shifts[0],until:elapsed+4}:null;
+    refresh=1;
+  }
+  const changed=!lastScene||boarding||lastScene.map!==light.map||lastScene.dungeon!==light.dungeon||
+    Math.max(Math.abs(lastScene.x-light.x),Math.abs(lastScene.y-light.y))>=8;
+  // The ritual removes the solid Core mid-conversation. Refresh its
+  // surroundings on the transition even while the player is locked.
+  if(state?.objects.some(o=>o.shape===990)!==light.objects.some(o=>o.shape===990))refresh=1;
+  // The forge appears in two waves while input and normal scenery
+  // polling are suspended. Show the well and anvil on the actual cast.
+  if(light.locked&&light.x===2192&&light.y===1530&&
+      state?.objects.some(o=>o.shape===991)!==light.objects.some(o=>o.shape===991))refresh=1;
+  // A brother's body and his living form occupy the same spot. Show
+  // the handoff on the tick that the original script changes the cast.
+  if(light.x>=2460&&light.x<=2512&&light.y>=1710&&light.y<=1760&&
+      state?.objects.filter(o=>o.golemFace).length!==light.objects.filter(o=>o.golemFace).length)refresh=1;
+  // Sample a committed placement before the journal compares carried
+  // objects to the room. Otherwise a mounted prism can look lost for a tick.
+  const placed=placementPending&&light.transfer===1;
+  if(Math.abs(light.x-2728)<13&&Math.abs(light.y-1393)<13&&
+      state?.objects.find(penumbraPlaque)?.quality!==light.objects.find(penumbraPlaque)?.quality)refresh=1;
+  // The initial transfer and its delayed reaction can be several ticks
+  // apart. A failed guess never opens a tablet.
+  if(plaquePose){
+    if(light.locked||waiting)plaquePose.until=elapsed+1;
+    if(elapsed>plaquePose.until||light.x!==plaquePose.x||light.y!==plaquePose.y)plaquePose=null;
+  }
+  // Only the detailed snapshot includes the five stages of the
+  // storeroom shutter. Sample briefly while its switch is moving.
+  if(now<shutterUntil&&now-lastWorld>150)refresh=1;
+  // Products appear at the end of a scripted walk. Refresh the floor
+  // when control returns, even if the player hasn't moved the camera.
+  if(clothWork&&!clothWork.result){
+    if(light.locked)clothWork.until=elapsed+2;
+    else if(state?.locked||now-lastWorld>650)refresh=1;
+  }
+  // The normal world poll can miss every intermediate fill level.
+  if(!changed&&Math.abs(light.x-296)<16&&Math.abs(light.y-1480)<16&&now-lastWorld>130&&
+      engine._u7_fp_flag(0x1d0)&&mixingFormula(lastScene.objects))refresh=1;
+  if(changed||placed||view.mechanismsChanged(light.objects)||refresh&&now>=refresh||(!light.locked&&now-lastWorld>2400)){
+    lastScene=stateFromEngine(2);
+    lastScene.cells=engine.fpGround;
+    lastScene.spikes=lastScene.objects.filter(o=>o.shape===756&&!o.actor);
+    for(const o of lastScene.objects)if(o.shape===949&&winchSelected(o,engine._u7_fp_flag))o.engaged=1;
+    view.rebuild(lastScene,shifts,elapsed);
+    // A crystal ball shows a scene stored elsewhere on the map. The
+    // party hasn't explored that area or learned a route through it.
+    if(!lastScene.vision){
+      walker.survey(lastScene.objects);
+      atlas.survey(lastScene);
+    }
+    lastWorld=now;refresh=0;
+  }
+  if(clothWork){
+    const {on,existing,result,until}=clothWork;
+    if(changed||light.combat||light.recovery||!light.objects.some(o=>o.id===on.id))clothWork=null;
+    else{
+      const made=textileOutput(on,lastScene.objects,existing);
+      if(result&&made?.id!==result.id)clothWork=null;
+      else if(!result&&made){
+        clothWork.result=made;
+        clothWork.until=elapsed+15;
+        notice('Ready · '+relicName(made)+' · R to take');
+      }else if(elapsed>until){
+        if(!result&&!waiting&&!inventory)notice('Check the work area and try again when it’s clear.');
+        clothWork=null;
+      }
+    }
+  }
+  if(light.dungeon)journal.caves.walk(light);
+  if(restored)view.restorePose(saves.pose(),light);
+  // An in-game restart can bring back the arrival without reloading the
+  // page. Re-arm clicks for that world, even if the renderer is ready.
+  if(restored){
+    firstTime=elapsed;
+    unlockedAt=0;
+    intro=!!light.locked&&light.x===1079&&light.y===2214&&light.day===0;
+    opening=intro&&!engine.fpAnswers.length;
+    $('skip').hidden=!opening;
+    $('place').hidden=!intro;
+    if(opening)freeMouse();
+  }
+  if(!ready){
+    ready=true;
+    $('title').hidden=true;$('hud').hidden=false;
+    engine.canvas.focus({preventScroll:true});
+  }
+  if(!light.locked||dialogue.active)intro=false;
+  // The script briefly returns control before the mayor arrives.
+  if(opening) {
+    if(light.locked||waiting)unlockedAt=0;
+    else if(!unlockedAt)unlockedAt=now;
+    else if(now-unlockedAt>10000)stopAdvance(true);
+  }
+  if(arriving&&!light.locked&&!opening&&!dialogue.active){light.arrival=true;arriving=false;}
+  const stepped=state&&(state.x!==light.x||state.y!==light.y);
+  if(stepped)lastStep=elapsed;
+  if(light.sprintLimited&&(!light.combat||light.winded)&&!state?.sprintLimited&&!light.locked&&!$('notice').textContent)
+    notice(light.winded?windedNotice:sprintNotice);
+  if(state&&!state.locked&&light.locked){
+    const held=crossingDragonDoor(state,light)&&engine._u7_fp_flag(0x2ef)?
+      [...input].filter(k=>/^(Key[WASD]|ShiftLeft|ShiftRight)$/.test(k)):[];
+    release();
+    // control() stays suspended until the engine releases the party.
+    // A keyup during the scripted walk still cancels that direction.
+    for(const k of held)input.add(k);
+  }
+  if(!light.map&&Math.abs(light.x-169)<=10&&Math.abs(light.y-1365)<=10){
+    light.wellReleased=!!engine._u7_fp_flag(0x1a3);
+    light.releaseScene=!restored&&light.wellReleased&&(state?.wellReleased===false||state?.releaseScene);
+    if(light.releaseScene&&!light.locked&&!dialogue.active){
+      light.releaseScene=false;
+      if(!dialogue.lookAround)focusExhibit({name:'Well of Souls',x:167,y:1367});
+      view.freeSouls(elapsed);
+      refresh=1;
+    }
+  }
+  state=light;
+  if(!light.locked&&!light.dialog&&!light.gump&&!opening&&!waiting)
+    journal.update(now,light.combat||light.loot,!!(stepped&&walker?.running&&journal.castleRoute));
+  // Horance's script changes his identity and name but retains shape
+  // 519 for later usecode. Only the rendered character should change.
+  const horance=light.objects.find(o=>o.npc===141&&o.shape===519);
+  if(horance)horance.liberated=!!engine._u7_fp_flag(0x1aa);
+  if(dialogue.active&&(dialogue.face===142||dialogue.face===144))light.reunited=!!engine._u7_fp_flag(0x1a6);
+  if(cagePending){
+    const {well,until}=cagePending;
+    if(elapsed>until||light.transfer<0||light.map)cagePending=null;
+    else if(well?engine._u7_fp_party_has(747,0,-1):engine._u7_fp_flag(0x1af)){
+      // An accepted click alone does not mean that the script succeeded.
+      cagePending=null;
+      view.soulCage(well,elapsed);
+      if(well)notice('Soul Cage empowered');
+    }
+  }
+  view.updatePeople(light);
+  if(pendingFocus){
+    if(!canFight()||elapsed>pendingFocus.until||input.has('KeyZ'))pendingFocus=null;
+    else if(light.combat){
+      view.focus(light,null,pendingFocus.id);
+      pendingFocus=null;
+    }
+  }
+  if(placementPending&&light.transfer) {
+    notice(light.transfer===1?(placementPending.wager||'Placed · '+relicName(placementPending)):errors[-light.transfer]||errors[5]);
+    placementPending=null;
+    if(!placed)refresh=1;
+  }
+  if(take&&Math.abs(light.take)===take.id) {
+    if(light.take>0)notice('Taken · '+relicName(take));
+    else if(light.takeExcess>0)notice('Too heavy · Free '+weight(light.takeExcess)+' st in inventory (I)');
+    else notice(errors[-light.transfer]||'Unable to take it.');
+    take=null;refresh=1;
+  }
+  if(tryingLock&&light.keyResult) {
+    tryingLock=false;lastTarget='';
+    notice(keyMessages[light.keyResult]);refresh=1;
+    if(picksBefore!=null){
+      const outcome=pickOutcome(light.keyResult,picksBefore,engine._u7_fp_pick_count());
+      picksBefore=undefined;
+      if(outcome){
+        $('notice').dataset.picks=outcome.detail;
+        matchNotice();
+        view.lockFeedback.show(outcome,elapsed);
+      }
+    }
+  }
+  if(quickPending&&light.transfer){
+    if(quickPending.ritual)refresh=1;
+    const {verb,name}=quickPending;
+    quickPending=null;
+    if(light.transfer<0)notice(errors[-light.transfer]||errors[1]);
+    else if(verb==='fitParty'){
+      refresh=1;
+      notice(helmetReport(light.companions));
+    }
+    else if(verb!=='use')notice((verb==='eat'?'Ate':completed[verb])+' · '+name);
+    shortcuts.invalidate();
+  }
+  if(light.transfer){tryingLock=usingOrb=usingWand=false;picksBefore=undefined;}
+  // The 3D answer field still uses Exult's modal slider event loop.
+  // Keep that backing panel off screen and focus on the number field.
+  const needsNative=!light.vision&&!targeting&&!dialogue.active&&!numbers.open&&!!(light.gump||waiting);
+  if(inventory&&(needsNative||targeting||dialogue.active))closePack();
+  else if(inventoryAction&&light.transfer) {
+    engine._u7_web_pause(1);paused=true;
+    const result=light.transfer;
+    const message=inventoryAction==='fitParty'&&result>0?helmetReport(light.companions):
+      result===1?completed[inventoryAction]:result===2?'Some items could not be taken.':errors[-result];
+    inventoryAction='';
+    inventory.refresh(message);
+    if(!inventory) {state.loot=0;notice(message);}
+    refresh=1;
+  }
+  $('back3d').hidden=!!needsNative;
+  $('nativeHint').textContent=needsNative?'Close the game window or finish the selection to return.':'Double-click to use · Right-drag to walk';
+  setNative(!!(classic||needsNative));
+  panels.update(light,needsNative,classic);
+  // Wait for the map script to release its click loop before pausing the
+  // simulation for the atlas. A click must never reach both charts.
+  if(atlasAfterMap&&!waiting&&!light.locked){
+    atlasAfterMap=false;
+    if(!light.gump&&!light.loot&&!light.spellbook)openAtlas();
+  }
+  if(light.loot&&!inventory)openPack();
+  if(light.spellbook&&!paused&&!native&&!waiting&&!inventory)showSpells(light.spellbook);
+  // A rejected F5 belongs to the conversation, not the next playable
+  // frame where the arrival autosave may already have succeeded.
+  if($('notice').textContent===saveBlocked&&canSave())notice('');
+}
+function frame(now) {
+  if(!playing||engine.u7Exited)return;
+  try {
+    const dt=Math.max(0,Math.min(.15,(now-lastTick)*.001));
+    lastTick=now;
+    if(!paused&&!reading()) {
+      elapsed+=dt;
+      const entering=!ready;
+      if(jumping||now-lastRead>35||!state){lastRead=now;sample(now);}
+      if(state&&!native&&!paused&&!inventory) {
+        control(dt);
+        followStation(dt);
+        if(canFight())fight.update(state,view.yaw,hover);
+        else fight.cancel();
+        // Both the soundscape and the renderer need the same weather,
+        // even while spell targeting uses its own unlocked view.
+        state.sky=climate(state,elapsed,reducedMotion.matches);
+        state.rain=state.sky.rain;
+        state.wetness=state.sky.wetness;
+        if(quake){
+          quake.age=elapsed-quake.start;
+          // Hold the wide shot until the script resumes, even at low FPS.
+          if(quake.age>=quake.seconds&&(!quake.opening||!opening||quake.age>8))quake=null;
+        }
+        state.quake=quake;
+        state.opening=opening;
+        state.checkGround=!!state.ship?.carpet&&!state.boarding&&!state.locked&&input.has('Space');
+        state.flightOffset=flightRoute?routeStep?.offset:undefined;
+        hover=view.render(targeting?{...state,locked:false,targeting:true}:state,elapsed,dt,dialogue,intro?Math.max(.001,elapsed-firstTime):0,input.has('KeyZ'),fight.charge,routeStep?.steps,journal.caveLeg);
+        if(entering)engine.fpMusic.ready();
+        const mode=view.shoulder?'third':view.thirdPerson?'close':'first';
+        if(canvas.dataset.view!==mode)canvas.dataset.view=mode;
+        hud();
+        if(pumping)workBellows();
+        // Capture the first frame on land or aboard the ship, after
+        // installing the new camera and finishing any pending action.
+        if(saveWhenReady&&canSave()&&!saves.busy&&!state.spellPending){
+          saveWhenReady=false;
+          quickSave();
+        }else if(openAfterCheckpoint&&!saves.busy){
+          openAfterCheckpoint=false;
+          openSaves();
+        }else automaticSave();
+      }
+    }
+    if(player&&ready)mouse.update(state?.ready&&!opening&&!dialogue.active&&!numbers.open&&!state.recovery&&
+      (targeting||state.wizardEye||!waiting&&!state.locked&&!state.gump&&!state.dialog));
+    if(state){
+      sound.update(state,lastScene,paused||native||reading()?0:Number($('ambience').value)/100,view.hearthSound,view.yaw,state.spanSound);
+      state.spanSound=undefined;
+    }
+    requestAnimationFrame(frame);
+  } catch(error) {
+    console.error(error);
+    engine.fail('The 3D view stopped. '+error.message);
+  }
+}
+engine.onViewReady=()=>{
+  $('loading').hidden=true;$('start').disabled=false;
+  $('start').textContent=engine.resume?'Continue adventure':'Enter Britannia';
+  $('loadGame').hidden=!saves.entries().length;
+  $('newGame').textContent=engine.resume?'New adventure':'Create character';
+  $('newGame').hidden=false;
+};
+engine.fpEnding=success=>{
+  // Stop polling before Exult tears down the map and actors. Its movie
+  // player owns all input until onGameExit has flushed the save volume.
+  playing=false;
+  stopQuake();
+  stopAdvance(true);
+  freeMouse();
+  sound?.update(null);
+  sound?.voice?.stop();
+  $('hud').hidden=true;
+  $('title').hidden=true;
+  $('native').className='open ending';
+  engine.canvas.setAttribute('aria-label',success?'Victory sequence':'Departure sequence');
+  engine.canvas.focus({preventScroll:true});
+};
+if(engine.play)engine.onViewReady();
+$('start').onclick=()=>{
+  if(!engine.play||playing)return;
+  // WebView2 needs a user gesture for the first lock. Loading the world
+  // can outlast that gesture, so request it on the title click itself.
+  if(player)mouse.start();
+  try {
+    const scripts=engine.FS.readFile('/blackgate/static/usecode');
+    installUsecodeFixes(engine.FS,scripts);
+    const signs=readInscriptions(scripts);
+    spellWords=incantations(scripts);
+    const surface=terrainReader(engine.FS);
+    view=createView(canvas,surface,signs,doorSwing,engine.FS);
+    view.resolution($('resolution').value);
+    $('difficulty').onchange();
+    walker=walkingRoute(createRoads(surface,engine.FS),(x,y,z)=>engine._u7_fp_footing(x,y,z),
+      (from,to)=>view.canApproach(from,to,state?.dungeon||to.toward?null:journal.contact),view.clearTo,journal.caves);
+    view.setFov(Number($('fov').value));
+    atlas=createAtlas(engine.FS,signs,journal.manualMark,walker,followRoute,noRoute,journal.caves,journal.carpet,carpetCrossing);
+    journal.connect(atlas);
+    sound=createAmbience();
+    dialogue.voice=sound.voice;
+  }
+  catch(error){mouse.stop();engine.fail('The 3D view needs WebGL 2. Enable graphics acceleration and reload. '+error.message);return;}
+  $('start').disabled=true;$('start').textContent='Entering Britannia…';
+  playing=true;
+  engine.play();
+  lastTick=performance.now();requestAnimationFrame(frame);
+};

@@ -1,0 +1,20 @@
+*.js text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+*.json text eol=lf
+*.tsv text eol=lf
+*.wasm binary
+*.base binary
+*.bin binary
+*.glb binary
+*.mp3 binary
+*.ogg binary
+*.wav binary
+*.webp binary
+*.jpg binary
+*.png binary
+*.hdr binary
+*.ico binary
+*.exe binary
+*.dll binary
+
