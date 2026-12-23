@@ -47,7 +47,7 @@ import {denFellowship} from './arch-den-fellowship.js'
 import {codexProp} from './arch-codex.js'
 import {guardianHallProp} from './arch-guardian-hall.js'
 import {truthProp} from './arch-truth.js'
-import {courageProp} from './arch-courage.js'
+import {courageProp,giantBones} from './arch-courage.js'
 import {mirrorProp} from './arch-mirror.js'
 import {westernStudyProp} from './arch-western-study.js'
 import {museumProp} from './arch-museum.js'
@@ -428,6 +428,10 @@ function stableContact(b,o,placement) {
   }
 }
 
+// A lily pad sprite covers seven tiles in each direction but has no
+// height. Leave the water exposed and keep it out of the pick list.
+export const lilyPads=o=>o.shape===611&&!o.actor&&!o.h
+
 export function planArchitecture(objects, state) {
   const b = construction(state), tiles = [], figures = [], stains = [], chimneys = [], lights = [], mills = [], signs = [], crops = []
   const carpets = buildCarpets(b,objects)
@@ -495,6 +499,7 @@ export function planArchitecture(objects, state) {
       ambrosiaPass(b,o)
     }
     if (o.actor || s<150 || s===275 || s===200 || s===607 || s===961 || s===198 || s===440) continue
+    if (lilyPads(o)) continue
     if (carpets?.has(o)||hangings?.has(o)||houses?.has(o)) continue
     if(!state?.map&&x>=255&&x<=260&&y>=403&&y<=413)
       treatmentRoom(b,o,bedding.get(bedKey(o,1)))
@@ -502,6 +507,12 @@ export function planArchitecture(objects, state) {
     const w = Math.max(o.w,o.d), d = Math.min(o.w,o.d), h = o.h*.5
     const plinth=harpiePlinth(o)
     const cx = plinth?1831.5:x-(o.w-1)*.5, cz = plinth?2541.5:y-(o.d-1)*.5
+    if (s===418) {
+      // The spine runs along local Z, unlike the usual long axis of a prop.
+      b.origin(cx,z*.5,cz,o.w>o.d?half:0)
+      giantBones(b,f&31)
+      continue
+    }
     if (s===423 || s===302) {
       b.origin(cx,z*.5,cz)
       crops.push([s,f,cx,z*.5,cz,b.near])

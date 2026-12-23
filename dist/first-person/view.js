@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {buildArchitecture,streamArchitecture,addGeometry} from './architecture.js';
+import {lilyPads} from './arch-layout.js';
 import {buildFerryman} from './ferryman.js';
 import {createDoors} from './door-view.js';
 import {mechanism,storePanels} from './store-panels.js';
@@ -239,7 +240,7 @@ function targetBox(o,objects) {
 function targets(objects) {
   const result=[];
   for(const o of objects) {
-    if(blankBody(o))continue;
+    if(blankBody(o)||lilyPads(o))continue;
     if(exchangeRug(o)||lightPatch(o))continue;
     if(exchangeFloor(o)){
       if(objects.some(exchangeCrystal))result.push({o,active:true,box:new T.Box3().setFromCenterAndSize(

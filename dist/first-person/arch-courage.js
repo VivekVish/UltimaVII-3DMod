@@ -210,9 +210,13 @@ function hallColumn(b,lights,side,portal){
   }
 }
 
-// Shape 418 is one long fossil in five consecutive six-tile sections.
-// Its narrow end points north. Keep the floor clear along either flank,
-// including the narrow route past the monolith and the two sconces.
+// Shape 418 uses the same fossil sections in Courage and in the swamp
+// south of Paws. Frames 0–2 are skulls, 3–6 taper towards the tail.
+export function giantBones(b,frame){
+  if(frame<=2)skull(b)
+  else vertebrae(b,frame-3)
+}
+
 function skull(b){
   b.shade(0,0,0,4.76,7.43)
   b.ball(marble,ash,0,.474,-1.875,.881,.854,2.45)
@@ -579,12 +583,6 @@ export function courageProp(b,o,lights){
     b.origin(2307.5,0,1486)
     // This wall is still handled by the regular wall builder.
     return false
-  }else if(s===418&&x===2344&&[6,5,4,3,1][(y-1583)/6]===f&&f!==undefined){
-    // The batch builder normally turns the longest side onto local X.
-    // The fossil follows local Z from the northern tail to the skull.
-    b.origin(x-1.5,0,y-2.5)
-    if(f===1)skull(b)
-    else vertebrae(b,f-3)
   }else if(s===188&&f===1&&x===2219&&y===1643)rug(b)
   else if(s===331&&matching(lip,o))nestStones(b,o)
   else if(s===168&&f===23){
