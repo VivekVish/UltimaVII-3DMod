@@ -191,9 +191,12 @@ const journal=createJournal(engine,{
   paper:opening=>sound.paper(opening,Number($('volume').value)),
   finish(save,selection){
     resume();
-    engine.canvas.focus({preventScroll:true});
-    if(selection)return openPack(selection.owner,selection.id);
-    if(save)quickSave();
+    canvas.focus({preventScroll:true});
+    if(selection)openPack(selection.owner,selection.id);
+    else if(save)quickSave();
+    // Request capture during the closing click/key while it still counts
+    // as a user gesture. The frame loop handles any pending save or panel.
+    updateMouse({returningFromMenu:true});
   }
 });
 const caveDial=createCaveDial($('caveDial'),journal.caves);
@@ -1682,7 +1685,7 @@ window.addEventListener('keydown',event=>{
   if(native&&code!=='Tab')return;
   event.stopImmediatePropagation();event.preventDefault();
   if(event.repeat)return;
-  if(player&&/^Key[WASD]$/.test(code))mouse.request();
+  if(/^Key[WASD]$/.test(code))mouse.request();
   if(state?.wizardEye) {
     if(state.vision){
       if(['Escape','Space','Enter','KeyE'].includes(code))engine._u7_fp_continue();
@@ -1961,6 +1964,10 @@ const mouse=mouseLook(canvas,{
   },
   release
 });
+function updateMouse(options){
+  if(ready)mouse.update(state?.ready&&!opening&&!dialogue.active&&!numbers.open&&!state.recovery&&
+    (targeting||state.wizardEye||!waiting&&!state.locked&&!state.gump&&!state.dialog),options);
+}
 // Pointer lock delivers ordinary mouse events even when no pointer events
 // are dispatched. Listen for the release outside the canvas as well.
 canvas.addEventListener('mousedown',event=>{
@@ -3047,8 +3054,7 @@ function frame(now) {
         }else automaticSave();
       }
     }
-    if(player&&ready)mouse.update(state?.ready&&!opening&&!dialogue.active&&!numbers.open&&!state.recovery&&
-      (targeting||state.wizardEye||!waiting&&!state.locked&&!state.gump&&!state.dialog));
+    updateMouse();
     if(state){
       sound.update(state,lastScene,paused||native||reading()?0:Number($('ambience').value)/100,view.hearthSound,view.yaw,state.spanSound);
       state.spanSound=undefined;

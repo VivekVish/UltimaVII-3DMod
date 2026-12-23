@@ -3,17 +3,18 @@
 // pointer movement working until an actual lock takes over.
 export function mouseLook(canvas,{enabled,turn,click,release,dragStart}) {
   const doc=canvas.ownerDocument;
-  let wanted=false,aiming=false,locked=false,drag=null,last=null,moved=false;
+  // Browser players can keep drag-only controls by never enabling mouse look.
+  // Esc in the world frees the cursor so a HUD button can be reached.
+  let mode='drag',aiming=false,locked=false,drag=null,last=null,moved=false;
   const focused=()=>!doc.hidden&&doc.hasFocus();
-  // A panel or focus change borrows the cursor. Only an explicit release
-  // (including the host intercepting Esc) cancels the player's preference.
+  // A panel or focus change borrows the cursor without changing the mode.
   function suspend() {
     aiming=false;
     last=drag=null;
     if(doc.pointerLockElement===canvas)doc.exitPointerLock();
   }
   function stop() {
-    wanted=false;
+    if(mode==='look')mode='cursor';
     suspend();
   }
   function request() {
@@ -24,14 +25,18 @@ export function mouseLook(canvas,{enabled,turn,click,release,dragStart}) {
     } catch { /* Continue with viewport coordinates. */ }
   }
   function start(event) {
-    wanted=aiming=true;
+    mode='look';
+    aiming=true;
     last=event?{x:event.clientX,y:event.clientY}:null;
     request();
   }
-  function update(inWorld) {
+  function update(inWorld,{returningFromMenu=false}={}) {
+    // A journal action may lead straight to inventory or a save. Remember
+    // the return to mouse look until the world can actually accept input.
+    if(returningFromMenu&&mode==='cursor')mode='look';
     if(!inWorld||!enabled()||!focused()){
       if(aiming)suspend();
-    }else if(wanted&&!aiming&&!locked&&!doc.pointerLockElement&&!drag)start();
+    }else if(mode==='look'&&!aiming&&!locked&&!doc.pointerLockElement&&!drag)start();
   }
   doc.addEventListener('pointerlockchange',()=>{
     const wasLocked=locked;
