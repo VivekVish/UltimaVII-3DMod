@@ -19,3 +19,35 @@ __pycache__/
 *.u7save
 /node_modules/
 
+# Local credentials and signing material
+.env
+.env.*
+!.env.example
+.envrc
+.npmrc
+.pypirc
+.netrc
+.git-credentials
+.aws/
+.ssh/
+id_rsa
+id_ed25519
+*.key
+*.pem
+*.ppk
+*.pfx
+*.p12
+*.jks
+*.keystore
+*.snk
+*.kdbx
+credentials.json
+client_secret*.json
+service-account*.json
+secrets.json
+secrets/
+
+# Keep upstream CI credentials out of future Exult imports.
+/engine/exult/.travis.yml
+/engine/exult/.travis/
+
