@@ -9,8 +9,7 @@ export function chest(b,w,d,h,coffer,o={}) {
   const {box,block,shade}=b
   const width=w*.81, depth=d*.76, height=Math.max(.5,h)
   shade(0,0,0,w*1.6,d*1.7)
-  // Generic boxes also serve as distant scenery. Only proper chests get
-  // the fitted lid, lock, carrying rings and individually pinned straps.
+  // Shipping crates lack the fitted lid, lock and carrying rings.
   if (!coffer) {
     box('wood',0x895c3d,0,height*.45,0,width,height*.9,depth)
     box('wood',edge,0,height*.91,0,width+.04,.07,depth+.04)

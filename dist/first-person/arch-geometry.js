@@ -256,8 +256,8 @@ export function construction(state) {
   function shade(x, y, z, width, depth) {
     panel('shadow',0xffffff,x,y+.022,z,width,depth,1,0,-Math.PI/2)
   }
-  function hip(color, width, depth, rise, inset) {
-    primitive(hipGeometry(width,depth,rise,inset))('shake',color,0,.18,0,1,1,1)
+  function hip(color, width, depth, rise, inset, finish='shake') {
+    primitive(hipGeometry(width,depth,rise,inset))(finish,color,0,.18,0,1,1,1)
   }
   function finish() {
     return Array.from(batches.values(), batch=>batch.buffers())

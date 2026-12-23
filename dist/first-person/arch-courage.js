@@ -135,7 +135,7 @@ function arcade(b){
 // Frames 13 and 17 are paired stone sentinels in the open court, not
 // the speaking figure in the castle. Their plinths occupy just one cell.
 let greave,cuirass,helm
-function sentinel(b){
+export function sentinel(b){
   greave??=lathe([[.079,0],[.072,.063],[.084,.181],[.107,.265],[.114,.353],[.097,.38]],12)
   cuirass??=lathe([[.216,0],[.269,.061],[.249,.147],[.205,.189],[.227,.276],
     [.299,.422],[.304,.523],[.253,.59],[.139,.652]],20)

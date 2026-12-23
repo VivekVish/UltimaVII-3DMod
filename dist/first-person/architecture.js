@@ -8,6 +8,8 @@ import { planArchitecture } from './arch-layout.js'
 import { batchGeometry, construction } from './arch-geometry.js'
 import { millPaddles } from './arch-town.js'
 import {clockHands} from './arch-sage.js'
+import {draftYaw,draftOffset} from './arch-carriages.js'
+import {createHooved} from './people-hooves.js'
 import {timeBarrier,createTimeBarrier,timeLordStatue,shrineDais,shrineSky} from './arch-shrine.js'
 import {createTimeLord} from './arch-timelord.js'
 import {addPrincipleHead} from './arch-principle-head.js'
@@ -108,6 +110,40 @@ function addLetters(group,signs) {
   }
 }
 
+// The unicorn in the hall is a carving. Bake the same animal that appears
+// in the wild once, with its mane and horn fixed in place.
+let unicornStone
+function unicornStatue(o){
+  if(!unicornStone){
+    const model=createHooved({shape:375,id:375,frame:0})
+    const skin=model.children[0],p=new THREE.Vector3()
+    model.updateMatrixWorld(true)
+    const g=new THREE.BufferGeometry(),pos=skin.geometry.attributes.position.clone()
+    const uv=new THREE.BufferAttribute(new Float32Array(pos.count*2),2)
+    const color=skin.geometry.attributes.color.clone()
+    for(let i=0;i<pos.count;i++){
+      skin.getVertexPosition(i,p).applyMatrix4(skin.matrixWorld)
+      pos.setXYZ(i,p.x,p.y,p.z)
+      uv.setXY(i,p.x+p.z,p.y)
+      const value=.46+.38*color.getY(i)
+      color.setXYZ(i,value,value*.973,value*.917)
+    }
+    g.setIndex(skin.geometry.index.clone())
+    g.setAttribute('position',pos)
+    g.setAttribute('uv',uv)
+    g.setAttribute('color',color)
+    g.computeVertexNormals()
+    unicornStone=g
+    model.userData.dispose()
+  }
+  const figure=new THREE.Mesh(unicornStone.clone(),materials().terfinStone)
+  figure.name='Unicorn statue'
+  figure.position.set(o.x-(o.w-1)*.5,o.z*.5+.201,o.y-(o.d-1)*.5)
+  figure.rotation.y=o.frame&32?.53:-1.04
+  figure.castShadow=figure.receiveShadow=true
+  return figure
+}
+
 function assemble({batches,figures,lights,daylight,stains,chimneys,mills,signs,crops},objects,state) {
   const group = new THREE.Group()
   group.name = 'Exult buildings and furnishings'
@@ -139,6 +175,7 @@ function assemble({batches,figures,lights,daylight,stains,chimneys,mills,signs,c
     if(falseWall(o)&&o.frame!==8)group.add(illusionWall(o,materials().stone))
     if(shrineDais(o))group.add(shrineSky(o))
     if(o.shape===854)addPrincipleHead(group,o)
+    if(o.shape===486&&(o.frame&31)===5&&!o.actor)group.add(unicornStatue(o))
     if(timeBarrier(o))group.add(createTimeBarrier(o))
     if(timeLordStatue(o)) {
       group.userData.timeLord=createTimeLord(o,state)
@@ -146,16 +183,28 @@ function assemble({batches,figures,lights,daylight,stains,chimneys,mills,signs,c
     }
   }
   let hands
-  for(const o of objects)if(o.shape===695&&!o.actor) {
+  for(const o of objects)if((o.shape===695||o.shape===252)&&!o.actor) {
     hands??=clockHands()
     const dial=new THREE.Mesh(hands.geometry,materials().iron)
     dial.name='Clock hands'
-    dial.position.set(o.x,o.z*.5+1.549,o.y+.297)
+    dial.rotation.y=o.shape===252?Math.PI/2:0
+    dial.position.set(o.x,o.z*.5+1.549,o.y)
+    dial.translateZ(.297)
     group.add(dial)
   }
   if(hands) {
     group.userData.tickClocks=hands.tick
     hands.tick(state?.hour,state?.minute)
+  }
+  // Draft horses belong to the cart, so the NPC pass never sees them.
+  for(const o of objects)if(o.shape===796&&!o.actor){
+    const horse=createHooved({...o,id:o.x+31*o.y})
+    horse.position.set(o.x-1.5,o.z*.5,o.y-1.5)
+    horse.rotation.y=draftYaw(o.frame)
+    horse.translateX(draftOffset(o.frame))
+    group.add(horse)
+    group.userData.team??=[]
+    group.userData.team.push(horse)
   }
   addOrrery(group,objects)
   addBlackGate(group,objects)

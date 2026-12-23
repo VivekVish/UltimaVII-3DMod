@@ -3,7 +3,7 @@
 // contiguous span before filling wings, leaving courtyards and stairs open.
 const tiles = new Set([156,908,966])
 const boards = new Set([170,171,172,173,174,175,176,891,956])
-export const roofs = new Set([...tiles,...boards,164,165,166,167,169,223,954,962,963])
+export const roofs = new Set([...tiles,...boards,161,162,164,165,166,167,169,223,954,962,963])
 
 // Clip only the leafy sprays that dip into a room. The higher branches
 // still cast shadows over the shingles. Include the tip and the base of
@@ -35,12 +35,14 @@ const half = Math.PI/2
 const slate = [0x647785,0x6d756f,0x586778,0x7b808c]
 const clay = [0xba644e,0xb45637,0xa84532,0xb67954]
 const shake = [0x9e714b,0x9c8462,0xa0785a,0x977257]
+const thatch = [0xc39b69,0xc9a270,0xbaa06d,0xc69359]
 const wood = 0x674634, trim = 0xc9b69a, iron = 0x534743
 
 export function roofPlans(modules) {
   const remaining = new Map()
   for (const o of modules) remaining.set(key(o.x,o.y,o.z),o)
-  const cover = o => !o ? null : tiles.has(o.shape) ? clay : boards.has(o.shape) ? shake : slate
+  const cover = o => !o ? null : o.shape===161||o.shape===162 ? thatch :
+    tiles.has(o.shape) ? clay : boards.has(o.shape) ? shake : slate
   const plans = []
   const starts = [...remaining.values()].sort((a,b)=>a.z-b.z || a.y-b.y || a.x-b.x)
   while (remaining.size) {
@@ -69,10 +71,16 @@ export function roofPlans(modules) {
   return plans
 }
 
-function hip(b,w,d,rise,color,recessed=false) {
+function hip(b,w,d,rise,color,recessed=false,thatched=false) {
   const x=w/2+.34, z=d/2+.34, inset=Math.min(x*.84,z*.87), end=x-inset
   if(!recessed)b.block('wood',wood,0,.085,0,x*2,.17,z*2)
-  b.hip(color,2*x,2*z,rise,inset)
+  b.hip(color,2*x,2*z,rise,inset,thatched?'straw':'shake')
+  if(thatched){
+    for(const side of sides){
+      b.block('straw',color,0,.225,side*z,2*x,.312,.34)
+      b.block('straw',color,side*x,.225,0,.34,.312,2*z)
+    }
+  }
   b.box('wood',wood,0,rise+.187,0,2*end+.15,.14,.21)
   const len = Math.hypot(z,inset)
   for (const s of sides) {
@@ -172,7 +180,7 @@ export function roofProfile(plan,local) {
   const seed = (Math.imul(x,73856093)^Math.imul(y,19349663)^Math.imul(z,83492791))>>>0
   const color = local ? (finish===shake ? 0x9e6446 : finish===clay ? 0xb9583a : 0x637381) : finish[(seed>>>8)%4]
   const rise=local?Math.min(6,d*.315):d===4?.63:Math.min(6.3,d*(finish===clay ? .245 : finish===shake ? .29 : .333))
-  const hipped=!local&&(d===4 || finish===clay || (finish===slate && (seed>>>12)%3===0))
+  const hipped=!local&&(d===4 || finish===clay || finish===thatch || (finish===slate && (seed>>>12)%3===0))
   const stack = !local && w>=12 && d>=8 && (seed>>>3)%4!==0
   return {w,d,color,rise,hipped,wooden:finish===shake,stackZ:stack ? ((seed>>>7)%2 ? 1 : -1)*d*.106 : 0}
 }
@@ -182,7 +190,7 @@ export function townRoof(b,plan,roof,local,chimneys,headers=null) {
   const {w,d,color,rise,hipped,wooden,stackZ}=roofProfile(plan,local)
   b.origin(x+2*nx-3.5,z*.5,y+2*ny-3.5,ny>nx ? -half : 0)
   const recess=!!headers
-  if (hipped) hip(b,w,d,rise,color,recess)
+  if (hipped) hip(b,w,d,rise,color,recess,finish===thatch)
   else roof(b,w,d,rise,color,wooden,false,false,recess)
   if (!local && d===4) {
     // A narrow isolated strip is often a cut-off wing at the streaming edge.

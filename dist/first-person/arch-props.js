@@ -3,6 +3,17 @@ import {portableGear} from './portable-gear.js'
 import {portableArmour} from './portable-armour.js'
 import {provision,tableSetting} from './provisions.js'
 import {chest} from './arch-chest.js'
+import {containerProp} from './arch-containers.js'
+import {dungeonProp} from './arch-dungeon-props.js'
+import {wildProp} from './arch-wild-props.js'
+import {machinery} from './arch-machinery.js'
+import {carriage} from './arch-carriages.js'
+import {instrument} from './arch-instruments.js'
+import {fixture} from './arch-fixtures.js'
+import {statuary} from './arch-statuary.js'
+import {wallDisplay} from './arch-trophies.js'
+import {icon} from './arch-retreat.js'
+import {ferryPart} from './arch-ferry.js'
 import {hearth} from './arch-hearth.js'
 import {smithy} from './arch-smithy.js'
 import {castleWell} from './arch-castle-well.js'
@@ -221,6 +232,10 @@ export function furnish(b, o, name, w, h, d, state, objects) {
   if(stone)b=restLoot(b,stone)
   const {box, cylinder, shade, ball, rock, ring} = b
   const {shape:s,frame:f} = o
+  if (containerProp(b,o)||wildProp(b,o)||dungeonProp(b,o)||wallDisplay(b,o,objects)) return
+  if (instrument(b,o)||fixture(b,o,w,h)||statuary(b,o)||machinery(b,o,w,h,d)||carriage(b,o,w,h,d,objects)) return
+  if (s===724) return icon(b)
+  if (s===888) return ferryPart(b,o)
   if (s===283 && !state?.map && mintDesk(b,o)) return
   if ((s===689 || s===690 || s===745) && musicHall(b,o)) return
   if (hearth(b,o,w,h,d)||smithy(b,o,w,h,d)||!state?.map&&castleWell(b,o)) return
@@ -458,15 +473,17 @@ export function furnish(b, o, name, w, h, d, state, objects) {
   } else if (/gate|field|portal/.test(name) && !o.solid) {
     ring('flame',0x72b6e8,0,1.28,0,w*.69,2.65,.53)
     b.panel('aura',0xffffff,0,1.26,0,w,2.6)
-  } else if (o.container || /box|chest|crate/.test(name)) {
-    chest(b,w,d,h,name.includes('chest') || s===522 || s===800,o)
-  } else if (o.movable || !o.solid) {
+  } else if (s===522 || s===800 || s===804) {
+    // A container flag controls looting. Only these sprites depict wooden storage.
+    chest(b,w,d,h,s!==804,o)
+  } else if (o.movable || o.container || !o.solid) {
     // Keep unique interactive items visible even before a bespoke model exists.
     const scale = Math.min(w,2)*.34
     rock('plaster',covers[s%5],0,scale*.4,0,scale,scale*.79,scale*.68)
     box('iron',gold,0,scale*.45,0,scale*.14,scale*.74,scale*.66)
     shade(0,0,0,scale*1.7,scale*1.5)
   } else {
-    chest(b,w,d,h,false,o)
+    // Preserve the footprint of an unknown solid without suggesting loot.
+    rock('plaster',0x827a6f,0,h*.45,0,w*.92,h,d*.92)
   }
 }

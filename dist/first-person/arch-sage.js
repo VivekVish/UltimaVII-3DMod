@@ -434,6 +434,7 @@ export function sageProp(b,o) {
       if(![1,6,13,15].includes(f))return false
       stationery(b,f)
       break
+    case 252: b.origin(o.x,o.z*.5,o.y,half); longcaseClock(b,f); break
     case 695: longcaseClock(b,f); break
     case 749:
       if(!smallVial(o))return retort(b,o,f)

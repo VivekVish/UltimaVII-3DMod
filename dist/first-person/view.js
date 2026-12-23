@@ -116,6 +116,7 @@ function discard(scene,group) {
   if(!group)return;
   scene.remove(group);
   group.traverse(o=>{
+    if(o.isSkinnedMesh)o.skeleton.dispose();
     if(o.isInstancedMesh)o.dispose();
     else o.geometry?.dispose();
   });
@@ -1328,6 +1329,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     const daylight=T.MathUtils.smoothstep(Math.sin((state.hour+state.minute/60-6)*PI/12),-.05,.47);
     materials().glass.color.setRGB(1.48-.19*daylight,.79+.68*daylight,.28+1.66*daylight);
     architecture.userData.tickClocks?.(state.hour,state.minute);
+    if(architecture.userData.team)for(const horse of architecture.userData.team)horse.userData.animate(time,false,0);
     lord?.userData.animate?.(time,camera.position,shot===284&&speech>0);
     for(const wheel of architecture.userData.wheels){
       wheel.rotation.x=time*.428;
