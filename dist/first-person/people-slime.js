@@ -152,6 +152,8 @@ const rays=Array.from({length:spokes},(_,i)=>{
 });
 const circle=Array.from({length:sides},(_,i)=>[sin(tau*i/sides),cos(tau*i/sides)]);
 
+export const fallenSlime=jelly(new T.Vector2());
+
 export function createSlime(obj) {
   const seed=((obj.id??1)*.618033989%1)*tau;
   const geometry=skin(),clock=new T.Vector2(0,seed),material=jelly(clock);

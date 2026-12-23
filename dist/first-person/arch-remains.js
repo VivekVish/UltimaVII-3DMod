@@ -1,22 +1,46 @@
 // Black Gate bodies.txt, indexed by the *pair* of body shape and frame.
 // Actor::die preserves bit 5 when reflecting a body. The same frame on
 // another sheet can denote a person, including a named story character.
-// Keep this table worker-safe. Each entry gives live shape and shadow size.
-const small={
-  // bodies.txt assigns 414/4 to stone golems. 0894's sacrifice
-  // sequence also creates the separate 414/5 form for Bollux.
-  414:{4:[1015,2.63],5:[1015,2.63]},
-  778:{1:[476,2.87],2:[375,2.91],3:[381,3.89],7:[504,3.72],9:[727,2.87],11:[500,2.74],12:[502,2.13]},
+// Each entry gives the live shape, contact shadow span and species for
+// unnamed bodies. Keep this module usable by the geometry worker.
+const creatures={
+  414:{
+    1:[473,2.35,'gargoyle'],2:[274,2.22,'gargoyle'],3:[883,2.22,'gargoyle'],
+    // 0894's sacrifice sequence also creates the 414/5 form for Bollux.
+    4:[1015,2.63],5:[1015,2.63],6:[477,1.4,'fox'],7:[382,1.15,'faerie'],
+    10:[478,.45,'mouse'],11:[479,1.4,'emp'],14:[480,2.35,'gargoyle']
+  },
+  778:{
+    1:[476,2.87,'horse'],2:[375,2.91,'unicorn'],3:[381,3.89,'hydra'],
+    4:[380,2.9,'cyclops'],5:[533,2.83,'troll'],6:[501,2.9,'cyclops'],
+    7:[504,3.72,'dragon'],8:[505,3.7,'drake'],9:[727,2.87,'horse'],
+    10:[533,2.83,'troll'],11:[500,2.74,'cow'],12:[502,2.13,'deer']
+  },
   762:{
-    5:[532,2.44],7:[517,.42],10:[521,.43],11:[523,.65],14:[970,2],18:[530,.94],
-    19:[865,1.92],20:[753,2.44],21:[537,2.09],26:[706,1.39]
+    // 762/2 is the gazer sprite, also assigned to the Ferryman. The
+    // lich and black shadow both use the skeletal robed figure at 762/8.
+    1:[883,2.22,'gargoyle'],2:[511,1.75,'gazer'],4:[513,1.2,'gremlin'],
+    5:[532,2.44,'harpy'],6:[514,1.98,'headless'],7:[517,.42,'insect'],
+    8:[354,2.13,'lich'],9:[661,1.42,'mongbat'],10:[521,.43,'mouse'],
+    11:[523,.65,'rat'],12:[524,2.4,'reaper'],13:[525,3.4,'sea serpent'],
+    14:[970,2,'sheep'],16:[528,2.11,'skeleton'],17:[529,1.87,'slime'],
+    18:[530,.94,'snake'],19:[865,1.92,'spider'],20:[753,2.44,'stone harpy'],
+    21:[537,2.09,'wolf'],26:[706,1.39,'scorpion']
   },
   892:{
-    15:[494,.42],16:[716,.48],17:[811,.8],18:[495,1.02],
-    20:[498,.91],24:[496,1.73],27:[510,1.36]
+    4:[475,2.22,'gargoyle'],12:[491,1.37,'acid slug'],13:[492,2.72,'alligator'],
+    15:[494,.42,'bee'],16:[716,.48,'bird'],17:[811,.8,'rabbit'],18:[495,1.02,'cat'],
+    20:[498,.91,'chicken'],21:[499,1.61,'corpser'],
+    // Preplaced deer and fish use different art from newly killed ones.
+    23:[502,2.13,'deer'],24:[496,1.73,'dog'],25:[784,1.4,'emp'],
+    26:[509,.69,'fish'],27:[510,1.36,'fox'],29:[226,2.35,'gargoyle']
   }
 }
-export const animalRemains=o=>small[o.shape]?.[o.frame&31]
+export const animalRemains=o=>creatures[o.shape]?.[o.frame&31]
+// The engine can leave the new body on an empty frame during the fall.
+export const blankBody=o=>o.body&&(o.shape===400||creatures[o.shape])&&
+  ((o.frame&31)===0||o.shape===762&&(o.frame&31)===3)
+export const creatureYaw=o=>-.56+(o.frame&32?Math.PI/2:0)
 export const dragonRemains=o=>!!o.body&&animalRemains(o)?.[0]===504
 export const dragonYaw=o=>o.frame&32?1.15:.42
 

@@ -240,7 +240,7 @@ export function createGazer(r,o){
   mesh.material=membranes(signal)
   group.add(mesh)
   group.name='Gazer'
-  let fall=0,last
+  let fall=o.remains?1:0,last
   group.userData.animate=(time,walking,speech,frame,framed,ctx)=>{
     const t=time+seed,dt=clamp(time-(last??time),0,.1)
     last=time

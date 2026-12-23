@@ -7,10 +7,10 @@ const {smoothstep,damp,clamp}=T.MathUtils;
 const dark=0x232623,hide=0x394136,olive=0x52593e,lichen=0x848061,belly=0xb5a275;
 const mud=0x665f45,ivory=0xd2bc91,amber=0xcb8d34,coal=0x0c100f,gum=0x603631;
 const sides=[-1,1];
-const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.64});
+export const alligatorHide=new T.MeshStandardMaterial({vertexColors:true,roughness:.64});
 // The small scales follow the bind-pose surface. Fade their grooves at a
 // distance so a receding animal doesn't shimmer against the reeds.
-material.onBeforeCompile=shader=>{
+alligatorHide.onBeforeCompile=shader=>{
   const vary='varying vec3 scaleUV;\n';
   shader.vertexShader=vary+'attribute vec3 hideUV;\n'+shader.vertexShader.replace(
     '#include <begin_vertex>','#include <begin_vertex>\nscaleUV=hideUV;');
@@ -287,7 +287,7 @@ export function createAlligator(obj) {
   geometry.setAttribute('skinIndex',new T.Uint16BufferAttribute(joints,4));
   geometry.setAttribute('skinWeight',new T.Float32BufferAttribute(weights,4));
   geometry.computeVertexNormals();
-  const mesh=new T.SkinnedMesh(geometry,material),model=new T.Group();
+  const mesh=new T.SkinnedMesh(geometry,alligatorHide),model=new T.Group();
   mesh.add(root);mesh.bind(new T.Skeleton(bones));
   mesh.castShadow=mesh.receiveShadow=true;
   mesh.boundingSphere=new T.Sphere(new T.Vector3(0,.3,-.12),2.24);
@@ -295,6 +295,30 @@ export function createAlligator(obj) {
   model.userData.eyeHeight=.43;
   model.userData.soles=legs.map(l=>l.sole);
   model.userData.dispose=()=>{mesh.skeleton.dispose();geometry.dispose();};
+  if(obj.remains){
+    // Roll onto one flank with the jaw resting on the ground. The feet
+    // and tail have independent roots so they can settle against the floor.
+    torso.position.y=.188;
+    torso.rotation.set(.01,-.04,-.226);
+    chest.rotation.set(.016,.121,.032);
+    neck.rotation.set(.028,.16,-.03);
+    head.rotation.set(-.128,.26,-.059);
+    jaw.rotation.x=.094;
+    for(const eye of eyes)eye.scale.y=.03;
+    tail[0].position.y-=.103;
+    const pitch=[.118,.018,-.051,-.031,-.023,.021],bend=[.07,.195,.275,.31,.324,.269];
+    for(const [i,j] of tail.entries())j.rotation.set(pitch[i],bend[i],0);
+    for(const {hinge,ankle,front,side} of legs){
+      hinge.position.y=.095-.02*side;
+      hinge.position.x+=.058*side;
+      hinge.position.z+=.024*side;
+      ankle.position.x+=side*(front===1?.126:.095);
+      ankle.position.z+=front*(.066-.055*side);
+      ankle.rotation.y=side*(front===1?.51:1.377);
+    }
+    model.userData.animate=()=>{};
+    return model;
+  }
   model.userData.animate=motion({seed,legs,eyes,torso,chest,neck,head,jaw,tail});
   model.userData.animate(0,false,false,0);
   return model;

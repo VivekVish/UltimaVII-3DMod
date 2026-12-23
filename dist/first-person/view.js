@@ -13,7 +13,7 @@ import {bakeryBoxes} from './arch-bakery.js';
 import {shipMotion,hullCenter,onDeck,nearbySail,altitude,mistyFerry,ferryMotion,ferrySeat} from './voyage.js';
 import {isShipPart} from './arch-ships.js';
 import {stablePlacement} from './stable-layout.js';
-import {harpiePlinth,shrineHarpieRest,dragonPatches,dragonRemains} from './arch-remains.js';
+import {harpiePlinth,shrineHarpieRest,dragonPatches,dragonRemains,blankBody} from './arch-remains.js';
 import {bettingMarker,honorFlag} from './relics.js';
 import {vaultedRing} from './arch-offerings.js';
 import {hoardOffset} from './arch-treasure.js';
@@ -239,6 +239,7 @@ function targetBox(o,objects) {
 function targets(objects) {
   const result=[];
   for(const o of objects) {
+    if(blankBody(o))continue;
     if(exchangeRug(o)||lightPatch(o))continue;
     if(exchangeFloor(o)){
       if(objects.some(exchangeCrystal))result.push({o,active:true,box:new T.Box3().setFromCenterAndSize(
@@ -454,7 +455,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     // of heading alone rotates the cached mesh and its contents together.
     const aboard=state.ship?state.objects.filter(o=>o.aboard&&!o.actor):[];
     const contents=aboard.filter(o=>o.body||o.movable||o.shape===912)
-      .map(o=>o.id+':'+o.shape).sort().join(',');
+      .map(o=>o.id+':'+o.shape+(o.body?':'+(o.frame&31):'')).sort().join(',');
     if(boarding||contents!==cargo) {
       cargo=contents;
       discard(scene,vessel);

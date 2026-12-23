@@ -1,4 +1,4 @@
-import {dragonRemains} from './arch-remains.js'
+import {animalRemains,dragonRemains} from './arch-remains.js'
 import {correctSpelling} from './spelling.js'
 
 // Distinguish the principle pieces by the colours and orientation of
@@ -87,6 +87,10 @@ export function placeOffering(socket,items,place){
 export const destardRemains=o=>o?.shape===507&&o.frame===5;
 export function relicName(item) {
   if(dragonRemains(item))return 'dragon remains'
+  if(item.body&&/^(body|corpse)$/i.test(item.name)){
+    const species=animalRemains(item)?.[2]
+    if(species)return species+' remains'
+  }
   if(destardRemains(item))return 'Skeletal remains'
   if(item.actor&&item.name?.includes('_'))return item.name.replaceAll('_',' ')
   if(item.shape===760&&item.frame===12)return 'Ether Gem'

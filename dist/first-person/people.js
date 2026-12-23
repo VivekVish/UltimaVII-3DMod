@@ -471,15 +471,16 @@ function human(rig, obj) {
   const drape = rig.bone(root,0,884,0);
   const trunk = rig.bone(root,0,1003,0);
   doublet(rig, c, drape);
-  const winged = [226,473,480,532,753].includes(c.s);
-  const beat = winged && wings(rig,trunk,1460,-163,1.18,c.g ? 0x8b3032 : iron);
+  const faerie = obj.remains && c.s===382;
+  const winged = faerie || [226,473,480,532,753].includes(c.s);
+  const beat = winged && wings(rig,trunk,1460,-163,1.18,faerie ? 0x75bbdd : c.g ? 0x8b3032 : iron);
   if (c.emp) {
     rig.bind(root);
     rig.path(0x86542b,[[0,939,-95,53],[0,633,-495,45],[0,740,-822,26],[0,901,-779,9]]);
   }
   const {head, eye, lip, sculpt, perform} = spiritPortrait(rig,c,trunk)??face(rig, c, trunk);
   const limbs = sides.map(k => ({k, ...makeArm(rig,c,trunk,k), ...makeLeg(rig,c,root,k)}));
-  const size = c.s === 864 ? .36 : c.emp ? .57 : c.child ? .697 : c.giant ? 1.38 : c.guard ? 1.055 :
+  const size = faerie ? .426 : c.s === 864 ? .36 : c.emp ? .57 : c.child ? .697 : c.giant ? 1.38 : c.guard ? 1.055 :
     c.mayor ? 1.01 : c.bard ? .988 : (c.woman ? .925 : .98) + .036*sin(c.id*4);
   const width = c.woman ? .91 : c.mayor || c.s === 304 ? 1.13 : c.bard ? 1.018 : 1+.08*sin(c.id*1.5);
   const phase = (c.id * 7.57) % 5;
@@ -497,7 +498,7 @@ function human(rig, obj) {
       const kneeling = f === 12 && !walking, stance = f >= 3 && f <= 9;
       const g=steps(time,walking,context?.move,context?.preview?null:context?.actor);
       const t = time + phase, breath = sin(t*2.15)*(framed?.14:1), walk = g.swing;
-      if (winged) beat(t*3);
+      if (winged) beat(obj.remains ? -PI/2 : t*3);
       root.position.y = sleeping ? .23 : sitting || kneeling ? .455 : .884-g.dip;
       root.position.x = g.shift;
       root.rotation.x = sleeping ? -PI/2 : 0;
@@ -649,7 +650,7 @@ function wings({bone, path}, root, y, z, span, color) {
   };
 }
 
-function reptile(rig,{shape:s}) {
+function reptile(rig,{shape:s,remains}) {
   const {bone,path,oval} = rig;
   const dragon = s===505, serpent = s===525 || s===530 || s===844;
   const hide = dragon ? 0x8d6b32 : 0x577044;
@@ -699,6 +700,14 @@ function reptile(rig,{shape:s}) {
   const beat=dragon && wings(rig,root,566,29,1.32,hide);
   return {scale:[size,size,size],eyeHeight:1.25*size,
     animate(t,walking,speaking) {
+    if(dragon&&remains){
+      neck.rotation.set(1.13,.39,0);
+      head.rotation.set(-1.07,.36,-.32);
+      jaw.rotation.x=.12;
+      tail.rotation.y=-.58;
+      beat(-PI/2);
+      return;
+    }
     for (const {leg,sign} of legs) leg.rotation.x=walking ? sign*.4*sin(t*7) : 0;
     neck.rotation.y=.14*sin(t*1.37);
     neck.rotation.x=.09*cos(t*1.99);
@@ -824,8 +833,8 @@ export function createPerson(obj) {
   if(obj.shape===381)return createHydra(makeRig(),obj);
   if(obj.shape===523)return createRat(makeRig(),obj);
   if(obj.shape===513)return createGremlin(makeRig(),obj);
-  if((obj.shape===533||obj.shape===528)&&!obj.remains)return createDepthsFoe(makeRig(),obj);
-  if(obj.shape===511&&!obj.remains)return createGazer(makeRig(),obj);
+  if(obj.shape===533||obj.shape===528)return createDepthsFoe(makeRig(),obj);
+  if(obj.shape===511)return createGazer(makeRig(),obj);
   if(isGargoyle(obj))return createGargoyle(makeRig(),obj);
   if(obj.shape===532||obj.shape===753&&(obj.npc===261||obj.remains))return createGuardian(makeRig(),obj);
   // Static bodies are baked by architecture.js from a single vertex-colored

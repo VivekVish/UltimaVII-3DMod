@@ -2,12 +2,14 @@ import * as THREE from 'three'
 import { materials } from './arch-materials.js'
 import {construction,batchGeometry} from './arch-geometry.js'
 import { createPerson } from './people.js'
+import { alligatorHide } from './people-alligator.js'
+import { fallenSlime } from './people-slime.js'
 import { fallenStone } from './people-guardian.js'
 import { fallenDragon } from './people-dragon.js'
 import { fallenHydra } from './people-hydra.js'
 import { fallenGolem } from './people-golem.js'
 import { hide } from './people-hide.js'
-import { animalRemains, dragonYaw } from './arch-remains.js'
+import { animalRemains, creatureYaw, dragonYaw } from './arch-remains.js'
 import {workshopVictim} from './arch-workshop.js'
 import {fallenScholar} from './arch-alagner.js'
 import {isMillVictim} from './stable-layout.js'
@@ -113,6 +115,13 @@ function destardSkeleton(){
   return batchGeometry(b.finish()[0])
 }
 
+// Vertical scale after posing. Airborne and soft-bodied creatures settle
+// down, while the alligator and dragon are already posed on the ground.
+const proneHeight={
+  381:.579,491:.52,492:1,494:.41,499:.39,504:1,505:.55,517:.41,524:.28,
+  529:.12,661:.58,706:.41,1015:1
+}
+
 // Bake the sleeping pose once per appearance. Static bodies use no live
 // skeleton and don't advance the NPC animation clock during a conversation.
 const poses = new Map()
@@ -138,10 +147,13 @@ export function fallenBody(o, x, z, variant) {
     subject.rotation.y=(frame===14?1.28:-.48)+(o.frame&32?Math.PI/2:0)
     return subject
   }
-  const animal=animalRemains(o)?.[0]
-  const shape = animal || (o.shape === 414 && o.frame === 26 ? 274 : 319)
+  // Inamo has a dedicated scene in the stable. Once moved, use the
+  // same grounded gargoyle pose as other bodies of his kind.
+  const animal=animalRemains(o)?.[0]??(o.shape===414&&frame===26?274:null)
+  const shape=animal||319
   if (!poses.has(shape)) {
-    const actor = createPerson(animal?{shape,id:shape,npc:-1,hp:0,remains:true,frame:13}:
+    // Slime frames encode neighbouring colonies. Use an isolated pool.
+    const actor = createPerson(animal?{shape,id:shape,npc:-1,hp:0,remains:true,frame:shape===529?0:13}:
       {shape,npc:-1,human:1,frame:13})
     actor.updateMatrixWorld(true)
     const skin = actor.children[0]
@@ -150,7 +162,7 @@ export function fallenBody(o, x, z, variant) {
     const positions = geometry.attributes.position, p = new THREE.Vector3()
     for (let i=0;i<positions.count;i++) {
       p.fromBufferAttribute(positions,i)
-      skin.applyBoneTransform(i,p)
+      if(skin.isSkinnedMesh)skin.applyBoneTransform(i,p)
       p.applyMatrix4(skin.matrixWorld)
       positions.setXYZ(i,p.x,p.y,p.z)
     }
@@ -158,14 +170,16 @@ export function fallenBody(o, x, z, variant) {
     geometry.deleteAttribute('skinWeight')
     if(animal){
       // Birds and spiders fold their limbs in their own rigs at zero HP.
-      if(shape===530)geometry.rotateZ(Math.PI*.49)
-      const height=shape===1015||shape===504?1:shape===381?.579:[517,494,706].includes(shape)?.41:.85
+      if([509,525,530].includes(shape))geometry.rotateZ(Math.PI*.49)
+      if(shape===524)geometry.rotateX(Math.PI/2)
+      if(shape===525)geometry.scale(.62,.62,.62)
+      const height=proneHeight[shape]??.85
       geometry.scale(1,height,1)
       geometry.computeBoundingBox()
       const {min,max}=geometry.boundingBox
       geometry.translate(-(min.x+max.x)/2,-min.y,-(min.z+max.z)/2)
       // The prone reptiles' feet and tails are already fitted to the floor.
-      const floor=shape===504||shape===381||shape===1015 ? 0 : (max.y-min.y)*.105
+      const floor=shape===504||shape===381||shape===1015||shape===492 ? 0 : (max.y-min.y)*.105
       for(let i=0;i<positions.count;i++){
         let y=Math.max(floor,positions.getY(i))
         if(shape===504){
@@ -188,12 +202,13 @@ export function fallenBody(o, x, z, variant) {
     actor.userData.dispose()
   }
   const finish=poses.get(shape).hasAttribute('coatPosition')?hide:
+    animal===492?alligatorHide:animal===529?fallenSlime:
     animal===753?fallenStone():animal===504?fallenDragon():animal===381?fallenHydra():animal===1015?fallenGolem():materials().iron
   const subject = new THREE.Mesh(poses.get(shape).clone(),finish)
   subject.castShadow = subject.receiveShadow = true
   subject.position.set(x,variant==='shrine'?0:o.z*.5,z)
   if(animal===504)subject.rotation.y=dragonYaw(o)
   else if(animal===381)subject.rotation.y=o.frame&32 ? 1.15 : .42
-  else subject.rotation.y=animal ? (o.frame&32?1.01:-.56) : o.shape===867 ? 1.1 : -.6
+  else subject.rotation.y=animal ? creatureYaw(o) : o.shape===867 ? 1.1 : -.6
   return subject
 }

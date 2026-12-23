@@ -4,7 +4,7 @@ import {el, icon, label, possessions, itemTiles, weight,compareGear} from './inv
 import {isInamo} from './stable-layout.js';
 import {destardRemains} from './relics.js';
 import {fallenGolem,stoneHeart} from './castambre.js';
-import {dragonRemains} from './arch-remains.js';
+import {animalRemains} from './arch-remains.js';
 
 const skull = 'M7 17C4 16 3 14 3 10a9 8 0 1 1 18 0c0 4-1 6-4 7l-1 4H8z M6 10q1 5 4 2v-2z M18 10q-1 5-4 2v-2z M11 16l1-2 1 2 M11 19v2 M14 19v2';
 const chest = 'M2 10V8q0-4 5-4h10q5 0 5 4v11H2z M2 10h20M6 5v14M18 5v14M10 10v4h4v-4';
@@ -13,7 +13,7 @@ const scales = 'M12 2v17M7 21h10 M3 7l9-3 9 3 M5 7l-4 8h8z M19 7l-4 8h8z M1 15q4
 const search = 'M3 10a7 7 0 1 0 14 0 7 7 0 1 0-14 0 M15 15l6 6';
 
 function sourceName(source) {
-  if (fallenGolem(source)||dragonRemains(source)) return label(source);
+  if (source.body&&animalRemains(source)) return label(source);
   if (isInamo(source)) return 'Inamo’s body';
   if (source.body && /^body$|^corpse$/i.test(source.name)) return 'Body';
   return label(source);

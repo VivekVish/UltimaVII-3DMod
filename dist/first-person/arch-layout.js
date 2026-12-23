@@ -6,7 +6,7 @@ import { furnish, coreSconce } from './arch-props.js'
 import {bakingHearth} from './arch-bakery.js'
 import {turnedDown} from './arch-bed.js'
 import {treatmentRoom} from './arch-clinic.js'
-import {animalRemains,animalMarks,animalStain,harpiePlinth,shrineHarpieRest,dragonRemains,dragonPatches} from './arch-remains.js'
+import {animalRemains,animalMarks,animalStain,harpiePlinth,shrineHarpieRest,dragonRemains,dragonPatches,creatureYaw,blankBody} from './arch-remains.js'
 import {destardRemains} from './relics.js'
 import { stablePlacement, stableMark } from './stable-layout.js'
 import { hangingSign, gatehouse, gable, ivy, stall, meetingHall } from './arch-details.js'
@@ -689,6 +689,7 @@ export function planArchitecture(objects, state) {
       figures.push([o,cx,cz,'destard'])
       b.shade(0,0,0,2.936,1.672)
     } else if (o.body || s===867) {
+      if(blankBody(o))continue
       const rest=shrineHarpieRest(o,objects)
       if(rest){
         figures.push([o,rest.x,rest.y,'shrine'])
@@ -697,10 +698,15 @@ export function planArchitecture(objects, state) {
         continue
       }
       figures.push([o,cx,cz])
-      const span=animalRemains(o)?.[1]??2.35
+      const [species,span=2.35]=animalRemains(o)??[]
       if(dragonRemains(o)){
         b.origin(cx,o.z*.5,cz,0)
         for(const {x,z,w,d} of dragonPatches(o))b.shade(x,0,z,w*1.13,d*1.13)
+      }else if(species===492){
+        b.origin(cx,o.z*.5,cz,creatureYaw(o))
+        b.shade(.13,0,.04,1.39,2.38)
+        b.shade(.42,0,1.04,.64,1.13)
+        b.shade(-.24,0,-1.06,.87,.76)
       }else b.shade(0,0,0,span,span)
     } else {
       const local = trinsic(x,y)
