@@ -96,7 +96,7 @@ const stateFromEngine=detail=>JSON.parse(engine.ccall('u7_fp_state','string',['n
 const key=(code,ctrl=false)=>engine._u7_fp_key(code,Number(ctrl));
 let view,playing=false,paused=false,classic=false,native=false,waiting=false;
 let state,lastScene,hover,take,refresh=0,barkTimer,noticeTimer,ready=false;
-let selection=0,dialogSerial=0,firstTime=0,intro=false,lastTick=0,lastRead=0,lastWorld=0;
+let selection=0,spaceChoice=-1,dialogSerial=0,firstTime=0,intro=false,lastTick=0,lastRead=0,lastWorld=0;
 let opening=false,skipping=false,advanceTimer,submitted=-1,unlockedAt=0;
 let quake;
 let elapsed=0,lastMovement='',lastTarget='',aimName='';
@@ -1022,19 +1022,31 @@ function showChoices() {
   $('answers').replaceChildren();
   const choices=engine.fpAnswers.length?engine.fpAnswers:['Continue'];
   const stale=journal.completedTopic(dialogue.face,choices);
+  const next=engine.fpAnswers.length?journal.nextTopic(choices,stale):0;
+  spaceChoice=-1;
   choices.forEach((text,reply)=>{
     if(reply===stale)return;
     const i=$('answers').children.length;
-    const button=document.createElement('button'),shortcut=document.createElement('kbd');
+    const button=document.createElement('button');
     button.dataset.reply=reply;
-    shortcut.textContent=engine.fpAnswers.length?(options[i]?.toUpperCase()||'↵'):'Space';
-    button.append(shortcut,' '+correctSpelling(clean(text)));
+    if(engine.fpAnswers.length){
+      const shortcut=document.createElement('kbd');
+      shortcut.textContent=options[i]?.toUpperCase()||'↵';
+      button.append(shortcut,' ');
+    }
+    if(reply===next){
+      spaceChoice=i;
+      const space=document.createElement('kbd');
+      space.textContent='Space';
+      button.append(space,' ');
+    }
+    button.append(correctSpelling(clean(text)));
     if(direction===text||surrender&&text==='return venom')button.className='directions';
     button.onmouseenter=()=>highlight(i);
     button.onclick=()=>{if(dialogSerial===serial)answer(i);};
     $('answers').append(button);
   });
-  highlight(0);
+  highlight(spaceChoice<0?0:spaceChoice);
 }
 
 function resume() {
@@ -1767,7 +1779,8 @@ window.addEventListener('keydown',event=>{
     const idx=options.indexOf(event.key.toLowerCase());
     if(['ArrowDown','ArrowRight'].includes(code))highlight(selection+1);
     else if(['ArrowLeft','ArrowUp'].includes(code))highlight(selection-1);
-    else if(['Space','Enter'].includes(code)||code==='KeyE'&&!engine.fpAnswers.length)answer(selection);
+    else if(code==='Space'&&spaceChoice>=0)answer(spaceChoice);
+    else if(code==='Enter'||code==='KeyE'&&!engine.fpAnswers.length)answer(selection);
     else if(idx>=0&&idx<engine.fpAnswers.length)answer(idx);
     else if(code==='Escape'){dialogue.voice?.stop();key(27);}
     return;

@@ -558,6 +558,7 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
     openedDocument:history.openedDocument,
     hydraSpeaker:face=>hydraSpeaker(face,history.talks),
     completedTopic:(face,answers)=>completedTopic(face,answers,history.talks),
+    nextTopic:history.nextTopic,
     connect(atlas){tracker=createTracker(history,atlas,readQuests,notify,speakerGuide);},
     decisionPrompt:history.decisionPrompt,
     spellQuote:history.spellQuote,

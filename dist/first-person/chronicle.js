@@ -140,6 +140,9 @@ export function hydraSpeaker(face,talks){
 // Lord British's equipment offer in 0x417 does not set a global flag.
 const royalGrant=line=>line.face===23&&!line.reply&&
   /^["“]?Thou art welcome to any of mine equipment\. I keep it in a locked storeroom here in the castle\. Thou wilt find the key in my study\./.test(line.text);
+// An ordinary topic list has a farewell. Questions, tests and trade
+// submenus need an explicit choice, as do actions mixed in with topics.
+const manualReply=/^(?:bye|leave|join|buy|sell|trade|heal|cure|resurrect|train|pay|give|donate|return venom|report|sail|depart|attack|fight|steal|gamble|bet|hire|rent|sleep|rest|nothing)\b/;
 export function createChronicle(engine,clean){
   const caves=createCaveMap(),carpet=carpetMarker(engine);
   let record=empty(),active=null,restored=true;
@@ -223,6 +226,15 @@ export function createChronicle(engine,clean){
   return {
     caves,carpet,
     read,
+    nextTopic(answers,omitted){
+      const topic=text=>clean(text).toLowerCase();
+      const topics=answers.map(topic);
+      if(!active||!topics.includes('bye')||topics.some(t=>/^(yes$|no$|[ab]:)/.test(t)))return -1;
+      // Use accepted replies in this exchange. Asking about a subject can
+      // reorder the list, add new topics or leave the same one at the top.
+      const asked=new Set(active.lines.filter(line=>line.reply).map(line=>topic(line.text)));
+      return topics.findIndex((t,i)=>i!==omitted&&t&&!manualReply.test(t)&&!asked.has(t));
+    },
     decisionPrompt:(face,answers,tail)=>decisionPrompt(active?.lines,face,answers,tail),
     spellQuote:(face,answers)=>spellQuote(active?.lines,face,answers),
     openedDocument(shape,frame,quality){
