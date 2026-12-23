@@ -22,12 +22,18 @@ export function mouseLook(canvas,{enabled,turn,click,release,dragStart,desktop})
     const scale=doc.defaultView.devicePixelRatio||1;
     turn(data.dx/scale,data.dy/scale);
   });
-  // A panel or focus change borrows the cursor without changing the mode.
   function suspend() {
     aiming=locked=false;
     last=drag=null;
     capture(false);
     if(doc.pointerLockElement===canvas)doc.exitPointerLock();
+  }
+  function openMenu() {
+    // Esc may have freed the cursor to reach a HUD button. Arm look on
+    // entry so a chain of panels can close in any order. Keep drag-only
+    // browser players opted out until they first click the scene.
+    if(mode==='cursor')mode='look';
+    suspend();
   }
   function stop() {
     if(mode==='look')mode='cursor';
@@ -48,10 +54,7 @@ export function mouseLook(canvas,{enabled,turn,click,release,dragStart,desktop})
     if(desktop)capture(true);
     else request();
   }
-  function update(inWorld,{returningFromMenu=false}={}) {
-    // A journal action may lead straight to inventory or a save. Remember
-    // the return to mouse look until the world can actually accept input.
-    if(returningFromMenu&&mode==='cursor')mode='look';
+  function update(inWorld) {
     if(!inWorld||!enabled()||!focused()){
       if(aiming)suspend();
     }else if(mode==='look'&&!aiming&&!locked&&!doc.pointerLockElement&&!drag)start();
@@ -112,5 +115,5 @@ export function mouseLook(canvas,{enabled,turn,click,release,dragStart,desktop})
     request(); // Retry on a user gesture if automatic capture was denied.
     click(event);
   });
-  return {start,stop,suspend,update,request,get active(){return aiming;}};
+  return {start,stop,suspend,openMenu,update,request,get active(){return aiming;}};
 }

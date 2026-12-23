@@ -74,7 +74,7 @@ engine.fpMusic=createMusic(()=>engine.SDL2?.audioContext);
 const player=window.ultimaPlayer&&window.chrome?.webview;
 if(player){
   $('neutralAttack').textContent='Ctrl + click';
-  $('lookHelp').textContent='Move the mouse or use the arrow keys to look around. Esc frees the cursor. Click the scene to resume mouse look. Drag to look during conversations.';
+  $('lookHelp').textContent='Move the mouse or use the arrow keys to look around. Esc frees the cursor. Click the scene or close a menu to resume mouse look. Drag to look during conversations.';
   const quit=document.createElement('button');
   quit.type='button';
   quit.textContent='Exit game';
@@ -106,7 +106,7 @@ let readingSign=0,inspecting=0,deskViewer;
 const options='123456789abcdefghijklmnopqrstuvwxyz';
 let atlas,autoWalk=false,lastStep=0,region='',arrivalTimer,sound;
 let walker,journey=0,planning=false,routeStep,manualLook=0,greeting,talkOnArrival;
-let inventory=null,inventoryAction='',targeting=false,tryingLock=false;
+let inventory=null,inventoryAction='',openingItem=false,targeting=false,tryingLock=false;
 let usingOrb=false,usingWand=false,crossing=null;
 let carpetUse=null,flightRoute=null;
 let placing=null,placementPending=null,plaquePose=null;
@@ -144,7 +144,7 @@ const company=createParty({
 });
 function openParty(){
   if(!playing||paused||native||!canSave()||company.advancing||placing||state.wizardEye)return;
-  freeMouse();
+  menuCursor();
   engine._u7_web_pause(1);paused=true;
   try {company.show(stateFromEngine(0),localPlace(state));}
   catch(error){resume();console.error(error);notice('Could not open the party panel.');}
@@ -194,9 +194,6 @@ const journal=createJournal(engine,{
     canvas.focus({preventScroll:true});
     if(selection)openPack(selection.owner,selection.id);
     else if(save)quickSave();
-    // Request capture during the closing click/key while it still counts
-    // as a user gesture. The frame loop handles any pending save or panel.
-    updateMouse({returningFromMenu:true});
   }
 });
 const caveDial=createCaveDial($('caveDial'),journal.caves);
@@ -553,6 +550,11 @@ async function followRoute(findGround=false,speakTo=null){
   manualLook=0;
   $('travel').textContent=!state.dungeon&&journal.contact&&!dest.channel?arrivalPrompt():'Following route · P to stop';
 }
+function menuCursor() {
+  openingItem=false;
+  release();
+  mouse.openMenu();
+}
 function freeMouse(manual=false) {
   release();
   if(manual)mouse.stop();
@@ -576,7 +578,7 @@ function openSaves() {
   if(!playing){gallery.open();return;}
   if(!canLoad())return notice('Finish the current action before opening saved games.');
   if(state.recovery&&!saves.entries().length)return;
-  cancelPlacement();freeMouse();
+  cancelPlacement();menuCursor();
   engine._u7_web_pause(1);paused=true;
   try {gallery.open(state.recovery?{}:snapshot(),!!state.recovery);}
   catch(error){resume();console.error(error);notice('Could not open saved games.');}
@@ -667,7 +669,7 @@ function help() {
   if($('help').open){$('help').close();return;}
   cancelPlacement();
   stopAdvance();
-  freeMouse();
+  menuCursor();
   if(playing){engine._u7_web_pause(1);paused=true;}
   $('manageSaves').hidden=!playing||!canLoad();
   $('help').showModal();
@@ -677,13 +679,12 @@ function returnToWorld(){
   if(document.querySelector('dialog[open]'))return;
   if(paused)resume();
   if(playing)engine.canvas.focus({preventScroll:true});
-  if(player&&playing)updateMouse({returningFromMenu:true});
 }
 $('atlas').onclose=$('help').onclose=returnToWorld;
 function openAtlas() {
   if(paused||native||!state?.ready||state.locked||state.recovery||waiting||opening||jumping)return;
   cancelPlacement();
-  freeMouse();
+  menuCursor();
   try {
     atlas.open(state,view.yaw);
     engine._u7_web_pause(1);paused=true;
@@ -692,7 +693,7 @@ function openAtlas() {
 $('mapKey').onclick=openAtlas;
 function openJournal(){
   if(paused||native||!canSave())return;
-  cancelPlacement();freeMouse();
+  cancelPlacement();menuCursor();
   engine._u7_web_pause(1);paused=true;
   try{journal.open(state);}
   catch(error){
@@ -707,7 +708,7 @@ function setNative(next) {
   if(next){openingLines.clear();sound?.voice?.stop();stopQuake();}
   if(next)stopAdvance(true);
   native=next;
-  freeMouse();
+  if(next)menuCursor();else freeMouse();
   $('native').classList.toggle('open',native);
   $('hud').hidden=native;
   engine.canvas.focus({preventScroll:true});
@@ -782,7 +783,7 @@ const numbers=numberPrompt(key);
 engine.fpClothMap=(x,y,sextant)=>{
   if(classic||!playing||!atlas)return;
   gallery.yieldToPrompt();
-  freeMouse();
+  menuCursor();
   try{cloth.show(atlas,x,y,sextant);}
   catch(error){
     // Leave the original click wait and painted chart available.
@@ -795,7 +796,7 @@ engine.fpInscription=(shape,raw)=>{
   const content=inscription(shape,raw);
   if(!content)return;
   gallery.yieldToPrompt();
-  freeMouse();
+  menuCursor();
   if(plaquePose)plaquePose.reading=shape===51;
   try {
     tablet.show(content);
@@ -811,7 +812,7 @@ engine.fpInscription=(shape,raw)=>{
 engine.fpRead=(text,scroll,level,shape,frame,quality)=>{
   if(classic||!playing)return 0;
   gallery.yieldToPrompt();
-  freeMouse();
+  menuCursor();
   try {
     const record=()=>journal.openedDocument(shape,frame,quality);
     const clue=scroll&&shape===797&&quality===1;
@@ -834,7 +835,7 @@ engine.fpRead=(text,scroll,level,shape,frame,quality)=>{
 engine.fpNumber=(min,max,step,value)=>{
   if(classic)return 0;
   gallery.yieldToPrompt();
-  freeMouse();
+  menuCursor();
   const question=clean(engine.fpQuestion)||dialogue.line;
   const order=foodOrder(dialogue,question);
   dialogue.foodOffer=null;
@@ -895,8 +896,11 @@ engine.fpWaiting=(active,conversation,x,y,w,h,selecting=false)=>{
   const direct=active&&selecting?(directSpell?.spell===aimedSpell?directSpell.id:quickPending?.on):null;
   if(active&&aimedSpell>=0)directSpell=null;
   if(active&&quickPending?.verb==='use')quickPending=null;
-  if(active)gallery.yieldToPrompt();
-  if(active)cancelPlacement();
+  if(active){
+    openingItem=false;
+    gallery.yieldToPrompt();
+    cancelPlacement();
+  }
   if(!active&&reading()){
     if(reader.open)reader.dismiss();
     if(tablet.open)tablet.dismiss();
@@ -935,7 +939,7 @@ engine.fpWaiting=(active,conversation,x,y,w,h,selecting=false)=>{
     intro=false;
     dialogue.lookAround=false;
     if([sprintNotice,windedNotice].includes($('notice').textContent))$('notice').textContent='';
-    freeMouse();
+    menuCursor();
     clearTimeout(barkTimer);
     dialogue.bark=false;
     dialogue.choosing=engine.fpAnswers.length>0;
@@ -1039,7 +1043,7 @@ function resume() {
   lastTick=performance.now();
 }
 function examineStationery(item,detail){
-  freeMouse();
+  menuCursor();
   engine._u7_web_pause(1);paused=true;
   try{
     const name=relicName(item)||'Item';
@@ -1053,7 +1057,7 @@ function examineStationery(item,detail){
   }
 }
 function showSpells(id) {
-  freeMouse();
+  menuCursor();
   engine._u7_web_pause(1);paused=true;
   try {
     const data=JSON.parse(engine.ccall('u7_fp_grimoire','string',['number'],[id]));
@@ -1196,7 +1200,12 @@ function packAction(verb,id,slot=-1,item) {
     usingOrb=item?.shape===785;
     usingWand=item?.shape===771;
     tryingLock=true;
-    if(inventory)closePack();
+    if(inventory){
+      // The engine may open a reader or another panel on its next tick.
+      // Keep the cursor free until that panel, a target or the item result.
+      openingItem=true;
+      closePack();
+    }
     if(usingOrb&&engine._u7_fp_flag(4)&&engine._u7_fp_flag(0x12))
       notice('The Orb lost its power when the Sphere fell.');
     return;
@@ -1207,7 +1216,7 @@ function packAction(verb,id,slot=-1,item) {
 function openPack(member=0,initialItem,plaque=null) {
   if(inventory||paused||native||!state?.ready||(!targeting&&(state.locked||state.recovery||waiting||quickPending))||opening||jumping||placementPending)return;
   cancelPlacement();
-  freeMouse();
+  menuCursor();
   engine._u7_web_pause(1);paused=true;
   try {
     if(plaque){
@@ -1966,9 +1975,10 @@ const mouse=mouseLook(canvas,{
   },
   release
 });
-function updateMouse(options){
+// Check once per frame, after any follow-up panel has had time to open.
+function updateMouse(){
   if(ready)mouse.update(state?.ready&&!opening&&!dialogue.active&&!numbers.open&&!state.recovery&&
-    (targeting||state.wizardEye||!waiting&&!state.locked&&!state.gump&&!state.dialog),options);
+    (targeting||state.wizardEye||!openingItem&&!waiting&&!state.locked&&!state.gump&&!state.dialog));
 }
 // Pointer lock delivers ordinary mouse events even when no pointer events
 // are dispatched. Listen for the release outside the canvas as well.
@@ -2712,7 +2722,7 @@ function sample(now) {
   if(light.recovery&&!state?.recovery){
     saveWhenReady=openAfterCheckpoint=false;
     hasRecovery=light.recovery==='down'&&saves.entries().length>0;
-    freeMouse();
+    menuCursor();
     cancelPlacement();
   }
   if(restored){
@@ -2881,7 +2891,7 @@ function sample(now) {
     opening=intro&&!engine.fpAnswers.length;
     $('skip').hidden=!opening;
     $('place').hidden=!intro;
-    if(opening)freeMouse();
+    if(opening)menuCursor();
   }
   if(!ready){
     ready=true;
@@ -2980,6 +2990,7 @@ function sample(now) {
     else if(verb!=='use')notice((verb==='eat'?'Ate':completed[verb])+' · '+name);
     shortcuts.invalidate();
   }
+  if(light.transfer||restored)openingItem=false;
   if(light.transfer){tryingLock=usingOrb=usingWand=false;picksBefore=undefined;}
   // The 3D answer field still uses Exult's modal slider event loop.
   // Keep that backing panel off screen and focus on the number field.
