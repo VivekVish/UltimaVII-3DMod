@@ -1,16 +1,32 @@
 // A desktop browser can lock the pointer for unlimited turns. Embedded
 // browsers may refuse the request, or never report a result. Keep ordinary
 // pointer movement working until an actual lock takes over.
-export function mouseLook(canvas,{enabled,turn,click,release,dragStart}) {
+export function mouseLook(canvas,{enabled,turn,click,release,dragStart,desktop}) {
   const doc=canvas.ownerDocument;
   // Browser players can keep drag-only controls by never enabling mouse look.
   // Esc in the world frees the cursor so a HUD button can be reached.
   let mode='drag',aiming=false,locked=false,drag=null,last=null,moved=false;
-  const focused=()=>!doc.hidden&&doc.hasFocus();
+  // Windows checks the foreground window itself. WebView2 can still report
+  // a blurred document after a modal closes inside the focused player.
+  const focused=()=>!doc.hidden&&(desktop||doc.hasFocus());
+  let serial=0,session=0;
+  function capture(on){
+    if(!desktop||on===!!session)return;
+    session=on?++serial:0;
+    canvas.classList.toggle('relative-look',on);
+    desktop.postMessage('look:'+session);
+  }
+  desktop?.addEventListener('message',({data})=>{
+    if(!session||data?.look!==session||!aiming||!enabled()||doc.hidden)return;
+    // Native samples are physical pixels, the look speed uses CSS pixels.
+    const scale=doc.defaultView.devicePixelRatio||1;
+    turn(data.dx/scale,data.dy/scale);
+  });
   // A panel or focus change borrows the cursor without changing the mode.
   function suspend() {
-    aiming=false;
+    aiming=locked=false;
     last=drag=null;
+    capture(false);
     if(doc.pointerLockElement===canvas)doc.exitPointerLock();
   }
   function stop() {
@@ -18,7 +34,7 @@ export function mouseLook(canvas,{enabled,turn,click,release,dragStart}) {
     suspend();
   }
   function request() {
-    if(!aiming||doc.pointerLockElement===canvas)return;
+    if(desktop||!aiming||doc.pointerLockElement===canvas)return;
     try {
       // Some implementations return void and signal errors via the document.
       canvas.requestPointerLock?.()?.catch(()=>{});
@@ -26,9 +42,11 @@ export function mouseLook(canvas,{enabled,turn,click,release,dragStart}) {
   }
   function start(event) {
     mode='look';
+    if(desktop&&(!enabled()||!focused()))return;
     aiming=true;
     last=event?{x:event.clientX,y:event.clientY}:null;
-    request();
+    if(desktop)capture(true);
+    else request();
   }
   function update(inWorld,{returningFromMenu=false}={}) {
     // A journal action may lead straight to inventory or a save. Remember
@@ -39,6 +57,7 @@ export function mouseLook(canvas,{enabled,turn,click,release,dragStart}) {
     }else if(mode==='look'&&!aiming&&!locked&&!doc.pointerLockElement&&!drag)start();
   }
   doc.addEventListener('pointerlockchange',()=>{
+    if(desktop)return;
     const wasLocked=locked;
     locked=doc.pointerLockElement===canvas;
     if(locked){
@@ -51,7 +70,7 @@ export function mouseLook(canvas,{enabled,turn,click,release,dragStart}) {
     }
   });
   doc.addEventListener('mousemove',event=>{
-    if(aiming&&doc.pointerLockElement===canvas&&enabled())
+    if(!desktop&&aiming&&doc.pointerLockElement===canvas&&enabled())
       turn(event.movementX,event.movementY);
   },true);
   // A locked mouse can send mousedown without pointerdown. A drag from
@@ -59,13 +78,14 @@ export function mouseLook(canvas,{enabled,turn,click,release,dragStart}) {
   canvas.addEventListener('mousedown',()=>{moved=false;});
   canvas.addEventListener('pointerdown',event=>{
     moved=false;
-    if(!enabled()||!event.isPrimary||doc.pointerLockElement===canvas||
+    if(session||!enabled()||!event.isPrimary||doc.pointerLockElement===canvas||
        (event.button!==0&&event.button!==2))return;
     drag={id:event.pointerId,x:event.clientX,y:event.clientY,button:event.button};
     canvas.setPointerCapture(event.pointerId);
   });
   canvas.addEventListener('pointermove',event=>{
-    if(!enabled()||!event.isPrimary||doc.pointerLockElement===canvas)return;
+    // Recentering the desktop cursor also generates ordinary pointer events.
+    if(session||!enabled()||!event.isPrimary||doc.pointerLockElement===canvas)return;
     const x=event.clientX,y=event.clientY;
     if(drag&&event.pointerId===drag.id) {
       const dx=x-drag.x,dy=y-drag.y;

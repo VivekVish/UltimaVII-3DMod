@@ -198,10 +198,13 @@ internal sealed class GameWindow : Form
             settings.IsStatusBarEnabled = false;
             web.NavigationStarting += (s, e) => e.Cancel = e.Uri != Url;
             web.NewWindowRequested += (s, e) => e.Handled = true;
+            var mouse = new RelativeMouse(this, view);
             web.WebMessageReceived += (s, e) =>
             {
-                if (e.Source != Url || smoke) return;
-                switch (e.TryGetWebMessageAsString())
+                if (e.Source != Url) return;
+                string message = e.TryGetWebMessageAsString();
+                if (mouse.HandleMessage(message) || smoke) return;
+                switch (message)
                 {
                     case "fullscreen": ToggleFullscreen(); break;
                     case "quit": BeginInvoke(new Action(Close)); break;
@@ -209,7 +212,7 @@ internal sealed class GameWindow : Form
                     case "flush-failed": if (flushed != null) flushed.TrySetResult(false); break;
                 }
             };
-            await web.AddScriptToExecuteOnDocumentCreatedAsync("window.ultimaPlayer = true;");
+            await web.AddScriptToExecuteOnDocumentCreatedAsync("window.ultimaPlayer = true; window.ultimaRelativeMouse = true;");
             web.Navigate(Url);
             if (smoke) await TestPlayer(web);
             else view.Focus();

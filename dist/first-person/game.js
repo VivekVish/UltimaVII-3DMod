@@ -677,6 +677,7 @@ function returnToWorld(){
   if(document.querySelector('dialog[open]'))return;
   if(paused)resume();
   if(playing)engine.canvas.focus({preventScroll:true});
+  if(player&&playing)updateMouse({returningFromMenu:true});
 }
 $('atlas').onclose=$('help').onclose=returnToWorld;
 function openAtlas() {
@@ -1937,8 +1938,9 @@ window.addEventListener('keyup',event=>{
 },true);
 let combatClick=false;
 const mouse=mouseLook(canvas,{
+  desktop:window.ultimaRelativeMouse?player:undefined,
   dragStart(button){if(button===0)fight.cancelPress('left');},
-  enabled:()=>playing&&ready&&!inventory&&!paused&&!native&&!reading()&&!engine.u7Exited&&!skipping&&!company.advancing,
+  enabled:()=>playing&&ready&&!inventory&&!paused&&!native&&!reading()&&!engine.u7Exited&&!skipping&&!company.advancing&&$('failure').hidden,
   turn(dx,dy) {
     if(!dx&&!dy)return;
     pumping=workFocus=null;
@@ -3061,6 +3063,7 @@ function frame(now) {
     }
     requestAnimationFrame(frame);
   } catch(error) {
+    mouse.stop();
     console.error(error);
     engine.fail('The 3D view stopped. '+error.message);
   }
@@ -3090,8 +3093,7 @@ engine.fpEnding=success=>{
 if(engine.play)engine.onViewReady();
 $('start').onclick=()=>{
   if(!engine.play||playing)return;
-  // WebView2 needs a user gesture for the first lock. Loading the world
-  // can outlast that gesture, so request it on the title click itself.
+  // Arm desktop look here. Older players need the title click for browser lock.
   if(player)mouse.start();
   try {
     const scripts=engine.FS.readFile('/blackgate/static/usecode');
