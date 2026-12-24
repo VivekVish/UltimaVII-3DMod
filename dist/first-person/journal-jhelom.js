@@ -39,7 +39,7 @@ export function jhelomQuests(has,heard,add,step,pack,partyHas,nearby){
     if(fallen)steps.push(step('Sprellic is dead.',true));
     else if(peace||won){
       if(heard(124,'forever in thy debt'))steps.push(step('Sprellic thanked you for saving his life.',true));
-      else steps.push(visit(step,sprell,'Tell Sprellic he is safe now.'));
+      else steps.push({...visit(step,sprell,'Tell Sprellic he is safe now.'),safe:true});
     }else if(crafted){
       if(!partyHas(pack,286))steps.push(lostForestItem(286,pack?.leftItems?.[286]));
       else steps.push({...visit(step,syria,'Return the honor flag to Syria before fighting.'),carry:286});

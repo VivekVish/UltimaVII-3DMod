@@ -36,7 +36,7 @@ export function yewQuests(has,heard,add,step,packOf,partyHas,monk,emp){
       }else if(has(0x154)){
         steps.push(visit('Ask the Emps in the Deep Forest about Julius.',emp));
       }else if(!burial&&!stone){
-        steps.push(visit('Ask about Julius at Empath Abbey in Yew.',monk));
+        steps.push({...visit('Ask about Julius at Empath Abbey in Yew. Ask the monk his name first.',monk),burial:true});
       }else if(forest&&(honey||heard(241,'We take honey when they sleep')||
         heard(241,'Bees let us have honey')||heard(10,'And I like their honey'))){
         // The book describes shy herbivores. A player who found the
@@ -113,7 +113,7 @@ export function yewQuests(has,heard,add,step,packOf,partyHas,monk,emp){
     else if(exposed)steps.push(done('Kreg admitted his disguise when you confronted him.'));
     else if(records)steps.push(visit(knows?'Confront Kreg at the abbey.':'Look for Kreg at the abbey. Ask the monks their names.',kreg));
     else if(aimi||taylor)steps.push(step('Check the High Court records in Yew before giving Kreg anything.',false,courtBook));
-    else if(partyHas(packOf,340,7))steps.push(visit('Decide whether to give Kreg the black potion. You can ask the other monks about him first.',kreg));
+    else if(partyHas(packOf,340,7))steps.push(visit('Decide whether to give Kreg the black potion. Speak to him again for “give potion” or ask the other monks about him first.',kreg));
     else{
       steps.push(visit('Ask the other monks about Kreg or seek an invisibility potion from Nicodemus.',garden));
     }

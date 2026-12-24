@@ -73,7 +73,7 @@ export function monumentQuest(has,heard,add,step,pack,partyHas){
     steps.push(done('Mayor Burnside has called off the statue.'));
     steps.push(heard(90,'the greatest shipwright who ever lived, is dead')?
       done('Owen took his own life after hearing the news.'):
-      visit('Tell Owen about the mayor’s decision.',shipwright));
+      visit('Tell Owen about the mayor’s decision. Ask about the deaths, then decide whether to discuss the tribute.',shipwright));
   }else if(review){
     // Burnside relies on Julia’s judgment even if she has since left
     // the party or the player put the plans away.
@@ -91,7 +91,7 @@ export function monumentQuest(has,heard,add,step,pack,partyHas){
     steps.push(visit(lead?'Ask Karl about Julia and where to find the plans.':
       'Ask Karl about his brother and Owen’s ships.',karl));
   }else{
-    steps.push(visit('Ask Jakher about Owen and the monument.',jakher));
+    steps.push(visit('Ask Jakher about the monument. Choose “name”, then “Minoc” and “Owen”.',jakher));
   }
   add('monument','Owen’s monument','Minoc',steps);
 }

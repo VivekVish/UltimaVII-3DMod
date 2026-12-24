@@ -8,6 +8,7 @@ import {boardingTile} from './carpet-marker.js';
 import {createChronicle,participants,conversationDestination,activeStep,samePoint,knownSpeaker,locateSpeaker,supplyDestination,nearbySupplier,cubeReaction} from './chronicle.js';
 import {createTracker} from './journal-tracker.js';
 import {quests,questFlags,guideToContact,pedestalDirections} from './journal-quests.js';
+import {questTopic} from './journal-topics.js';
 import {followVisits} from './journal-den.js';
 import {sistersTrail} from './journal-sisters.js';
 import {completedTopic} from './journal-britain.js';
@@ -99,17 +100,28 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
   const partyNumbers=at=>new Set(at?.companions?.map(p=>p.npc??
     at.actors?.find(o=>o.id===p.id&&o.party)?.npc).filter(Boolean));
   const speakerGuide=id=>partyNumbers(location()).has(id)?-1:guide(id);
+  const readFlags=()=>new Set(questFlags.filter(flag=>engine._u7_fp_flag(flag)));
+  function objectives(flags,at,workshop){
+    return quests(flags,flags.has(0x3c)&&!flags.has(0x48)&&engine._u7_fp_stable_key(),history.talks,
+      {...supplies,workshop,sawmill:history.sawmill,royalGift:engine.fpRoyalGift,leftItems:history.leftItems,members:at?.companions,
+        visits:history.visits,party:partyNumbers(at)},at?.map===0?at.objects:[]);
+  }
+  function inquiry(face,answers,omitted){
+    if(!answers.length)return;
+    // The compass pauses during dialogue. Read the latest flags and lines
+    // without moving pins, recording visits or consuming quest updates.
+    const flags=readFlags();
+    return questTopic(objectives(flags,location()),history,flags,face,answers,omitted);
+  }
   function readQuests(){
-    const flags=new Set(questFlags.filter(flag=>engine._u7_fp_flag(flag)));
+    const flags=readFlags();
     const at=location();
     supplier=!history.track?nearbySupplier(history.point,at):undefined;
     if(at?.dungeon)at.caveMarker=caveDestination(at,history.caves.waypoint);
     // Let the last few steps to the workbench finish before unpinning.
     const workshop=history.workshop(flags.has(0x194),at)&&!(history.track==='loan'&&at?.walkingRoute);
     followVisits(flags,history,at,engine);
-    const entries=quests(flags,flags.has(0x3c)&&!flags.has(0x48)&&engine._u7_fp_stable_key(),history.talks,
-      {...supplies,workshop,sawmill:history.sawmill,royalGift:engine.fpRoyalGift,leftItems:history.leftItems,members:at?.companions,
-        visits:history.visits,party:partyNumbers(at)},at?.map===0?at.objects:[]);
+    const entries=objectives(flags,at,workshop);
     for(const entry of entries)guideToContact(entry,guide,at,history.track);
     if(at&&history.track==='sisters')sistersTrail(history.caves,at,activeStep(entries.find(q=>q.id==='sisters')));
     if(at?.dungeon&&history.track==='black-gate'){
@@ -321,7 +333,7 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
       };
       links.append(link);
     }else if(!spell.book){
-      hint='Ask Lord British about magic and equipment at Castle Britannia.';
+      hint='Ask Lord British at Castle Britannia about “job”, “homeland”, “aid”, then “equipment”.';
       mark('Castle Britannia',936,1169,'Lord British');
     }else if(!spell.learned||needs.some(r=>!r.have&&!spell.unlimited)){
       hint=!spell.learned?'Ask a mage about fourth-circle spells.':'Spells draw from nearby party members. Regroup or visit a mage for supplies.';
@@ -557,6 +569,7 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
     caves:history.caves,carpet:history.carpet,
     openedDocument:history.openedDocument,
     get speaking(){return history.speaking;},
+    inquiry,
     completedTopic:(face,answers)=>completedTopic(face,answers,history.talks),
     nextTopic:history.nextTopic,
     connect(atlas){tracker=createTracker(history,atlas,readQuests,notify,speakerGuide);},

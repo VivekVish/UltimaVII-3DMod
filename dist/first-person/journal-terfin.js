@@ -38,8 +38,8 @@ export function terfinQuest(has,heard,add,step,pack,partyHas){
   // The admission, the threat and the award all precede the fight.
   // Only Teregus can confirm the outcome, even if Runeb died earlier.
   if(safe)done('Teregus confirmed that the altars are safe.');
-  else if(heard(184,'To need now to kill you!'))
-    steps.push(visit('After the fight, ask Teregus about trouble and the rumors.',keeper));
+  else if(heard(184,'To need now to kill you!')||pack?.dead?.(184))
+    steps.push({...visit('After the fight, ask Teregus about his job, trouble and rumors.',keeper),confirmAltars:true});
   else if(asked)
     steps.push(visit(confession?'Ask Runeb his name, then confront him about framing Quan.':
       'Confront Runeb about the plan to destroy the altars.',runeb));

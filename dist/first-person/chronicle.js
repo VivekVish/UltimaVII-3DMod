@@ -267,6 +267,7 @@ export function createChronicle(engine,clean){
       if(validDocument(item)&&!read(...item))record.documents.push(item);
     },
     get talks(){return record.talks;},
+    get exchange(){return active?.lines??[];},
     get leftItems(){return record.leftItems;},
     get visits(){return record.visits??[];},
     witness(id){

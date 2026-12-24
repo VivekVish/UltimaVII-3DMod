@@ -523,7 +523,7 @@ function alagnerQuestion(has,heard,nearby,packOf){
     // 4f6:025b grants the question. The directions are optional (0287).
     if(heard(246,'Seek him out in Skara Brae.'))return {...visit(
       'Use Seance in Skara Brae. Ask the Tortured One his name, then ask about life and death.',tortured),seance:true};
-    return step('Seek the Tortured One and ask about life and death.',false);
+    return {...step('Seek the Tortured One and ask about life and death.',false),witness:247};
   }
   if(has(0x1aa))return visit('The Liche is gone. Return to the Tortured One and ask about life and death.',tortured);
   // 0x133 marks the mixing complete while the new formula is still
@@ -641,7 +641,7 @@ function shieldPenumbra(has,heard,packOf,nearby){
   const instructions=heard(150,pedestalDirections);
   const count=packOf?.count?.(914);
   let lead;
-  if(!instructions)lead=step('Ask Penumbra about the four pieces of blackrock she needs.',false,penumbra,mage);
+  if(!instructions)lead={...step('Ask Penumbra about the four pieces of blackrock she needs.',false,penumbra,mage),shield:true};
   else if(count!=null&&count+(placed??0)>=4)
     lead={...step('Aim at each of Penumbra’s four pedestals and press E to place blackrock.',false,penumbra),placeStones:true};
   // Lord British 0417:05ae links the mineral to this particular mage.
@@ -884,7 +884,7 @@ function blackGateLead(has,heard,packOf,clues){
 // Offer only the next missing witness, without naming a suspect early.
 function pawsLead(has){
   if(has(0x236))return step('Speak with the shelter director about the theft.',false,'Paws',shelter);
-  if(!has(0x220))return step('Ask about the theft at the Fellowship shelter.',false,'Paws',shelter);
+  if(!has(0x220))return step('Meet the director at the Fellowship shelter.',false,'Paws',shelter);
   if(!has(0x224))return step('Speak to the boy from the shelter.',false,'Paws',
     post(171,'Shelter boy',856,1684,'Paws village'));
   if(!has(0x22a))return step('Meet the farmer in northwest Paws.',false,'Paws',
@@ -937,7 +937,12 @@ export function quests(flags,hasKey=false,talks=[],packOf,nearby=[]) {
   }
   // Guard helper 834 marks permission before the portcullis even moves.
   if(report||has(0x42)||has(0x3d)) {
-    const steps=[step('Obtain the gate password from Finnigan.',has(0x3d),'Trinsic',mayor)];
+    // 040c:04e1 remembers even a premature request. On later visits the
+    // password branch needs 0044, including after a deferred payment.
+    const password=has(0x3d)||has(0x44)?'Obtain the gate password from Finnigan.':
+      has(0x45)?'Make room and collect Finnigan’s reward before asking for the gate password.':
+      'Finish the murder investigation and report to Finnigan before asking for the gate password.';
+    const steps=[step(password,has(0x3d),'Trinsic',mayor)];
     if(has(0x3d))steps.push(step('Give the password to a gate guard.',has(0x57),
       {x:1017,y:2097,name:'Trinsic north gate'}));
     add('gates','The town gates','Trinsic',steps);
@@ -1048,7 +1053,9 @@ export function quests(flags,hasKey=false,talks=[],packOf,nearby=[]) {
     const invited=has(0x8d)||has(0x91);
     const steps=[];
     const batlin=[26,'Batlin',headquarters[2]];
-    if(has(0x8f))steps.push(step('Deliver Batlin’s package to Elynor in Minoc.',delivered,'Minoc',[81,'Elynor',minocBranch[2]]));
+    if(has(0x8f))steps.push(step(delivered?'Delivered Batlin’s package to Elynor in Minoc.':
+      'Deliver Batlin’s package to Elynor in Minoc. Ask about her job again if “deliver” is missing.',
+      delivered,'Minoc',[81,'Elynor',minocBranch[2]]));
     if(delivered)steps.push(step('Report the delivery to Batlin.',has(0x8e)||invited,'Britain',batlin));
     if(has(0x8e)) {
       const visited=has(0x97);
@@ -1082,7 +1089,7 @@ export function quests(flags,hasKey=false,talks=[],packOf,nearby=[]) {
         [0x154,has(0x132)?'Ask Trellek to come with you.':'Ask an Emp how to contact the Wisps.',emp],
         [0x132,'Ask Saralek if Trellek can come with you.',saralek],
         [0x130,'Seek Salamon’s permission for Trellek to leave.',salamon],
-        [0x12a,'Ask the woodcutter to sign the contract to spare the Silverleaf trees.',woodcutter],
+        [0x12a,'Ask the woodcutter about his job and Silverleaf. Explain you have another reason for coming, then ask him to sign the contract.',woodcutter],
         [0x12b,'Take the signed contract back to Salamon.',salamon],
         [0x131,'Tell Saralek that Salamon gave permission.',saralek],
         [has(0x155)?0x155:0x158,has(0x155)?'Ask Trellek to make a whistle.':'Tell Trellek that Saralek refused permission.',
@@ -1176,6 +1183,10 @@ export function quests(flags,hasKey=false,talks=[],packOf,nearby=[]) {
   // Time Lord (269) gives each piece of advice separately. 803, 805
   // and 807 are the three generator outcomes, not arrival triggers.
   const generators=[];
+  // The greeting sets 1d4 and closes the Wisps' summons. Leaving before
+  // asking about the mission (0269:025f) must still leave a way back.
+  if(has(0x1d4)&&!has(0x1d3)&&!has(0x04)&&!has(0x12)&&!has(0x13))
+    generators.push({...step('Use the Orb northwest to return to the Time Lord. Ask about his mission if you agree to help.',false),shrine:true});
   if(has(0x07)||has(0x1d3)&&has(0x03)&&has(0)||
       !has(0x04)&&(heard(284,'Penumbra in Moonglow')||has(0x1d3)&&has(0x1f8))){
     if(has(0x1e1))generators.push(step('Penumbra enchanted the Ethereal Ring.',true));
@@ -1195,7 +1206,7 @@ export function quests(flags,hasKey=false,talks=[],packOf,nearby=[]) {
       if(!lead.fixMagic||!generators.length)generators.push(lead);
     }
     else if(has(0x01)&&!has(0x04))generators.push({...step(
-      'Tell the Time Lord about the Sphere’s defense. Use the Orb northwest to return to the shrine.',false),shrine:true});
+      'Tell the Time Lord about the Sphere’s defense. Use the Orb northwest to return and choose “Moongate”.',false),shrine:true});
     else generators.push(step('Search Dungeon Despise northwest of Britain. Destroy the Sphere to free the Time Lord.',has(0x04),spine));
   }
   if(has(0x04)&&(has(0x1d3)||has(0x12d)||has(0x12))){
@@ -1289,7 +1300,7 @@ export function quests(flags,hasKey=false,talks=[],packOf,nearby=[]) {
     if(has(0x212)&&(!has(0x213)&&!solved||has(0x225)))
       steps.push(step('Meet Morfin, the merchant who was robbed.',has(0x225),'Paws',merchant));
     if(has(0x234)||(has(0x213)&&!solved&&!has(0x237)))
-      steps.push(step('Ask Camille about the accusation against Tobias.',has(0x234),
+      steps.push(step('Speak to Camille about the accusation against Tobias.',has(0x234),
         'Paws',post(177,'Camille',808,1648,'Camille’s farm')));
     if(has(0x237)||(has(0x234)&&!solved))
       steps.push(step('Ask Morfin about the accusation.',has(0x237),'Paws',merchant));
@@ -1336,17 +1347,18 @@ export function quests(flags,hasKey=false,talks=[],packOf,nearby=[]) {
     const steps=[];
     if(bought||handed||received){
       steps.push(step('Bought a crystal for Brion’s orrery viewer.',true));
-      // 4f8:03a7 clears 1ed and removes the traveller. Only the current
-      // exchange gains “want crystal”. 1f0 follows delivery of 770/1.
+      // 4f8:03a7 clears 1ed and removes the traveller. The 3D overlay
+      // restores the offer on return. 1f0 follows delivery of 770/1.
       if(received)steps.push(step(partyHas(packOf,770,1)?
         'Brion gave you the orrery viewer. Use it to check the planets’ positions.':
         'Brion gave you the completed orrery viewer.',true));
-      else if(handed)steps.push(step('Brion fitted the crystal. “Want crystal” is available only during that exchange.',false));
+      else if(handed)steps.push(step('Brion fitted the crystal. Make room for the viewer, then speak to him again and choose “want crystal”.',
+        false,brion[2],brion));
       else if(packOf&&!partyHas(packOf,746)){
         const loose=nearby.find(o=>o.shape===746&&!o.actor);
         steps.push(step('Recover the crystal you bought for Brion.',false,
           loose&&{name:'Crystal',x:loose.x,y:loose.y}));
-      }else steps.push(step('Make room for the viewer. Tell Brion “have crystal”, then choose “want crystal” in the same conversation.',
+      }else steps.push(step('Make room for the viewer. Tell Brion “have crystal”, then choose “want crystal”.',
         false,brion[2],brion));
     }else if(accepted){
       // 4a4:0098 adds “crystal” after “job” on a first meeting. Only

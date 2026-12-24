@@ -1010,17 +1010,19 @@ function showChoices() {
   // Morfin accepts the vial even before the confession. His script
   // consumes the evidence that Garritt's "found venom" topic needs.
   const surrender=dialogue.face===172&&engine.fpAnswers.includes('return venom')&&!engine._u7_fp_flag(0x218);
+  const choices=engine.fpAnswers.length?engine.fpAnswers:['Continue'];
+  const stale=journal.completedTopic(dialogue.face,choices);
+  const lead=!direction&&!surrender&&journal.inquiry(dialogue.face,engine.fpAnswers,stale);
   let hint=$('lastDirections');
-  if((direction||surrender)&&!hint){
+  if((direction||surrender||lead)&&!hint){
     hint=document.createElement('p');
     hint.id='lastDirections';
     $('answers').before(hint);
   }
   if(hint)hint.textContent=direction?'Last chance to ask for directions.':
-    surrender?'Returning the vial now will leave you without evidence to confront the thief.':'';
+    surrender?'Returning the vial now will leave you without evidence to confront the thief.':
+    lead?lead.title+' · “'+correctSpelling(clean(lead.topic))+'”':'';
   $('answers').replaceChildren();
-  const choices=engine.fpAnswers.length?engine.fpAnswers:['Continue'];
-  const stale=journal.completedTopic(dialogue.face,choices);
   const next=engine.fpAnswers.length?journal.nextTopic(choices,stale):0;
   spaceChoice=-1;
   choices.forEach((text,reply)=>{
@@ -1040,7 +1042,7 @@ function showChoices() {
       button.append(space,' ');
     }
     button.append(correctSpelling(clean(text)));
-    if(direction===text||surrender&&text==='return venom')button.className='directions';
+    if(direction===text||surrender&&text==='return venom'||reply===lead?.index)button.className='directions';
     button.onmouseenter=()=>highlight(i);
     button.onclick=()=>{if(dialogSerial===serial)answer(i);};
     $('answers').append(button);
