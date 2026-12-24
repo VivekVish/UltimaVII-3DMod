@@ -206,13 +206,16 @@ class Batch {
   }
 }
 
-export function batchGeometry({vertexData,indexData}) {
+export function batchGeometry({vertexData,indexData,boundingSphere}) {
   const vertices = new THREE.InterleavedBuffer(vertexData,11)
   const geometry = new THREE.BufferGeometry()
   geometry.setIndex(new THREE.BufferAttribute(indexData,1))
   for (const [key,width,start] of [['position',3,0],['normal',3,3],['uv',2,6],['color',3,8]]) {
     geometry.setAttribute(key,new THREE.InterleavedBufferAttribute(vertices,width,start))
   }
+  // Structured cloning drops the worker's Sphere and Vector3 prototypes.
+  // Locally built meshes keep Three's normal lazy bounds.
+  if (boundingSphere) geometry.boundingSphere=new THREE.Sphere().copy(boundingSphere)
   return geometry
 }
 

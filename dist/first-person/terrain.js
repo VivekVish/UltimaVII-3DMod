@@ -7,6 +7,7 @@ import {maginciaGround,scatterMagincia} from './magincia-landscape.js';
 import {maginciaSand,gateWear,chalkRoad} from './magincia-heath.js';
 import {mistyChannel,dressChannel,skaraAsh} from './mist-landscape.js';
 import {groundCells,drylands} from './ground-cells.js';
+import {complete} from './scene-work.js';
 import {dressVerge,scatterVerge} from './ground-verges.js';
 import {buildAbyss} from './abyss.js';
 import {roadbed,tileKey as key} from './roadbed.js';
@@ -56,25 +57,24 @@ function terrainMask(){
   return map;
 }
 const borders=terrainMask(), zones=terrainMask(), routes=terrainMask(), sand=terrainMask();
-// Keep the conifer fraction on the CPU. The renderer already has the
-// continuous canopy mask in zones.r and needs no extra texture sampler.
-const pines=new Uint8Array(extent*extent);
 const origin=new T.Vector2();
 export const rainSurface={groundIndex:{value:borders},corner:{value:origin}};
 const underground={value:false};
 const maginciaCoast={value:false};
-const pixel=(x,y)=>4*(x-origin.x-.5+(y-origin.y-.5)*extent);
+let spareMasks;
 function updateBorders(state,under,roads) {
-  underground.value=!!state.dungeon;
-  const data=borders.image.data,zone=zones.image.data,route=routes.image.data;
-  data.fill(0);
-  zone.fill(0);
-  route.fill(0);
-  pines.fill(0);
+  // A partially built or cancelled region must not move the active
+  // water, soil or rain masks. Publish the new maps together at the end.
+  const cells=extent*extent;
+  // Keep the conifer fraction on the CPU. The renderer already has the
+  // continuous canopy mask in zones.r and needs no extra texture sampler.
+  const masks=spareMasks??[4,4,4,4,1].map(channels=>new Uint8Array(cells*channels));
+  if(spareMasks)for(const mask of masks)mask.fill(0);
+  spareMasks=null;
+  const [data,zone,route,dry,pines]=masks;
+  const left=state.x-extent/2,top=state.y-extent/2;
+  const pixel=(x,y)=>4*(x-left+(y-top)*extent);
   let conifers=false;
-  const dry=sand.image.data;
-  dry.fill(0);
-  origin.set(state.x-extent/2-.5,state.y-extent/2-.5);
   const wet=[];
   for(const {x,y,shape} of state.terrain) {
     const i=pixel(x,y);
@@ -186,8 +186,14 @@ function updateBorders(state,under,roads) {
       zone[i]=Math.max(zone[i],pines[i>>2]);
     }
   }
-  borders.needsUpdate=zones.needsUpdate=routes.needsUpdate=sand.needsUpdate=true;
-  return conifers;
+  return {conifers,pixel,pines,water:data,zone,soil:dry,publish(){
+    underground.value=!!state.dungeon;
+    origin.set(left-.5,top-.5);
+    borders.image.data.set(data);zones.image.data.set(zone);
+    routes.image.data.set(route);sand.image.data.set(dry);
+    borders.needsUpdate=zones.needsUpdate=routes.needsUpdate=sand.needsUpdate=true;
+    spareMasks=masks;
+  }};
 }
 function verge(shader,street) {
   // The meadow already samples this field in landscape(). Share the
@@ -853,6 +859,9 @@ export function wornGround(objects) {
   return heights;
 }
 export function buildGround(state,compact,readTerrain) {
+  return complete(groundSections(state,compact,readTerrain));
+}
+export function* groundSections(state,compact,readTerrain) {
   if(state.cells)state={...state,terrain:groundCells(state,readTerrain)};
   const out=new T.Group(), groups=new Map(), tiles=new Map();
   const blades=[],sites=[],litter=[],beds=[];
@@ -893,6 +902,7 @@ export function buildGround(state,compact,readTerrain) {
     }
   }
   if(!state.dungeon)dressFords(out,state.terrain,tiles,compact);
+  yield;
   // Terrain RLE objects replace their ground tile. Infer what is below them.
   function under(x,z) {
     return tiles.get(key(x,z))||tiles.get(key(x,z+1))||tiles.get(key(x-1,z))||
@@ -901,15 +911,18 @@ export function buildGround(state,compact,readTerrain) {
   const roads=state.dungeon?new Map():roadbed(state.terrain);
   const worn=wornGround(state.objects||[]);
   const magincia=maginciaGround(state,tiles,roads,worn,compact,seed);
-  maginciaCoast.value=!!magincia;
   const coast=mistyChannel(state,tiles,under,roads,worn,compact,seed);
   for(const [index,lane] of roads)if(lane.road&&lane.quality>.2)tiles.set(index,'dirt');
-  const conifers=updateBorders(state,under,roads);
-  dressChannel(out,coast,sand.image.data,pixel,compact,clock,windStrength);
+  yield;
+  const {conifers,pixel,pines,water,zone,soil,publish}=updateBorders(state,under,roads);
+  dressChannel(out,coast,soil,pixel,compact,clock,windStrength);
+  yield;
   // Thirty visible tiles plus the diagonal of an eight-tile stream step.
   const coverRange=compact?17:conifers?42:26;
   const chasm=buildAbyss(out,state,tiles,clock,compact);
+  let scanned=0;
   for(const tile of state.terrain) {
+    if(++scanned%512===0)yield;
     if(chasm?.open.has(key(tile.x,tile.y)))continue;
     const x=tile.x,z=tile.y,kind=under(x,z),rnd=seed(x,z);
     const distance=Math.hypot(x-state.x,z-state.y);
@@ -926,7 +939,7 @@ export function buildGround(state,compact,readTerrain) {
       if(!compact&&pine>.08&&!cut&&!lane&&tile.shape<=149)
         fernSite(beds,x,z,pine,seed(x+211,z-67));
       if(distance>=26)continue;
-      const forest=zones.image.data[i]/255;
+      const forest=zone[i]/255;
       const naturalMud=tile.shape===149&&(forest>.04||under(x+1,z)==='scrub'||under(x-1,z)==='scrub'||
         under(x,z+1)==='scrub'||under(x,z-1)==='scrub');
       const cover=naturalMud?'scrub':kind;
@@ -941,16 +954,16 @@ export function buildGround(state,compact,readTerrain) {
         for(let j=start;j<blades.length;j++)blades[j].h*=cut;
         if(cut<.65)continue;
       }
-      const dry=sand.image.data[i]/255;
+      const dry=soil[i]/255;
       const range=dry?(compact?13:26):compact?(lane||pine>.19?12:0):20;
       if(distance<range&&['grass','scrub','dirt','sand','marsh'].includes(kind)){
-        const water=borders.image.data;
         const shore=water[i-2]>127||water[i+6]>127||water[i-4*extent+2]>127||water[i+4*extent+2]>127;
         sites.push({x,z,kind:cover,shape:tile.shape,shore,forest,pine,lane,compact,dry,
-          roots:sand.image.data[i+1]/255,rnd:seed(x+59,z)});
+          roots:soil[i+1]/255,rnd:seed(x+59,z)});
       }
     }
   }
+  yield;
   const transform=new T.Matrix4();
   for(const [mat,b] of groups){
     const ocean=!compact&&mat.customProgramCacheKey()==='water';
@@ -968,19 +981,27 @@ export function buildGround(state,compact,readTerrain) {
   if(blades.length){
     const meadow=new T.InstancedMesh(compact?sparse:patch,grass,blades.length);
     meadow.name='Meadow grass';
-    const instance=new T.Object3D();
-    blades.forEach(({px,pz,a,h,w,tint},i)=>{
-      instance.position.set(px,-.014,pz);instance.rotation.y=a;
-      instance.scale.set(w,h,w);instance.updateMatrix();
-      meadow.setMatrixAt(i,instance.matrix);meadow.setColorAt(i,tint);
-    });
+    const matrix=meadow.instanceMatrix.array;
+    for(let i=0;i<blades.length;i++){
+      if(i%4096===0)yield;
+      // InstancedMesh initializes identity matrices. Grass only rotates
+      // about Y, so fill its five scale/rotation terms and translation.
+      const {px,pz,a,h,w,tint}=blades[i],j=i*16;
+      const c=Math.cos(a)*w,s=Math.sin(a)*w;
+      matrix[j]=matrix[j+10]=c;matrix[j+2]=-s;matrix[j+8]=s;
+      matrix[j+5]=h;matrix[j+12]=px;matrix[j+13]=-.014;matrix[j+14]=pz;
+      meadow.setColorAt(i,tint);
+    }
     meadow.receiveShadow=true;out.add(meadow);
   }
+  yield;
   if(sites.length)dressLandscape(out,sites);
   spineFerns(beds,state,tiles,roads,compact,seed);
   fernBeds(out,beds,clock,windStrength);
   scatterMagincia(out,magincia,clock,windStrength,compact);
   scatterVerge(out,litter);
+  maginciaCoast.value=!!magincia;
+  publish();
   return out;
 }
 const mortar=new T.MeshLambertMaterial({color:0x463e32});

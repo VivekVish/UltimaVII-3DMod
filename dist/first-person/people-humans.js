@@ -460,14 +460,20 @@ function symmetric(body) {
 }
 
 function fittedGeometry(source, keep) {
-  const g = source.clone(), indices = [];
+  const g = source.clone();
   const {array:p} = g.attributes.position, tris = g.index.array;
+  const Index=g.attributes.position.count>65535?Uint32Array:Uint16Array;
+  const indices=new Index(tris.length);
+  let count=0;
   for(let i=0; i<tris.length; i+=3) {
     const a=tris[i]*3, b=tris[i+1]*3, c=tris[i+2]*3;
-    if (keep((p[a]+p[b]+p[c])/3,(p[a+1]+p[b+1]+p[c+1])/3,(p[a+2]+p[b+2]+p[c+2])/3))
-      indices.push(tris[i],tris[i+1],tris[i+2]);
+    if (keep((p[a]+p[b]+p[c])/3,(p[a+1]+p[b+1]+p[c+1])/3,(p[a+2]+p[b+2]+p[c+2])/3)) {
+      indices[count++]=tris[i];
+      indices[count++]=tris[i+1];
+      indices[count++]=tris[i+2];
+    }
   }
-  g.setIndex(indices);
+  g.setIndex(new T.BufferAttribute(indices.subarray(0,count),1));
   return g;
 }
 
@@ -487,7 +493,14 @@ function warriorNeck(x,z) {
 // in the original garment. This accessory is welded to the tunic.
 const quiverOffset=(x,y)=>abs(x+.38*y-.124);
 
-function fitBody(type, body, neck, floor, swap, seatDip, depthScale, freeHands, hook) {
+// A garment's cut, weights and folds are shared by many townsfolk. Cache
+// the unmodified pattern before adding individual mantles and accessories.
+// The pattern count depends on the finite outfits, never on NPC identity.
+const bodyPatterns=new Map();
+function fitBody(type, body, neck, floor, swap, freeHands, hook, companion) {
+  const cut=type==='bard'||type==='king'||type==='peasant'?type:'';
+  const key=[body,cut,!!swap,freeHands,!!hook,companion].join('/');
+  if(bodyPatterns.has(key))return bodyPatterns.get(key);
   const both=swap&&['woman','farmer','innkeeper'].includes(body);
   const source=both?symmetric(body):figures.get(body).geometry;
   const g=fittedGeometry(source,(x,y,z) => {
@@ -572,7 +585,10 @@ function fitBody(type, body, neck, floor, swap, seatDip, depthScale, freeHands, 
   }
   // As the wearer kneels, cloth bunches forward over the knees. Pin shoe
   // soles and cape hems to the ground while lowering the hips and hands.
-  const p=g.attributes.position, kneel=new Float32Array(p.count*3),sit=new Float32Array(p.count*3);
+  const p=g.attributes.position, kneel=new Float32Array(p.count*3);
+  // Keep the four seat terms in double precision. Only the seat height
+  // and depth vary with stature. Round once when fitting the wearer.
+  const seat=new Float64Array(p.count*4);
   const {hem,robe,hips,cuff}=garments[body];
   const foldUp=robe&&new Float32Array(p.count*3);
   for(let i=0;i<p.count;i++) {
@@ -601,23 +617,37 @@ function fitBody(type, body, neck, floor, swap, seatDip, depthScale, freeHands, 
       const thigh=T.MathUtils.clamp((hips-y)/((hips-floor-.104)*.55),0,1);
       const bend=.7*thigh+.3*smooth(0,1,thigh);
       const round=sin(thigh*PI)*(1-cloak);
-      sit[i*3+1]=seatDip*bend+(.041+.53*z)*round;
-      sit[i*3+2]=.435*bend*(1-cloak)/depthScale-.57*z*round;
+      seat[i*4]=bend;
+      seat[i*4+1]=(.041+.53*z)*round;
+      seat[i*4+2]=.435*bend*(1-cloak);
+      seat[i*4+3]=.57*z*round;
     }
     kneel[3*i]=x*.095*t;
     kneel[3*i+1]=.385*t;
     kneel[3*i+2]=fold*front*(.155+.098*sin(12*x)) + foot*(1-cloak) - .12*cloak*t;
     if (heldProp(body,x,y,z)) {
-      sit[3*i+1]=seatDip*T.MathUtils.clamp((.16-y)/(.16-floor),0,1);
-      sit[3*i+2]=0;
+      seat[4*i]=T.MathUtils.clamp((.16-y)/(.16-floor),0,1);
+      seat[4*i+1]=seat[4*i+2]=seat[4*i+3]=0;
       kneel[3*i]=0;
       kneel[3*i+1]=.41*T.MathUtils.clamp((.16-y)/(.16-floor),0,1);
       kneel[3*i+2]=0;
     }
   }
   g.morphTargetsRelative=true;
-  g.morphAttributes.position=[new T.BufferAttribute(kneel,3),new T.BufferAttribute(sit,3)];
+  g.morphAttributes.position=[new T.BufferAttribute(kneel,3)];
   if(foldUp)g.morphAttributes.position.push(new T.BufferAttribute(foldUp,3));
+  const pattern={geometry:g,seat};
+  bodyPatterns.set(key,pattern);
+  return pattern;
+}
+
+function dress({geometry,seat},seatDip,depthScale){
+  const g=geometry.clone(),sit=new Float32Array(g.attributes.position.count*3);
+  for(let i=0,j=0;i<seat.length;i+=4,j+=3){
+    sit[j+1]=seatDip*seat[i]+seat[i+1];
+    sit[j+2]=seat[i+2]/depthScale-seat[i+3];
+  }
+  g.morphAttributes.position.splice(1,0,new T.BufferAttribute(sit,3));
   return g;
 }
 
@@ -656,6 +686,9 @@ function skeleton(geometry, garment, body, swap, companion,hinge,hook) {
     const foot=joint(shin,k*.15,floor+.104,0);
     return {k,upper,fore,thigh,shin,foot};
   });
+  // Bone transforms are per actor. The vertex-to-bone mapping is fixed
+  // for the cut and can be copied with the rest of the garment.
+  if(geometry.attributes.skinWeight)return {bones,root,trunk,head,cape,sides};
   const p=geometry.attributes.position;
   const indices=new Uint16Array(p.count*4), weights=new Float32Array(p.count*4);
   // The replacement head has its own mesh. Leave the high mantle and
@@ -683,8 +716,8 @@ function skeleton(geometry, garment, body, swap, companion,hinge,hook) {
     } else if (y>hand && y<shoulder+.1 && w>edge) {
       const sleeve=smooth(edge,edge+(companion?.025:.049),w)*smooth(shoulder+.1,shoulder-.12,y);
       const bend = smooth(elbow+.113,elbow-.088,y);
-      indices.set([trunk.index,upper.index,fore.index],4*i);
-      weights.set([1-sleeve,sleeve*(1-bend),sleeve*bend],4*i);
+      indices[4*i]=trunk.index;indices[4*i+1]=upper.index;indices[4*i+2]=fore.index;
+      weights[4*i]=1-sleeve;weights[4*i+1]=sleeve*(1-bend);weights[4*i+2]=sleeve*bend;
       continue;
     } else if (body==='warrior' && z>.23 && y<.195) {
       a=b=trunk; t=1;
@@ -700,8 +733,8 @@ function skeleton(geometry, garment, body, swap, companion,hinge,hook) {
     const cloth=hem?smooth(hem-(robe?.065:.11),hem+.012,y):0;
     const follows=(robe?.23:.48)*smooth(0,.152,w);
     const waist=y<hips&&(a===root||a===thigh||a===shin)?cloth*(1-follows):0;
-    indices.set([a.index,b.index,root.index],4*i);
-    weights.set([(1-t)*(1-waist),t*(1-waist),waist],4*i);
+    indices[4*i]=a.index;indices[4*i+1]=b.index;indices[4*i+2]=root.index;
+    weights[4*i]=(1-t)*(1-waist);weights[4*i+1]=t*(1-waist);weights[4*i+2]=waist;
   }
   geometry.setAttribute('skinIndex',new T.BufferAttribute(indices,4));
   geometry.setAttribute('skinWeight',new T.BufferAttribute(weights,4));
@@ -826,19 +859,25 @@ function hairline(material,tint,spark){
   material.customProgramCacheKey=()=>spark?'portrait-fringe':'portrait-waves';
 }
 
+const portraitPatterns=new Map();
 function fitFace(name,head,style,body,id,obj,player,tailored) {
   const spec=faces[name], {geometry,material:original}=figures.get(name);
   if(name==='traveller')return travellerHead(geometry,original,spec,head);
   const material=original.clone();
-  const g=fittedGeometry(geometry,(x,y,z) =>
-    name==='elder' ? (y>(style.erethian?-.17:-.021) || z>.137 && y>-.354 || abs(x)<.257 && y>-.37) : y>-.8);
+  const key=style.erethian?'erethian':name;
+  if(!portraitPatterns.has(key))portraitPatterns.set(key,fittedGeometry(geometry,(x,y,z) =>
+    name==='elder' ? (y>(style.erethian?-.17:-.021) || z>.137 && y>-.354 || abs(x)<.257 && y>-.37) : y>-.8));
+  const g=portraitPatterns.get(key).clone();
   const {position:vertices}=g.attributes;
-  const colors=[],hair=new T.Color(style.hair),tint=new T.Color(style.skin);
+  const colors=new Float32Array(vertices.count*3),hair=new T.Color(style.hair),tint=new T.Color(style.skin);
   const repair=name==='coils'||name==='curls';
   const waves=name==='waves'&&!player,spark=name==='young'&&id===2;
   const crop=spark?new T.Color(.476,.244,.095):name==='young'&&style.type==='ranger'?hair:null;
   if(waves||spark)hairline(material,tint,spark);
   if(repair)tint.setHex(0xffffff);
+  const bare=name==='waves'||name==='young'||name==='villager';
+  const base=spark?.54:waves?.047:bare?.12:.95, pigment=spark?3.82:waves?1.42:bare?1:2.8;
+  const red=base+hair.r*pigment,green=base+hair.g*pigment,blue=base+hair.b*pigment;
   for(let i=0;i<vertices.count;i++){
     const x=vertices.getX(i),y=vertices.getY(i),z=vertices.getZ(i);
     const chin=smooth(.1,-.48,y)*smooth(-.82,-.42,y);
@@ -860,13 +899,11 @@ function fitFace(name,head,style,body,id,obj,player,tailored) {
       const limit=-.438-.328*y+.347*y*y+.91*x*x;
       vertices.setZ(i,z+back*(limit-z));
     }
-    const bare=name==='waves'||name==='young'||name==='villager';
-    const base=spark?.54:waves?.047:bare?.12:.95, pigment=spark?3.82:waves?1.42:bare?1:2.8;
-    for(const key of ['r','g','b']){
-      colors.push(tint[key]*(1-hairWeight)+(base+hair[key]*pigment)*hairWeight);
-    }
+    colors[3*i]=tint.r*(1-hairWeight)+red*hairWeight;
+    colors[3*i+1]=tint.g*(1-hairWeight)+green*hairWeight;
+    colors[3*i+2]=tint.b*(1-hairWeight)+blue*hairWeight;
   }
-  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  g.setAttribute('color',new T.BufferAttribute(colors,3));
   material.vertexColors=true;
   if(!player)identity(g,name,spec,style,id,obj);
   else if(name==='cropped')sculptFace(g,spec,avatarFeatures);
@@ -992,12 +1029,13 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
   // recreate the model, including its fitted sleeves and hand anchors.
   const freeHands=!playerStyle&&(id===3||id===10&&obj.party)&&type==='ranger';
   const hook=!playerStyle&&id===291&&obj.shape===506&&type==='sailor'?pirateHook():null;
-  const geometry=fitBody(type,body,spec.neck,spec.floor,face,seatDip,scale*bodyDepth,freeHands,hook);
   const companion=!playerStyle&&(id===1&&type==='bard'||id===2&&type==='child'||freeHands);
+  const pattern=fitBody(type,body,spec.neck,spec.floor,face,freeHands,hook,companion);
   // Pivot through the skull base so a sideways glance does not orbit
   // the opening in the mantle.
   const hinge=face&&center!=null?portraitDepth(face,style,body):undefined;
-  const {bones,root,trunk,head,cape,sides}=skeleton(geometry,spec,body,face,companion,hinge,hook);
+  const {bones,root,trunk,head,cape,sides}=skeleton(pattern.geometry,spec,body,face,companion,hinge,hook);
+  const geometry=dress(pattern,seatDip,scale*bodyDepth);
   if(hook){
     const {fore}=sides[0];
     hook.name='Hook’s right hand';

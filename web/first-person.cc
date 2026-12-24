@@ -581,8 +581,8 @@ void append_identity(Game_object* obj) {
     if (handle.split_hp) field("splitHp", handle.split_hp);
 }
 
-void append_name(const std::string& name) {
-    state += ",\"name\":\"";
+void append_string(const std::string& name) {
+    state += '"';
     for (unsigned char c : name) {
         if (c == '"' || c == '\\') state += '\\';
         // Original game text is single-byte, not UTF-8.
@@ -594,6 +594,11 @@ void append_name(const std::string& name) {
         } else if (c >= 32) state += c;
     }
     state += '"';
+}
+
+void append_name(const std::string& name) {
+    state += ",\"name\":";
+    append_string(name);
 }
 
 // Actor::reduce_health normally puts a defeated opponent to sleep at
@@ -654,29 +659,46 @@ void append_outfit(Actor* actor) {
     }
 }
 
-void append_object(Game_object* obj, int x, int y, bool aboard) {
+// In the renderer's bulk survey, plain scenery needs only its name in
+// the JSON list. Its position there preserves iterator order alongside
+// actors, doors, items and other objects with variable fields.
+std::vector<int> scene_props;
+
+void append_object(Game_object* obj, int x, int y, bool aboard, bool bulk = false) {
     auto* actor = obj->as_actor();
     const auto& info = obj->get_info();
     const auto frame = obj->get_framenum();
+    const int shape = obj->get_shapenum();
     const bool building = info.get_shape_class() == Shape_info::building;
+    const bool movable = !actor && !obj->as_egg() && obj->is_dragable();
+    // Quality distinguishes inscriptions, documents and linked winches.
+    const bool quality = shape == 379 || shape == 820 || shape == 797 || shape == 642
+        || shape == 295 || shape == 715 || shape == 798 || shape == 799 || shape == 828
+        || shape == 845 || shape == 950 || shape == 515 || shape == 870;
+    if (bulk && !actor && !aboard && !movable && !quality && !info.is_door()
+        && !obj->as_container() && shape != 414) {
+        const auto& handle = handle_for(obj);
+        if (!handle.split_hp) {
+            // Keep the field order in sync with scene-snapshot.js.
+            scene_props.insert(scene_props.end(), {
+                static_cast<int>(handle.id), x, y, obj->get_lift(), shape, frame,
+                info.get_3d_xtiles(frame), info.get_3d_ytiles(frame), info.get_3d_height(),
+                info.is_solid(), info.is_light_source(), building, building && obj->get_lift() >= 5,
+                info.is_body_shape(), obj->get_dir_facing(), info.get_shape_class() == Shape_info::human
+            });
+            append_string(obj->get_name());
+            return;
+        }
+    }
     state += "{\"id\":";
     append_identity(obj);
     if (aboard) field("aboard", 1);
     field("x", x);
     field("y", y);
     field("z", obj->get_lift());
-    field("shape", obj->get_shapenum());
+    field("shape", shape);
     field("frame", frame);
-    // Signs, headstones and scrolls can share a frame. Quality identifies the
-    // inscription or document in the installed usecode.
-    if (obj->get_shapenum() == 379 || obj->get_shapenum() == 820 || obj->get_shapenum() == 797
-        || obj->get_shapenum() == 642 || obj->get_shapenum() == 295 || obj->get_shapenum() == 715
-        || obj->get_shapenum() == 798 || obj->get_shapenum() == 799
-        || obj->get_shapenum() == 828 || obj->get_shapenum() == 845
-        // The bridge and portcullis winches link to different mechanisms
-        // by quality even when they stand in the same gatehouse.
-        || obj->get_shapenum() == 950 || obj->get_shapenum() == 515 || obj->get_shapenum() == 870)
-        field("quality", obj->get_quality());
+    if (quality) field("quality", obj->get_quality());
     append_name(obj->get_name()); // Respects NPC introductions and body identity.
     field("w", info.get_3d_xtiles(frame));
     field("d", info.get_3d_ytiles(frame));
@@ -773,7 +795,6 @@ void append_object(Game_object* obj, int x, int y, bool aboard) {
     field("female", actor && (appearance ? appearance->is_npc_female()
         : actor->get_type_flag(Actor::tf_sex)));
     field("human", info.get_shape_class() == Shape_info::human);
-    const bool movable = !actor && !obj->as_egg() && obj->is_dragable();
     field("movable", movable);
     if (movable) field("quantity", obj->get_quantity());
     field("theft", movable && Theft_status::can_be_theft(
@@ -846,7 +867,7 @@ bool cube_walkway(const Tile_coord& p) {
     return p.tz == 1 && p.tx >= 1836 && p.tx <= 1874 && p.ty >= 2796 && p.ty <= 2847;
 }
 
-void append_objects(Game_map* map, Actor* avatar, const Tile_coord& pos, bool detailed, Barge_object* ship) {
+void append_objects(Game_map* map, Actor* avatar, const Tile_coord& pos, bool detailed, Barge_object* ship, bool bulk) {
     bool comma = false;
     // The generator can exchange two bridges in one step. Send just the
     // scripted four-tile spans in the movement sample, including the one
@@ -899,7 +920,7 @@ void append_objects(Game_map* map, Actor* avatar, const Tile_coord& pos, bool de
             comma = true;
             append_object(obj, x, y, ship && (obj == ship ||
                 (ship->get_tile_footprint().has_world_point(obj->get_tile().tx, obj->get_tile().ty)
-                    && ship->contains(obj))));
+                    && ship->contains(obj))), bulk);
         }
     });
     if (detailed) {
@@ -1813,7 +1834,7 @@ EMSCRIPTEN_KEEPALIVE int u7_fp_party_has(int shape, int frame, int quality) {
 EMSCRIPTEN_KEEPALIVE int u7_fp_stable_key() {
     return u7_fp_party_has(641, -1, 253);
 }
-EMSCRIPTEN_KEEPALIVE const char* u7_fp_state(int detailed) {
+static const char* read_state(int detailed, bool bulk) {
     auto* window = Game_window::get_instance();
     auto* avatar = window ? window->get_main_actor() : nullptr;
     // Setup can enter the opening conversation before Handle_events starts.
@@ -1972,9 +1993,24 @@ EMSCRIPTEN_KEEPALIVE const char* u7_fp_state(int detailed) {
     state += ",\"terrain\":[";
     if (detailed) append_terrain(map, pos, detailed == 2);
     state += "],\"objects\":[";
-    append_objects(map, avatar, pos, detailed, ship);
+    append_objects(map, avatar, pos, detailed, ship, bulk);
     state += "]}";
     return state.c_str();
+}
+
+EMSCRIPTEN_KEEPALIVE const char* u7_fp_state(int detailed) {
+    return read_state(detailed, false);
+}
+
+// The view consumes this borrowed array synchronously before its next
+// engine call. The normal state API retains its JSON for tools and saves.
+EMSCRIPTEN_KEEPALIVE const char* u7_fp_scene() {
+    scene_props.clear();
+    const char* result = read_state(2, true);
+    EM_ASM({
+        Module.fpSceneProps = HEAP32.subarray($0 >> 2, ($0 >> 2) + $1);
+    }, scene_props.data(), scene_props.size());
+    return result;
 }
 
 EMSCRIPTEN_KEEPALIVE void u7_fp_move(int dx, int dy, int run, int maneuver, int route_origin) {

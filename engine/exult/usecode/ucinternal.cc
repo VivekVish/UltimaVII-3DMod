@@ -1932,6 +1932,15 @@ Usecode_internal::Usecode_internal() : stack(new Usecode_value[1024]) {
 		read_usecode(file, true);
 	}
 
+#if defined(U7_FIRST_PERSON) && defined(__EMSCRIPTEN__)
+	// Restoring a save can skip the opening conversation. Let the browser
+	// compile the large interpreter during loading instead of stalling on
+	// the first scripted event out in the world. run() consumes the normal
+	// end-of-call marker immediately, without executing any game script.
+	call_stack.push_front(nullptr);
+	run();
+#endif
+
 	//  set_breakpoint();
 }
 

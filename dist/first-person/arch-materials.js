@@ -61,6 +61,30 @@ for (const [kind,material] of Object.entries(scans)) {
 }
 export const architectureReady = Promise.all(pending)
 
+// A save can open far from any buildings. The image loader fetches the
+// scans, but WebGL otherwise uploads all the 2K maps on the first town
+// frame. Give them to the renderer while the starting view is loading.
+export async function uploadArchitecture(renderer) {
+  await architectureReady
+  for (const m of Object.values(scans)) {
+    for (const map of [m.map,m.normalMap,m.roughnessMap]) {
+      if (map) renderer.initTexture(map)
+    }
+  }
+}
+
+// The ordinary walls and the instanced door leaves use different GPU
+// programs even when they share the same finish. Compile both paths with
+// the live scene's lighting, without drawing or uploading dummy vertices.
+export function architecturePrograms() {
+  const {wood,brass,shadow}=materials()
+  const group=new THREE.Group(),geometry=new THREE.BufferGeometry()
+  for (const finish of [wood,brass,shadow]) {
+    group.add(new THREE.Mesh(geometry,finish),new THREE.InstancedMesh(geometry,finish,0))
+  }
+  return group
+}
+
 function randomStream(seed) {
   return () => ((seed = Math.imul(1664525, seed) + 1013904223 | 0) >>> 0) / 4294967296
 }

@@ -87,7 +87,7 @@ export function mouthLining(elder,id){
 // as the lower jaw moves. Everything stays in the same indexed mesh.
 export function articulateJaw(g,{lips,width,corner=0},detailed=false) {
   const p=g.attributes.position,index=g.index.array;
-  const added=[],triangles=[],inside=[],edges=new Map();
+  const added=[],cuts=[],edges=new Map();
   const height=x=>lips+corner*min(1,x*x/(width*width));
   const offset=i=>p.getY(i)-height(p.getX(i));
   // Separate the skin and inner rims at each end. A thin band of enamel
@@ -108,10 +108,7 @@ export function articulateJaw(g,{lips,width,corner=0},detailed=false) {
   for(let i=0;i<index.length;i+=3) {
     const a=index[i],b=index[i+1],c=index[i+2];
     if(p.getZ(a)<.3||abs(p.getY(a)-lips)>.13||abs(p.getX(a))>width+.1||
-        (offset(a)<0)===(offset(b)<0)&&(offset(a)<0)===(offset(c)<0)) {
-      triangles.push(a,b,c);
-      continue;
-    }
+        (offset(a)<0)===(offset(b)<0)&&(offset(a)<0)===(offset(c)<0))continue;
     // Rotate this triangle to start on the side with a single vertex.
     let j=0;
     if((offset(a)<0)===(offset(b)<0))j=2;
@@ -119,14 +116,31 @@ export function articulateJaw(g,{lips,width,corner=0},detailed=false) {
     const tip=index[i+j],left=index[i+(j+1)%3],right=index[i+(j+2)%3];
     const l=cut(tip,left),r=cut(tip,right);
     const last=rows.length-1,near=offset(tip)<0?last:0,far=last-near;
-    triangles.push(tip,l+near,r+near,l+far,left,right,l+far,right,r+far);
-    const step=near===0?1:-1;
-    for(let k=near+step;k!==far-step;k+=step)
-      inside.push(l+k,l+k+step,r+k,r+k,l+k+step,r+k+step);
+    cuts.push({i,tip,left,right,l,r,near,far});
   }
-  g.setIndex(triangles.concat(inside));
-  g.addGroup(0,triangles.length,0);
-  g.addGroup(triangles.length,inside.length,1);
+  // Only the lip seam changes topology. Copy the untouched index ranges
+  // directly, reserving space for two extra triangles at each cut and a
+  // separate draw group for the lining. Keep the source triangle order.
+  const count=index.length+6*cuts.length,lining=6*(rows.length-3)*cuts.length;
+  const Index=p.count+added.length*rows.length>65535?Uint32Array:Uint16Array;
+  const triangles=new Index(count+lining);
+  let start=0,out=0,inside=count;
+  for(const {i,tip,left,right,l,r,near,far} of cuts){
+    triangles.set(index.subarray(start,i),out);
+    out+=i-start;
+    start=i+3;
+    triangles.set([tip,l+near,r+near,l+far,left,right,l+far,right,r+far],out);
+    out+=9;
+    const step=near===0?1:-1;
+    for(let k=near+step;k!==far-step;k+=step){
+      triangles.set([l+k,l+k+step,r+k,r+k,l+k+step,r+k+step],inside);
+      inside+=6;
+    }
+  }
+  triangles.set(index.subarray(start),out);
+  g.setIndex(new BufferAttribute(triangles,1));
+  g.addGroup(0,count,0);
+  g.addGroup(count,lining,1);
   for(const [key,attr] of Object.entries(g.attributes)) {
     const {itemSize:n,array}=attr;
     const data=new Float32Array(array.length+added.length*rows.length*n);

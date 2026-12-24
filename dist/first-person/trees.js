@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {seed,texture,windStrength} from './terrain.js';
+import {complete} from './scene-work.js';
 import {roofClearance} from './arch-roofs.js';
 import {woodland,mappedTree} from './trees-horizon.js';
 import {cactusModel} from './desert-plants.js';
@@ -582,7 +583,10 @@ function plant(o,placement,underRoof,burnt=false) {
 export const treeLine=(background,params,read)=>woodland(background,params,read,plant,farTrees);
 
 export function buildTrees(objects, state, compact) {
-  const group = new T.Group(), batches = new Map();
+  return complete(treeSections(objects,state,compact));
+}
+export function* treeSections(objects,state,compact,group=new T.Group()) {
+  const batches = new Map();
   if(!center||state.x!==center.x||state.y!==center.y||state.map!==center.map){
     const next={x:state.x,y:state.y,map:state.map};
     previous=center&&next.map===center.map&&hypot(next.x-center.x,next.y-center.y)<15?center:next;
@@ -596,7 +600,9 @@ export function buildTrees(objects, state, compact) {
     if (!batches.has(key)) batches.set(key, { geometry, material, foliage, entries:[], count:0 });
     return batches.get(key);
   }
+  let scanned=0;
   for (const o of objects) {
+    if(++scanned%64===0)yield;
     // The upper sprite of a multi-storey tree is not a second floating tree.
     if ((o.shape===826 || o.shape===932) && o.z>0) continue;
     const x = o.x-(o.w-1)*.5, z = o.y-(o.d-1)*.5;
@@ -632,6 +638,7 @@ export function buildTrees(objects, state, compact) {
     sprig.count+=Math.ceil(tips.length/64)*Math.ceil(64*Math.max(density,from));
   }
   for (const {geometry,material,foliage,entries,count} of batches.values()) {
+    yield;
     // Keep the union of both samples during a streamed update. The
     // small per-instance attribute also drives the matching depth pass.
     const sizes=foliage?.material.defines.GROW_SPRAYS
@@ -642,9 +649,10 @@ export function buildTrees(objects, state, compact) {
       mesh.addEventListener('dispose',()=>mesh.geometry.dispose());
     }
     if (foliage) mesh.customDepthMaterial = foliage.depth;
-    let k=0;
+    let k=0,budget=0;
     for (const {transform,tips,density,from,tint} of entries) {
       if (!tips) { mesh.setMatrixAt(k++,transform); continue; }
+      if((budget+=tips.length)>8192){budget=0;yield;}
       const before=1+(1-from)*.62,after=1+(1-density)*.62;
       // The outer bound stays fixed, including the wind phase of every
       // surviving twig. Only the shader interpolates the actual length.

@@ -253,8 +253,8 @@ export function optics(renderer,scene,camera,compact) {
       const previous=renderer.getRenderTarget();
       renderer.setRenderTarget(rt);
       try{
-        // On boarding, start the off-camera variants too, before the
-        // pilot turns to face the route. The scene is already visible.
+        // Queue the off-camera variants before the first turn. There is
+        // no need to hold up the scene that is already on screen.
         if(group===scene){renderer.compile(scene,camera);return;}
         return renderer.compileAsync(group,camera,scene);
       }finally{renderer.setRenderTarget(previous);}
@@ -262,7 +262,7 @@ export function optics(renderer,scene,camera,compact) {
     // A failed precompile must not leave a layer or an actor invisible.
     // The next normal render can still initialize the material.
     draw.prepare=group=>prepare(group).catch(error=>{
-      console.warn('Could not prepare flight scenery',error);
+      console.warn('Could not prepare scenery',error);
     });
   }
   return draw;

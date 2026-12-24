@@ -29,7 +29,7 @@ import {createPlacement} from './placement.js';
 import {ritualStage,ritualLighting,ritualCamera} from './core-ritual.js';
 import {coreBeams} from './core-beams.js';
 import {ritualStandIn} from './infinity.js';
-import {materials,updateCloth} from './arch-materials.js';
+import {materials,updateCloth,uploadArchitecture,architecturePrograms} from './arch-materials.js';
 import {cubeCrossings} from './cube-crossings.js';
 import {cubeSpan} from './cube-spans.js';
 import {gamePiece,gameTable,wagerGold} from './den-games.js';
@@ -49,7 +49,7 @@ import {shakeLens} from './earthquake.js';
 import {createAvatar} from './avatar.js';
 import {createArms} from './arms.js';
 import {closeOpponent,focusOpponent,pickOpponent} from './fight.js';
-import {findSeat,trackSteps} from './people-gait.js';
+import {findSeat,trackSteps,playerStride} from './people-gait.js';
 import {isBed,bedSleeper,turnedDown} from './arch-bed.js';
 import {stairSurfaces} from './stairs.js';
 import {optics} from './optics.js';
@@ -62,11 +62,12 @@ import {isMoongate,moongates,gateSeal} from './moongates.js';
 import {crossingGuide} from './crossing-guide.js';
 import {carpetGround} from './carpet-ground.js';
 import {capturePreview} from './save-preview.js';
-import {buildGround,animateWater} from './terrain.js';
+import {groundSections,animateWater} from './terrain.js';
+import {sceneryQueue} from './scene-work.js';
 import {atmosphere,vegetation,hallLights} from './outdoors.js';
 import {townSurvey} from './town-survey.js';
 import {pennantPost} from './arch-pennant.js';
-import {animateTrees,buildTrees} from './trees.js';
+import {animateTrees,treeSections} from './trees.js';
 import {buildCrags,entrance,lintel} from './crags.js';
 import {cavern} from './cavern.js';
 import {skyLife} from './life.js';
@@ -77,6 +78,20 @@ const mix=(a,b,k)=>a+(b-a)*k;
 const turn=(a,b,k)=>a+atan2(sin(b-a),cos(b-a))*k;
 const idleAngle=o=>PI-o.facing*PI/4;
 const center=o=>new T.Vector3(o.x-(o.w-1)/2,o.z*.5,o.y-(o.d-1)/2);
+// Animated pieces have their own draw calls. A change of pose alone
+// should not resubmit every building and tree to the scenery builders.
+const staticFrame=o=>workshopPart(o)||bridgePart(o)||gamePiece(o)||o.shape===990||
+  o.shape===231||o.shape===179||isMoongate(o)||timeBarrier(o)||fieldKind(o)?0:o.frame;
+function sameScenery(before,after){
+  if(before.length!==after.length)return false;
+  for(let i=0;i<after.length;i++){
+    const a=before[i],b=after[i];
+    if(a.id!==b.id||a.x!==b.x||a.y!==b.y||a.z!==b.z||a.shape!==b.shape||
+       a.quality!==b.quality||a.engaged!==b.engaged||
+       a.frame!==b.frame&&staticFrame(a)!==staticFrame(b))return false;
+  }
+  return true;
+}
 const scenery=/wall|fortress|roof|floor|crenellations|stairs|light source|^post$|^pillar$|crossbeam|fence|egg|blood|window|garbage|scorch mark|^dust$|^rock$|^mountain$|^cavern$|^surf$|^barge$/i;
 const contactPatch=new T.PlaneGeometry(1.55,1.16).rotateX(-PI/2);
 
@@ -352,6 +367,9 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
   const beams=coreBeams(scene);
   const animateSky=skyLife(scene,renderer,compact);
   const draw=optics(renderer,scene,camera,compact);
+  let buildingMaps=!compact&&uploadArchitecture(renderer).catch(error=>{
+    console.warn('Could not preload building textures',error);
+  });
   const chase=createChase(),arms=createArms(renderer,scene,camera,compact);
   const lockResult=lockFeedback(renderer);
   const doors=createDoors(scene,onSwing);
@@ -368,7 +386,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
   let thirdPerson=false,hero=null,offset=0,behind=false,arrival=null;
   let lamps=[],chairs=[],beds=[],treads,pileHeight;
   const people=new Map(),eye=new T.Vector3(),aim=new T.Vector3(),hit=new T.Vector3(),ray=new T.Ray();
-  let ground,trees,architecture,solids=[],bodies=[],previous='',fixed=null,groundCenter=null;
+  let ground,trees,architecture,solids=[],bodies=[],previous,fixed=null,groundCenter=null;
   let vessel,motion,vesselHeading=0,cargo='',deckView=false,shipPose=null;
   let ferry;
   let placement=null,rise=0;
@@ -384,12 +402,13 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
   // Keep the last complete layer in view while new GPU programs compile.
   // Boarding, landing and teleports must replace it immediately. A late
   // completion must never restore an earlier part of the flight.
-  let cruise=false,prepareFlight=false;
+  const streaming=sceneryQueue();
+  let incremental=false,prepareWorld=false;
   function layer(install){
     let pending;
     return group=>{
       pending=null;
-      if(!cruise||!draw.prepare)return install(group);
+      if(!incremental||!draw.prepare)return install(group);
       pending=group;
       draw.prepare(group).then(()=>{
         if(pending!==group||!fixed)return discard(scene,group);
@@ -407,22 +426,15 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
   const replaceTrees=layer(group=>{
     discard(scene,trees);trees=group;scene.add(group);
   });
-  let plannedGround;
   const groundedCarpet=state=>state.objects.some(o=>o.shape===840&&o.z===0&&!o.actor);
   const bridgeState=state=>state.objects.filter(o=>o.shape===870&&!o.actor)
     .map(o=>[o.x,o.y,o.z].join(',')).sort().join('|');
-  function updateGround(state) {
-    if(state!==plannedGround)return;
-    plannedGround=null;
-    replaceGround(buildGround(state,compact,readTerrain));
-    groundCenter={map:state.map,x:state.x,y:state.y,dungeon:state.dungeon,carpet:groundedCarpet(state),
-      bridges:bridgeState(state)};
-  }
   function rebuild(state,shifts,time) {
     const boarding=state.ship?.id!==fixed?.ship?.id;
     const immediate=!fixed||boarding||state.map!==fixed.map||state.dungeon!==fixed.dungeon||state.vision!==fixed.vision||
       Math.max(Math.abs(state.x-fixed.x),Math.abs(state.y-fixed.y))>14;
-    cruise=!immediate&&state.ship?.carpet&&state.ship.z===10;
+    incremental=!immediate;
+    if(immediate)prepareWorld=true;
     // The Orb's short-lived gates follow the live snapshot. Keep their
     // movement and the fixed gates' frame cycles out of the mesh cache.
     // The Ferryman's original script drives the crossing, even if called
@@ -464,7 +476,6 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       vessel=null;
       if(boarding){
         motion=state.ship?shipMotion(state.ship):null;
-        prepareFlight=!!state.ship?.carpet;
       }
       if(boarding&&!state.wizardEye&&!fixed?.wizardEye) {
         deckView=false;
@@ -489,24 +500,24 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     const leaves=doors.survey(stationary,immediate,state);
     const changedPanels=store.survey(stationary,immediate,state);
     const separatePanels=!state.map&&!state.dungeon&&!state.vision;
-    const frames=[...leaves.values()].map(d=>d.key).sort();
+    const frames=[...leaves.values()].map(d=>d.key).sort().join('|');
     games.survey(state);
-    const next=frames.join('|')+';'+stationary.filter(o=>o.shape!==668&&(!o.door||!leaves.has(o.id))&&
-      (!separatePanels||!mechanism(o)))
-      .map(o=>[o.id,o.x,o.y,o.z,o.shape,workshopPart(o)||bridgePart(o)||gamePiece(o)||o.shape===990||o.shape===231||o.shape===179||isMoongate(o)||timeBarrier(o)||fieldKind(o)?0:o.frame,o.quality,o.engaged].join(',')).join('|');
+    // The engine supplies fresh objects for every snapshot. Compare them
+    // directly instead of formatting thousands of fields into one string.
+    const props=stationary.filter(o=>o.shape!==668&&(!o.door||!leaves.has(o.id))&&
+      (!separatePanels||!mechanism(o)));
     workshop.survey(state,stationary);
     still.survey(state,stationary);
     beams.survey(state);
     bridges.survey(stationary,immediate);
     if(towns&&!state.map&&!state.vision)towns.observeBridges(stationary);
-    if(!groundCenter || groundCenter.map!==state.map || groundCenter.dungeon!==state.dungeon ||
-          groundCenter.carpet!==groundedCarpet(state)||groundCenter.bridges!==bridgeState(state)||
+    const carpet=groundedCarpet(state),spans=bridgeState(state);
+    if(immediate||!groundCenter||groundCenter.carpet!==carpet||groundCenter.bridges!==spans||
           Math.max(Math.abs(groundCenter.x-state.x),Math.abs(groundCenter.y-state.y))>=8){
-      plannedGround=state;
-      if(immediate)updateGround(state);
-      else requestAnimationFrame(()=>updateGround(state));
+      groundCenter={x:state.x,y:state.y,carpet,bridges:spans};
+      streaming.build(groundSections(state,compact,readTerrain),replaceGround,immediate);
     }
-    const rebuildScene=next!==previous||immediate||ferryChanged;
+    const rebuildScene=immediate||ferryChanged||frames!==previous?.frames||!sameScenery(previous.props,props);
     if(rebuildScene) {
       const structures=stationary.filter(o=>!vegetation(o)).map(o=>o.door&&leaves.get(o.id)?.frame||o);
       gates.survey(structures);
@@ -519,7 +530,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       lamps=structures.filter(o=>(o.light||o.shape===338||o.shape===526)&&!hearthFire(o)&&o.shape!==668).map(o=>{
         const p=center(o);p.y+=o.shape===526?2.85:1.06;return p;
       });
-      const trees=buildTrees(stationary.filter(vegetation),state,compact);
+      const trees=new T.Group();
       const fields=buildFields(structures.filter(o=>o.z<state.skipLift));
       if(fields)trees.add(fields);
       const rocks=structures.filter(o=>o.name==='mountain');
@@ -539,8 +550,8 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       const buildings=structures.filter(o=>!workshopPart(o)&&!bridgePart(o)&&(state.map||!gamePiece(o)&&!wagerGold(o))&&!isMoongate(o)&&!fieldKind(o)&&!replaced.has(o)&&!hollow?.replaced.has(o)&&
         (!separatePanels||!mechanism(o)));
       replaceBuildings(towns?towns.extendRoofs(buildings,state):buildings,state,immediate);
-      replaceTrees(trees);
-      previous=next;
+      streaming.build(treeSections(stationary.filter(vegetation),state,compact,trees),replaceTrees,immediate);
+      previous={frames,props};
     }
     if(rebuildScene||changedDoors||changedPanels){
       const structures=stationary.filter(o=>!vegetation(o));
@@ -592,9 +603,9 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
         const seat=findSeat(chairs,o,o.frame);
         if(seat)seatOffset.set((seat.x-o.x)*.86,0,(seat.y-o.y)*.86);
         entry={o,model,destination,prints,contact,anchor,seatOffset,advance:trackSteps(anchor),pose:o.human?settledPose(o.frame):null};
-        // A new face far below the carpet can otherwise block the entire
-        // frame while the driver builds its skin and clothing shaders.
-        if(draw.prepare&&!prepareFlight&&state.ship?.carpet&&state.ship.z===10&&!o.aboard){
+        // Start shader work when an actor enters the survey, even behind
+        // the camera. The initial scene is prepared together after drawing.
+        if(draw.prepare&&!prepareWorld&&!o.aboard){
           entry.preparing=draw.prepare(model).then(()=>{entry.preparing=null;});
         }
         people.set(o.id,entry);
@@ -782,7 +793,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
   // Exult confirms each tile after collision and path checks. Interpolate
   // only confirmed steps, adjusting cadence when the Avatar starts running.
   const strideStart=new T.Vector3(),foot=new T.Vector3(),tile=new T.Vector3();
-  let stepped=-1,period=.20,returnView=null,jumpOffset=0;
+  let stepped=-1,period=.20,cadence=.20,returnView=null,jumpOffset=0;
   function follow(state,time) {
     const floor=pileHeight?.(state)??state.z*.5;
     if(state.jump) {
@@ -793,21 +804,31 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       strideStart.copy(foot);
       tile.set(state.x,floor,state.y);
       stepped=time;
-      period=.08;
+      cadence=period=.08;
       eye.copy(foot);eye.y+=1.72;
       return;
     }
     jumpOffset=floor-state.z*.5;
+    // Finish this frame's travel toward the last confirmed tile before
+    // moving the goal. Reusing the prior frame's foot pauses every step.
+    if(!first)foot.lerpVectors(strideStart,tile,Math.min(1,(time-stepped)/period));
     if(tile.x!==state.x||tile.z!==state.y||tile.y!==floor) {
       tile.set(state.x,floor,state.y);
       const interval=time-stepped;
       if(first||foot.distanceToSquared(tile)>9) foot.copy(tile);
-      if(interval>.05&&interval<.33)period=mix(period,interval,.52);
-      else if(interval>=.33)period=.2;
+      const remaining=Math.max(Math.abs(tile.x-foot.x),Math.abs(tile.z-foot.z));
+      if(!state.ship&&!state.wizardEye&&remaining>0){
+        const stride=playerStride(cadence,interval,remaining);
+        cadence=stride.cadence;
+        period=stride.duration;
+      }else{
+        if(interval>.05&&interval<.33)period=mix(period,interval,.52);
+        else if(interval>=.33)period=.2;
+        cadence=period;
+      }
       strideStart.copy(foot);
       stepped=time;
     }
-    foot.lerpVectors(strideStart,tile,Math.min(1,(time-stepped)/period));
     // Exult's frame timer can stay active during a conversation. Only a
     // change of map elevation should raise or lower the player's viewpoint.
     eye.copy(foot);eye.y+=1.72;
@@ -956,7 +977,8 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       // An actor on the next storey can otherwise show through a cutaway
       // ceiling, even though the floor already blocks picking and speech.
       model.visible=!(o.z>=state.skipLift||aboard&&o===state.ship.captain&&fromDeck);
-      if(entry.preparing&&hull&&!aboard&&!state.targeting&&state.ship.z===10)model.visible=false;
+      if(entry.preparing&&!aboard&&!state.targeting&&!o.party&&!o.hostile&&speaker!==o&&
+        (hull&&state.ship.z===10||Math.max(Math.abs(o.x-state.x),Math.abs(o.y-state.y))>26))model.visible=false;
       const framed=focus&&speaker===o||streetShot&&joining;
       const partner=pair&&(speaker===o||pair.partner===o);
       const side=o.npc===144?1:-1;
@@ -1044,7 +1066,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       // Do not interpolate through walls when returning from a scout.
       tile.set(state.x,state.z*.5,state.y);
       strideStart.copy(tile);foot.copy(tile);
-      stepped=time;period=state.wizardEye?.08:.20;
+      stepped=time;cadence=period=state.wizardEye?.08:.20;
     }
     if(seatShift){
       tile.set(state.x,.5,state.y);
@@ -1355,9 +1377,13 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     const shake=state.quake&&!reduceMotion.matches&&state.quake.age<state.quake.seconds;
     if(shake)shakeLens(camera,state.quake);
     draw((stone||bond) ? .46 : portraitDepth,dt,people,state.jump?null:hero?.model);
-    if(prepareFlight){
-      prepareFlight=false;
+    if(prepareWorld){
+      prepareWorld=false;
       draw.prepare?.(scene);
+      if(buildingMaps&&draw.prepare){
+        buildingMaps.then(()=>draw.prepare(architecturePrograms()));
+        buildingMaps=null;
+      }
     }
     if(shake){
       camera.rotation.set(lensPitch,-yaw,offset?0:.19*dip,'YXZ');
@@ -1429,7 +1455,8 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       streetShot=behind=thirdPerson=false;offset=focused=fallTime=0;arrival=null;
       discard(scene,vessel);
       discard(scene,ferry?.model);ferry=null;
-      vessel=motion=shipPose=returnView=groundCenter=fixed=plannedGround=seatShot=null;
+      streaming.clear();
+      vessel=motion=shipPose=returnView=groundCenter=fixed=seatShot=null;
       cargo='';
       conversation=conversationMotion();
       counsel.clear();
@@ -1438,7 +1465,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       magic.clear();
       lastStage=freeLook=looking=deckView=false;
       incantation=undefined;raise=point=rise=0;
-      stepped=-1;period=.2;first=true;
+      stepped=-1;cadence=period=.2;first=true;
       tile.set(Infinity,Infinity,Infinity);
       yaw=-1.16;pitch=.045;
     },

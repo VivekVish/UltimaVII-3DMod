@@ -1,4 +1,5 @@
 import {createView} from './view.js';
+import {sceneSnapshot} from './scene-snapshot.js';
 import {lifeTree,ritualStone,ritualAction} from './castambre.js';
 import {castleStation,forgeAction} from './forge-trial.js';
 import {exhibitFocus,coreOffering} from './infinity.js';
@@ -2127,6 +2128,7 @@ function control(dt) {
   }
 }
 
+let compassHeading;
 const marks=Array.from({length:72},(_,i)=>{
   const label=i%9===0;
   const el=document.createElement(label?'span':'i');
@@ -2149,11 +2151,13 @@ function hud() {
   $('hud').classList.toggle('wizard-eye',!!state.wizardEye);
   $('hud').classList.toggle('crystal-vision',!!state.vision);
   const degrees=(view.yaw*180/PI%360+360)%360;
-  marks.forEach((mark,i)=>{
+  if(degrees!==compassHeading)marks.forEach((mark,i)=>{
     const angle=(i*5-degrees+540)%360-180;
-    mark.hidden=Math.abs(angle)>56;
+    const hidden=Math.abs(angle)>56;
+    if(mark.hidden!==hidden)mark.hidden=hidden;
     if(!mark.hidden)mark.style.left=50+angle*.93+'%';
   });
+  compassHeading=degrees;
   const town=placeAt(state),name=localPlace(state,town);
   if(!state.vision&&region!==name) {
     if(region&&!state.locked&&name!=='Britannia'&&name!=='Underground'){
@@ -2864,7 +2868,7 @@ function sample(now) {
   if(!changed&&Math.abs(light.x-296)<16&&Math.abs(light.y-1480)<16&&now-lastWorld>130&&
       engine._u7_fp_flag(0x1d0)&&mixingFormula(lastScene.objects))refresh=1;
   if(changed||placed||view.mechanismsChanged(light.objects)||refresh&&now>=refresh||(!light.locked&&now-lastWorld>2400)){
-    lastScene=stateFromEngine(2);
+    lastScene=sceneSnapshot(engine);
     lastScene.cells=engine.fpGround;
     lastScene.spikes=lastScene.objects.filter(o=>o.shape===756&&!o.actor);
     for(const o of lastScene.objects)if(o.shape===949&&winchSelected(o,engine._u7_fp_flag))o.engaged=1;
@@ -3043,7 +3047,9 @@ function frame(now) {
     if(!paused&&!reading()) {
       elapsed+=dt;
       const entering=!ready;
-      if(jumping||now-lastRead>35||!state){lastRead=now;sample(now);}
+      // Resolve moving steps more precisely than the idle survey. At 85 Hz
+      // a 35 ms poll otherwise lands on alternating third and fourth frames.
+      if(jumping||now-lastRead>(state?.moving?16:35)||!state){lastRead=now;sample(now);}
       if(state&&!native&&!paused&&!inventory) {
         control(dt);
         followStation(dt);

@@ -2,6 +2,21 @@ const {PI,sin,cos,min,max,abs,hypot,atan2,acos,exp,sqrt}=Math;
 const clamp=(a,b,n)=>max(a,min(n,b));
 const ease=t=>t*t*(3-2*t);
 
+// Tile confirmations arrive on input samples, which can alternate between
+// e.g. 94 and 118 ms at a steady run. Smooth that jitter, but respond quickly
+// to a real change of pace. Keep a fraction of a confirmed step in reserve.
+export function playerStride(cadence,interval,remaining) {
+  if(interval>=.33)return {cadence:.2,duration:.17};
+  if(interval>.05){
+    const difference=interval-cadence;
+    cadence+=difference*(abs(difference)>.05?.6:.14);
+  }
+  // A diagonal step covers one square on each axis in the same time.
+  const distance=clamp(.5,2,remaining);
+  const speed=1+.26*(distance-1.14);
+  return {cadence,duration:clamp(.05,.30,cadence*distance/speed)};
+}
+
 // Sit_actor_action places the 2D sprite one tile in front of its chair.
 // Resolve only a chair facing this tile, on this floor, before adjusting
 // the visual pose. The simulation and interaction IDs stay on their tiles.

@@ -115,6 +115,20 @@ inline void WriteStr(
  */
 inline size_t get_file_size(std::istream& in) {
 	const auto start = in.tellg();
+#if defined(U7_FIRST_PERSON) && defined(__EMSCRIPTEN__)
+	// The browser's game data and save archives are seekable binary files.
+	// Counting their bytes via ignore() rereads every region and the entire
+	// archive during a checkpoint. Preserve the scan for other streams.
+	if (start != std::streampos(-1)) {
+		in.seekg(0, std::ios::end);
+		const auto end = in.tellg();
+		if (end != std::streampos(-1)) {
+			in.seekg(start);
+			return static_cast<size_t>(end);
+		}
+		in.clear();
+	}
+#endif
 	in.seekg(0);
 	in.ignore(std::numeric_limits<std::streamsize>::max());
 	const size_t len = in.gcount();
