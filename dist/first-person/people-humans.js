@@ -919,7 +919,9 @@ function fitFace(name,head,style,body,id,obj,player,tailored) {
   if(!player)identity(g,name,spec,style,id,obj);
   else if(name==='cropped')sculptFace(g,spec,avatarFeatures);
   const broad=body==='merchant'||body==='innkeeper'||body==='warrior';
-  const scale=spec.scale*(style.batlin?1.135:style.small?1.42:child?1.095:broad?1.107:1);
+  // The nursery bodies already scale the whole rig. Keep their heads
+  // about 5% larger in proportion than the older children's.
+  const scale=spec.scale*(style.batlin?1.135:style.small?1.15:child?1.095:broad?1.107:1);
   const y=spec.y+(style.fixed?0:head.pivot.y-.634)-
     (style.watch?(name==='beard'?.008:.023):0);
   const npc=!player&&id!==0&&id!==236&&obj?.name!=='Ellen';
