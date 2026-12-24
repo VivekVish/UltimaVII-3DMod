@@ -1,4 +1,4 @@
-import {DataTexture,RepeatWrapping,LinearFilter,LinearMipmapLinearFilter,Vector4,ShaderChunk} from 'three';
+import {Color,DataTexture,RepeatWrapping,LinearFilter,LinearMipmapLinearFilter,Vector4,ShaderChunk} from 'three';
 
 // A shared, tileable detail map. The channels contain relief, variation in
 // the underlying pigment, isolated melanin deposits and individual fibres.
@@ -148,6 +148,9 @@ uniform sampler2D castSurface;
 #ifdef SHORT_CROP
 uniform vec3 cropColor;
 #endif
+#ifdef TINT_LOCKS
+uniform vec3 lockColor;
+#endif
 uniform vec4 castFace,castTraits,castLid,castIris,castLeftEye,castRightEye,castCheekUV;
 float castPatch(vec2 p,vec2 span) {
   vec2 d=p/span;
@@ -202,6 +205,14 @@ const shading=`
     float ash=smoothstep(.6,.86,y)+smoothstep(.77,1.04,x);
     float whiskers=beard*smoothstep(.41,.88,-y+.19*x);
     float hair=(1.-flesh)*clamp(max(max(ash,brow),whiskers),0.,1.)*hide;
+    #ifdef TINT_LOCKS
+      // These two portraits have nearly black hair in the colour map.
+      // Lift its value with the original grain, protecting brows and eyes.
+      float scalp=max(smoothstep(.34,.51,castPoint.y),smoothstep(.41,.49,abs(castPoint.x)));
+      scalp=max(scalp,1.-smoothstep(.18,.33,castPoint.z));
+      float coverage=scalp*(1.-smoothstep(.022,.124,pigment.r));
+      albedo=mix(albedo,lockColor*(.23+24.*pigment.r+.43*sqrt(pigment.r)),coverage);
+    #endif
     float moustache=castPatch(vec2(x-.19,y+.815),vec2(.32,.18));
     float jaw=smoothstep(.82,1.17,-y+x*.41)*(1.-smoothstep(1.58,2.1,-y));
     float stubble=castTraits.z*max(moustache,jaw)*flesh*front*(1.-smoothstep(.01,.41,lip));
@@ -372,13 +383,18 @@ export function skinDetail(portrait,name,spec,style,id,obj,source,crop){
   const age=child?0:name==='elder'?.94:style.british?.86:id===12?.74:creased?.16:.28+.24*Math.sin(4.17*seed);
   const stubble=child||beard||!['villager','cropped','young','curls'].includes(name)?0:
     style.zorn||style.shamino?.15:.34+.33*Math.cos(seed*1.772);
-  const freckles=child?.68:id===5?.97:.46+.42*Math.cos(seed*1.27);
+  const freckles=child?style.freckles??.68:id===5?.97:.46+.42*Math.cos(seed*1.27);
   const lashes=name==='elder'?.23:name==='coils'||name==='waves'?.97:name==='pinned'?.78:.57;
+  const iris=style.british?new Vector4(.044,.115,.143,lashes):new Vector4(scan[4],scan[5],scan[6],lashes);
+  if(child&&style.iris!=null){
+    const color=new Color(style.iris);
+    iris.set(color.r,color.g,color.b,lashes);
+  }
   const uniforms={
     castFace:{value:new Vector4(spec.eye,1/(spec.eye-spec.lips),spec.width/(spec.eye-spec.lips),+(name==='elder'))},
     castTraits:{value:new Vector4(seed*.853%1,age,stubble,+beard)},
     castLid:{value:new Vector4(scan[2],scan[3],freckles,beard?.76:.29)},
-    castIris:{value:style.british?new Vector4(.044,.115,.143,lashes):new Vector4(scan[4],scan[5],scan[6],lashes)},
+    castIris:{value:iris},
     castLeftEye:{value:left},castRightEye:{value:right},castCheekUV:{value:cheekUV}
   };
   // Keep the per-costume shader key. A separate define distinguishes
@@ -387,6 +403,10 @@ export function skinDetail(portrait,name,spec,style,id,obj,source,crop){
   if(crop){
     material.defines.SHORT_CROP=1;
     uniforms.cropColor={value:crop};
+  }
+  if(child&&(name==='cropped'||name==='pinned')){
+    material.defines.TINT_LOCKS=1;
+    uniforms.lockColor={value:new Color(style.hair)};
   }
   material.onBeforeCompile=function(shader,renderer){
     previous.call(this,shader,renderer);

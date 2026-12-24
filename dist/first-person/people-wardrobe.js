@@ -10,11 +10,11 @@ const cut={
   459:'woman',460:'ranger',461:'scout',462:'warrior',463:'scout',464:'warrior',
   465:'bard',466:'king',467:'jester',468:'town',469:'lady',471:'child',472:'child',
   482:'monk',485:'ranger',487:'ranger',488:'warrior',489:'child',490:'lady',
-  506:'sailor',617:'sage',721:'town',881:'lady',882:'sage',884:'monk',929:'lady',
+  506:'sailor',617:'sage',721:'town',864:'child',881:'lady',882:'sage',884:'monk',929:'lady',
   957:'publican',965:'child',989:'scout'
 };
 const cast={
-  1:['bard','elder'],2:['child','young',2,0],3:['ranger',null,0],4:['warrior',null,1],
+  1:['bard','elder'],3:['ranger',null,0],4:['warrior',null,1],
   5:['lady','waves',4,0],7:['warrior','curls',7],8:['woman','waves',0,1],
   9:['woman','waves',3,2],10:['ranger',null,2],11:['peasant','villager'],12:['mayor','beard'],
   15:['woman','pinned',6],16:['sage','villager',1],17:['sage','young',2,1],18:['trade','beard',5],
@@ -24,7 +24,7 @@ const cast={
   75:['woman','waves',1,1],77:['noble','villager',2],83:['woman','pinned',6,3],87:['smith'],89:['ranger',null,5],
   92:['publican'],102:['sage','elder',1],126:['scout','coils',1],
   128:['scout','waves',3,4],153:['lady','waves',6,0],155:['farmer'],177:['woman','waves',1,1],
-  213:['child','waves',3,0],222:['noble','curls',5],225:['guard',null,1],231:['woman','pinned',4],
+  222:['noble','curls',5],225:['guard',null,1],231:['woman','pinned',4],
   236:['woman','coils',3,4],240:['town','beard',2],246:['sage','elder',7],275:['lady','waves',6,2],300:['lady','waves',6,2]
 };
 const choices={
@@ -32,12 +32,27 @@ const choices={
   sage:['elder','beard','villager','cropped'],sailor:['beard','cropped','villager'],
   lady:['pinned','waves','coils','waves'],woman:['waves','pinned','waves','coils'],
   scout:['pinned','waves','coils'],noble:['beard','villager','cropped','curls'],
-  trade:['beard','villager','cropped','young','curls'],child:['young'],penitent:['elder','villager'],
+  trade:['beard','villager','cropped','young','curls'],penitent:['elder','villager'],
   warrior:[null,'cropped','villager','beard',null],jester:['villager']
 };
 const dyes=[0x375b75,0x792c28,0x486139,0x765368,0x2a6260,0x564334,0x5b456b,0x9d713e];
 const hair=[0xdeb678,0xa55230,0x583121,0x302520,0xbab1a0];
 const skin=[0xfff5e8,0xf8e5d8,0xd6b29a,0xf1ceba,0xe3b898,0xffecde];
+// The two Paws boys share a sprite. Choose the portrait, cut and
+// complexion by permanent identity. Fitting the nursery portraits to the
+// smaller bodies keeps their eyes at the original conversation height.
+const children={
+  2:  {face:'young',  cut:'sweep', hair:0xdeb678,skin:0xf4d5bb,iris:0x496178,freckles:.87,width:1.01,jaw:.98}, // Spark
+  54: {face:'young',  cut:'locks', hair:0xc59a62,skin:0xf3cfb7,iris:0x68512a,freckles:.24,width:.94,jaw:.94},  // Coop
+  171:{face:'young',  cut:'tousled',hair:0x994421,skin:0xffeee1,iris:0x536638,freckles:1.38,width:1.05,jaw:1.02}, // Garritt
+  178:{face:'cropped',cut:'short', hair:0x38221c,skin:0xe8c2a2,iris:0x462813,freckles:.13,width:.985,jaw:.96}, // Tobias
+  213:{face:'waves',  cut:'long',  hair:0xc18b4b,skin:0xffecdb,iris:0x375e66,freckles:.51,width:1,jaw:1.01} // Catherine
+};
+const nursery={
+  31:{face:'pinned', cut:'bob',hair:0xe6bc84,skin:0xffede1,iris:0x4e6774,freckles:.08,width:1.06,jaw:1.01},
+  32:{face:'young',  cut:'fringe',hair:0xeacf94,skin:0xffe3c9,iris:0x395770,freckles:.28,width:1.07,jaw:.95},
+  33:{face:'cropped',cut:'crop',hair:0x805437,skin:0xffe5c8,iris:0x664329,freckles:0,width:1.09,jaw:1}
+};
 // The head baked into the archer tunic has empty sockets. Fit a speaking
 // portrait to each named wearer, only in their original shape.
 const archers={
@@ -55,6 +70,16 @@ export function outfitFor(o) {
   return cut[o.shape];
 }
 export function wardrobe(type,id,obj){
+  if(type==='child'){
+    const small=obj.shape===864;
+    const key=id>0?id:obj.shape||471;
+    const look=small?nursery[id]??nursery[obj.female?31:32]:
+      children[id]??children[obj.female?213:[54,171,178][key%3]];
+    const variant=(key*971+23)%137*17;
+    const shade=id===2?2:id===213?3:variant%8;
+    return {type,...look,dye:dyes[shade],accent:dyes[(shade+3)%8],small,variant,
+      stature:small?.35:id===2?.779:.713};
+  }
   // The Den has a single acting branch leader and a single gaming-room
   // guard. Other actors (and transformations) share both shapes.
   if(type==='sage'&&id===251&&obj.shape===318)return {
@@ -112,7 +137,7 @@ export function wardrobe(type,id,obj){
     ...archer,
     ...type==='ranger'&&id===3&&(obj.shape===487||obj.shape==null)&&{
       face:'villager',shamino:true,hood:true,accent:0x3b5138,skin:0xf4c7a3,hair:0xb77d40},
-    stature:fixed?1: type==='child'? (id===2?.779:.713) : .989+.048*Math.sin(seed*1.7),
+    stature:fixed?1:.989+.048*Math.sin(seed*1.7),
     width:fixed?1:1+.07*Math.sin(seed*.97),
     jaw:fixed?1:.99+.089*Math.cos(seed*3.37),
     ...type==='smith'&&id===87&&(obj.shape===304||obj.shape==null)&&{

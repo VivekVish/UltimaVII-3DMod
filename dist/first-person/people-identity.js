@@ -4,7 +4,46 @@
 // even if the character changes clothes.
 const reserved=new Set([150,191,236])
 
-function features(id,child){
+// Relative to a child's face, adjust the chin, cheeks, eye spacing,
+// brows, nose width, nose projection and lip width independently.
+const childTraits={
+  2:  [ .02, .02, .025, .025,-.08, .02, .02],       // Spark
+  54: [-.036,.012,-.011,.052,-.045, .067,-.012],    // Coop
+  171:[ .017,.026,.013,.014, .099,-.017,.069],      // Garritt
+  178:[ .021,.019,.034,-.025, .035,-.029,.057],     // Tobias
+  213:[ .02, .025,.008, .046,-.06,-.034,.06],       // Catherine
+  31: [ .022,.025,.028,.05,  .05,-.038,-.03],       // Kristy
+  32: [ .034,.035,-.02,.02, .058,-.026,-.062],      // Max
+  33: [ .017,.022,.051,.02,-.07,-.05, .011]         // Nicholas
+}
+// Shape the underlying hair mass as well as the fine strands so the
+// silhouette survives beyond the distance at which strands are culled.
+const hairline={
+  locks:   [[.73,1.36,.96,.81,.104,-.108,.05,0]],
+  tousled: [[0,1.36,1.26,.85,0,-.129,.078,0],[.91,1.34,.68,1.04,.102,-.102,.06,0]],
+  fringe:  [[0,1.41,1.34,.88,0,-.14,.019,0],[0,2.4,1.6,1.07,0,-.15,0,0]],
+  crop:    [[0,1.75,1.65,1.28,-.069,-.12,-.124,0]]
+}
+function childFeatures(style,id){
+  const [chin,pads,spacing,brow,nose,tip,mouth]=childTraits[id]||childTraits[style.small?32:2]
+  const small=style.small
+  return [
+    [0,.29,1.68,1.18,small?.156:.127,0,.024,0],
+    [.72,-1.03,.693,.963,pads-.045,0,.014,0],
+    [0,-1.54,.96,.52,-.046+chin,.118+chin,-.056,0],
+    [.68,-.47,.64,.8,.045+pads,0,.029+pads*.6,0],
+    [.615,-.78,.592,.65,.067+pads,0,.085+pads*.6,0],
+    [.496,0,.478,.408,.037+spacing,0,.026,small||style.face==='cropped' ? .42 : .27],
+    [.475,.328,.469,.303,spacing*.4,brow,-.041,0],
+    [0,-.25,.355,.485,-.114+nose*.55,0,-.062+tip*.6,0],
+    [0,-.537,.461,.367,-.217+nose,.092-tip*.36,-.116+tip,0],
+    // Keep the centre of the lips on the existing speech seam.
+    [0,-1,.78,.38,-.042+mouth,0,-.086,.037],
+    ...(hairline[style.cut]||[])
+  ]
+}
+
+function features(id){
   // Independent cycles keep characters with adjacent numbers distinct.
   const trait=rate=>Math.cos(id*rate)
   const jaw=trait(1.723),cheek=trait(2.399),breadth=trait(3.65)
@@ -13,29 +52,28 @@ function features(id,child){
   return [
     // Breadth, jaw angles and chin.
     [0,-.27,1.69,1.77,.098*breadth,0,0,0],
-    [.72,-1.03,.693,.963,child?.037*jaw:.115*jaw,0,.031*jaw,0],
-    [0,-1.54,.96,.452,child?.043:.171*jaw,child?.162:-.094*chin,child?-.065:.061*jaw,0],
+    [.72,-1.03,.693,.963,.115*jaw,0,.031*jaw,0],
+    [0,-1.54,.96,.452,.171*jaw,-.094*chin,.061*jaw,0],
     // Cheekbones and the softer pads below them.
     [.68,-.47,.64,.8,.057*cheek,0,.05*cheek,0],
-    [.615,-.78,.592,.65,child?.109:.035*breadth,0,child?.14:.052*mouth,0],
+    [.615,-.78,.592,.65,.035*breadth,0,.052*mouth,0],
     // Eye spacing, aperture and brow ridge.
-    [.496,0,.478,.408,child?.068:.076*eyes,0,child?.046:-.029*brow,child?.398:.13*chin],
-    [.475,.328,.469,.303,.037*eyes,child?.029:.055*brow,child?-.049:.037*brow,0],
+    [.496,0,.478,.408,.076*eyes,0,-.029*brow,.13*chin],
+    [.475,.328,.469,.303,.037*eyes,.055*brow,.037*brow,0],
     // Nose bridge, tip, then lip width and fullness.
-    [0,-.25,.355,.485,child?-.118:.126*nose,0,child?-.078:.05*bridge,0],
-    [0,-.537,.461,.367,child?-.245:.234*nose,child?.11:-.048*bridge,child?-.12:.064*bridge,0],
-    [0,-1,.732,.342,child?-.069:.134*mouth,0,child?.035:.04*mouth,child?.1:.165*trait(1.19)],
-    // Broader forehead relative to the jaw in children.
-    ...(child?[[0,.29,1.68,1.18,.166,0,.024,0]]:[])
+    [0,-.25,.355,.485,.126*nose,0,.05*bridge,0],
+    [0,-.537,.461,.367,.234*nose,-.048*bridge,.064*bridge,0],
+    [0,-1,.732,.342,.134*mouth,0,.04*mouth,.165*trait(1.19)]
   ]
 }
 
 // Apply to the fitted copy of the portrait, before cutting the lip seam.
 export function identity(g,name,spec,style,id,obj){
+  if(style.type==='child'&&id!==0&&obj?.name!=='Ellen')return sculptFace(g,spec,childFeatures(style,id))
   if(!Number.isInteger(id)||id<=0||reserved.has(id)||obj?.name==='Ellen'||style.fixed||style.veil||style.seer||
     style.alagner||style.shamino||style.zorn||style.danag||style.sintag||
     style.batlin||style.erethian||style.chuckles||style.penumbra||style.sultan)return
-  sculptFace(g,spec,features(id,style.type==='child'),name==='elder'?.82:1)
+  sculptFace(g,spec,features(id),name==='elder'?.82:1)
 }
 
 // In units of the portrait's eye-to-mouth distance, with eyes at y=0.

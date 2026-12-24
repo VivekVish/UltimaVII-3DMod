@@ -118,12 +118,83 @@ function shortCut(name,random,card){
   }
 }
 
+// Short cuts use the same atlas as the adults. Comb a few overlapping
+// layers from the crown, then let the ends leave the scalp over the brow
+// and ears. The guide coordinates are in the same units as shortCut.
+function childLocks(cut,random,card,fit){
+  const shag=cut==='locks',curl=cut==='tousled',crop=cut==='crop',short=cut==='short'
+  const depth=crop||short?565:780
+  function lock(points,width,kind){
+    // Smooth the radial samples at the part to avoid sharp bends where
+    // the guide crosses from one scalp sector into the next.
+    for(let i=1;i<points.length-1;i++){
+      const middle=points[i-1].clone().lerp(points[i+1],.5)
+      points[i].lerp(middle,i<4?.61:.28)
+    }
+    card(new T.CatmullRomCurve3(points),width,kind,18)
+  }
+  const counts=crop?20:short?28:46
+  for(let i=0;i<counts*2;i++){
+    const fine=i>=counts,u=(i%counts+random())/counts*2-1
+    const side=u<0?-1:1,r=abs(u),phase=6.28*random()
+    const end=shag?346-139*u-95*r:curl?152+46*sin(u*10+1):crop?495:short?384-46*u:191+79*u
+    const tip=end+random()*85-(fine?52:21)
+    const points=[]
+    for(let j=0;j<=9;j++){
+      const t=j/9,angle=phase+t*7
+      const lift=sin(PI*t),fall=t*t
+      const flow=shag?side*46*lift+75*fall:short?-166*lift:curl?93*sin(t*8+u*6)*t:119*lift
+      const wave=curl?33*sin(angle)*t:13*sin(angle)
+      const x=lerp(153*u+(shag?-206:0),u*(shag?452:493),t)+flow+wave
+      const y=lerp(937,tip,fall)+wave*.5
+      const z=depth*sin(.17+t*1.57)-r*r*306*t+wave*.49
+      const p=new V(x,y,z)
+      fit(p,(curl?66:shag?47:27)*lift+wave*.41+(fine?22:4)+23*t-31*(1-t)**4)
+      points.push(p)
+    }
+    lock(points,fine?i%2?2:19:39+random()*27,fine?i%2?2:1:0)
+  }
+  // Break the silhouette at the temples, with much longer side locks
+  // for Coop and shorter, lifted waves around Garritt's ears.
+  if(crop||short)return
+  // A second layer falls across the part instead of terminating along
+  // the same line as the heavier locks. Vary the tips within each curl.
+  for(let i=0;i<41;i++){
+    const u=i/40*2-1,phase=random()*6.28
+    const tip=shag?268-121*u-61*u*u:curl?165+53*cos(8*u):205
+    const points=[]
+    for(let j=0;j<=10;j++){
+      const t=j/10,w=sin(PI*t)
+      const wave=curl?71*sin(7*u+8*t):0
+      const x=lerp(shag?-237:121,447*u,t)+w*(shag?-93:-48)+wave*t+21*cos(phase+t*5)
+      const y=lerp(873,tip+34*sin(phase),t)+wave*.36
+      const p=new V(x,y,depth*sin(.34+t*1.27)-253*u*u*t)
+      fit(p,(curl?82:67)*w+46*t+sin(phase+7*t)*15-36*(1-t)**4)
+      points.push(p)
+    }
+    lock(points,i%4===0?2:i%3===0?18:45,i%4===0?2:i%3===0?1:0)
+  }
+  for(const k of [-1,1])for(let i=0;i<38;i++){
+    const u=(i%19+random())/19,phase=6.28*random()
+    const finish=shag?-33+77*sin(6*u):curl?64+138*u:208+160*u
+    const points=[]
+    for(let j=0;j<=9;j++){
+      const t=j/9,wave=(curl?45:18)*sin(phase+9*t)
+      const p=new V(k*(131+418*sin(1.62*t)+wave),lerp(899,finish,t*t)+wave,
+        (469-u*810)*(.6+.4*t)+wave)
+      fit(p,15+(curl?44:23)*sin(PI*t)+.51*wave-37*(1-t)**5)
+      points.push(p)
+    }
+    lock(points,i<19?79:i<31?29:2,i<19?0:i<31?1:2)
+  }
+}
+
 const geometries=new Map(),materials=new Map()
 let atlas
-function pigment(name,hair,spark){
+function pigment(name,hair,cut){
   if(name==='coils')return materials.get('coils')
-  const colour=name==='pinned'?0x403933:hair
-  const key=spark?'spark':name==='beard'?name:name+colour
+  const colour=name==='pinned'&&!cut?0x403933:hair
+  const key=cut?cut+colour:name==='beard'?name:name+colour
   if(!materials.has(key)){
     if(!atlas)atlas=maneSurface()
     const surface=atlas.clone()
@@ -132,10 +203,11 @@ function pigment(name,hair,spark){
     if(name==='waves')surface.color.multiplyScalar(1.29).addScalar(.025)
     if(name==='beard')surface.color.setHex(0x423930)
     if(name==='villager'||name==='young'){
-      if(spark)surface.color.setHex(0xe9ba80)
+      if(cut==='sweep')surface.color.setHex(0xe9ba80)
+      else if(cut)surface.color.multiplyScalar(1.15).addScalar(.012)
       else surface.color.multiplyScalar(.46).addScalar(.051).multiply(new T.Color(0xffe2c2))
     }
-    if(shortStyle(name))surface.depthWrite=false
+    if(shortStyle(name)||name==='cropped')surface.depthWrite=false
     if(name==='batlin'){
       surface.color.setHex(0x644938)
       surface.side=T.FrontSide
@@ -247,9 +319,9 @@ function crownFit(scan,short){
   }
 }
 
-function layers(name,scan){
+function layers(name,scan,cut){
   if(name==='coils')return coils(scan)
-  const short=shortStyle(name),slick=name==='batlin'
+  const short=shortStyle(name)||name==='cropped',slick=name==='batlin'
   const fit=crownFit(scan,short)
   let seed=159197
   function random(){
@@ -304,8 +376,9 @@ function layers(name,scan){
           .001*(p.z+side.z*s*span+out.z*rise))
         normal.push(out.x+side.x*s*front*.2,out.y+side.y*s*front*.2,out.z+side.z*s*front*.2)
         fibre.push(t.x,t.y,t.z)
-        const strength=fly?.49:slick?.98-.93*s*s:kind===1?.8:short?.47:.77-.67*s*s
-        color.push(light,light*(silver?1.32:1),light*(silver?2:1),strength*root*(slick?smoothstep(1-v,.06,.32):short?.75:1))
+        const strength=fly?.49:slick?.98-.93*s*s:kind===1?.8:cut?.83:short?.47:.77-.67*s*s
+        const fade=cut?smoothstep(1-v,0,.27):slick?smoothstep(1-v,.06,.32):short?.75:1
+        color.push(light,light*(silver?1.32:1),light*(silver?2:1),strength*root*fade)
         uv.push((lane+.5+s*(fly?.04:.488))/8,v)
         if(j&&i){
           const d=start+i*(cols+1)+j,a=d-cols-2
@@ -317,6 +390,8 @@ function layers(name,scan){
 
   if(slick){
     batlinCut(random,card,fit)
+  }else if(cut){
+    childLocks(cut,random,card,fit)
   }else if(short){
     shortCut(name,random,card)
   }else{
@@ -435,9 +510,11 @@ export function portraitHair(portrait,name,style,id,obj){
   if(style.batlin)name='batlin'
   if(shortStyle(name)){
     if(style.type==='jester'||style.chuckles||style.danag||style.alagner||style.sultan||style.zorn)return
-  }else if(!['waves','pinned','coils'].includes(name)||style.type==='child')return
-  if(!geometries.has(name))geometries.set(name,layers(name,portrait.geometry))
-  const strands=new T.Mesh(geometries.get(name),pigment(name,style.hair,name==='young'&&id===2))
+  }else if(!['waves','pinned','coils'].includes(name)&&!(name==='cropped'&&style.cut))return
+  const cut=style.cut&&style.cut!=='sweep'&&(name==='young'||name==='cropped')?style.cut:null
+  const key=cut||name
+  if(!geometries.has(key))geometries.set(key,layers(name,portrait.geometry,cut))
+  const strands=new T.Mesh(geometries.get(key),pigment(name,style.hair,style.cut))
   strands.receiveShadow=true
   const group=new T.LOD()
   group.name='Portrait strands'

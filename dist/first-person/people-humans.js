@@ -846,17 +846,17 @@ const avatarFeatures=[
 
 // The hair and skin share a texture atlas. Use the scanned pigment to
 // refine the boundary between the vertex colours at the fringe and ears.
-function hairline(material,tint,spark){
+function hairline(material,tint,fringe){
   material.onBeforeCompile=s=>{
     s.uniforms.complexion={value:tint};
     s.fragmentShader='uniform vec3 complexion;\n'+s.fragmentShader.replace('#include <color_fragment>',`
       vec3 pigment=diffuseColor.rgb;
-      float region=${spark?'1.-smoothstep(.20,.48,pigment.r)':
+      float region=${fringe?'1.-smoothstep(.20,.48,pigment.r)':
         'smoothstep(.58,.73,pigment.g/max(pigment.r,.01))'};
       diffuseColor.rgb*=mix(complexion,vColor.rgb,region);
     `);
   };
-  material.customProgramCacheKey=()=>spark?'portrait-fringe':'portrait-waves';
+  material.customProgramCacheKey=()=>fringe?'portrait-fringe':'portrait-waves';
 }
 
 const portraitPatterns=new Map();
@@ -871,12 +871,13 @@ function fitFace(name,head,style,body,id,obj,player,tailored) {
   const {position:vertices}=g.attributes;
   const colors=new Float32Array(vertices.count*3),hair=new T.Color(style.hair),tint=new T.Color(style.skin);
   const repair=name==='coils'||name==='curls';
-  const waves=name==='waves'&&!player,spark=name==='young'&&id===2;
-  const crop=spark?new T.Color(.476,.244,.095):name==='young'&&style.type==='ranger'?hair:null;
-  if(waves||spark)hairline(material,tint,spark);
+  const waves=name==='waves'&&!player,child=style.type==='child';
+  const fringe=name==='young'&&child;
+  const crop=fringe?hair.clone().multiplyScalar(.61):name==='young'&&style.type==='ranger'?hair:null;
+  if(waves||fringe)hairline(material,tint,fringe);
   if(repair)tint.setHex(0xffffff);
   const bare=name==='waves'||name==='young'||name==='villager';
-  const base=spark?.54:waves?.047:bare?.12:.95, pigment=spark?3.82:waves?1.42:bare?1:2.8;
+  const base=fringe?.094+.58*hair.r:waves?.047:bare?.12:.95, pigment=fringe?3.82:waves?1.42:bare?1:2.8;
   const red=base+hair.r*pigment,green=base+hair.g*pigment,blue=base+hair.b*pigment;
   for(let i=0;i<vertices.count;i++){
     const x=vertices.getX(i),y=vertices.getY(i),z=vertices.getZ(i);
@@ -886,7 +887,7 @@ function fitFace(name,head,style,body,id,obj,player,tailored) {
     // all the way to the tips, leaving the front of the neck untouched.
     const hairWeight=style.fixed||repair||name==='elder'?0:waves?
       Math.max(smooth(.225,.042,z),smooth(.384,.474,abs(x)),smooth(.336,.506,y)):
-      spark?Math.max(smooth(.187,.305,y),smooth(.328,.075,z)*smooth(-.424,-.231,y)):
+      fringe?Math.max(smooth(.187,.305,y),smooth(.328,.075,z)*smooth(-.424,-.231,y)):
       Math.max(smooth(.54,.74,y),smooth(.29,.12,z)*smooth(-.15,.23,y),
       name==='waves'||name==='pinned'?smooth(.402,.52,abs(x)):0);
     if(style.hood&&!style.shamino&&y>.48){
@@ -908,7 +909,7 @@ function fitFace(name,head,style,body,id,obj,player,tailored) {
   if(!player)identity(g,name,spec,style,id,obj);
   else if(name==='cropped')sculptFace(g,spec,avatarFeatures);
   const broad=body==='merchant'||body==='innkeeper'||body==='warrior';
-  const scale=spec.scale*(style.batlin?1.135:style.type==='child'?1.095:broad?1.107:1);
+  const scale=spec.scale*(style.batlin?1.135:style.small?1.42:child?1.095:broad?1.107:1);
   const y=spec.y+(style.fixed?0:head.pivot.y-.634)-
     (style.watch?(name==='beard'?.008:.023):0);
   const npc=!player&&id!==0&&id!==236&&obj?.name!=='Ellen';
