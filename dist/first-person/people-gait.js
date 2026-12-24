@@ -5,8 +5,14 @@ const ease=t=>t*t*(3-2*t);
 // Tile confirmations arrive on input samples, which can alternate between
 // e.g. 94 and 118 ms at a steady run. Smooth that jitter, but respond quickly
 // to a real change of pace. Keep a fraction of a confirmed step in reserve.
-export function playerStride(cadence,interval,remaining) {
-  if(interval>=.33)return {cadence:.2,duration:.17};
+export function playerStride(cadence,interval,remaining,state={}) {
+  // After a stop there's no recent interval to measure. Start at the
+  // requested pace with one sample in reserve so the first step doesn't
+  // finish before the engine confirms the next tile.
+  if(interval>=.33){
+    cadence=state.running?(state.sprintLimited?.2:.1):state.combat?4/15:.2;
+    return {cadence,duration:cadence+.02};
+  }
   if(interval>.05){
     const difference=interval-cadence;
     cadence+=difference*(abs(difference)>.05?.6:.14);

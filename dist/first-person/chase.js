@@ -1,5 +1,6 @@
 import {roofs} from './arch-roofs.js';
 import {sphereVault} from './arch-sphere.js';
+import {leafPose,leafScale} from './door-motion.js';
 import {isDeck,isStair,stairLip} from './stairs.js';
 
 const {cos,sin,min,max,hypot}=Math;
@@ -61,7 +62,7 @@ function obstacles(objects,targets) {
     }else if(o.shape===713||o.shape===889||o.shape===526){
       rx=rz=.24;
     }
-    blocks.push({x0:cx-rx,x1:cx+rx,y0:bottom,y1:top,z0:cz-rz,z1:cz+rz,roof});
+    blocks.push({x0:cx-rx,x1:cx+rx,y0:bottom,y1:top,z0:cz-rz,z1:cz+rz,roof,doorId:door?o.id:null});
   }
   // The gate's arch and piers are individual boxes under a high slab.
   // Signs and paintings are displaced from their host wall in the 3D view.
@@ -99,6 +100,20 @@ function contact(b,p,dx,dy,dz,pad) {
     exit=min(exit,(dy>0?by:ay)/dy);
   }
   return enter<=exit?enter:1;
+}
+
+// A door can start closing and reopen while the party passes. Sweep
+// in the leaf's local frame instead of blocking the whole doorway as
+// soon as the engine changes the tile footprint.
+function leafContact(b,pose,eye,dx,dy,dz,pad){
+  const c=cos(pose.yaw),s=sin(pose.yaw),x=eye.x-pose.x,z=eye.z-pose.z;
+  const local={x:x*c-z*s,y:eye.y,z:x*s+z*c};
+  const leaf={x0:-2*leafScale,x1:2*leafScale,y0:b.y0,y1:b.y1,z0:-.16,z1:.16};
+  return contact(leaf,local,dx*c-dz*s,dy,dx*s+dz*c,pad);
+}
+
+function roofGap(b,x,z){
+  return max(0,b.x0-x,x-b.x1,b.z0-z,z-b.z1);
 }
 
 // The observatory's star field sits inside the rock. A long arm can
@@ -158,14 +173,73 @@ export function blocksShoulder(camera,foot,yaw,other,height,wasHidden=false){
   return (dx-x*t)**2+(dz-z*t)**2<radius*radius;
 }
 
-export function createChase() {
-  let blocks=[],lining=false,distance=Infinity,visible=true,lowering=0;
+export function createChase(doors) {
+  let blocks=[],lining=false,distance=Infinity,tight=false,lowering=0,velocity=0;
+  let lastX=0,lastZ=0;
+  const ahead={x:0,y:0,z:0};
   function reset() {
-    distance=Infinity;visible=true;lowering=0;
+    distance=Infinity;tight=false;lowering=velocity=0;
   }
   function rebuild(stationary,targets=[]) {
     blocks=obstacles(stationary,targets);
     lining=stationary.some(o=>o.shape===364&&o.x===602&&o.y===1290);
+  }
+  function follow(eye,dx,dy,dz,pad,full,fraction,minimum,dt){
+    // A sideways step can put a post halfway down a clear arm in one
+    // frame. Probe along the walk so we can shorten the arm before then.
+    // Keep the current sweep as a hard upper bound even on a fast turn.
+    const vx=eye.x-lastX,vz=eye.z-lastZ;
+    lastX=eye.x;lastZ=eye.z;
+    const step=hypot(vx,vz);
+    const cut=distance===Infinity||step>max(.3,dt*16);
+    const lead=!cut&&step>0?min(.26/dt,2.4/step):0;
+    const retreat=max(0,(vx*dx+vz*dz)*lead/full);
+    const x0=eye.x+min(0,dx)+min(0,vx*lead)-pad,x1=eye.x+max(0,dx)+max(0,vx*lead)+pad;
+    const z0=eye.z+min(0,dz)+min(0,vz*lead)-pad,z1=eye.z+max(0,dz)+max(0,vz*lead)+pad;
+    let forecast=full;
+    ahead.y=eye.y;
+    for(const b of blocks){
+      const door=b.doorId!=null&&doors?.live.get(b.doorId);
+      if(door&&door.phase!==Number(door.open)){
+        fraction=min(fraction,leafContact(b,door.pose,eye,dx,dy,dz,pad));
+        const phase=clamp(door.phase+(door.open?.4:-.4),0,1);
+        forecast=min(forecast,leafContact(b,leafPose(door,phase),eye,dx,dy,dz,pad)*full);
+        continue;
+      }
+      if(b.x1<x0||b.x0>x1||b.z1<z0||b.z0>z1)continue;
+      fraction=min(fraction,contact(b,eye,dx,dy,dz,pad));
+      // Don't predict walking through a wall in front of the Avatar.
+      if(!lead||b.roof&&b.y0>eye.y||contact(b,eye,vx*lead,0,vz*lead,pad)<1)continue;
+      for(let i=1;i<=4;i++){
+        ahead.x=eye.x+vx*lead*i/4;
+        ahead.z=eye.z+vz*lead*i/4;
+        // Backing straight towards a wall already shortens the boom at
+        // walking speed. Only anticipate the extra loss at an edge.
+        const limit=contact(b,ahead,dx,dy,dz,pad)*full;
+        forecast=min(forecast,(limit<minimum?0:limit)+retreat*i/4);
+      }
+    }
+    const allowed=fraction*full;
+    tight=allowed<minimum+(tight?.31:0);
+    const target=tight?0:min(allowed,forecast);
+    // A cut or a sudden obstruction during a turn has no approach.
+    if(cut||!step&&tight&&distance>allowed+.31){
+      distance=target;
+      velocity=0;
+      return;
+    }
+    // A critically damped spring along the current arm keeps mouse aim
+    // direct. The Avatar can disappear without snapping the lens to the
+    // eye, and clearing a corner starts the return from the real distance.
+    dt=min(dt,.05);
+    const rate=target<distance?15:8,decay=Math.exp(-rate*dt);
+    const change=distance-target,slope=velocity+rate*change;
+    distance=target+(change+slope*dt)*decay;
+    velocity=(velocity-rate*slope*dt)*decay;
+    if(distance>allowed||distance<0||distance<.001&&target===0){
+      distance=distance>allowed?allowed:0;
+      velocity=0;
+    }
   }
   function pose(eye,yaw,pitch,dt=1/60,fov=65,aspect=16/9,nearFocus=false,combat=false,lockedRange=0) {
     // Match the visible height of the Avatar as the vertical FOV changes.
@@ -184,15 +258,20 @@ export function createChase() {
     const lift=up*cos(pitch)-arm*sin(pitch);
     // Reserve the entire near plane, including its wide-screen corners.
     const pad=max(.16,.045*hypot(1,half,half*aspect)+.06);
-    const ease=1-Math.exp(-max(0,dt)*8);
-    let headroom=Infinity;
-    for(const b of blocks)if(b.roof&&b.y0>eye.y&&
-      eye.x>=b.x0&&eye.x<=b.x1&&eye.z>=b.z0&&eye.z<=b.z1)
-      headroom=min(headroom,b.y0-pad-eye.y);
-    // A melee lock can pitch sharply down. Let the arm pass under a
-    // low ceiling instead of collapsing onto the backpack. The wall
-    // sweep below still applies to the whole displaced segment.
-    lowering=clamp(max(lift-headroom+.01,lowering*(1-ease)),0,combat?arm:.65);
+    dt=max(0,dt);
+    const ease=1-Math.exp(-dt*8);
+    // Ease down before either end of the arm passes under a low roof.
+    // On the way out the lens can still be indoors several steps after
+    // the Avatar has crossed the threshold.
+    const maxDrop=combat?arm:.65;
+    lowering=min(maxDrop,lowering*(1-ease));
+    for(const b of blocks)if(b.roof&&b.y0>eye.y){
+      const drop=lift+eye.y+pad+.01-b.y0;
+      if(drop<=lowering)continue;
+      const gap=min(roofGap(b,eye.x,eye.z),roofGap(b,eye.x+dx,eye.z+dz));
+      const weight=clamp(1-(gap-pad)/1.4,0,1);
+      lowering=max(lowering,min(drop,maxDrop)*weight*weight*(3-2*weight));
+    }
     const dy=lift-min(lowering,max(0,lift));
     const full=hypot(dx,dy,dz);
     let fraction=dy<0?clamp((eye.y-.29)/-dy,0,1):1;
@@ -200,23 +279,14 @@ export function createChase() {
     // offset can put the door frame between the camera and the leaf.
     if(nearFocus)fraction=min(fraction,.5);
     if(lining)fraction=min(fraction,liningContact(eye,dx,dy,dz,pad));
-    for(const b of blocks)fraction=min(fraction,contact(b,eye,dx,dy,dz,pad));
-    const allowed=fraction*full;
-    // Retract immediately, ease only on release. Never interpolate the
-    // world position from an old frame through the corner of a building.
     // Looking steeply up can put the camera at the player's ankles,
     // even when its distance to the eye still seems comfortable.
     const minimum=max(combat?2.15:1.16,dy<0?full/hypot(dx,dz):0);
-    // Two thresholds avoid flickering in and out along a close wall.
-    visible=allowed>=minimum+(visible?0:.31);
-    if(!visible){
-      distance=1.16;
-      return {x:eye.x,y:eye.y,z:eye.z,distance:0,visible:false};
-    }
-    distance=allowed<distance?allowed:max(minimum,distance+(allowed-distance)*ease);
+    follow(eye,dx,dy,dz,pad,full,fraction,minimum,dt);
+    const visible=!tight&&distance>=minimum;
     const t=distance/full;
-    const result={x:eye.x+dx*t,y:eye.y+dy*t,z:eye.z+dz*t,distance,visible:true};
-    if(combat&&lift>dy) {
+    const result={x:eye.x+dx*t,y:eye.y+dy*t,z:eye.z+dz*t,distance,visible};
+    if(combat&&lift>dy&&distance) {
       // Rotate only the lens to compensate for losing height. Preserve
       // the point on the original ray at the opponent's depth. In free
       // aim use the depth at which the ray passes through chest height.

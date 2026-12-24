@@ -368,9 +368,9 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
   let buildingMaps=!compact&&uploadArchitecture(renderer).catch(error=>{
     console.warn('Could not preload building textures',error);
   });
-  const chase=createChase(),arms=createArms(renderer,scene,camera,compact);
-  const lockResult=lockFeedback(renderer);
   const doors=createDoors(scene,onSwing);
+  const chase=createChase(doors),arms=createArms(renderer,scene,camera,compact);
+  const lockResult=lockFeedback(renderer);
   const store=storePanels(scene,onSwing);
   const bridges=drawbridges(scene);
   const crossings=cubeCrossings(scene,addGeometry);
@@ -816,7 +816,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       if(first||foot.distanceToSquared(tile)>9) foot.copy(tile);
       const remaining=Math.max(Math.abs(tile.x-foot.x),Math.abs(tile.z-foot.z));
       if(!state.ship&&!state.wizardEye&&remaining>0){
-        const stride=playerStride(cadence,interval,remaining);
+        const stride=playerStride(cadence,interval,remaining,state);
         cadence=stride.cadence;
         period=stride.duration;
       }else{
@@ -1281,11 +1281,13 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     if(!behind)eye.y-=1.23*dip;
     if(behind){
       if(!hero){hero=createAvatar(state.hero,compact);scene.add(hero.model);}
+      // Sweep the shoulder against the same leaf angle we draw this frame.
+      doors.animate(dt,camera.position,yaw,reduceMotion.matches);
       const followPitch=mix(pitch,-.41,dip);
       const p=chase.pose(eye,yaw,followPitch,dt,fieldOfView,camera.aspect,arrival?.close,
         state.combat&&!state.recovery,focused?eye.distanceTo(candidate):0);
       camera.position.copy(p);offset=p.distance;
-      if(p.visible)lensPitch=(p.pitch??followPitch)-dip*Math.atan2(1.34,Math.max(1.85,p.distance));
+      if(offset)lensPitch=(p.pitch??followPitch)-dip*Math.atan2(1.34,Math.max(1.85,p.distance));
       hero.model.visible=p.visible;
       if(seatShift){
         // Animate relative to the moving deck so a seated Avatar does not walk.
@@ -1373,7 +1375,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     drapeActor.value.set(foot.x,foot.y,foot.z,offset&&!boat?1:0);
     animateWater(time,state.rain,state,state.ship?.carpet?null:hull||boat);
     const canAim=!state.recovery&&!state.locked&&!state.jump&&(!hull||state.targeting);
-    doors.animate(dt,camera.position,yaw,reduceMotion.matches);
+    if(!behind)doors.animate(dt,camera.position,yaw,reduceMotion.matches);
     crossings.animate(time,reduceMotion.matches);
     store.animate(dt,camera.position,yaw,reduceMotion.matches);
     bridges.animate(state.objects,dt,reduceMotion.matches);
@@ -1399,7 +1401,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       camera.rotation.set(lensPitch,-yaw,offset?0:.19*dip,'YXZ');
       camera.updateMatrixWorld();
     }
-    arms.render(state,time,dt,charge,!!offset||close||!!state.locked||!!state.recovery);
+    arms.render(state,time,dt,charge,hero?.model.visible||close||!!state.locked||!!state.recovery);
     if(!close&&!state.combat&&!dialogue.active&&!state.vision&&!state.wizardEye)
       lockResult.draw(time,camera.aspect,reduceMotion.matches);
     keepsakes.draw(dialogue,time,camera.aspect,reduceMotion.matches);
@@ -1495,7 +1497,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       return thirdPerson;
     },
     get thirdPerson(){return thirdPerson;},
-    get shoulder(){return offset>0;},
+    get shoulder(){return !!hero?.model.visible;},
     toggleDeckView(){deckView=!deckView;pitch=deckView?-.06:-.48;},
     get deckView(){return deckView;},
     setPlacement(item,check) {

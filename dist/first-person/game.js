@@ -2122,6 +2122,7 @@ function control(dt) {
   }
   if(autoWalk&&elapsed-lastStep>1.2)release();
   const direction=movement();
+  state.running=!!direction[2];
   // Bind a checked underground route step to its starting tile.
   // Zero (the default) keeps all manual controls continuous.
   if(routeStep&&state.dungeon&&walker.running)direction.push(1+state.x+4096*state.y);

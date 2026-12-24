@@ -96,6 +96,7 @@ export function createDoors(scene,onSwing){
     return hit.applyMatrix4(matrix);
   }
   return {survey,animate,intersect,changed:motion.changed,
+    get live(){return motion.live;},
     moving(o){const d=motion.live.get(o.id);return !!d&&d.phase!==Number(d.open);},
     clear(){survey([],true);}};
 }
