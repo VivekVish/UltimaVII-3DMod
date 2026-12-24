@@ -45,6 +45,7 @@ import {westernStudyBox} from './arch-western-study.js';
 import {tableSetting} from './provisions.js';
 import {timeBarrier} from './arch-shrine.js';
 import {createChase,arrivalBearing,cameraCutaway} from './chase.js';
+import {fadeScenery,updateSceneryFade} from './scenery-fade.js';
 import {shakeLens} from './earthquake.js';
 import {createAvatar} from './avatar.js';
 import {createArms} from './arms.js';
@@ -381,7 +382,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
   const showGround=carpetGround(scene,reduceMotion);
   let fallTime=0;
   const guide=roadGuide(scene);
-  let thirdPerson=false,hero=null,offset=0,behind=false,arrival=null;
+  let thirdPerson=false,fixedCamera=true,hero=null,offset=0,behind=false,arrival=null;
   let lamps=[],chairs=[],beds=[],treads,pileHeight;
   const people=new Map(),eye=new T.Vector3(),aim=new T.Vector3(),hit=new T.Vector3(),ray=new T.Ray();
   let ground,trees,architecture,solids=[],bodies=[],previous,fixed=null,groundCenter=null;
@@ -402,10 +403,11 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
   // completion must never restore an earlier part of the flight.
   const streaming=sceneryQueue();
   let incremental=false,prepareWorld=false;
-  function layer(install){
+  function layer(install,fade=true){
     let pending;
     return group=>{
       pending=null;
+      if(fade)fadeScenery(group);
       if(!incremental||!draw.prepare)return install(group);
       pending=group;
       draw.prepare(group).then(()=>{
@@ -420,7 +422,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
   }));
   const replaceGround=layer(group=>{
     discard(scene,ground);ground=group;scene.add(group);
-  });
+  },false);
   const replaceTrees=layer(group=>{
     discard(scene,trees);trees=group;scene.add(group);
   });
@@ -640,6 +642,16 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     }
     return true;
   }
+  // The shoulder lens can be on the other side of a wall. Keep the
+  // reticle on the camera ray, but test reachability from the Avatar.
+  function occluded(state,from,point,slack,target){
+    probe.origin.copy(from);
+    probe.direction.subVectors(point,from).normalize();
+    const length=from.distanceTo(point)-slack;
+    return solids.some(({o,box})=>o!==target&&o.solid&&o.z<state.skipLift&&
+      (o.door&&behind&&fixedCamera?doors.intersect(o,probe,hit,box):probe.intersectBox(box,hit))&&
+      from.distanceTo(hit)<length);
+  }
   // Project a tracked contact from their rendered pose so the marker
   // follows them between tiles. A wall or closed door hides the icon
   // while the compass continues to point in the right direction.
@@ -655,14 +667,9 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       Math.max(height,(model.userData.eyeHeight??0)+.44);
     const distance=camera.position.distanceTo(candidate);
     if(distance<(torso?.4:1.1)||distance>22)return null;
-    probe.origin.copy(camera.position);
-    probe.direction.subVectors(candidate,probe.origin).normalize();
+    if(occluded(state,behind&&fixedCamera?eye:camera.position,candidate,.18))return null;
     candidate.project(camera);
     if(Math.abs(candidate.x)>.95||Math.abs(candidate.y)>.9||candidate.z>1||candidate.z<0)return null;
-    for(const {o,box} of solids){
-      if(!o.solid||o.z>=state.skipLift)continue;
-      if(probe.intersectBox(box,hit)&&probe.origin.distanceTo(hit)<distance-.18)return null;
-    }
     return {x:50+50*candidate.x,y:50-50*candidate.y};
   }
   function aimRay() {
@@ -689,11 +696,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     if(!target?.visible)return false;
     candidate.copy(target.position);
     candidate.y+=Math.min(1.45,o.h*.32);
-    probe.origin.copy(eye);
-    probe.direction.subVectors(candidate,eye).normalize();
-    const length=eye.distanceTo(candidate);
-    return !solids.some(solid=>solid.o.solid&&solid.o.z<state.skipLift&&
-      probe.intersectBox(solid.box,hit)&&eye.distanceTo(hit)<length-.05);
+    return !occluded(state,eye,candidate,.05);
   }
   function pick(state,zoom) {
     screened=false;
@@ -709,6 +712,9 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       return foe;
     }
     const limit=state.targeting?10:state.combat?Math.max(9,state.reach||0):6;
+    const fixedView=behind&&fixedCamera;
+    // Ignore foreground hits up to the plane through the Avatar's eyes.
+    const start=fixedView?ray.direction.dot(candidate.subVectors(eye,ray.origin))-.04:offset-.85;
     // Exult can clear hostility before it replaces a fallen actor with
     // a body. Neither a strike nor a conversation is valid in that gap.
     const fallen=o=>!state.targeting&&o.actor&&!o.party&&o.hp<=0&&(state.combat||o.hostile||o.npc<0);
@@ -730,8 +736,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
           choice&&timeBarrier(choice)&&ray.direction.y>.06&&!state.combat&&!state.targeting))continue;
       if(!(o.door?doors.intersect(o,ray,hit,box):ray.intersectBox(box,hit)))continue;
       const distance=ray.origin.distanceTo(hit);
-      if(distance>=near)continue;
-      if(offset&&distance<offset-.85)continue;
+      if(distance>=near||distance<start)continue;
       // The shoulder camera looks past companions who are standing
       // level with or behind the Avatar. Keep them selectable when
       // there is no door, item or person ahead under the same ray.
@@ -747,6 +752,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       const foe=closeOpponent(state,yaw,pitch,o=>clearTo(o,state));
       if(foe){screened=foe.obstructed!==0;return foe;}
     }
+    if(fixedView&&choice&&occluded(state,eye,ray.at(near,candidate),.01,choice))return null;
     // A follower can stand over loot or in front of a puzzle handle.
     // Apply the shoulder camera's cutaway only for a direct hit.
     if(arrival?.item&&choice?.id===arrival.item&&!state.targeting||
@@ -759,11 +765,11 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       }
     }
     if(choice||gateAhead)return choice;
-    if(beside&&beside.distance<near)return beside.o;
+    if(beside&&beside.distance<near&&
+       !(fixedView&&occluded(state,eye,ray.at(beside.distance,candidate),.01,beside.o)))return beside.o;
     // For a small miss, aim at the nearest point on the visible object.
     // Re-test that exact ray against scene geometry, including door frames.
     let error=Infinity;
-    probe.origin.copy(ray.origin);
     for(const list of [bodies,solids])for(const {box,o,active} of list){
       if(o.door&&doors.moving(o))continue;
       if(state.ship&&o.id===state.ship.captain.id)continue;
@@ -771,19 +777,16 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       if(state.combat&&!o.hostile||fallen(o))continue;
       if(!active||!(o.actor||o.movable||o.door||o.container||o.body||o.sign)||o.z>=state.skipLift)continue;
       const range=box.distanceToPoint(ray.origin);
-      if(range>near||range<.1||offset&&range<offset-.85)continue;
+      if(range>near||range<.1||!fixedView&&range<start)continue;
       const aid=o.actor&&!zoom?talkMargin(state,o,people.get(o.id)?.walking,range):0;
       const extra=state.combat&&!state.ranged?.24:.06+aid;
       if(!ray.intersectBox(margin.copy(box).expandByScalar(extra+.042*range),hit))continue;
       box.clampPoint(hit,candidate);
       const miss=hit.distanceTo(candidate)/range;
       if(miss>=error)continue;
-      probe.direction.subVectors(candidate,probe.origin).normalize();
-      const length=probe.origin.distanceTo(candidate);
-      if(length>=near)continue;
-      const obstructed=solids.some(other=>other.o!==o&&other.o.solid&&other.o.z<state.skipLift&&
-        probe.intersectBox(other.box,hit)&&probe.origin.distanceTo(hit)<length-.01);
-      if(!obstructed){choice=o;error=miss;}
+      const length=ray.origin.distanceTo(candidate);
+      if(length>=near||length<start)continue;
+      if(!occluded(state,fixedView?eye:ray.origin,candidate,.01,o)){choice=o;error=miss;}
     }
     if(choice||zoom||!state.combat)return choice;
     return closeOpponent(state,yaw,pitch,o=>clearTo(o,state));
@@ -1285,7 +1288,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       doors.animate(dt,camera.position,yaw,reduceMotion.matches);
       const followPitch=mix(pitch,-.41,dip);
       const p=chase.pose(eye,yaw,followPitch,dt,fieldOfView,camera.aspect,arrival?.close,
-        state.combat&&!state.recovery,focused?eye.distanceTo(candidate):0);
+        state.combat&&!state.recovery,focused?eye.distanceTo(candidate):0,fixedCamera);
       camera.position.copy(p);offset=p.distance;
       if(offset)lensPitch=(p.pitch??followPitch)-dip*Math.atan2(1.34,Math.max(1.85,p.distance));
       hero.model.visible=p.visible;
@@ -1320,6 +1323,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     }
     camera.rotation.set(lensPitch,-yaw,offset?0:.19*dip,'YXZ');
     camera.updateMatrixWorld();
+    updateSceneryFade(camera,behind&&fixedCamera?foot:null);
     workshop.update(camera,state,time,dt,spiritLights);
     beams.update(state,time,spiritLights);
     // Test the actual lens in either camera mode, after dialogue framing.
@@ -1393,7 +1397,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       prepareWorld=false;
       draw.prepare?.(scene);
       if(buildingMaps&&draw.prepare){
-        buildingMaps.then(()=>draw.prepare(architecturePrograms()));
+        buildingMaps.then(()=>draw.prepare(fadeScenery(architecturePrograms())));
         buildingMaps=null;
       }
     }
@@ -1462,6 +1466,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       games.reset();
       if(towns)towns.observeBridges(null);
       hero?.dispose();hero=null;chase.reset();arms.reset();
+      updateSceneryFade(camera,null);
       keepsakes.reset();
       forging.reset();
       streetShot=behind=thirdPerson=false;offset=focused=fallTime=0;arrival=null;
@@ -1497,6 +1502,11 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       return thirdPerson;
     },
     get thirdPerson(){return thirdPerson;},
+    setFixedCamera(value){
+      if(fixedCamera===value)return;
+      fixedCamera=value;
+      chase.reset();
+    },
     get shoulder(){return !!hero?.model.visible;},
     toggleDeckView(){deckView=!deckView;pitch=deckView?-.06:-.48;},
     get deckView(){return deckView;},
@@ -1523,8 +1533,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       if(ray.direction.y>=0)return null;
       const t=(state.z*.5-camera.position.y)/ray.direction.y;
       if(t<0||t>10)return null;
-      if(solids.some(({box,o})=>o.solid&&o.z<state.skipLift&&
-        ray.intersectBox(box,hit)&&ray.origin.distanceTo(hit)<t-.01))return null;
+      if(occluded(state,behind&&fixedCamera?eye:ray.origin,ray.at(t,candidate),.01))return null;
       return {dx:Math.round(camera.position.x+ray.direction.x*t-state.x),
         dy:Math.round(camera.position.z+ray.direction.z*t-state.y)};
     },

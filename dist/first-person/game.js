@@ -270,13 +270,14 @@ const errors=['','This item is no longer available.','Too heavy to carry.','No r
 const keyMessages=['','Unlocked','The lock did not turn.','Move closer to the lock.','Locked · No matching key',
   'Carry a lockpick in your inventory to try this lock.','Still locked','This door needs Unlock Magic'];
 const jumpErrors=['','Not enough headroom.','No clear landing here.'];
-const settings=['volume','speed','ambience','fov','invert','resolution','difficulty','autosave'];
+const settings=['volume','speed','ambience','fov','invert','thirdCamera','resolution','difficulty','autosave'];
 const preferences='u7.3d.controls';
 let showCaveMap=true;
 const steer=travelHeading();
 function applyPreferences() {
   $('degrees').textContent=$('fov').value+'°';
   view?.setFov(Number($('fov').value));
+  view?.setFixedCamera($('thirdCamera').value==='fixed');
   const values=Object.fromEntries(settings.map(id=>[id,id==='invert'?$(id).checked:$(id).value]));
   try {localStorage.setItem(preferences,JSON.stringify({...values,showCaveMap}));}catch{}
 }
@@ -3141,6 +3142,7 @@ $('start').onclick=()=>{
     walker=walkingRoute(createRoads(surface,engine.FS),(x,y,z)=>engine._u7_fp_footing(x,y,z),
       (from,to)=>view.canApproach(from,to,state?.dungeon||to.toward?null:journal.contact),view.clearTo,journal.caves);
     view.setFov(Number($('fov').value));
+    view.setFixedCamera($('thirdCamera').value==='fixed');
     atlas=createAtlas(engine.FS,signs,journal.manualMark,walker,followRoute,noRoute,journal.caves,journal.carpet,carpetCrossing);
     journal.connect(atlas);
     sound=createAmbience();

@@ -163,7 +163,7 @@
         <dt>W A S D · Shift</dt><dd>Move · Hold Shift to run</dd>
         <dt>Space</dt><dd>Jump or take all loot. In conversation, advance a line or ask the next topic marked Space.</dd>
         <dt>Replies</dt><dd>Use the arrows and Enter, click a reply or press its shortcut. Space waits at decisions.</dd>
-        <dt>V · Hold Z</dt><dd>Switch between first and third person · Look closer</dd>
+        <dt>V · Hold Z</dt><dd>Press V to switch views. Hold Z to look closer. In third person, choose Fixed distance to fade obstacles or Move closer to bring the camera in near walls.</dd>
         <dt>Mouse · Arrows</dt><dd id="lookHelp">Click the scene to turn on mouse look. Drag to look around, even during dialogue. Arrow keys also turn the camera.</dd>
         <dt>E · Left click</dt><dd>Talk, read a sign, search, use an object or advance dialogue. Skip to choice stops at your first reply.</dd>
         <dt>R</dt><dd>Take the selected item or inspect a companion’s gear.</dd>
@@ -214,6 +214,12 @@
     <label>Ambience <input id="ambience" type="range" min="0" max="100" value="55"></label>
     <label>Field of view <output id="degrees">65°</output> <input id="fov" type="range" min="50" max="90" value="65"></label>
     <label class="invert"><input type="checkbox" id="invert"> Invert mouse Y</label>
+    <label class="resolution">Third person
+      <select id="thirdCamera">
+        <option value="fixed" selected>Fixed distance</option>
+        <option value="adaptive">Move closer</option>
+      </select>
+    </label>
     <label class="resolution">Autosave
       <select id="autosave">
         <option value="3" selected>3 minutes</option>

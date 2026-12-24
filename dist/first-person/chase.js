@@ -175,10 +175,10 @@ export function blocksShoulder(camera,foot,yaw,other,height,wasHidden=false){
 
 export function createChase(doors) {
   let blocks=[],lining=false,distance=Infinity,tight=false,lowering=0,velocity=0;
-  let lastX=0,lastZ=0;
+  let lastX=0,lastZ=0,fixedSide;
   const ahead={x:0,y:0,z:0};
   function reset() {
-    distance=Infinity;tight=false;lowering=velocity=0;
+    distance=Infinity;tight=false;lowering=velocity=0;fixedSide=undefined;
   }
   function rebuild(stationary,targets=[]) {
     blocks=obstacles(stationary,targets);
@@ -241,7 +241,7 @@ export function createChase(doors) {
       velocity=0;
     }
   }
-  function pose(eye,yaw,pitch,dt=1/60,fov=65,aspect=16/9,nearFocus=false,combat=false,lockedRange=0) {
+  function pose(eye,yaw,pitch,dt=1/60,fov=65,aspect=16/9,nearFocus=false,combat=false,lockedRange=0,fixed=false) {
     // Match the visible height of the Avatar as the vertical FOV changes.
     // Offset in camera space so looking up/down keeps the shoulder on the
     // same side. The caller retains the original yaw and pitch.
@@ -252,6 +252,21 @@ export function createChase(doors) {
     // lock, where the opponent cannot fill the whole displaced sightline.
     const shoulder=lockedRange?clamp(lockedRange*.38+.19,.89,1.16):1.16;
     const right=combat?min(shoulder,arm*half*aspect*.45):min(.81,arm*half*aspect*.32),up=.18;
+    if(fixed){
+      // Keep the radius even when close targeting shifts the shoulder.
+      // Looking high into the sky can tilt the lens farther than the
+      // orbit without taking the camera below the Avatar's feet.
+      // Align a route's final turn immediately. Ease back to the normal
+      // shoulder on the first mouse movement and when combat changes.
+      if(nearFocus||fixedSide==null)fixedSide=nearFocus?right*.5:right;
+      else fixedSide+=(right-fixedSide)*(1-Math.exp(-12*clamp(dt,0,.05)));
+      const radius=hypot(arm,.81,up),side=fixedSide;
+      const reach=Math.sqrt(radius*radius-side*side);
+      const angle=min(pitch-Math.asin(up/reach),Math.asin(1.4/reach));
+      const back=reach*cos(angle);
+      return {x:eye.x+side*cos(yaw)-back*sin(yaw),y:eye.y-reach*sin(angle),
+        z:eye.z+side*sin(yaw)+back*cos(yaw),distance:radius,visible:true};
+    }
     const back=arm*cos(pitch)+up*sin(pitch);
     const dx=right*cos(yaw)-back*sin(yaw);
     const dz=right*sin(yaw)+back*cos(yaw);

@@ -2,6 +2,7 @@ import * as T from 'three';
 import {batchGeometry,construction} from './arch-geometry.js';
 import {ironShutter} from './arch-gates.js';
 import {materials} from './arch-materials.js';
+import {fadeMaterial} from './scenery-fade.js';
 
 // These three 081f/0820 panels change shape about their south-east
 // tile. Other walls outside this building can also be 828 and 845.
@@ -111,7 +112,7 @@ export function storePanels(scene,onSwing,stock=materials){
         const model=new T.Group(),finishes=stock();
         model.name='Alagner · '+type;
         for(const batch of panelArt(type)){
-          const part=new T.Mesh(batchGeometry(batch),finishes[batch.finish]);
+          const part=new T.Mesh(batchGeometry(batch),fadeMaterial(finishes[batch.finish]));
           part.castShadow=part.receiveShadow=batch.finish!=='shadow';
           model.add(part);
         }

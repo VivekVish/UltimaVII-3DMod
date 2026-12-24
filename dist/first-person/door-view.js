@@ -5,6 +5,7 @@ import {retreatProp} from './arch-retreat.js';
 import {terfinProp} from './arch-terfin.js';
 import {doorLeaf} from './arch-door-art.js';
 import {doorMotion,leafScale} from './door-motion.js';
+import {fadeMaterial} from './scenery-fade.js';
 
 // Local +X points from the hinge to the handle. Keep the bespoke doors
 // in Terfin and at the Retreat, rotating their original hardware as well.
@@ -68,7 +69,7 @@ export function createDoors(scene,onSwing){
         dispose(entry);
         entry.capacity=T.MathUtils.ceilPowerOfTwo(leaves.length);
         entry.meshes=leafGeometry(leaves[0],entry.near).map(batch=>{
-          const finish=materials()[batch.finish];
+          const finish=fadeMaterial(materials()[batch.finish]);
           const mesh=new T.InstancedMesh(batchGeometry(batch),finish,entry.capacity);
           mesh.castShadow=mesh.receiveShadow=!finish.transparent&&!finish.isMeshBasicMaterial;
           mesh.name='Hinged door · '+batch.finish;

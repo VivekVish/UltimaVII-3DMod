@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {batchGeometry,construction} from './arch-geometry.js';
 import {materials} from './arch-materials.js';
+import {fadeMaterial} from './scenery-fade.js';
 import {span} from './bridge-control.js';
 
 const half=Math.PI/2;
@@ -98,7 +99,7 @@ function model(draw){
   b.origin(0,0,0);
   draw(b);
   for(const batch of b.finish()){
-    const part=new T.Mesh(batchGeometry(batch),materials()[batch.finish]);
+    const part=new T.Mesh(batchGeometry(batch),fadeMaterial(materials()[batch.finish]));
     part.castShadow=part.receiveShadow=!part.material.transparent;
     group.add(part);
   }

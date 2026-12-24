@@ -30,6 +30,8 @@ For a desktop shortcut, right-click the executable and select **Show more option
 | Quicksave, load menu | F5, F9 |
 | Toggle fullscreen | F11 or Alt + Enter |
 
+Third person keeps a fixed distance by default. Walls, trees and other scenery fade where they block your view of the Avatar. For a camera that moves in near walls, press **H** and choose **Settings → Third person → Move closer**.
+
 ## Installation help
 
 - **Wrong folder or missing file** — Select the installed Black Gate files. A GOG installer download, Serpent Isle directory, DOSBox folder, and saved games are insufficient. Hold **Shift** while launching to choose another location.
