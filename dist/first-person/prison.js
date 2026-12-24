@@ -52,6 +52,34 @@ function denCell(s,objects,aim,view){
   if(prisoner)return {gate,prisoner};
 }
 
+// Weston wanders around the corner to the pallet in his L-shaped cell.
+function inWestonCell(o){
+  return o.npc===69&&o.actor&&o.z===5&&o.x>=881&&o.x<=894&&o.y>=1217&&o.y<=1230&&
+    (o.y>=1226||o.x<=885);
+}
+
+// Portrait 258 is shared by guards. NPC 258 is stationed in Trinsic.
+export function guardName(face){
+  if(face===258)return 'Guard';
+}
+
+// Weston's script (0445) looks for shape 394 around the Avatar. Either
+// watchman can be on patrol. Keep the original face for speech and use
+// the local actor only for framing and animation.
+export function prisonSpeaker(face,s){
+  if((face!==69&&face!==258)||s.map||s.z!==5)return;
+  const weston=s.objects.find(inWestonCell);
+  if(!weston||Math.max(Math.abs(weston.x-s.x),Math.abs(weston.y-s.y))>10)return;
+  if(face===69)return weston;
+  let guard,best=Infinity;
+  for(const o of s.objects){
+    if(!o.actor||o.shape!==394||o.hp<=0||o.asleep||o.z!==s.z)continue;
+    const dx=o.x-s.x,dy=o.y-s.y,d=dx*dx+dy*dy;
+    if(Math.max(Math.abs(dx),Math.abs(dy))<=24&&d<best){guard=o;best=d;}
+  }
+  return guard;
+}
+
 // A call through the barred door is an ordinary conversation. Leave the
 // hovered object alone for every other action, including combat and spells.
 export function atCell(s,objects,aim,view){
@@ -66,9 +94,6 @@ export function atCell(s,objects,aim,view){
   if(south<.56||Math.abs(view.pitch)>.8)return;
   const crossing=s.x+Math.sin(view.yaw)*(1225-s.y)/south;
   if(crossing<889.5||crossing>893.5)return;
-  // The cell is L-shaped. Weston can wander around the corner to the
-  // pallet, remaining within Exult's ten-tile conversation distance.
-  const prisoner=s.objects.find(o=>o.npc===69&&o.actor&&o.z===5&&!o.hostile&&!o.asleep&&o.hp>0&&
-    o.x>=881&&o.x<=894&&o.y>=1217&&o.y<=1230&&(o.y>=1226||o.x<=885)&&Math.abs(o.x-s.x)<=10);
+  const prisoner=s.objects.find(o=>inWestonCell(o)&&!o.hostile&&!o.asleep&&o.hp>0&&Math.abs(o.x-s.x)<=10);
   if(prisoner)return {gate,prisoner};
 }

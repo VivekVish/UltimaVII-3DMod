@@ -1,3 +1,5 @@
+import {prisonSpeaker} from './prison.js';
+
 // Test the actual camera ray to the speaker's upper chest. A companion
 // in the foreground can obscure the shot even with a clear path at eye level.
 export function screensSpeaker(camera,lead,eyes,other,height,width=1){
@@ -71,7 +73,7 @@ function reaction(text,name,face) {
 // Exult ends a click wait between pages, even while the same NPC is still
 // speaking. Keep the shot through that gap, independently of the mouth pose.
 export function conversationMotion() {
-  let shot=null,portrait,lastVisible=-Infinity,lineId=-1,start=0,duration=0,cue;
+  let shot=null,portrait,prison=false,lastVisible=-Infinity,lineId=-1,start=0,duration=0,cue;
   let pointAt=-Infinity;
   return (dialogue,state,time,looking=false)=>{
     const line=dialogue.active||dialogue.bark;
@@ -89,11 +91,15 @@ export function conversationMotion() {
       duration=words?Math.min(6,.28+words*.28):0;
     }
     if(dialogue.active) {
-      shot=portrait?.npc??dialogue.face;
+      // Only follow the watchman during Weston's exchange. A guard
+      // addressed directly can use the same portrait elsewhere.
+      const actor=(prison||dialogue.face===69)&&prisonSpeaker(dialogue.face,state);
+      prison=!!actor;
+      shot=actor?.npc??portrait?.npc??dialogue.face;
       lastVisible=time;
     } else if(dialogue.bark || time-lastVisible>(state.locked?1.1:.26) ||
       (!state.locked && (state.moving || looking))) {
-      shot=null;portrait=undefined;
+      shot=null;portrait=undefined;prison=false;
     }
     const age=time-start;
     // A quick attack and a soft release. Leave the lips still while the
@@ -104,6 +110,7 @@ export function conversationMotion() {
     const result={shot,speech};
     if(recorded!==undefined)result.mouth=recorded;
     if(portrait)result.chamber=true;
+    if(prison)result.prison=true;
     // Carry the motion into the following line if the player advances
     // early. The direction itself is silent, even while the arm rises.
     const elapsed=time-pointAt;

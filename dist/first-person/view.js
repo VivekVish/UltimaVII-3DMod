@@ -835,22 +835,26 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
   // them. Cut to a clear angle over the table, then restore the player's
   // view. Never put the conversation camera on the far side of a wall.
   let seatShot;
-  function chairCamera(person,model,state){
-    const v=model.position,face=idleAngle(person);
-    const angle=atan2(state.x-v.x,state.y-v.z)-face;
-    if(cos(angle)>.35)return null;
+  function portraitCamera(person,model,state,prison){
+    const v=model.position,toward=atan2(state.x-v.x,state.y-v.z);
+    const face=prison?toward:idleAngle(person),angle=toward-face;
+    if(!prison&&cos(angle)>.35)return null;
     probe.origin.copy(v);
     probe.origin.y+=model.userData.eyeHeight||1.3;
     const side=sin(angle)<0?-1:1;
-    for(const turn of [.92*side,-.92*side,.42*side,-.42*side,0]){
-      probe.direction.set(sin(face+turn),.158,cos(face+turn)).normalize();
+    // Shoot from the speaker's side of the bars. If Weston is against
+    // the cell wall, let him turn toward a clear angle inside the cell.
+    const turns=prison?[0,.7,-.7,1.4,-1.4,2.1,-2.1,PI]:[.92*side,-.92*side,.42*side,-.42*side,0];
+    for(const turn of turns){
+      probe.direction.set(sin(face+turn),prison?.04:.158,cos(face+turn)).normalize();
       let distance=1.85;
       for(const {box,o} of [...solids,...bodies]){
         if(o.id===person.id||!o.solid||o.z>=state.skipLift)continue;
         if(probe.intersectBox(box,hit))distance=Math.min(distance,probe.origin.distanceTo(hit)-.26);
         if(distance<1.05)break;
       }
-      if(distance>=1.05)return {id:person.id,eye:probe.at(distance,new T.Vector3()),turn,yaw,pitch};
+      if(distance>=1.05)return {id:person.id,eye:probe.at(distance,new T.Vector3()),turn,yaw,pitch,
+        facing:prison?face+turn:undefined};
     }
     return null;
   }
@@ -892,7 +896,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     const wasStreet=streetShot;
     streetShot=!!state.quake?.opening&&!dialogue.lookAround;
     const focus=!streetShot&&!stage&&!dialogue.lookAround&&shot!==null&&speaker&&
-      hypot(state.x-speaker.x,state.y-speaker.y)<(delivery.chamber?42:hydra?27:dragon?20:13);
+      (delivery.prison||hypot(state.x-speaker.x,state.y-speaker.y)<(delivery.chamber?42:hydra?27:dragon?20:13));
     const seated=focus&&speaker.human&&(speaker.frame&15)===10&&!state.ship;
     const pair=focus&&reunionShot(state,speaker,dialogue.line);
     if(pair){
@@ -909,14 +913,15 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       hypot(state.x-lord.position.x,state.y-lord.position.z)<10;
     let cut=streetShot!==wasStreet;
     const fixedShot=shrine?shrine.id:mirror?mirror.id:captive?lord.uuid:ferryman?ferry.id:null;
-    if(seatShot&&seatShot.id!==(fixedShot??(seated?speaker.id:null))){
+    const portrait=seated||focus&&delivery.prison;
+    if(seatShot&&seatShot.id!==(fixedShot??(portrait?speaker.id:null))){
       ({yaw,pitch}=seatShot);seatShot=null;cut=true;
     }
     if(fixedShot!=null&&!seatShot){
       seatShot={id:fixedShot,yaw,pitch};
       cut=true;
-    }else if(seated&&!seatShot&&people.has(speaker.id)){
-      seatShot=chairCamera(speaker,people.get(speaker.id).model,state);
+    }else if(portrait&&!seatShot&&people.has(speaker.id)){
+      seatShot=portraitCamera(speaker,people.get(speaker.id).model,state,delivery.prison);
       cut=!!seatShot;
     }
     const hull=state.ship&&motion?.(state.ship,time,state.flightOffset);
@@ -989,7 +994,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       let desired=idleAngle(o);
       if(o.incomingMs>=0)desired=atan2(dx,dz);
       else if(walking)desired=move.heading;
-      else if(framed&&!seat&&!bench)desired=atan2(dx,dz)+(model.userData.headPoint?(conceding?.15:.61):0);
+      else if(framed&&!seat&&!bench)desired=seatShot?.facing??atan2(dx,dz)+(model.userData.headPoint?(conceding?.15:.61):0);
       else if(station?.shape===719&&o.tool===994&&o.stock){
         const water=waterContact(station,o);
         desired=atan2(water.x-o.x,water.z-o.y);
@@ -1208,16 +1213,17 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       const dy=v.y+height-eye.y;
       // In a one-on-one exchange put the eyes above centre and keep
       // the mouth clear of the text. Wide shots retain their group framing.
-      const single=speaker.human&&lead?.userData.talkingPortrait&&!pair&&!facePoint&&!delivery.chamber;
+      const human=speaker.human||delivery.prison;
+      const single=human&&lead?.userData.talkingPortrait&&!pair&&!facePoint&&!delivery.chamber;
       const margin=seatShot||speaker.headgear ? .465 : .381;
       const halfSpan=single ? T.MathUtils.clamp(.27/camera.aspect,margin,.585) : .585;
       const belowEyes=golem ? .245 : conceding ? .18 : facePoint ? .035
-        : speaker.human ? (single ? .30*halfSpan : .176) : .255;
+        : human ? (single ? .30*halfSpan : .176) : .255;
       pitch=mix(pitch,Math.atan2(dy-belowEyes,d),cut?1:track);
       // Maintain headroom for a seated or elevated speaker. Focus on
       // their visible face, which is closer than the foot of the model.
       portraitDepth=Math.max(.2,hypot(d,dy)-.08);
-      fov=T.MathUtils.clamp(speaker.human?360/PI*Math.atan2(halfSpan,portraitDepth):92/d,8,68);
+      fov=T.MathUtils.clamp(human?360/PI*Math.atan2(halfSpan,portraitDepth):92/d,8,68);
       if(pair)fov=T.MathUtils.clamp(360/PI*Math.atan2(Math.max(.64,.79/camera.aspect),portraitDepth),8,82);
       if(facePoint){
         const span=dragon?.89+.28*Math.max(0,1.5-lead.userData.eyeHeight):speaker.shape===375?.96:.83;

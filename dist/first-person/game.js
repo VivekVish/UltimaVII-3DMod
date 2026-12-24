@@ -24,7 +24,7 @@ import {createPanels,numberPrompt} from './panels.js';
 import {foodSale,foodOrder,foodSummary} from './food-trade.js';
 import {healerQuote} from './healer-trade.js';
 import {createReader} from './reader.js';
-import {atCell,prisonFocus,castleExit} from './prison.js';
+import {atCell,prisonFocus,castleExit,guardName} from './prison.js';
 import {createClothMap} from './cloth-map.js';
 import {createGrimoire} from './grimoire.js';
 import {createSaveStore} from './save-store.js';
@@ -987,7 +987,7 @@ function showChoices() {
   const guardian=dialogue.face===277||dialogue.face===296;
   $('speaker').textContent=guardian?'The Guardian':dialogue.face===284?'Time Lord':
     shrineSpeaker(dialogue.face,dialogue.portraitFrame)?.name||golemName(dialogue.face,engine)||dragonName(dialogue.face,engine)||
-    arcadionName(dialogue.face,engine)||mageName(dialogue.face,engine)||portrait?.name||
+    arcadionName(dialogue.face,engine)||mageName(dialogue.face,engine)||guardName(dialogue.face)||portrait?.name||
     journal.hydraSpeaker(dialogue.face)||(speaker&&relicName(speaker))||aimName||'';
   $('speech').hidden=false;
   const question=journal.decisionPrompt(dialogue.face,engine.fpAnswers,dialogue.line);

@@ -1,6 +1,7 @@
 import {createCaveMap} from './atlas-caves.js';
 import {beeMouth} from './bee-cave.js';
 import {carpetMarker} from './carpet-marker.js';
+import {guardName} from './prison.js';
 import {terfinStatement} from './journal-terfin.js';
 import {shrineSpeaker,golemName,dragonName,arcadionName,mageName} from './fire-isle.js';
 
@@ -211,7 +212,7 @@ export function createChronicle(engine,clean){
     }
     const speaker=face===277||face===296?'The Guardian':shrineSpeaker(face,engine.fpPortraitFrame)?.name||
       golemName(face,engine)||dragonName(face,engine)||arcadionName(face,engine)||mageName(face,engine)||
-      hydraSpeaker(face,record.talks)||clean(name)?.replaceAll('_',' ')||'Stranger';
+      guardName(face)||hydraSpeaker(face,record.talks)||clean(name)?.replaceAll('_',' ')||'Stranger';
     const line={face,speaker,text};
     active.lines.push(line);
     if(royalGrant(line))engine.fpRoyalGift=true;
