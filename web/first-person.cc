@@ -2661,6 +2661,9 @@ void u7_fp_tick() {
     if (ship) {
         sail(window, ship);
     } else if (desired.active() && (speed_changed || !window->is_moving() || window->get_step_tile_delta() == 1
+        // A straight walk keeps its starting lift for every collision check.
+        // Re-aim from each new level before the next scheduled step on a slope.
+        || (!classic && avatar->get_dest().tz != avatar->get_lift())
         || desired.dx != walking.dx || desired.dy != walking.dy || desired.run != walking.run
         || desired.route_origin != walking.route_origin)) {
         if (make_combat_room(window, avatar)) return; // The step can activate an egg.
