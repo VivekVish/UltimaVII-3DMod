@@ -1,5 +1,6 @@
 import {createView} from './view.js';
 import {sceneSnapshot} from './scene-snapshot.js';
+import {isCurtain} from './curtain.js';
 import {lifeTree,ritualStone,ritualAction} from './castambre.js';
 import {castleStation,forgeAction} from './forge-trial.js';
 import {exhibitFocus,coreOffering} from './infinity.js';
@@ -2321,7 +2322,7 @@ function hud() {
     }
   }else boardingHint='';
   const spirit=hover?.name==='ghost'&&isContact(hover,who)&&dest?.name;
-  const label=[cell?.prisoner.id,hover?.id,hover?.name,spirit,winch,(hover?.door||courageLever(hover))&&hover.frame,hover?.quality,hover?.schedule,hover?.asleep,hover?.z,hover?.theft,hover?.locked,hover?.magicLock,keyReady,hover?.pickable,hover?.party,hover?.hostile,state.combat,targeting,readingSign,view.focused,view.screened,hover?.obstructed,tooFar,
+  const label=[cell?.prisoner.id,hover?.id,hover?.name,spirit,winch,(hover?.door||isCurtain(hover)||courageLever(hover))&&hover.frame,hover?.quality,hover?.schedule,hover?.asleep,hover?.z,hover?.theft,hover?.locked,hover?.magicLock,keyReady,hover?.pickable,hover?.party,hover?.hostile,state.combat,targeting,readingSign,view.focused,view.screened,hover?.obstructed,tooFar,
     inspection,deck,hop,animalInReach,socket?.filled,socket?.occupied?.id,socket?.hint,carried,gateway,hasWand,usingWand,lab?.count,lab?.wrong,rite?.label,rite?.hint,audience,listening?.id,hive,hover?.fleeing,placing?.item.id,hover?.result,view.support?.id,view.blocker?.id,hover?.x,hover?.y,boardingHint,lockPrompt?.hint,
     spikes,pouring,awaken,rite?.result?.id,tower?.label,tower?.hint,state.ship?.id,state.ship?.blocked,state.ship?.landable,state.boarding,carpetDanger,view.deckView,autoWalk,!!flightRoute,flightRoute?.local,!!dest,state.wizardEye,aimedSpell,view.gateAhead,orb,gate?.bearing,gateRoute?.index,orb&&state.hp<=3,greeting?.follow].join();
   const prompt=label+ground+(play?.label||'');

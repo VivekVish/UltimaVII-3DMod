@@ -305,12 +305,10 @@ function targets(objects) {
         continue;
       }
     }
-    if(o.shape===657){
-      const panels=curtainBoxes(o);
-      if(panels){
-        for(const box of panels)result.push({o,active:true,box});
-        continue;
-      }
+    const panels=curtainBoxes(o);
+    if(panels){
+      for(const box of panels)result.push({o,active:true,box});
+      continue;
     }
     if(dragonRemains(o)){
       for(const {x,z,w,d,h} of dragonPatches(o)){

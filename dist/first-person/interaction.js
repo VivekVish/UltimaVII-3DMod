@@ -5,6 +5,7 @@ import {paintingPlacement} from './arch-layout.js';
 import {gateThrone} from './arch-thrones.js';
 import {partitionSwitch,partitionHeight,mountainSwitch} from './arch-shutters.js';
 import {doorOpen} from './door-motion.js';
+import {isCurtain} from './curtain.js';
 import {gameTable,gamePiece,gamingHall} from './den-games.js';
 import {truthLever,courageLever,exchangeFloor,trialHelm} from './fire-isle.js';
 import {museumLens} from './infinity.js';
@@ -284,6 +285,7 @@ export function interactionVerb(o,combat,guarded=false,objects) {
   if(!combat&&(sawmillVictim(o)||hearthStatus(o)||stationeryDetail(o)))return 'Inspect';
   if(!combat&&o.shape===178&&!o.actor)return 'Unfold';
   if(o.shape===431&&!o.actor&&!combat)return 'Pump';
+  if(isCurtain(o))return o.frame&1?'Open':'Close';
   return o.actor?'Talk to':o.body?'Search':o.container?'Open':
     o.door?(doorOpen(o,objects)?'Close':'Open'):guarded?'Inspect':o.shape===761?'Open':[642,715,797].includes(o.shape)?'Read':'Use';
 }

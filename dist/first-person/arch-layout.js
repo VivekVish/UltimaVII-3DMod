@@ -538,7 +538,6 @@ export function planArchitecture(objects, state) {
     }
     b.origin(cx,z*.5,cz,o.d>o.w ? -half : 0)
     if((s===831||s===846)&&bakingHearth(b,o,objects))continue
-    if(s===657&&curtain(b,o))continue
     if(o.liveLeaf){
       // The leaf is drawn independently. The fixed lantern, ivy and
       // canopy stay over the original threshold when the door swings.
@@ -559,6 +558,8 @@ export function planArchitecture(objects, state) {
     if (westernStudyProp(b,o,objects,lights)) continue
     if (!state?.map&&museumProp(b,o,lights)) continue
     if (!state?.map&&fellowshipProp(b,o,lights)) continue
+    // The Museum and Fellowship have their own gathered fabric when open.
+    if (curtain(b,o)) continue
     if (!state?.map&&denFellowship(b,o,lights)) continue
     if (!state?.map&&prisonProp(b,o,lights,daylight)) continue
     if (!state?.map&&abbeyProp(b,o,skylight,objects)) continue
