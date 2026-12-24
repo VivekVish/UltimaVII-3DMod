@@ -1151,6 +1151,7 @@ function closePack() {
   engine._u7_fp_close_loot();
   // A second keypress can arrive before the next engine snapshot.
   if(state)state.loot=0;
+  engine.fpMusic.pause(false,'inventory');
   resume();
   refresh=1;
   engine.canvas.focus({preventScroll:true});
@@ -1232,6 +1233,8 @@ function openPack(member=0,initialItem,plaque=null) {
   cancelPlacement();
   menuCursor();
   engine._u7_web_pause(1);paused=true;
+  // The engine briefly resumes for each transfer while the panel stays open.
+  engine.fpMusic.pause(true,'inventory');
   try {
     if(plaque){
       readingSign=0;

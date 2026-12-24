@@ -1,7 +1,8 @@
 // Exult chooses the recording and loop points. Use the audio device clock
 // for playback so compiling a scene cannot repeat an old block of music.
 export function createMusic(device){
-  let current=null,ready=false,paused=false,failed=false;
+  let current=null,ready=false,failed=false;
+  const pauses=new Set();
   function offset(track){
     if(!track.source)return track.offset;
     const time=track.offset+track.ctx.currentTime-track.start;
@@ -22,7 +23,7 @@ export function createMusic(device){
   }
   function start(){
     const track=current;
-    if(!ready||paused||!track?.buffer||track.source)return;
+    if(!ready||pauses.size||!track?.buffer||track.source)return;
     const source=track.source=track.ctx.createBufferSource();
     source.buffer=track.buffer;
     source.loop=track.loop;
@@ -57,9 +58,10 @@ export function createMusic(device){
     });
     return true;
   }
-  function pause(value){
-    paused=value;
-    if(!paused)return start();
+  function pause(value,reason='engine'){
+    if(value)pauses.add(reason);
+    else pauses.delete(reason);
+    if(!pauses.size)return start();
     if(!current?.source)return;
     current.offset=offset(current);
     silence(current);
