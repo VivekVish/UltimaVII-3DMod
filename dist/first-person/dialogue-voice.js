@@ -94,13 +94,16 @@ function temporaryFace({shape,text},shapes){
   if(oldMage.has(text))return 286;
 }
 
-async function loadCast(){
-  const response=await fetch(new URL('./sounds/cast/manifest.json',import.meta.url),{cache:'no-cache'});
+async function loadCast(folder){
+  const response=await fetch(new URL('./sounds/'+folder+'/manifest.json',import.meta.url),{cache:'no-cache'});
   if(!response.ok)return;
   const data=await response.json();
   if(data.version!==2||!Array.isArray(data.lines))return;
   const lookup=createVoiceLookup(data.lines);
   function match(message){
+    // Mixed statements belong to the displayed speaker. Pure narration
+    // can accompany any portrait, including a temporary party member.
+    if(folder==='narrator')return lookup(message)??lookup({...message,face:-2});
     if(message.kind!=='bark')return lookup(message);
     if(message.face<0&&message.shape===154){
       // Erethian is a summoned actor using the ordinary mage shape.
@@ -116,13 +119,13 @@ async function loadCast(){
 // Index updates are demand driven while recordings are being published.
 // Already available lines never wait for a refresh. Unavailable ones share
 // the pending request and may still be interrupted while it completes.
-function castIndex(){
+function castIndex(folder){
   let cast,loading,retryAt=0;
   return async message=>{
     const now=Date.now();
     if((!cast||cast.pending)&&!loading&&now>=retryAt){
       retryAt=now+120000;
-      loading=loadCast().then(update=>{if(update)cast=update;})
+      loading=loadCast(folder).then(update=>{if(update)cast=update;})
         .catch(()=>{}) // keep the last working index
         .finally(()=>{loading=null;});
     }
@@ -149,10 +152,10 @@ function recordings(ctx){
     const response=await fetch(url,{signal});
     if(!response.ok)throw Error('Unavailable dialogue');
     const buffer=await ctx.decodeAudioData(await response.arrayBuffer());
-    const levels=envelope(buffer);
+    const levels=file.startsWith('narrator/')?null:envelope(buffer);
     const pcm=buffer.getChannelData(0);
     const duration=pcm.length/buffer.sampleRate;
-    const bytes=pcm.byteLength*(buffer.numberOfChannels||1)+levels.byteLength;
+    const bytes=pcm.byteLength*(buffer.numberOfChannels||1)+(levels?.byteLength||0);
     const clip={buffer,duration,levels,bytes};
     if(!cache.has(file)){
       cache.set(file,clip);
@@ -167,8 +170,57 @@ function recordings(ctx){
   };
 }
 
+function validFiles(files){
+  return Array.isArray(files)&&files.length&&files.every(name=>typeof name==='string'&&/^[\w.-]+\.mp3$/i.test(name));
+}
+
+function narrationParts(row,get){
+  if(!Array.isArray(row?.parts))return;
+  const parts=[];
+  for(const part of row.parts){
+    if(part?.actor===true)parts.push(part);
+    else{
+      // The lookup has already expanded the single quantity on this line.
+      const files=part?.number===true?row.files:[part?.file];
+      if(!validFiles(files))return;
+      parts.push(...files);
+    }
+  }
+  return Promise.all(parts.map(part=>typeof part==='string'?get('narrator/'+part):part));
+}
+
+// A cast recording can span several quotes separated by a stage direction.
+// Offsets count only actor audio, across all files in the original reading.
+// Require uninterrupted coverage so a stale cue cannot drop or repeat words.
+function interleave(actor,parts){
+  if(!parts)return actor;
+  const audio=[],joins=[];
+  let cursor=0,duration=0;
+  for(const clip of actor){
+    if(duration)joins.push(duration);
+    duration+=clip.duration;
+  }
+  // A cut measured in silence can land a few milliseconds either side
+  // of a file boundary. Keep the whole breath on its original clip.
+  const snap=t=>joins.find(join=>Math.abs(join-t)<.025)??t;
+  for(const part of parts){
+    if(!part.actor){audio.push(part);continue;}
+    const {start=0,end=duration}=part;
+    if(start!==cursor||!Number.isFinite(end)||end<=start||end>duration)return actor;
+    const from=snap(start),to=snap(end);
+    let at=0;
+    for(const clip of actor){
+      const next=at+clip.duration,left=Math.max(at,from),right=Math.min(next,to);
+      if(right>left)audio.push({...clip,offset:left-at,duration:right-left,cutEnd:right<next});
+      at=next;
+    }
+    cursor=end;
+  }
+  return cursor===duration?audio:actor;
+}
+
 export function dialogueVoice(ctx){
-  const load=recordings(ctx),lookup=castIndex();
+  const load=recordings(ctx),lookup=castIndex('cast'),narrate=castIndex('narrator');
   let current,lastId;
   function stop(){
     const take=current;
@@ -204,6 +256,15 @@ export function dialogueVoice(ctx){
     const take=current={face,frame:portraitFrame,text,kind,shape,remaining:text.slice(page.length).trimStart(),
       controller:new AbortController()};
     try{
+      // Load both voices together. Repeated words and split actor takes
+      // share one request. Losing the narrator must never silence the NPC.
+      const clips=new Map();
+      function get(file){
+        if(!clips.has(file))clips.set(file,load(file,take.controller.signal));
+        return clips.get(file);
+      }
+      const narration=kind==='speech'?narrate(take)
+        .then(row=>current===take&&narrationParts(row,get)).catch(()=>{}):null;
       const pinned=kind==='speech'&&petreClip(face,line,statement);
       let files;
       if(pinned)files=['petre/'+pinned+'.mp3'];
@@ -211,17 +272,12 @@ export function dialogueVoice(ctx){
       else{
         const row=await lookup(take);
         if(current!==take)return;
-        if(!row?.files?.length||!row.files.every(name=>/^[\w.-]+\.mp3$/i.test(name))){
-          current=null;
-          return;
-        }
-        files=row.files.map(name=>'cast/'+name);
+        files=validFiles(row?.files)?row.files.map(name=>'cast/'+name):[];
       }
-      // A number can occur twice in a price. Decode each part just once.
-      const clips=new Map();
-      for(const file of files)if(!clips.has(file))clips.set(file,load(file,take.controller.signal));
-      const audio=await Promise.all(files.map(file=>clips.get(file)));
+      const [actor,parts]=await Promise.all([Promise.all(files.map(get)),narration]);
       if(current!==take)return;
+      const audio=interleave(actor,parts);
+      if(!audio.length){stop();return;}
       const gain=take.gain=ctx.createGain();
       gain.connect(ctx.destination);
       take.sources=new Set();
@@ -230,17 +286,31 @@ export function dialogueVoice(ctx){
       // Leave a little lead time to submit the entire sequence together.
       const now=ctx.currentTime;
       let start=now+(audio.length>1 ? .015 : 0);
-      for(const {buffer,duration,levels} of audio){
+      for(const {buffer,duration,levels,offset=0,cutEnd} of audio){
         const source=ctx.createBufferSource();
         source.buffer=buffer;
-        source.connect(gain);
+        // A short pause inside one recording can still contain a breath.
+        // Soften only the cut edges, independently of the skip fade.
+        if(offset||cutEnd){
+          const edge=ctx.createGain(),fade=Math.min(.005,duration/2);
+          if(offset){
+            edge.gain.setValueAtTime(0,start);
+            edge.gain.linearRampToValueAtTime(1,start+fade);
+          }
+          if(cutEnd){
+            edge.gain.setValueAtTime(1,start+duration-fade);
+            edge.gain.linearRampToValueAtTime(0,start+duration);
+          }
+          source.connect(edge);
+          edge.connect(gain);
+        }else source.connect(gain);
         take.sources.add(source);
-        take.parts.push({start,end:start+duration,levels});
+        take.parts.push({start,end:start+duration,levels,offset});
         source.onended=()=>{
           take.sources.delete(source);
           if(!take.sources.size)take.parts=[];
         };
-        source.start(start);
+        source.start(start,offset,duration);
         start+=duration;
       }
       return start-now;
@@ -252,8 +322,8 @@ export function dialogueVoice(ctx){
     if(!current)return;
     const now=ctx.currentTime;
     const part=current.parts?.find(p=>now>=p.start&&now<p.end);
-    if(!part)return 0;
-    const t=(now-part.start)*40,i=Math.floor(t),a=part.levels;
+    if(!part?.levels)return 0;
+    const t=(now-part.start+part.offset)*40,i=Math.floor(t),a=part.levels;
     return (a[i]||0)*(1-t+i)+(a[i+1]||0)*(t-i);
   }
   return {play,advance,stop,level};
