@@ -21,6 +21,19 @@ const cuts={
   warrior: [.647,.037, .181,.208,.152, .533,.601,.577]
 };
 
+// Keep the same neck socket on the children's tunics. Change how far
+// the cloth spreads, and how it falls at the front, shoulders and back.
+const collars={
+  laces:  [.604,.008, .214,.142,.201, .428,.501,.466],
+  wrap:   [.604,.008, .236,.153,.215, .394,.497,.439],
+  point:  [.604,.008, .232,.142,.210, .394,.501,.457],
+  toggle: [.604,.008, .201,.128,.202, .472,.499,.471],
+  petal:  [.604,.008, .278,.169,.219, .387,.472,.405],
+  bow:    [.604,.008, .241,.148,.219, .423,.486,.440],
+  buttons:[.604,.008, .207,.135,.202, .453,.494,.469],
+  bib:    [.604,.008, .212,.153,.209, .314,.507,.466]
+};
+
 // Pack fibre height, border and embroidery into one mipmapped swatch.
 // The low-frequency pattern follows the cut of the hem while individual
 // stitches disappear naturally as the wearer moves away from the camera.
@@ -72,11 +85,32 @@ function fabric(rich) {
   return mat;
 }
 
+// Cut a waist band into the shoulder cloth mesh. Both sit on the trunk
+// joint, share the same woven material and can be drawn in one pass.
+function sash(style,coords,uv,colors,tri){
+  const col=new T.Color(style.sash),n=64;
+  const round=x=>Math.sign(x)*pow(abs(x),.78);
+  const height=style.collar==='petal'?.056:style.collar==='wrap'?.047:.039;
+  const rows=[[1,.88,.34],[1,1,1.15],[.76,1,.91],[.21,.989,.71],
+    [-.19,1,1.05],[-.76,.997,.92],[-1,1,.68],[-1,.88,.32]];
+  for(const [j,[h,r,light]] of rows.entries()){
+    for(let i=0;i<=n;i++){
+      const a=2*PI*i/n,b=coords.length/3;
+      coords.push(.294*r*round(sin(a)),.065+height*h-.006*sin(a),.206*r*round(cos(a))-.027);
+      uv.push(16*i/n,.5-.469*h);
+      colors.push(col.r*light,col.g*light,col.b*light);
+      if(j&&i)tri.push(b-n-2,b-1,b-n-1,b-1,b,b-n-1);
+    }
+  }
+}
+
 // Sweeping an open curve from inside the collar over the shoulders gives
 // the lining and the turned hem actual thickness. Tailors leave extra cloth
 // around the shoulder blades; it gathers into pleats at the fastener.
 function pattern(style,body,neckZ) {
-  const [neck,origin,w,front,back,fy,sy,by]=cuts[style.sultan?'sultan':body];
+  const {collar}=style;
+  const child=collars[collar];
+  const [neck,origin,w,front,back,fy,sy,by]=child??cuts[style.sultan?'sultan':body];
   // Centre the lining on the fitted head. The lower rows still follow
   // the donor garment over the chest and shoulder blades.
   const fitted=neckZ!=null&&!style.sultan&&body!=='warrior';
@@ -85,24 +119,26 @@ function pattern(style,body,neckZ) {
   const {type,variant}=style;
   const long=type==='sage'||type==='penitent'||type==='lady';
   const court=type==='noble'||type==='mayor';
-  const wrap=type==='bard'||type==='sailor'||type==='scout';
+  const shawl=type==='bard'||type==='sailor'||type==='scout';
+  const wrap=shawl||collar==='wrap';
   // The larger heads need clearance behind the ears, especially in a
   // standing collar. Keep the edge below the beard out over the chest.
   const broad=body==='merchant'||body==='innkeeper';
   const ease=fitted?(body==='merchant'?.036:body==='innkeeper'?.025:wrap||court?.018:.009):0;
-  const tie=type==='trade'||type==='town'||type==='child'||type==='peasant';
-  const rich=court||type==='lady'||type==='sage'||type==='jester';
-  const wide=long||wrap;
+  const tie=type==='trade'||type==='town'||collar==='laces'||type==='peasant';
+  const rich=court||type==='lady'||type==='sage'||type==='jester'||collar==='petal'||collar==='point';
+  const wide=long||shawl;
   // Leave room under the braid for the mage's raised sleeves at his desk.
-  const width=w+(style.erethian?.098:style.penumbra?.091:long?.06:wrap?.021:0);
-  const f=front+(style.erethian?.045:long?.026:wrap?.014:type==='peasant'?.03:0),b=back+(style.penumbra?.067:wide?.022:0);
+  const width=w+(style.erethian?.098:style.penumbra?.091:long?.06:shawl?.021:0);
+  const f=front+(style.erethian?.045:long?.026:shawl?.014:type==='peasant'?.03:0),b=back+(style.penumbra?.067:wide?.022:0);
   const drop=fy-(long?.122:type==='peasant'?.129:0);
-  const side=sy-(long?.11:wrap?.034:0),rear=by-(long?.112:wrap?.038:0);
-  const top=neck+(wrap?.064:court?.042:body==='woman'?.052:.031);
+  const side=sy-(long?.11:shawl?.034:0),rear=by-(long?.112:shawl?.038:0);
+  const top=neck+(wrap?.064:court||collar==='buttons'?.042:body==='woman'?.052:.031);
   const phase=variant*.073;
-  const color=new T.Color(({mayor:0x243b56,bard:0x812819,peasant:0x735939,child:0x594127})[type]??style.accent);
+  const color=new T.Color(({mayor:0x243b56,bard:0x812819,peasant:0x735939})[type]??style.accent);
   const trim=color.clone().multiplyScalar(.56);
-  const dye=style.type==='jester'?new T.Color(style.dye):color;
+  const dye=type==='jester'||collar==='buttons'?new T.Color(style.dye):color;
+  const lining=child&&new T.Color(style.sleeve);
   // Step, half width, front/back extent, front/shoulder/back height,
   // amount of light caught by the fold.
   const rows=[
@@ -135,12 +171,13 @@ function pattern(style,body,neckZ) {
     const pleat=sin(15*a+4*t*bias+sin(a*5+phase))*.52+
       cos(9*a-3*t*bias+.38*sin(2*a+phase))*.49+.2*sin(24*a+2*t);
     const folds=pleat*(.002+spread*(long?.015:.009))*relief;
-    const opening=pow(near,12)*(tie&&type!=='peasant'?.019:court?-.022:wrap?.009:-.01);
+    const opening=pow(near,12)*(collar==='bow'?.066:collar==='point'?-.047:tie&&type!=='peasant'?.019:court?-.022:wrap?.009:-.01);
+    const scallop=collar==='petal'||collar==='bow'?.014*cos(12*a):0;
     const flap=.026*bias*s*near*sin(4*t)+.056*s*near*wrap;
     const rim=smooth(0,.08,t)*(1-smooth(.29,.75,t));
     const x=s*(sample(1)+folds+(fitted&&broad?.011*rim:0));
     const y=mix(sample(5),sample(c>0?4:6),c*c)+folds*.57+flap+
-      opening*smooth(.35,.9,t)-.017*near*near*bias*sin(6*t+2*s);
+      (opening+scallop)*smooth(.35,.9,t)-.017*near*near*bias*sin(6*t+2*s);
     const pinch=(court?.009:wrap?.016:.007)*sin(18*a+phase+3*t*bias)*sin(smooth(.18,.99,t)*PI)*relief;
     const depth=mix(-sample(3),sample(2),(c+1)*.5)+c*(folds+pinch)
       -ease*max(0,-c)*rim;
@@ -164,7 +201,9 @@ function pattern(style,body,neckZ) {
       const seam=wrap||t<.2?1:x===0?.29:abs(x)===1?1.15:1;
       const shade=light*(.87+.12*cos(a*8+phase)+.08*sin(17*a+phase))*seam;
       const stole=type==='sage'&&abs(x)<3&&t>.18;
-      const col=t<.095||stole?trim:a>0?color:dye;
+      const band=child&&(collar==='wrap'&&t>.74||collar==='point'&&t<.28||
+        collar==='petal'&&t>.84||collar==='bib'&&t>.35&&t<.85);
+      const col=t<.095||stole?trim:band?lining:a>0?color:dye;
       colors.push(col.r*shade,col.g*shade,col.b*shade);
       if(j>0&&i>0){
         const b=j*(n+1)+i;
@@ -172,6 +211,7 @@ function pattern(style,body,neckZ) {
       }
     }
   }
+  if(style.sash)sash(style,coords,uv,colors,tri);
   const g=new T.BufferGeometry();
   g.setIndex(tri);
   g.setAttribute('position',new T.Float32BufferAttribute(coords,3));
@@ -379,9 +419,54 @@ function fasten(style,{rich,court,tie,wrap,point}){
     add(new T.TubeGeometry(new T.CatmullRomCurve3(points),points.length*2,r,5),color);
   }
   const at=(a,t,offset=.006)=>{
+    if(style.collar)offset*=.54;
     const p=point(a,t);p.z+=offset;p.y+=offset*.58;return p;
   };
-  if(tie){
+  if(style.sash&&style.collar!=='bow'){
+    const p=new T.Vector3(0,.065,.181);
+    if(style.collar==='wrap'||style.collar==='petal'){
+      const rim=rich?gold:0xc6ccd7;
+      ring(p,.037,.005,rim);
+      ball(p,.032,bronze,.31);
+      p.z+=.008;
+      ring(p,.022,.003,rim);
+      ball(p,.019,style.dye,.54);
+    }else{
+      const buckle=[[-.046,0],[-.043,.031],[0,.032],[.043,.031],[.046,0],
+        [.043,-.031],[0,-.032],[-.043,-.031],[-.046,0]];
+      lace(buckle.map(([x,y])=>new T.Vector3(x,p.y+y,p.z)),.005,gold);
+      lace([p,new T.Vector3(.027,.065,.188),new T.Vector3(.055,.065,.185)],.004,gold);
+    }
+  }
+  if(style.collar==='toggle'){
+    for(const t of [.47,.756]){
+      lace([at(-.24,t),at(0,t,.012),at(.24,t)],.0043,bronze);
+      lace([at(-.11,t,.014),at(0,t,.016),at(.11,t,.014)],.0075,0xd1ae78);
+    }
+  }else if(style.collar==='buttons'||style.collar==='point'||style.collar==='bib'){
+    const buttons=style.collar==='buttons',pointed=style.collar==='point';
+    for(const t of buttons?[.45,.62,.79]:pointed?[.57]:[.43,.61]){
+      const p=at(buttons?.14:0,t,.01);
+      const r=pointed?.019:.0105;
+      ball(p,r,pointed?gold:bronze,.52);
+      p.z+=r*.46;
+      ball(p,r*.52,pointed?style.dye:0xd5ae73,.36);
+    }
+  }else if(style.collar==='petal'){
+    const p=at(0,.576,.009);
+    for(let i=0;i<6;i++){
+      const angle=i*PI/3;
+      ball(p.clone().add(new T.Vector3(.017*sin(angle),.017*cos(angle),0)),.0096,0xf5e3bd,.5);
+    }
+    ball(p,.012,gold,.85);
+  }else if(style.collar==='bow'){
+    for(const k of [-1,1]){
+      lace([at(0,.48,.023),at(k*.21,.38,.02),at(k*.29,.45,.019),
+        at(k*.23,.56,.023),at(0,.48,.023)],.008,style.dye);
+      lace([at(0,.48,.023),at(k*.095,.648,.021),at(k*.172,.826,.016)],.008,style.dye);
+    }
+    ball(at(0,.48,.027),.014,style.dye);
+  }else if(tie){
     for(const side of [-1,1]){
       const path=[];
       for(let j=0;j<4;j++){
@@ -506,7 +591,7 @@ export function panelDetail(type){
     base=mix(base,mix(silk,braid,thread),gown);
   `;
   const apron=type==='smith'||type==='trade'||type==='publican';
-  const linen=type==='town'||type==='child'||type==='farmer'||type==='sailor';
+  const linen=type==='town'||type==='farmer'||type==='sailor';
   if(!apron&&!linen&&type!=='guard')return '';
   const top=type==='smith'?.282:apron?.414:type==='guard'?.383:.39;
   const width=type==='smith'?.114:apron?.15:type==='guard'?.137:.113;

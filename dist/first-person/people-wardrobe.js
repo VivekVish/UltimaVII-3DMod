@@ -1,4 +1,5 @@
 import {castleMage} from './fire-isle.js';
+import {childClothes} from './people-child-clothes.js';
 
 // Select outfits by Black Gate shape, then tailor them to the NPC. This
 // never keys an identity to a transient map handle, time or daily schedule.
@@ -73,11 +74,10 @@ export function wardrobe(type,id,obj){
   if(type==='child'){
     const small=obj.shape===864;
     const key=id>0?id:obj.shape||471;
-    const look=small?nursery[id]??nursery[obj.female?31:32]:
-      children[id]??children[obj.female?213:[54,171,178][key%3]];
+    const portraits=small?nursery:children;
+    const identity=portraits[id]?id:small?(obj.female?31:32):obj.female?213:[54,171,178][key%3];
     const variant=(key*971+23)%137*17;
-    const shade=id===2?2:id===213?3:variant%8;
-    return {type,...look,dye:dyes[shade],accent:dyes[(shade+3)%8],small,variant,
+    return {type,...portraits[identity],...childClothes[identity],small,variant,
       stature:small?.35:id===2?.779:.713};
   }
   // The Den has a single acting branch leader and a single gaming-room

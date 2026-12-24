@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {mergeGeometries} from './lib/utils/BufferGeometryUtils.js';
 import {wardrobe} from './people-wardrobe.js';
+import {childPanel,fitChildTunic} from './people-child-clothes.js';
 import {fittedMantle,panelDetail,mageHeaddress,sultanHeaddress} from './people-tailoring.js';
 import {linenVeil} from './people-veil.js';
 import {ageScholar,scholarLayers,scholarPanel} from './people-alagner.js';
@@ -202,13 +203,20 @@ function tailor(material,style,body) {
     peasant:`base*=vec3(1.19,.90,.64);`,
     guard:`base*=vec3(.87,.89,.92);`
   };
-  const dress=new T.Color(dye).multiplyScalar(3.4);
-  const trim=new T.Color(style.accent).multiplyScalar(2.3);
+  const child=type==='child';
+  const dress=new T.Color(dye).multiplyScalar(child?1:3.4);
+  const trim=new T.Color(style.accent).multiplyScalar(child?1:2.3);
   m.onBeforeCompile=shader=>{
     shader.uniforms.threads={value:weave()};
     shader.uniforms.dye={value:dress};
     shader.uniforms.trim={value:trim};
     shader.uniforms.skinTone={value:new T.Color(skin)};
+    if(child){
+      shader.uniforms.design={value:style.design};
+      shader.uniforms.hem={value:style.hem};
+      shader.uniforms.sleeveDye={value:new T.Color(style.sleeve)};
+      shader.fragmentShader='uniform int design; uniform float hem; uniform vec3 sleeveDye;\n'+shader.fragmentShader;
+    }
     shader.vertexShader='varying vec3 tailorPos;\n'+shader.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\ntailorPos=position;');
     shader.fragmentShader='varying vec3 tailorPos; uniform sampler2D threads; uniform vec3 dye,trim,skinTone;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
@@ -222,6 +230,7 @@ function tailor(material,style,body) {
       ${body==='farmer'&&type==='farmer'?'hands=max(hands,smoothstep(.32,.38,tailorPos.x));':''}
       float skinMask=max(faceRegion,hands)*smoothstep(.018,.12,base.r-base.b);
       float lum=dot(base,vec3(.41,.47,.12));
+      ${child?childPanel:`
       vec3 shadeColor=mix(dye,trim,smoothstep(.19,.4,tailorPos.y)*.15);
       float useDye=${body==='guard'?'smoothstep(.012,.071,base.r-base.g*2.)*.32':
         body==='warrior'||body==='smith'?'smoothstep(.005,.061,base.r-base.b)*.52':
@@ -230,6 +239,7 @@ function tailor(material,style,body) {
       float accessories=${body==='merchant'?'smoothstep(.235,.31,abs(tailorPos.x))':'0.'};
       vec3 garment=mix(base,lum*(.19+shadeColor*1.48),useDye*(1.-faceRegion)*(1.-accessories)*(1.-hands));
       base=mix(garment,base*skinTone,skinMask);
+      `}
       `}
       ${style.danag?danagDye:style.chuckles?motleyDye:style.batlin?batlinDye:style.alagner?scholarPanel:panelDetail(panel)}
       ${style.avatar?scoutSurcoat:''}
@@ -1037,6 +1047,7 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
   const hinge=face&&center!=null?portraitDepth(face,style,body):undefined;
   const {bones,root,trunk,head,cape,sides}=skeleton(pattern.geometry,spec,body,face,companion,hinge,hook);
   const geometry=dress(pattern,seatDip,scale*bodyDepth);
+  if(type==='child')fitChildTunic(geometry,style);
   if(hook){
     const {fore}=sides[0];
     hook.name='Hook’s right hand';
