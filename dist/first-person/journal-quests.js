@@ -967,8 +967,12 @@ export function quests(flags,hasKey=false,talks=[],packOf,nearby=[]) {
   // Finnigan 40c:035e recalls the earlier case. Lord British 417:0333
   // names Patterson. 42b:008c proves a meeting, not a specific question.
   if(has(0x5b)||has(0xd1)) {
-    const steps=[step('Ask Lord British about the murder Finnigan recalled in Britain.',has(0xd1),'Castle Britannia',king)];
-    if(has(0xd1)){
+    const referral=has(0xd1);
+    const steps=[step(referral?'Lord British referred you to Patterson.':
+      heard(23,'The body was mutilated in a ritualistic fashion')?
+        'Ask Lord British about “murder in Britain” again, then choose “ritualistic”.':
+        'Ask Lord British about the “murder in Britain” Finnigan recalled.',referral,'Castle Britannia',king)];
+    if(referral){
       const mayor=post(43,'Patterson',970,1297,'Britain town hall');
       const account=heard(43,'No one was ever arrested for the crime');
       const opinions=account||heard(43,'Finster was a nobleman');
@@ -976,9 +980,9 @@ export function quests(flags,hasKey=false,talks=[],packOf,nearby=[]) {
       steps.push(step(body?'Patterson identified the victim as Finster.':
         'Ask Patterson, the mayor of Britain, about the body.',body,'Britain',mayor));
       if(body)steps.push(step(opinions?'Patterson recalled Finster’s political views.':
-        'Ask Patterson about Finster’s opinions.',opinions,'Britain',mayor));
+        'Ask Patterson about the body, then about Finster’s opinions.',opinions,'Britain',mayor));
       if(opinions)steps.push(step(account?'The murder went unsolved.':
-        'Ask Patterson about Finster’s enemies.',account,'Britain',mayor));
+        'Ask Patterson about Finster’s enemies. Start with “body”, then “opinions”.',account,'Britain',mayor));
     }
     add('britain','The earlier murder','Britain',steps);
   }

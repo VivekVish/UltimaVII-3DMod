@@ -1,21 +1,59 @@
-// Tseramed offers both the player's name and the title "Avatar". With
-// the default name Exult merges the answers, so declining to lie becomes
-// impossible. Give only the title a distinct menu key in both encounters.
-// Growing the string table keeps all existing strings and code-relative
-// jumps intact. Parentheses aren't allowed in the player's name.
-function rangerTitle(record,code,operands){
-  const label=new TextEncoder().encode('Avatar (my title)\0');
+// Append a menu key at the old end of the string table. Keep all existing
+// string offsets and the original locals and externs.
+function withTopic(record,code,text,body){
+  const label=new TextEncoder().encode(text+'\0');
   const dataSize=record[4]|record[5]<<8;
-  const out=new Uint8Array(record.length+label.length);
+  const out=new Uint8Array(code+label.length+body.length);
   out.set(record.subarray(0,6+dataSize));
   out.set(label,6+dataSize);
-  out.set(record.subarray(6+dataSize),6+dataSize+label.length);
+  out.set(record.subarray(6+dataSize,code),6+dataSize+label.length);
+  out.set(body,code+label.length);
   const words=new DataView(out.buffer);
   words.setUint16(2,out.length-4,true);
   words.setUint16(4,dataSize+label.length,true);
-  // pushs for add_answer, comparison and remove_answer, respectively.
-  for(const offset of operands)words.setUint16(code+label.length+offset+1,dataSize,true);
   return out;
+}
+
+// Tseramed offers both the player's name and the title "Avatar". With
+// the default name Exult merges the answers, so declining to lie becomes
+// impossible. Parentheses aren't allowed in the player's name.
+function rangerTitle(record,code,operands){
+  const body=new Uint8Array(record.subarray(code));
+  // pushs for add_answer, comparison and remove_answer, respectively.
+  for(const offset of operands)body.set(record.subarray(4,6),offset+1);
+  return withTopic(record,code,'Avatar (my title)',body);
+}
+
+function jump(from,to){
+  const distance=to-(from+3);
+  return [0x06,distance&255,(distance>>8)&255];
+}
+
+// Lord British normally reaches the earlier murder through job, Britannia,
+// friends, Iolo and Trinsic. Offer Finnigan's lead on the opening menu.
+function earlierMurder(record,code){
+  const body=Array.from(record.subarray(code));
+  const topic=[0x1d,record[4],record[5]]; // pushs at the old data size
+  // Run each addition at the end of the function, then replay the displaced
+  // three-byte push. All original branch targets stay at their old offsets.
+  function before(offset,extra){
+    const start=body.length;
+    body.push(...extra,...body.slice(offset,offset+3));
+    body.push(...jump(body.length,offset+3));
+    body.splice(offset,3,...jump(offset,start));
+  }
+  before(0x0a5,[
+    0x42,0x5b,0, 0x42,0xd1,0, 0x10,0x0e, // heard Finnigan && !referred to Patterson
+    0x05,7,0, ...topic, 0x39,5,0,1       // add_answer
+  ]);
+  // Enter the king's account of the earlier case. Balance its pop_answers
+  // at 030e just like the Trinsic submenu, without answering for the player.
+  const match=[...topic, 0x07,1,0,7,0, 0x39,7,0,0]; // cmps, push_answers
+  before(0x2e0,[...match,...jump(body.length+match.length,0x303)]);
+  // Both routes retire the shortcut and offer "ritualistic" and "killer".
+  // Only the original "ritualistic" response sets the referral at 0333.
+  before(0x312,[...topic, 0x39,6,0,1]); // remove_answer
+  return withTopic(record,code,'murder in Britain',body);
 }
 
 // Only the printed-reference checks are skipped. Finnigan still evaluates
@@ -27,7 +65,7 @@ const referenceChecks=new Map([
   [0x41a,[0x06c,0x076]],    // Older failed saves can finish by speaking to Batlin.
   [0x852,[0,0x265]]          // Original success code clears confusion and flag 0x38.
 ]);
-const patchedFunctions=new Set([0x40a,0x434,0x8f2,0x948,...referenceChecks.keys()]);
+const patchedFunctions=new Set([0x40a,0x417,0x434,0x8f2,0x948,...referenceChecks.keys()]);
 
 // Only the 3D tab installs this temporary overlay in MEMFS before
 // Exult opens its files. Never write to the installed game or saves.
@@ -50,14 +88,14 @@ export function installUsecodeFixes(fs,scripts){
       const code=externs+2+2*word(externs);
       const source=scripts.subarray(start,end);
       const offsets=id===0x40a?[0x270,0x277,0x27f]:id===0x8f2?[0x104,0x12d,0x135]:null;
-      const bytes=offsets?rangerTitle(source,code-start,offsets):new Uint8Array(source);
+      const bytes=offsets?rangerTitle(source,code-start,offsets):
+        id===0x417?earlierMurder(source,code-start):new Uint8Array(source);
       records.set(id,bytes);
       if(referenceChecks.has(id)){
         // Replace one three-byte instruction with a relative jump. Leave
         // the original reward, dialogue and inventory branches in place.
         const [from,to]=referenceChecks.get(id);
-        const distance=to-(from+3);
-        bytes.set([0x06,distance&255,distance>>8],code-start+from);
+        bytes.set(jump(from,to),code-start+from);
       }
       // Exult docs/usecode_bugs.txt, "Selling flour". The stock script
       // asks for a closed sack AND a butter churn.
