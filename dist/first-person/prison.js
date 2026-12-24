@@ -58,16 +58,16 @@ function inWestonCell(o){
     (o.y>=1226||o.x<=885);
 }
 
-// Portrait 258 is shared by guards. NPC 258 is stationed in Trinsic.
-export function guardName(face){
-  if(face===258)return 'Guard';
-}
-
 // Weston's script (0445) looks for shape 394 around the Avatar. Either
 // watchman can be on patrol. Keep the original face for speech and use
 // the local actor only for framing and animation.
 export function prisonSpeaker(face,s){
-  if((face!==69&&face!==258)||s.map||s.z!==5)return;
+  if(s.map)return;
+  // Anton and Sullivan call across the partition in Buccaneer's Den.
+  // Grod can join in from the corridor behind the visitor.
+  if(s.z===0&&[154,220,240].includes(face)&&s.x>=1536&&s.x<1568&&s.y>=1740&&s.y<1776)
+    return s.objects.find(o=>o.actor&&o.npc===face&&o.z===0&&o.hp>0&&!o.asleep);
+  if((face!==69&&face!==258)||s.z!==5)return;
   const weston=s.objects.find(inWestonCell);
   if(!weston||Math.max(Math.abs(weston.x-s.x),Math.abs(weston.y-s.y))>10)return;
   if(face===69)return weston;

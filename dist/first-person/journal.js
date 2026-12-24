@@ -5,7 +5,7 @@ import {despiseLeg,trailHint} from './despise-trail.js';
 import {carpetTrip,retreatLeg,denExit} from './cube-travel.js';
 import {hallReturn} from './journal-gate.js';
 import {boardingTile} from './carpet-marker.js';
-import {createChronicle,participants,conversationDestination,activeStep,samePoint,hydraSpeaker,knownSpeaker,locateSpeaker,supplyDestination,nearbySupplier,cubeReaction} from './chronicle.js';
+import {createChronicle,participants,conversationDestination,activeStep,samePoint,knownSpeaker,locateSpeaker,supplyDestination,nearbySupplier,cubeReaction} from './chronicle.js';
 import {createTracker} from './journal-tracker.js';
 import {quests,questFlags,guideToContact,pedestalDirections} from './journal-quests.js';
 import {followVisits} from './journal-den.js';
@@ -556,7 +556,7 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
   return {
     caves:history.caves,carpet:history.carpet,
     openedDocument:history.openedDocument,
-    hydraSpeaker:face=>hydraSpeaker(face,history.talks),
+    get speaking(){return history.speaking;},
     completedTopic:(face,answers)=>completedTopic(face,answers,history.talks),
     nextTopic:history.nextTopic,
     connect(atlas){tracker=createTracker(history,atlas,readQuests,notify,speakerGuide);},

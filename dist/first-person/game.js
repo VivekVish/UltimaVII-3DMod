@@ -4,7 +4,6 @@ import {isCurtain} from './curtain.js';
 import {lifeTree,ritualStone,ritualAction} from './castambre.js';
 import {castleStation,forgeAction} from './forge-trial.js';
 import {exhibitFocus,coreOffering} from './infinity.js';
-import {gatePortrait} from './conversation-motion.js';
 import {openingBarks} from './dialogue-voice.js';
 import {addressPage} from './dialogue-address.js';
 import {correctSpelling} from './spelling.js';
@@ -14,8 +13,8 @@ import {terfinStatement} from './journal-terfin.js';
 import {interactionVerb,takeOnUse,pedestalRing,hearthStatus,stationeryDetail,wispToCall,doorwayAim,winchSelected,canGreet,greetingAnimal,textileRecipe,textileOutput,bakingRecipe,craftPrompt,bakeryTarget} from './interaction.js';
 import {inspect} from './inspection.js';
 import {bridgeAction,deckHint} from './bridge-control.js';
-import {shrineSpeaker,shrineFigure,keeperTarget,studyTarget,golemName,nameTrialDragon,dragonName,arcadionName,castleMirror,mirrorAction,fireVision,
-  mageName,presentCastleMage,isContact,dragonAudience,courageReward,crossingDragonDoor,
+import {shrineFigure,keeperTarget,studyTarget,golemName,nameTrialDragon,castleMirror,mirrorAction,fireVision,
+  presentCastleMage,isContact,dragonAudience,courageReward,crossingDragonDoor,
   truthLever,truthShutter,courageLever,glassOffering,helmStand} from './fire-isle.js';
 import {gateThrone} from './arch-thrones.js';
 import {shipAction,crossingLabel} from './voyage.js';
@@ -24,7 +23,7 @@ import {createPanels,numberPrompt} from './panels.js';
 import {foodSale,foodOrder,foodSummary} from './food-trade.js';
 import {healerQuote} from './healer-trade.js';
 import {createReader} from './reader.js';
-import {atCell,prisonFocus,castleExit,guardName} from './prison.js';
+import {atCell,prisonFocus,castleExit} from './prison.js';
 import {createClothMap} from './cloth-map.js';
 import {createGrimoire} from './grimoire.js';
 import {createSaveStore} from './save-store.js';
@@ -101,7 +100,7 @@ let state,lastScene,hover,take,refresh=0,barkTimer,noticeTimer,ready=false;
 let selection=0,spaceChoice=-1,dialogSerial=0,firstTime=0,intro=false,lastTick=0,lastRead=0,lastWorld=0;
 let opening=false,skipping=false,advanceTimer,submitted=-1,unlockedAt=0;
 let quake;
-let elapsed=0,lastMovement='',lastTarget='',aimName='';
+let elapsed=0,lastMovement='',lastTarget='';
 const climate=weatherCycle();
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 let readingSign=0,inspecting=0,deskViewer;
@@ -159,7 +158,7 @@ const gallery=createSaveGallery(saves,{
       if(loaded){
         lastRead=0;
         state=hover=null;
-        aimName='';
+        dialogue.targetId=null;
       }
       resume();
       engine.canvas.focus({preventScroll:true});
@@ -885,7 +884,10 @@ async function showBark(text,npc,shape){
 }
 engine.fpLine=(face,str)=>{
   openingLines.clear();
-  dialogue.face=face;
+  const speaking=journal.speaking?.raw===face?journal.speaking:undefined;
+  dialogue.multiple=speaking?.multiple;
+  dialogue.speaker=speaking?.name;
+  dialogue.face=speaking?.face??face;
   dialogue.portraitFrame=engine.fpPortraitFrame;
   dialogue.freed=face===284&&!!engine._u7_fp_flag(4);
   dialogue.concession=face===293&&!!engine._u7_fp_flag(0x311)&&!engine._u7_fp_flag(0x2ef);
@@ -980,15 +982,10 @@ function answer(i) {
 }
 function showChoices() {
   const serial=dialogSerial;
-  const portrait=gatePortrait(dialogue.face,state);
-  const speaker=state?.objects.find(o=>o.actor&&o.npc===(portrait?.npc??dialogue.face));
-  // Black Gate uses face 277 for the disembodied voice and 296 for
-  // the full portrait. A triggered line has no clicked NPC to name it.
-  const guardian=dialogue.face===277||dialogue.face===296;
-  $('speaker').textContent=guardian?'The Guardian':dialogue.face===284?'Time Lord':
-    shrineSpeaker(dialogue.face,dialogue.portraitFrame)?.name||golemName(dialogue.face,engine)||dragonName(dialogue.face,engine)||
-    arcadionName(dialogue.face,engine)||mageName(dialogue.face,engine)||guardName(dialogue.face)||portrait?.name||
-    journal.hydraSpeaker(dialogue.face)||(speaker&&relicName(speaker))||aimName||'';
+  // The scene snapshot can predate an introduction or a speaker change.
+  const speaker=dialogue.face>0&&dialogue.face<=256&&state?.objects.find(o=>o.actor&&o.npc===dialogue.face);
+  $('speaker').textContent=dialogue.speaker&&dialogue.speaker!=='Stranger'?dialogue.speaker:
+    (speaker&&relicName(speaker))||(dialogue.face===0&&state?.hero?.name)||'';
   $('speech').hidden=false;
   const question=journal.decisionPrompt(dialogue.face,engine.fpAnswers,dialogue.line);
   $('speech').classList.toggle('question',!!question);
@@ -1479,7 +1476,7 @@ function interact(pickup=false,held=false) {
   if(cell){
     release();
     const actor=pickup?cell.gate:cell.prisoner;
-    aimName=pickup?'':relicName(actor);
+    dialogue.targetId=pickup?null:actor.id;
     tryingLock=!!(engine._u7_fp_use(actor.id)&&pickup);
     refresh=1;
     return;
@@ -1625,7 +1622,7 @@ function interact(pickup=false,held=false) {
     if(engine._u7_fp_take(hover.id))take=hover;
   } else {
     if(!state.combat&&guardedGate(hover))notice('Speak to the guard to open the gate.');
-    aimName=hover.actor?relicName(hover):'';
+    dialogue.targetId=hover.actor?hover.id:null;
     const used=engine._u7_fp_use(hover.id);
     // This fixed picture has no inventory. Offer the nearby crystal
     // after sending the original use event to the game.
@@ -2770,7 +2767,7 @@ function sample(now) {
       aimedSpell=castId=-1;tryingLock=saveWhenReady=intro=usingOrb=usingWand=false;
       picksBefore=undefined;
       clearLockFeedback();
-      readingSign=inspecting=0;lastTarget=aimName=region='';
+      readingSign=inspecting=0;lastTarget=region='';dialogue.targetId=null;
       updateCombat(light,view.yaw,true);
       view.reset();
     }

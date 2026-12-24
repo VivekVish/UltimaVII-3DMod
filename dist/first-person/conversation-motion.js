@@ -25,6 +25,33 @@ export function gatePortrait(face,state){
     return chamberCast[face];
 }
 
+// A face number is not always an NPC number. In particular NPC 259 is
+// the Juggernaut, and a summoned guard or Emp can have no NPC number.
+const sharedShapes={258:[394,720,806,946],259:[806],283:[479]};
+const roles={258:'Guard',259:'Guard',277:'The Guardian',283:'Emp',284:'Time Lord',
+  285:'The Ferryman',296:'The Guardian'};
+export function portraitName(face,state,text){
+  if((face===0||face===5000)&&text?.startsWith('The daemon responds, using your mouth.'))return 'Arcadion';
+  return gatePortrait(face,state)?.name??roles[face];
+}
+
+export function conversationActor(shot,state,delivery,targetId){
+  if(!(shot>0))return;
+  if(shot<=256||delivery.chamber||delivery.prison)
+    return state.objects.find(o=>o.actor&&o.npc===shot);
+  const shapes=sharedShapes[shot];
+  if(!shapes)return;
+  let nearest,best=Infinity;
+  for(const o of state.objects){
+    if(!o.actor||!shapes.includes(o.shape)||o.hp<=0||o.asleep||o.z!==state.z)continue;
+    const x=o.x-state.x,y=o.y-state.y,d=x*x+y*y;
+    if(Math.max(Math.abs(x),Math.abs(y))>24)continue;
+    if(targetId!=null&&o.id===targetId)return o;
+    if(d<best){nearest=o;best=d;}
+  }
+  return nearest;
+}
+
 // Narration shares the speaker's text box. Quoted dialogue may follow
 // a stage direction, and a spoken line may continue on an unquoted page.
 const wispLight=/^The Wisp glows brightly\b/i;
@@ -93,7 +120,7 @@ export function conversationMotion() {
     if(dialogue.active) {
       // Only follow the watchman during Weston's exchange. A guard
       // addressed directly can use the same portrait elsewhere.
-      const actor=(prison||dialogue.face===69)&&prisonSpeaker(dialogue.face,state);
+      const actor=(dialogue.face!==258||prison)&&prisonSpeaker(dialogue.face,state);
       prison=!!actor;
       shot=actor?.npc??portrait?.npc??dialogue.face;
       lastVisible=time;

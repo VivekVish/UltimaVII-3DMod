@@ -1,7 +1,7 @@
 import {createCaveMap} from './atlas-caves.js';
 import {beeMouth} from './bee-cave.js';
 import {carpetMarker} from './carpet-marker.js';
-import {guardName} from './prison.js';
+import {gatePortrait,portraitName} from './conversation-motion.js';
 import {terfinStatement} from './journal-terfin.js';
 import {shrineSpeaker,golemName,dragonName,arcadionName,mageName} from './fire-isle.js';
 
@@ -26,7 +26,7 @@ export function cubeReaction(line){
 export function knownSpeaker(talk,history){
   if(talk.map!==0||talk.dungeon)return;
   const npc=talk.lines[0]?.face;
-  if(!Number.isInteger(npc)||npc<1||npc>255)return;
+  if(!Number.isInteger(npc)||npc<1||npc>255||gatePortrait(npc,talk))return;
   const name=talk.lines.findLast(l=>l.face===npc&&!l.reply&&l.speaker!=='Stranger')?.speaker.replaceAll('_',' ');
   if(!name||!/[A-Z]/.test(name[0])||name.length>32)return;
   // An unsolicited update (e.g. Camille's appeal) can end before the
@@ -144,9 +144,19 @@ const royalGrant=line=>line.face===23&&!line.reply&&
 // An ordinary topic list has a farewell. Questions, tests and trade
 // submenus need an explicit choice, as do actions mixed in with topics.
 const manualReply=/^(?:bye|leave|join|buy|sell|trade|heal|cure|resurrect|train|pay|give|donate|return venom|report|sail|depart|attack|fight|steal|gamble|bet|hire|rent|sleep|rest|nothing)\b/;
+
+// Two scripts leave the guest's portrait up after their last line.
+// In 040F Amanda only interrupts *after* Eiko has answered. In 0895
+// Adjhar greets Bollux once, before the first choice is offered.
+function returningSpeaker(lines,face,index){
+  if(face===48&&lines[0]?.face===15&&lines[index-1]?.reply&&
+      lines.slice(0,index).some(l=>l.reply&&l.text==='Stay thine hand!'))return lines[0];
+  if(face===288&&lines[0]?.face===289&&lines.slice(0,index).some(l=>l.reply))return lines[0];
+}
+
 export function createChronicle(engine,clean){
   const caves=createCaveMap(),carpet=carpetMarker(engine);
-  let record=empty(),active=null,restored=true;
+  let record=empty(),active=null,speaking,restored=true;
   // The engine calls this only after a successful drop, placement or
   // transfer into a world container. Keep coordinates, never object IDs.
   engine.fpLeftItem=(shape,x,y,z,map,dungeon,stored,quality,frame)=>{
@@ -178,6 +188,12 @@ export function createChronicle(engine,clean){
       if(saved?.version!==1||!Array.isArray(saved.talks))return;
       record.talks=saved.talks.filter(t=>validPlace(t)&&Array.isArray(t.lines)&&t.lines.length&&
         t.lines.every(line=>typeof line?.text==='string'&&typeof line.speaker==='string'));
+      for(const talk of record.talks)for(const [i,line] of talk.lines.entries()){
+        if(line.reply)continue;
+        const lead=returningSpeaker(talk.lines,line.face,i);
+        if(lead)line.face=lead.face;
+        line.speaker=portraitName(line.face,talk,line.text)??lead?.speaker??line.speaker;
+      }
       engine.fpRoyalGift=record.talks.some(t=>t.lines.some(royalGrant));
       if(Array.isArray(saved.documents))record.documents=saved.documents.filter(validDocument);
       if(typeof saved.workshop==='boolean')record.workshop=saved.workshop;
@@ -203,16 +219,21 @@ export function createChronicle(engine,clean){
     }catch{/* Missing or malformed optional history must never block a game load. */}
   };
   engine.fpWriteChronicle=()=>encode({...record,caves:caves.save(),carpet:carpet.save()});
-  engine.fpStatement=(face,name,words,day,hour,minute,x,y,map,dungeon)=>{
-    const text=terfinStatement(face,clean(words),engine);
+  engine.fpStatement=(raw,name,words,day,hour,minute,x,y,map,dungeon)=>{
+    const text=terfinStatement(raw,clean(words),engine);
     if(!text)return;
     if(!active){
+      speaking=undefined;
       active={day,hour,minute,x,y,map,dungeon,lines:[]};
       record.talks.push(active);
     }
-    const speaker=face===277||face===296?'The Guardian':shrineSpeaker(face,engine.fpPortraitFrame)?.name||
+    const lead=returningSpeaker(active.lines,raw,active.lines.length);
+    const face=lead?.face??raw;
+    const speaker=portraitName(face,active,text)||shrineSpeaker(face,engine.fpPortraitFrame)?.name||
       golemName(face,engine)||dragonName(face,engine)||arcadionName(face,engine)||mageName(face,engine)||
-      guardName(face)||hydraSpeaker(face,record.talks)||clean(name)?.replaceAll('_',' ')||'Stranger';
+      hydraSpeaker(face,record.talks)||lead?.speaker||clean(name)?.replaceAll('_',' ')||'Stranger';
+    const multiple=!!speaking&&(speaking.multiple||speaking.face!==face);
+    speaking={raw,face,name:speaker,multiple};
     const line={face,speaker,text};
     active.lines.push(line);
     if(royalGrant(line))engine.fpRoyalGift=true;
@@ -227,6 +248,9 @@ export function createChronicle(engine,clean){
   return {
     caves,carpet,
     read,
+    // The engine records a whole statement before showing its wrapped
+    // pages. Keep its identity through page waits and accepted replies.
+    get speaking(){return active?speaking:undefined;},
     nextTopic(answers,omitted){
       const topic=text=>clean(text).toLowerCase();
       const topics=answers.map(topic);

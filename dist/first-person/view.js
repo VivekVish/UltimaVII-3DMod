@@ -71,7 +71,7 @@ import {animateTrees,treeSections} from './trees.js';
 import {buildCrags,entrance,lintel} from './crags.js';
 import {cavern} from './cavern.js';
 import {skyLife} from './life.js';
-import {conversationMotion,settledPose,screensSpeaker} from './conversation-motion.js';
+import {conversationActor,conversationMotion,settledPose,screensSpeaker} from './conversation-motion.js';
 
 const {sin,cos,atan2,hypot,PI}=Math;
 const mix=(a,b,k)=>a+(b-a)*k;
@@ -832,21 +832,21 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     eye.copy(foot);eye.y+=1.72;
   }
   // A seated speaker cannot turn the chair to face a visitor behind
-  // them. Cut to a clear angle over the table, then restore the player's
-  // view. Never put the conversation camera on the far side of a wall.
+  // them. Cut to a clear angle near the speaker, then restore the view.
   let seatShot;
-  function portraitCamera(person,model,state,prison){
+  function portraitCamera(person,model,state,close,seated){
     const v=model.position,toward=atan2(state.x-v.x,state.y-v.z);
-    const face=prison?toward:idleAngle(person),angle=toward-face;
-    if(!prison&&cos(angle)>.35)return null;
+    const standing=close&&!seated;
+    const face=standing?toward:idleAngle(person),angle=toward-face;
+    if(!close&&cos(angle)>.35)return null;
     probe.origin.copy(v);
     probe.origin.y+=model.userData.eyeHeight||1.3;
     const side=sin(angle)<0?-1:1;
-    // Shoot from the speaker's side of the bars. If Weston is against
-    // the cell wall, let him turn toward a clear angle inside the cell.
-    const turns=prison?[0,.7,-.7,1.4,-1.4,2.1,-2.1,PI]:[.92*side,-.92*side,.42*side,-.42*side,0];
+    // Look for a clear angle on the speaker's side of any obstruction.
+    // Only a standing speaker can turn all the way around to face us.
+    const turns=standing?[0,.7,-.7,1.4,-1.4,2.1,-2.1,PI]:[.92*side,-.92*side,.42*side,-.42*side,0];
     for(const turn of turns){
-      probe.direction.set(sin(face+turn),prison?.04:.158,cos(face+turn)).normalize();
+      probe.direction.set(sin(face+turn),standing?.04:.158,cos(face+turn)).normalize();
       let distance=1.85;
       for(const {box,o} of [...solids,...bodies]){
         if(o.id===person.id||!o.solid||o.z>=state.skipLift)continue;
@@ -854,7 +854,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
         if(distance<1.05)break;
       }
       if(distance>=1.05)return {id:person.id,eye:probe.at(distance,new T.Vector3()),turn,yaw,pitch,
-        facing:prison?face+turn:undefined};
+        facing:standing?face+turn:undefined};
     }
     return null;
   }
@@ -890,13 +890,18 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     const dragon=face===293&&!state.map&&state.objects.find(o=>dragonSpeaker(o,dialogue.concession));
     const mage=face===286&&!state.map&&state.objects.find(castleMage);
     const conceding=dragon&&dragon.hp<=0;
-    const speaker=stage?.caster??(!shrine&&!mirror&&!stone&&!bond&&(hydra||golem||dragon||mage||face>0&&state.objects.find(o=>o.actor&&o.npc===face)));
+    const actor=conversationActor(face,state,delivery,dialogue.targetId);
+    const speaker=stage?.caster??(!shrine&&!mirror&&!stone&&!bond&&(hydra||golem||dragon||mage||actor));
     // The original Ambrosia trigger starts the exchange just past the
     // secret door, while the three heads may still be across the hall.
     const wasStreet=streetShot;
     streetShot=!!state.quake?.opening&&!dialogue.lookAround;
+    // A script can hand the conversation to someone across the room
+    // or behind a wall, well outside the normal interaction radius.
+    const exchange=dialogue.multiple&&actor&&actor===speaker&&actor.z<state.skipLift&&
+      !delivery.chamber&&!intro&&!state.ship&&!state.vision;
     const focus=!streetShot&&!stage&&!dialogue.lookAround&&shot!==null&&speaker&&
-      (delivery.prison||hypot(state.x-speaker.x,state.y-speaker.y)<(delivery.chamber?42:hydra?27:dragon?20:13));
+      (delivery.prison||exchange||hypot(state.x-speaker.x,state.y-speaker.y)<(delivery.chamber?42:hydra?27:dragon?20:13));
     const seated=focus&&speaker.human&&(speaker.frame&15)===10&&!state.ship;
     const pair=focus&&reunionShot(state,speaker,dialogue.line);
     if(pair){
@@ -913,7 +918,8 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       hypot(state.x-lord.position.x,state.y-lord.position.z)<10;
     let cut=streetShot!==wasStreet;
     const fixedShot=shrine?shrine.id:mirror?mirror.id:captive?lord.uuid:ferryman?ferry.id:null;
-    const portrait=seated||focus&&delivery.prison;
+    const closeUp=focus&&!pair&&(delivery.prison||exchange);
+    const portrait=seated||closeUp;
     if(seatShot&&seatShot.id!==(fixedShot??(portrait?speaker.id:null))){
       ({yaw,pitch}=seatShot);seatShot=null;cut=true;
     }
@@ -921,7 +927,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       seatShot={id:fixedShot,yaw,pitch};
       cut=true;
     }else if(portrait&&!seatShot&&people.has(speaker.id)){
-      seatShot=portraitCamera(speaker,people.get(speaker.id).model,state,delivery.prison);
+      seatShot=portraitCamera(speaker,people.get(speaker.id).model,state,closeUp,seated);
       cut=!!seatShot;
     }
     const hull=state.ship&&motion?.(state.ship,time,state.flightOffset);
@@ -1213,7 +1219,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       const dy=v.y+height-eye.y;
       // In a one-on-one exchange put the eyes above centre and keep
       // the mouth clear of the text. Wide shots retain their group framing.
-      const human=speaker.human||delivery.prison;
+      const human=speaker.human||dialogue.face===258||dialogue.face===259;
       const single=human&&lead?.userData.talkingPortrait&&!pair&&!facePoint&&!delivery.chamber;
       const margin=seatShot||speaker.headgear ? .465 : .381;
       const halfSpan=single ? T.MathUtils.clamp(.27/camera.aspect,margin,.585) : .585;
