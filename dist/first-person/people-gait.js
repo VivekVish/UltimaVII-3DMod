@@ -33,6 +33,15 @@ export function findSeat(chairs,o,frame) {
   return chairs.find(c=>c.frame%4===dir&&c.z===o.z&&c.x+dx===o.x&&c.y+dz===o.y);
 }
 
+// Furling the sails hands the seated captain back to the on-foot view.
+// Keep the same chair alignment as the crew, independent of camera yaw.
+export function playerSeat(chairs,state){
+  const o=state.hero;
+  if(!o||state.ship||state.jump||state.recovery||state.wizardEye)return;
+  const seat=findSeat(chairs,o,o.frame);
+  if(seat)return {x:o.x+(seat.x-o.x)*.86,z:o.y+(seat.y-o.y)*.86,yaw:PI-o.facing*PI/4};
+}
+
 // Exult reports a new tile every ~200 ms for a patrolling guard. Estimate
 // cadence from confirmed steps, then cover the ground at a steady speed.
 // Leave a little travel in reserve to bridge jitter in the snapshot times.

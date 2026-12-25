@@ -50,7 +50,7 @@ import {shakeLens} from './earthquake.js';
 import {createAvatar} from './avatar.js';
 import {createArms} from './arms.js';
 import {closeOpponent,focusOpponent,pickOpponent} from './fight.js';
-import {findSeat,trackSteps,playerStride} from './people-gait.js';
+import {findSeat,playerSeat,trackSteps,playerStride} from './people-gait.js';
 import {isBed,bedSleeper,turnedDown} from './arch-bed.js';
 import {stairSurfaces} from './stairs.js';
 import {optics} from './optics.js';
@@ -936,6 +936,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     }
     const hull=state.ship&&motion?.(state.ship,time,state.flightOffset,state.sailingBearing);
     const seatShift=ferrySeat(state.hero,boat);
+    const chair=!seatShift&&playerSeat(chairs,state);
     const spiritLights=[];
     workshop.stroke(dt);
     if(boat){
@@ -1081,9 +1082,13 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       strideStart.copy(tile);foot.copy(tile);
       stepped=time;cadence=period=state.wizardEye?.08:.20;
     }
-    if(seatShift){
-      tile.set(state.x,.5,state.y);
-      foot.set(state.x+boat.x+.5-boat.at,.5,state.y+seatShift);
+    if(seatShift||chair){
+      // Start the next rendered stride at the chair, without changing
+      // the engine tile used for walking, interaction and saves.
+      tile.set(chair?chair.x:state.x,state.z*.5,chair?chair.z:state.y);
+      strideStart.copy(tile);
+      foot.copy(tile);
+      if(seatShift){foot.x+=boat.x+.5-boat.at;foot.z+=seatShift;}
       eye.copy(foot);eye.y+=1.36;
     }else follow(state,time);
     const clearance=placement&&!state.locked&&!state.jump?placement.eyeRise(eye):0;
@@ -1293,11 +1298,13 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       camera.position.copy(p);offset=p.distance;
       if(offset)lensPitch=(p.pitch??followPitch)-dip*Math.atan2(1.34,Math.max(1.85,p.distance));
       hero.model.visible=p.visible;
-      if(seatShift){
-        // Animate relative to the moving deck so a seated Avatar does not walk.
-        candidate.copy(foot);candidate.x-=boat.x;
-        hero.pose(state,candidate,yaw,time,dt,treads,charge,arrival);
-        hero.model.position.copy(foot);hero.model.rotation.y=idleAngle(state.hero);
+      if(seatShift||chair){
+        // Animate relative to the moving deck so the Avatar stays seated.
+        if(seatShift){candidate.copy(foot);candidate.x-=boat.x;}
+        const facing=chair?chair.yaw:idleAngle(state.hero);
+        hero.pose(state,seatShift?candidate:foot,PI-facing,time,dt,treads,charge);
+        hero.model.position.copy(foot);
+        hero.model.rotation.y=facing;
       }else hero.pose(state,foot,yaw,time,dt,treads,charge,arrival,
         !state.recovery&&!charge&&!state.guard&&!state.attackMs&&!state.jump&&magic.gesture(time),fall);
     } else if(first||changed||cut||eyeChanged||hull||seatShift||camera.position.distanceTo(eye)>7)camera.position.copy(eye);
