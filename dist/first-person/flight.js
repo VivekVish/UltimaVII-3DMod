@@ -12,7 +12,7 @@ export function projectileKind(weapon,item,sprite){
   if([561,564,594,636,552,593].includes(item))return 'thrown';
   if(item===592)return 'spear';
   if(item===703)return 'ball';
-  if([553,630].includes(weapon)||[9,856].includes(sprite))return 'fire';
+  if([553,630,857].includes(weapon)||[9,856].includes(sprite))return 'fire';
   return 'magic';
 }
 

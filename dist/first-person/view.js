@@ -217,6 +217,12 @@ function targetBox(o,objects) {
     const height=o.hp<=0||o.asleep ? .48 : 1.28;
     return new T.Box3().setFromCenterAndSize(pos.add(new T.Vector3(0,height/2,0)),new T.Vector3(1.86,height,1.86));
   }
+  if(o.actor&&o.shape===505){
+    // Keep the drake's folded wings below the reticle. Its head has
+    // a separate target that follows the neck as it lunges or falls.
+    const height=o.hp<=0||o.asleep ? 1.1 : 2;
+    return new T.Box3().setFromCenterAndSize(pos.add(new T.Vector3(0,height/2,0)),new T.Vector3(2.1,height,2.1));
+  }
   // The ethereal creature occupies five tiles. Aim through the shoulders
   // and torso, leaving the tiles swept by its claws and tail unobstructed.
   if(o.actor&&o.shape===230)return new T.Box3().setFromCenterAndSize(
@@ -699,7 +705,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     const target=people.get(o.id)?.model;
     if(!target?.visible)return false;
     candidate.copy(target.position);
-    candidate.y+=o.downed?.24:Math.min(1.45,o.h*.32);
+    candidate.y+=o.downed?(o.shape===505?.48:.24):Math.min(1.45,o.h*.32);
     return !occluded(state,eye,candidate,.05);
   }
   function pick(state,zoom) {

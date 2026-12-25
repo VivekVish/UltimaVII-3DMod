@@ -642,20 +642,22 @@ function wings({bone, path}, root, y, z, span, color) {
     }
     return {wing,k};
   });
-  return theta => {
+  return (theta,fold=0) => {
+    const sweep=THREE.MathUtils.lerp(.23+.24*sin(theta),.72,fold);
+    const tilt=THREE.MathUtils.lerp(.1+.3*cos(theta),-.17,fold);
     for (const {wing,k} of pair) {
-      wing.rotation.y = k*(.23+.24*sin(theta));
-      wing.rotation.z = k*(.1+.3*cos(theta));
+      wing.rotation.set(-.6*fold,k*sweep,k*tilt,'YXZ');
     }
   };
 }
 
-function reptile(rig,{shape:s,remains}) {
+function reptile(rig,obj) {
+  const {shape:s,remains}=obj;
   const {bone,path,oval} = rig;
-  const dragon = s===505, serpent = s===525 || s===530 || s===844;
-  const hide = dragon ? 0x8d6b32 : 0x577044;
-  const scales = dragon ? 0xc29e5c : 0xabb180;
-  const size = s===530 ? .39 : dragon ? 1.29 : 1.73;
+  const drake = s===505, serpent = s===525 || s===530 || s===844;
+  const hide = drake ? 0x8d6b32 : 0x577044;
+  const scales = drake ? 0xc29e5c : 0xabb180;
+  const size = s===530 ? .39 : drake ? 1.29 : 1.73;
   const root = bone(null,0,420,0);
   if (!serpent) {
     oval(hide,0,462,-60,318,273,779,14);
@@ -674,7 +676,7 @@ function reptile(rig,{shape:s,remains}) {
     for (let i=-1;i<=1;i++) {
       path(linen,[[k*337+i*49,80,z+116,29],[k*337+i*61,26,z+258-i*i*25,1]]);
     }
-    legs.push({leg,sign:k*j});
+    legs.push({leg,sign:k*j,k});
   }
   const tail=bone(root,0,373,-516);
   path(hide,[[0,serpent?135:414,-519,serpent?118:223],[10,178,-1075,133],
@@ -687,7 +689,7 @@ function reptile(rig,{shape:s,remains}) {
   oval(hide,x,y,834,195,181,251,13);
   oval(hide,x,y-48,1058,158,95,246,12);
   for (const j of sides) {
-    if (dragon) path(linen,[[x+j*103,y+118,816,61],[x+j*167,y+267,654,25],[x+j*176,y+324,540,1]]);
+    if (drake) path(linen,[[x+j*103,y+118,816,61],[x+j*167,y+267,654,25],[x+j*176,y+324,540,1]]);
     oval(gold,x+j*125,y+57,987,43,36,45);
     oval(ink,x+j*137,y+55,1019,11,30,17);
     oval(ink,x+j*55,y-21,1271,17,19,23);
@@ -697,23 +699,46 @@ function reptile(rig,{shape:s,remains}) {
   }
   const jaw=bone(head,x,y-92,869);
   oval(scales,x,y-146,1050,132,68,265);
-  const beat=dragon && wings(rig,root,566,29,1.32,hide);
-  return {scale:[size,size,size],eyeHeight:1.25*size,
-    animate(t,walking,speaking) {
-    if(dragon&&remains){
-      neck.rotation.set(1.13,.39,0);
-      head.rotation.set(-1.07,.36,-.32);
-      jaw.rotation.x=.12;
-      tail.rotation.y=-.58;
-      beat(-PI/2);
-      return;
-    }
-    for (const {leg,sign} of legs) leg.rotation.x=walking ? sign*.4*sin(t*7) : 0;
+  const pose={scale:[size,size,size],eyeHeight:1.25*size};
+  if(serpent)return {...pose,animate(t,walking,speaking) {
     neck.rotation.y=.14*sin(t*1.37);
     neck.rotation.x=.09*cos(t*1.99);
     jaw.rotation.x=.1+(speaking ? .36 : .1)*sin(t*(speaking ? 9 : 1.2));
     tail.rotation.y=.26*cos(t*(walking ? 5 : 1));
-    if (beat) beat(t*2);
+  }};
+  const beat=wings(rig,root,566,29,1.32,hide);
+  if(remains)return {...pose,animate() {
+    neck.rotation.set(1.13,.39,0);
+    head.rotation.set(-1.07,.36,-.32);
+    jaw.rotation.x=.12;
+    tail.rotation.y=-.58;
+    beat(-PI/2);
+  }};
+  const snout=new THREE.Vector3();
+  pose.pickVolumes=[{point:snout,size:new THREE.Vector3(.82,.68,.82)}];
+  let down=0,last;
+  return {...pose,animate(t,walking,speaking,frame,framed,context) {
+    // A knockout can outlast a save and a load. Start on the floor in
+    // that case, then let the same rig fold or rise as the actor changes.
+    const actor=context?.actor??obj;
+    const fallen=actor.asleep||actor.hp<=0?1:0;
+    down=last==null?fallen:THREE.MathUtils.damp(down,fallen,10,Math.max(0,t-last));
+    last=t;
+    const up=1-down;
+    const {wind=0,thrust=0,flinch=0}=context?.battle??{};
+    root.position.y=.42-.13*down;
+    for (const {leg,sign,k} of legs) {
+      leg.rotation.x=walking ? up*sign*.4*sin(t*7) : 0;
+      leg.rotation.z=k*.72*down;
+    }
+    neck.rotation.set(up*(.09*cos(t*1.99)-.32*wind+.55*thrust-.26*flinch)+1.15*down,
+      up*.14*sin(t*1.37)+.59*down,0,'YXZ');
+    head.rotation.set(-1.14*down+up*(.21*wind-.27*thrust),.48*down,-.46*down);
+    jaw.rotation.x=.1+up*(.1*sin(t*1.2)+.25*wind+.46*thrust);
+    tail.rotation.set(.18*down,up*.26*cos(t*(walking ? 5 : 1))-.56*down,0,'YXZ');
+    beat(t*2,down);
+    snout.set(0,-.04,.26).applyQuaternion(head.quaternion).add(head.position)
+      .applyQuaternion(neck.quaternion).add(neck.position).add(root.position).multiplyScalar(size);
   }};
 }
 
@@ -864,6 +889,7 @@ export function createPerson(obj) {
   const group = new THREE.Group();
   group.add(actor);
   actor.scale.fromArray(pose.scale);
+  if(pose.pickVolumes)group.userData.pickVolumes=pose.pickVolumes;
   const spirit=spiritAppearance(actor,obj);
   group.userData.animate = (seconds, walking, speaking, frame = obj.frame, framed=false, context) => {
     pose.animate(seconds, walking, speaking, frame, framed, context);

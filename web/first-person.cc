@@ -417,14 +417,10 @@ bool enemy(Actor* actor, Actor* avatar) {
 // Only a settled knockout qualifies, never a sleep spell, a death frame,
 // a companion or a scripted surrender.
 bool downed_monster(Actor* actor) {
-    if (!actor->is_monster() || actor->get_npc_num() >= 0 || actor->is_in_party()
-        || !actor->is_knocked_out() || actor->is_dead() || actor->is_dying()
-        || !actor->get_flag(Obj_flags::asleep) || (actor->get_framenum() & 15) != Actor::sleep_frame
-        || actor->get_flag(Obj_flags::tournament) || actor->in_usecode_control()) return false;
-    const auto& info = actor->get_info();
-    const int frame = actor->get_framenum();
-    return info.is_solid() && info.get_3d_height() > 1 && info.get_3d_height() <= 3
-        && info.get_3d_xtiles(frame) > 1 && info.get_3d_ytiles(frame) > 1;
+    return actor->is_monster() && actor->get_npc_num() < 0 && !actor->is_in_party()
+        && actor->is_knocked_out() && !actor->is_dead() && !actor->is_dying()
+        && actor->get_flag(Obj_flags::asleep) && (actor->get_framenum() & 15) == Actor::sleep_frame
+        && !actor->get_flag(Obj_flags::tournament) && !actor->in_usecode_control();
 }
 
 bool can_fight(Game_window* window) {
@@ -1110,7 +1106,12 @@ bool u7_fp_step_over(Actor* walker, Map_chunk* chunk, Tile_coord& to, int height
     for (auto* m = Monster_actor::get_first_in_world(); m; m = m->get_next_in_world()) {
         if (!m->get_flag(Obj_flags::asleep) || !m->get_chunk() || m->get_lift() != 0 || m->get_map() != walker->get_map()
             || !m->blocks(to) || !downed_monster(m)) continue;
-        const int top = m->get_info().get_3d_height();
+        // A tall monster such as a drake can still be struck while down.
+        // Only low, broad bodies qualify for the step-over exception.
+        const auto& info = m->get_info();
+        const int top = info.get_3d_height(), frame = m->get_framenum();
+        if (!info.is_solid() || top <= 1 || top > 3
+            || info.get_3d_xtiles(frame) <= 1 || info.get_3d_ytiles(frame) <= 1) continue;
         for (int z = 1; z <= height; ++z)
             if (cache->blocking_count(x, y, z) != (z < top ? 1 : 0)) return false;
         to.tz = 1;
