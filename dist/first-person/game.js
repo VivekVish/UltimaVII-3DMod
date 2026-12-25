@@ -3053,6 +3053,10 @@ function sample(now) {
 function frame(now) {
   if(!playing||engine.u7Exited)return;
   try {
+    // The journal keeps the speaker between pages. In the opening, hold
+    // the quieter mix from the first timed line through the mayor's arrival.
+    if(dialogue.active||journal.speaking||opening&&dialogue.bark)engine.fpMusic.duck(true);
+    else if(!opening)engine.fpMusic.duck(false);
     const dt=Math.max(0,Math.min(.15,(now-lastTick)*.001));
     lastTick=now;
     if(!paused&&!reading()) {

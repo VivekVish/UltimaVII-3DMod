@@ -2,6 +2,8 @@
 // for playback so compiling a scene cannot repeat an old block of music.
 export function createMusic(device){
   let current=null,ready=false,failed=false;
+  const dialogueLevel=.1;
+  let output,ducked=false;
   const pauses=new Set();
   function offset(track){
     if(!track.source)return track.offset;
@@ -37,13 +39,32 @@ export function createMusic(device){
     // volume control is applied separately at the destination.
     if(current)current.gain.gain.value=Math.floor(level*255/100)/256;
   }
+  function duck(talking){
+    if(talking===ducked)return;
+    ducked=talking;
+    if(!output)return;
+    // Allow a speaker handoff before easing the music back up. Another
+    // line cancels the pending rise without interrupting the recording.
+    const now=output.context.currentTime;
+    output.gain.cancelScheduledValues(now);
+    if(talking)output.gain.setTargetAtTime(dialogueLevel,now,.025);
+    else output.gain.setTargetAtTime(1,now+.2,.16);
+  }
   function play(bytes,loop,level){
     stop();
     const ctx=device();
     if(failed||!ctx?.decodeAudioData||ctx.state==='closed')return false;
     const track=current={ctx,loop,offset:0,gain:ctx.createGain()};
     volume(level);
-    track.gain.connect(ctx.destination);
+    // Keep conversation volume independent of track changes, engine
+    // fades and the master volume shared with voices and effects.
+    if(output?.context!==ctx){
+      output?.disconnect();
+      output=ctx.createGain();
+      output.gain.value=ducked?dialogueLevel:1;
+      output.connect(ctx.destination);
+    }
+    track.gain.connect(output);
     // The engine releases the compressed bytes immediately after play().
     // Only retain the decoded recording for as long as it is current.
     ctx.decodeAudioData(bytes.slice().buffer).then(buffer=>{
@@ -76,7 +97,7 @@ export function createMusic(device){
     current.loop=loop;
   }
   return {
-    play,stop,pause,repeat,volume,
+    play,stop,pause,repeat,volume,duck,
     // Preserve the first note even if decoding finishes during loading.
     ready(){ready=true;start();},
     playing:()=>!!current,
