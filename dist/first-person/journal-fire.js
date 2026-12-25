@@ -35,7 +35,7 @@ const brothers=point('Golems’ clearing',2487,1739);
 
 // All targets are public approaches. A trial can lead underground,
 // back to the castle, or into an open courtyard within the mountains.
-export function fireSteps(has,heard,holds,step,king){
+export function fireSteps(has,heard,holds,step,king,sailedAnkh){
   // Without the king's commission, the Truth keeper sets 0316 before
   // the reply. Only the affirmative answer sends us into the maze.
   if(!has(flags.commission)&&!has(flags.truth)&&!has(flags.loveAsked)&&!has(flags.love)&&!has(flags.book)&&
@@ -52,7 +52,8 @@ export function fireSteps(has,heard,holds,step,king){
   const loveKnown=f.loveAsked||f.metBollux||f.book||f.page||f.adjharAlive||f.bolluxDead;
   const visit=f.metMage||f.truthAsked||loveKnown||f.courageAsked||f.challenge||f.truth||f.love||f.courage||f.banished;
   if(f.commission)steps.push(visit?step('Find the Castle of Fire on the Isle of Fire.',true):
-    task('Seek the Isle of Fire. The Golden Ankh lies south of Vesper.',entry,'entry'));
+    task(sailedAnkh?'Sail to the Isle of Fire and find the castle.':
+      'Seek the Isle of Fire. The Golden Ankh lies south of Vesper.',entry,'entry'));
   if(!f.banished){
     if(f.page&&!f.love){
       f.blood=holds(810,2);

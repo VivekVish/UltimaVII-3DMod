@@ -104,6 +104,8 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
   function objectives(flags,at,workshop){
     return quests(flags,flags.has(0x3c)&&!flags.has(0x48)&&engine._u7_fp_stable_key(),history.talks,
       {...supplies,workshop,sawmill:history.sawmill,royalGift:engine.fpRoyalGift,leftItems:history.leftItems,members:at?.companions,
+        get sailedAnkh(){return history.sailedAnkh;},
+        carpetFound:!!at?.ship?.carpet||!!history.carpet.parked,
         visits:history.visits,party:partyNumbers(at)},at?.map===0?at.objects:[]);
   }
   function inquiry(face,answers,omitted){
@@ -574,7 +576,7 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
   const visible=()=>dialog.open;
   window.addEventListener('resize',paint);
   return {
-    caves:history.caves,carpet:history.carpet,
+    caves:history.caves,carpet:history.carpet,observeTravel:history.observeTravel,
     openedDocument:history.openedDocument,
     get speaking(){return history.speaking;},
     inquiry,

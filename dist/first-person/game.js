@@ -2862,7 +2862,7 @@ function sample(now) {
     }
     revision=light.revision;
   }
-  journal.carpet.observe(light);
+  journal.observeTravel(light);
   jumping=!!light.jump;
   const passage=!light.recovery&&!state?.recovery&&(caveCrossing(state,light)||storeCrossing(state,light));
   if(passage){

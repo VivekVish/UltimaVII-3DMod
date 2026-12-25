@@ -1,6 +1,10 @@
 import {towns,atSpirituality,inDespise,inDeceit,deceitMeadow,insideSphere,inDenCaves} from './atlas.js';
 import {mountedPrism,gateArrival} from './journal-gate.js';
 import {fireFlags,fireSteps,fireArrival} from './journal-fire.js';
+import {ankhQuest,ankhArrival} from './journal-ankh.js';
+import {errandFlags,errandQuests} from './journal-errands.js';
+import {courtFlags,courtQuests} from './journal-court.js';
+import {jobFlags,jobQuests} from './journal-jobs.js';
 import {destard,destardArrival} from './journal-destard.js';
 import {westonQuests,westonArrival,royalArrival} from './journal-weston.js';
 import {britainQuests,pattersonArrival} from './journal-britain.js';
@@ -115,7 +119,7 @@ export const questFlags=[
   0x1d3,0x1d2,0x00,0x01,0x02,0x07,0x03,0x04,0x12,0x08,0x05,0x13,0x211,0x12d,0x1f6,0x106,0x2c7,
   0x1f8,0x1df,0x1e2,0x65,0x1e0,0x23b,0x257,0x1e1,
   0x1dd,0x1ee,0x1ed,0x1f0,0x09,0x2e7,
-  ...fireFlags,
+  ...fireFlags,...errandFlags,...courtFlags,...jobFlags,
   0x21a,0x21d,0x216,0x21b,0x231,0x212,0x225,0x220,0x224,0x22a,0x22b,0x236,0x213,0x234,0x237,0x218,
   0xcd,0xcc,...statueFlags,...jhelomFlags,...locketFlags,...denFlags,...sistersFlags,...caveFlags,0x277,0x278,0x1ae,0x1a6,
   0x198,0x19f,0x1a2,0x1a3,0x1ab,...inquiries.map(([flag])=>flag)
@@ -332,6 +336,7 @@ function ambrosiaArrival(step,at){
 // fallback for an unavailable contact. Look up only the current objective.
 export function guideToContact(quest,locate,at,tracked){
   const step=quest.steps.find(s=>!s.done);
+  if(step?.carry==='ankh')return ankhArrival(step,at);
   if(quest.id==='sisters')return sistersArrival(step,at,locate);
   if(quest.id==='cosmo'||quest.id==='garok')return caveArrival(step,at,locate);
   if(quest.id==='generators'&&step&&at&&deceitMeadow(at)&&!at.wizardEye&&!at.vision&&
@@ -991,6 +996,9 @@ export function quests(flags,hasKey=false,talks=[],packOf,nearby=[]) {
     }
     add('britain','The earlier murder','Britain',steps);
   }
+  errandQuests(has,heard,add,step,packOf,partyHas,nearby);
+  courtQuests(has,heard,add,step,packOf,partyHas,nearby);
+  jobQuests(has,heard,add,step,talks,packOf,partyHas);
   westonQuests(has,heard,add,step,king);
   britainQuests(has,heard,add,step);
   theatreQuest(has,heard,add,step,packOf,partyHas);
@@ -1278,8 +1286,19 @@ export function quests(flags,hasKey=false,talks=[],packOf,nearby=[]) {
     add('black-gate','The Black Gate','Britannia',blackGateLead(has,heard,packOf,{key,orders,readOrders,complex,danag:gate}));
   }
 
+  ankhQuest(has,talks,add,step,packOf,partyHas,nearby);
+  // Rudyom mentions his carpet before offering it. Only the account
+  // of its loss in 044a gives permission to find and keep it.
+  if(heard(74,'thou couldst keep it')&&heard(74,'vicinity of the Lost River')){
+    const found=!!packOf?.carpetFound;
+    add('lost-carpet','Rudyom’s flying carpet','Serpent’s Spine',[
+      step('Rudyom said you could keep the carpet lost near the Lost River.',true),
+      step(found?'Recovered the flying carpet.':'Find the blue carpet near Serpent’s Spine. Step onto it and press E to fly.',
+        found,{name:'Flying carpet',x:625,y:1054})
+    ]);
+  }
   add('shrines','The three shrines','Isle of Fire',
-    fireSteps(has,heard,(...args)=>!!partyHas(packOf,...args),step,king));
+    fireSteps(has,heard,(...args)=>!!partyHas(packOf,...args),step,king,has(0x2fe)&&packOf?.sailedAnkh));
 
   // Local requests. 4c3 sets 25e even on refusal, when it also sets 260.
   if(has(0x21a))add('wheat','Camille’s delivery','Paws',[

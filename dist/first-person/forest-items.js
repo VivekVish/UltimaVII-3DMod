@@ -9,6 +9,7 @@ const items={
   blueBet:{name:'Blue betting marker',noun:'blue betting markers',match:item=>item.shape===921&&(item.frame&31)===0},
   redBet:{name:'Red betting marker',noun:'red betting markers',match:item=>item.shape===921&&(item.frame&31)===1},
   797:{name:'Silverleaf contract',match:silverleafContract},
+  ankh:{name:'Deed to the Golden Ankh',match:item=>item.shape===797&&item.quality===44},
   plans:{name:'Owen’s ship plans',noun:'ship plans',match:item=>item.shape===797&&item.quality===11},
   folded:{name:'Folded note',noun:'folded note',match:item=>item.shape===797&&item.quality===10},
   815:{name:'Red-flecked stone chips',noun:'red-flecked stone chips',match:item=>item.shape===815&&(item.frame&31)===4},

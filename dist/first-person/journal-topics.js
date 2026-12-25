@@ -1,5 +1,8 @@
 import {townTopics} from './town-topics.js';
 import {adventureTopics} from './adventure-topics.js';
+import {errandTopics} from './journal-errands.js';
+import {courtTopics} from './journal-court.js';
+import {jobTopics} from './journal-jobs.js';
 
 // These are menu keys, in the order the script can reveal them. A return
 // visit often starts several questions earlier than the journal entry.
@@ -15,7 +18,7 @@ const skara={
 const sacrifice=['sacrifice'];
 const helmets=['Caddellite','helmet'];
 export const questTopics={
-  ...townTopics,...adventureTopics,
+  ...townTopics,...adventureTopics,...errandTopics,...courtTopics,...jobTopics,
   trinsic:{
     12:({has})=>has(0x45)?['Pay me now, please']:has(0x5b)?['report']:has(0x48)?['murder']:[],
     2:['murder','find','something','man','hook'],

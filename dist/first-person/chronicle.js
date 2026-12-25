@@ -1,6 +1,7 @@
 import {createCaveMap} from './atlas-caves.js';
 import {beeMouth} from './bee-cave.js';
 import {carpetMarker} from './carpet-marker.js';
+import {boardingAnkh,sailedBefore} from './journal-ankh.js';
 import {gatePortrait,portraitName} from './conversation-motion.js';
 import {terfinStatement} from './journal-terfin.js';
 import {shrineSpeaker,golemName,dragonName,arcadionName,mageName} from './fire-isle.js';
@@ -197,6 +198,7 @@ export function createChronicle(engine,clean){
       engine.fpRoyalGift=record.talks.some(t=>t.lines.some(royalGrant));
       if(Array.isArray(saved.documents))record.documents=saved.documents.filter(validDocument);
       if(typeof saved.workshop==='boolean')record.workshop=saved.workshop;
+      if(typeof saved.sailedAnkh==='boolean')record.sailedAnkh=saved.sailedAnkh;
       if(Array.isArray(saved.visits))record.visits=[220,226,240].filter(id=>saved.visits.includes(id));
       if(Array.isArray(saved.sawmill))
         record.sawmill=['north','south'].filter(side=>saved.sawmill.includes(side));
@@ -247,6 +249,13 @@ export function createChronicle(engine,clean){
     shape===s&&(frame===-1||frame===f)&&(quality===-1||quality===q));
   return {
     caves,carpet,
+    // Watch the handover before the next movement or deferred quicksave.
+    // A journal refresh can come too late to recognize the original berth.
+    observeTravel(at){
+      carpet.observe(at);
+      if(!record.sailedAnkh&&boardingAnkh(at))record.sailedAnkh=true;
+    },
+    get sailedAnkh(){return record.sailedAnkh??=sailedBefore(engine.FS);},
     read,
     // The engine records a whole statement before showing its wrapped
     // pages. Keep its identity through page waits and accepted replies.
