@@ -54,6 +54,7 @@ import {weatherCycle} from './weather-cycle.js';
 import {travelHeading} from './travel.js';
 import {travelTime} from './travel-time.js';
 import {shipRoute} from './ship-route.js';
+import {nearPier,dockingRoute} from './docking.js';
 import {createAutoEat} from './auto-eat.js';
 import {carpetRoute,carpetWarning,landingStatus,clearGround} from './carpet-route.js';
 import {boardingTile} from './carpet-marker.js';
@@ -347,7 +348,8 @@ function doorSwing(event){
 }
 function showTravel(label=travelLabel){
   travelLabel=label;
-  const text=travel.active?'Passing time · T Normal speed · '+(autoWalk?'Q':'P')+' Stop':label+' · T Pass time';
+  const text=vehicleRoute?.docking?label+' · L Stop':
+    travel.active?'Passing time · T Normal speed · '+(autoWalk?'Q':'P')+' Stop':label+' · T Pass time';
   const bar=$('travel');
   if(bar.textContent!==text)bar.textContent=text;
   bar.hidden=false;
@@ -477,6 +479,17 @@ function noRoute(dest){
   if(place!==placeAt(state)&&['Terfin','Spektran','Serpent’s Hold','New Magincia','Jhelom','Moonglow','Meditation Retreat','Buccaneer’s Den'].includes(place))
     return !journal.carpet.detour&&journal.carpet.location?'No walking route · J to find your flying carpet':'No walking route · Try a ship or flying carpet';
   return 'No walking route found · Try a closer waypoint';
+}
+function disembark(){
+  release();
+  // A cruising ship may have taken one more step since the last frame.
+  const live=stateFromEngine(0);
+  lastRead=0;
+  if(!nearPier(live,lastScene))return notice('Move closer to a pier to disembark');
+  vehicleRoute=dockingRoute(live,lastScene,elapsed,engine._u7_fp_footing,engine._u7_fp_use);
+  if(!vehicleRoute)return notice('No clear berth · Try another side of the pier');
+  manualLook=0;
+  showTravel(vehicleRoute.label);
 }
 async function followRoute(findGround=false,speakTo=null,resumeFast=false){
   if(walker?.running||planning||vehicleRoute){release();return;}
@@ -1784,6 +1797,10 @@ window.addEventListener('keydown',event=>{
     else if(code==='KeyH'||code==='Escape')help();
     return;
   }
+  if(vehicleRoute?.docking&&(code==='KeyL'||code==='KeyT'&&!state.combat)){
+    if(code==='KeyL')release();
+    return;
+  }
   if((planning||walker?.running||vehicleRoute||autoWalk)&&!dialogue.active&&!waiting){
     if(code==='KeyT'&&!state.combat){
       if(travel.active)travel.stop();
@@ -1864,6 +1881,7 @@ window.addEventListener('keydown',event=>{
     return;
   }
   if(code!=='KeyE'&&code!=='F5'&&!(code==='KeyR'&&greeting?.npc===144))greeting=null;
+  if(code==='KeyL'&&state.ship&&!state.ship.carpet&&!waiting&&!state.boarding)return disembark();
   if((planning||walker?.running||vehicleRoute)&&!(/^(Arrow|Shift)/.test(code)||['KeyZ','KeyV'].includes(code))){
     release();if(code==='KeyP'||code==='KeyQ'||(code==='KeyL'&&state.ship))return;
   }
@@ -2132,7 +2150,8 @@ function control(dt) {
   if(targeting||jumping)return;
   if(walker.running||vehicleRoute){
     if([...input].some(code=>code.startsWith('Arrow')||code==='KeyZ'))manualLook=elapsed+2.3;
-    const next=vehicleRoute?vehicleRoute.update(state,elapsed,lastScene?.objects):walker.update(state,destination(),elapsed);
+    const next=vehicleRoute?vehicleRoute.update(state,elapsed,vehicleRoute.docking?lastScene:lastScene?.objects):
+      walker.update(state,destination(),elapsed);
     if(next?.replan){followRoute(false,talkOnArrival,travel.active);return;}
     if(!next||next.message){
       const requested=talkOnArrival,contact=state.dungeon||destination()?.channel?null:journal.contact;
@@ -2163,11 +2182,16 @@ function control(dt) {
           }
         }
       }
-      if(next?.message&&next.message!==journal.caveLeg?.instruction)
+      if(next?.arrived&&nearPier(state,lastScene))notice('Pier nearby · L to disembark');
+      else if(next?.message&&next.message!==journal.caveLeg?.instruction)
         notice(next.threat?dangerWarning(next.threat,state,view.yaw):next.message,doorId);
       return;
     }
     routeStep=next;
+    if(vehicleRoute?.docking){
+      if(next.survey)refresh=1;
+      if(travelLabel!==vehicleRoute.label)showTravel(vehicleRoute.label);
+    }
     if(next.sliding&&performance.now()-lastWorld>360)refresh=1;
     if(vehicleRoute&&next.approach)showTravel('Lining up · '+next.approach+(next.approach===1?' tile':' tiles'));
     if(elapsed>=manualLook&&next.bearing!=null)pointCamera(next.bearing,dt);
@@ -2178,9 +2202,10 @@ function control(dt) {
   }
   const direction=movement();
   state.running=!!direction[2];
-  // Bind a checked underground route step to its starting tile.
+  // Bind a checked cave or gangplank step to its starting tile.
   // Zero (the default) keeps all manual controls continuous.
-  if(routeStep&&state.dungeon&&walker.running)direction.push(1+state.x+4096*state.y);
+  if(routeStep&&(state.dungeon&&walker.running||vehicleRoute?.docking&&!state.ship))
+    direction.push(1+state.x+4096*state.y);
   const signature=direction.join();
   if(signature!==lastMovement) {
     engine._u7_fp_move(...direction);lastMovement=signature;
@@ -2341,6 +2366,7 @@ function hud() {
   if(!targeting&&!placing&&!state.combat&&hover)
     hover=bakeryTarget(hover,lastScene.objects);
   const ground=state.checkGround?landingStatus(state.ship):'';
+  const pier=nearPier(state,lastScene);
   const table=!placing&&!targeting&&!state.combat&&!hover?.actor&&view.games.action;
   const nextBet=gamePrompt(table,state.objects,()=>engine._u7_fp_attendant(0),state.hour,gameResult.playing(table?.game));
   const play=tablePrompt=wager(nextBet,state,elapsed);
@@ -2383,7 +2409,7 @@ function hud() {
   const label=[cell?.prisoner.id,hover?.id,hover?.name,spirit,winch,(hover?.door||isCurtain(hover)||courageLever(hover))&&hover.frame,hover?.quality,hover?.schedule,hover?.asleep,hover?.z,hover?.theft,hover?.locked,hover?.magicLock,keyReady,hover?.pickable,hover?.party,hover?.hostile,state.combat,targeting,readingSign,view.focused,view.screened,hover?.obstructed,tooFar,
     inspection,deck,hop,animalInReach,socket?.filled,socket?.occupied?.id,socket?.hint,carried,gateway,hasWand,usingWand,lab?.count,lab?.wrong,rite?.label,rite?.hint,audience,listening?.id,hive,hover?.fleeing,placing?.item.id,hover?.result,view.support?.id,view.blocker?.id,hover?.x,hover?.y,boardingHint,lockPrompt?.hint,
     spikes,pouring,awaken,rite?.result?.id,tower?.label,tower?.hint,state.ship?.id,state.ship?.blocked,state.ship?.landable,state.boarding,carpetDanger,view.deckView,autoWalk,!!vehicleRoute,vehicleRoute?.local,!!dest,state.wizardEye,aimedSpell,view.gateAhead,orb,gate?.bearing,gateRoute?.index,orb&&state.hp<=3,greeting?.follow].join();
-  const prompt=label+ground+(play?.label||'');
+  const prompt=label+ground+(play?.label||'')+pier+!!vehicleRoute?.docking;
   if(prompt===lastTarget)return;
   lastTarget=prompt;
   const box=$('target');box.replaceChildren();
@@ -2395,6 +2421,7 @@ function hud() {
   const sailing=!!state.ship&&!targeting;
   box.classList.toggle('sailing',sailing);
   $('reticle').hidden=sailing||!!state.wizardEye;
+  if(vehicleRoute?.docking)return;
   if(state.wizardEye) {
     const viewer=fireVision(state)?'Castle of Fire':state.map===0&&state.x===2892&&state.y===1420?'Orrery viewer':'Crystal ball';
     box.textContent=state.vision?viewer+'  ·  Drag to look  ·  Hold Z to zoom  ·  E to return':
@@ -2414,6 +2441,7 @@ function hud() {
       flying?[['WASD','Steer'],['Q',autoWalk?'Stop':cruise],['V',camera]]:
       [['W','Steer'],['ASD','Maneuver'],['Q',autoWalk?'Stop':cruise],['V',camera]];
     if(flying)controls.push(['Space',ground?'Release to return':'Look down']);
+    if(pier)controls.push(['L','Disembark']);
     if(ground){
       const status=document.createElement('strong');
       status.textContent=ground;
@@ -2872,7 +2900,7 @@ function sample(now) {
   }
   if(state?.boarding&&!light.boarding&&(light.ship||state.ship?.carpet))notice('');
   const boarding=lastScene?.ship?.id!==light.ship?.id;
-  if(boarding)release();
+  if(boarding&&!(vehicleRoute?.furling&&!light.ship))release();
   if(reachedNoise(state,light)&&!engine._u7_fp_flag(5)){
     release();
     notice('The noise hurts · Step back or press forward again');
@@ -3101,7 +3129,7 @@ function sample(now) {
   // A rejected F5 belongs to the conversation, not the next playable
   // frame where the arrival autosave may already have succeeded.
   if($('notice').textContent===saveBlocked&&canSave())notice('');
-  if($('autoEat').checked&&canSave()&&!paused&&!native&&!inventory&&!placing&&!saves.busy&&
+  if($('autoEat').checked&&!vehicleRoute?.docking&&canSave()&&!paused&&!native&&!inventory&&!placing&&!saves.busy&&
       !tryingLock&&!usingOrb&&!usingWand&&!openingItem&&!fight.busy&&!document.hidden){
     const meal=meals.tick(light,now);
     if(meal){

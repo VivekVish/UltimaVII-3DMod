@@ -155,7 +155,7 @@ export async function shipRoute(start,to,time,read,fs,scene){
       index+=n;lastMove=now;
     }
     const remaining=path.length-1-index;
-    if(!remaining)return stop(trip.nearest?'Nearest coast · E to furl sails':'Arrived · E to furl sails');
+    if(!remaining)return {arrived:true,message:trip.nearest?'Nearest coast · E to furl sails':'Arrived · E to furl sails'};
     if(now-lastMove>2.5)return stop(blocked);
     const next=path[index+1],i=next.x-state.x,j=next.y-state.y;
     // New obstacles and other boats are absent from the immutable chart.
