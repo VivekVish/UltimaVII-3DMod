@@ -10,7 +10,7 @@ Play **The Black Gate** and **Forge of Virtue** in first or third person, with v
 2. **[Download the mod ZIP](https://github.com/VivekVish/UltimaVII-3DMod/archive/refs/heads/main.zip).** The download is over 1 GB and contains thousands of voice clips. Use **Extract All** to unpack the whole archive to a separate folder such as `C:\Games\U7-3D`. Keep the executable, DLLs and `dist` folder together. Leave the original game folder unchanged.
 3. **Double-click `Play Ultima VII 3D Mod.exe`** in the extracted folder on 64-bit Windows. No compiler, Node.js, or separate Exult installation is required. The executable is unsigned. You can also [build the launcher from source](#build-and-test).
 4. **Select the original game if prompted.** The launcher checks the saved location, GOG's install record, and common GOG folders. If it asks, select the Black Gate folder or its `STATIC` subfolder. The folder must contain files such as `USECODE`, `U7MAP`, `U7CHUNKS`, `SHAPES.VGA`, and `INITGAME.DAT`.
-5. Choose **Enter Britannia**. Click to advance the introduction. Press **H** during play for the full control guide.
+5. Choose **Enter Britannia**. The introduction plays to the first question automatically. Press **H** during play for the full control guide.
 
 The installation check replaces the cloth-map and printed-book quizzes. You still need to investigate the murders, report to Finnigan, and give the gate guard the password. Batlin’s personality questions and Fellowship missions remain. If you failed the book quiz in an older save, speak to Batlin again to finish the ceremony.
 
@@ -43,7 +43,7 @@ Third person keeps a fixed distance by default. Walls, trees and other scenery f
 
 The mod ships the 3D renderer, a WebAssembly build of Exult, supplemental resources, and new voice performances. The original `STATIC` files and complete engine preload are excluded. The player reads the selected installation in read-only mode, checks file sizes and SHA-256 digests, builds the missing portion of the preload in memory, and verifies the complete result before opening the game. WebView2 receives it directly from the player. No local web server, account sign-in, or upload of game files is involved. The check establishes that compatible data is present. It cannot verify a store purchase.
 
-The voice indexes use identifiers derived from the game's dialogue, including variable lines such as prices. Characters speak their own lines. Fir narrates the descriptions and stage directions between them. Advance dialogue as usual to skip a recording.
+The voice indexes use identifiers derived from the game's dialogue, including variable lines such as prices. Characters speak their own lines. Fir narrates the descriptions and stage directions between them. Dialogue advances as you listen and waits for you to choose a reply. Press **Space** to skip ahead or continue if a recording is missing.
 
 ## Build and test
 

@@ -3056,6 +3056,9 @@ function frame(now) {
       // a 35 ms poll otherwise lands on alternating third and fourth frames.
       if(jumping||now-lastRead>(state?.moving?16:35)||!state){lastRead=now;sample(now);}
       if(state&&!native&&!paused&&!inventory) {
+        // Use Continue only. Space can also select a topic on a reply menu.
+        if(dialogue.active&&!dialogue.choosing&&!skipping&&!classic&&!document.hidden&&
+           dialogue.voice?.pageRead(dialogue.lineId))continuePage();
         control(dt);
         followStation(dt);
         if(canFight())fight.update(state,view.yaw,hover);

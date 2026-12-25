@@ -129,10 +129,13 @@ function castIndex(folder){
         .catch(()=>{}) // keep the last working index
         .finally(()=>{loading=null;});
     }
-    const row=cast?.match(message);
-    if(row||!loading)return row;
-    await loading;
-    return cast?.match(message);
+    if(loading){
+      const row=cast?.match(message);
+      if(row)return row;
+      await loading;
+    }
+    // Distinguish an unavailable index from a known actor-only line.
+    return cast?cast.match(message):null;
   };
 }
 
@@ -152,11 +155,11 @@ function recordings(ctx){
     const response=await fetch(url,{signal});
     if(!response.ok)throw Error('Unavailable dialogue');
     const buffer=await ctx.decodeAudioData(await response.arrayBuffer());
-    const levels=file.startsWith('narrator/')?null:envelope(buffer);
+    const levels=envelope(buffer);
     const pcm=buffer.getChannelData(0);
     const duration=pcm.length/buffer.sampleRate;
-    const bytes=pcm.byteLength*(buffer.numberOfChannels||1)+(levels?.byteLength||0);
-    const clip={buffer,duration,levels,bytes};
+    const bytes=pcm.byteLength*(buffer.numberOfChannels||1)+levels.byteLength;
+    const clip={buffer,duration,levels,bytes,narrator:file.startsWith('narrator/')};
     if(!cache.has(file)){
       cache.set(file,clip);
       size+=bytes;
@@ -193,7 +196,7 @@ function narrationParts(row,get){
 // Offsets count only actor audio, across all files in the original reading.
 // Require uninterrupted coverage so a stale cue cannot drop or repeat words.
 function interleave(actor,parts){
-  if(!parts)return actor;
+  if(!parts)return;
   const audio=[],joins=[];
   let cursor=0,duration=0;
   for(const clip of actor){
@@ -206,7 +209,7 @@ function interleave(actor,parts){
   for(const part of parts){
     if(!part.actor){audio.push(part);continue;}
     const {start=0,end=duration}=part;
-    if(start!==cursor||!Number.isFinite(end)||end<=start||end>duration)return actor;
+    if(start!==cursor||!Number.isFinite(end)||end<=start||end>duration)return;
     const from=snap(start),to=snap(end);
     let at=0;
     for(const clip of actor){
@@ -216,7 +219,49 @@ function interleave(actor,parts){
     }
     cursor=end;
   }
-  return cursor===duration?audio:actor;
+  if(cursor===duration)return audio;
+}
+
+// Exult can split one continuous reading over multiple pages. Use the
+// actual changes of speaker as anchors, then estimate position within
+// each voice by the amount of text displayed. Some scripts omit quotes.
+function pageBoundary({text,remaining,parts}){
+  const position=text.length-remaining.length;
+  const spans=[...text.matchAll(/"[^"]*(?:"|$)|[^"]+/g)].filter(m=>m[0].trim());
+  const runs=[];
+  for(const part of parts){
+    const actor=!part.narrator;
+    if(runs.at(-1)?.actor===actor)runs.at(-1).end=part.end;
+    else runs.push({actor,start:part.start,end:part.end});
+  }
+  if(runs.length===spans.length&&runs.every((r,i)=>r.actor===spans[i][0].startsWith('"'))){
+    for(const [i,{start,end}] of runs.entries()){
+      const from=spans[i].index,to=spans[i+1]?.index??text.length;
+      if(position<=to)return start+(end-start)*(position-from)/(to-from);
+    }
+  }
+  const start=parts[0].start;
+  return start+(parts.at(-1).end-start)*position/text.length;
+}
+
+// Prefer a nearby breath to changing pages in the middle of a word.
+// At 40 samples per second, six quiet frames give a 150 ms pause.
+function pageTurn(take){
+  const estimate=pageBoundary(take);
+  const part=take.parts.find(p=>p.start<estimate&&estimate<p.end);
+  if(!part)return estimate; // Already at a clip boundary.
+  const {start,end,levels,offset}=part;
+  let quiet=0,turn=estimate,distance=.65;
+  for(let i=0;i<levels.length;i++){
+    if(!levels[i]){quiet++;continue;}
+    if(quiet>=6&&quiet<i){
+      const time=start+i/40-offset-.1;
+      const delta=Math.abs(time-estimate);
+      if(time>start&&time<end&&delta<distance){turn=time;distance=delta;}
+    }
+    quiet=0;
+  }
+  return turn;
 }
 
 export function dialogueVoice(ctx){
@@ -237,6 +282,18 @@ export function dialogueVoice(ctx){
   // Keep playing only until the reader advances past its final page.
   function advance(){
     if(!current?.remaining)stop();
+    else current.lineId=null;
+  }
+  function pageRead(lineId){
+    const take=current;
+    if(!take?.canAdvance||take.lineId!==lineId)return false;
+    // A late frame must not flash the last few words past the reader.
+    if(ctx.currentTime<take.holdUntil)return false;
+    if(!take.sources.size)return true;
+    // The final page always waits for every source to end naturally.
+    if(!take.remaining)return false;
+    take.boundary??=pageTurn(take);
+    return ctx.currentTime>=take.boundary;
   }
   async function play({lineId,face,line,portraitFrame,kind='speech',shape},statement){
     if(lastId===lineId)return;
@@ -245,6 +302,9 @@ export function dialogueVoice(ctx){
     if(kind==='speech'&&page&&current?.face===face&&current.frame===portraitFrame&&
        current.text===full&&current.remaining.startsWith(page)){
       current.remaining=current.remaining.slice(page.length).trimStart();
+      current.lineId=lineId;
+      current.boundary=null;
+      current.holdUntil=ctx.currentTime+.75;
       return;
     }
     stop();
@@ -253,8 +313,8 @@ export function dialogueVoice(ctx){
     // determines the reading. Never start midway after a skip or blur.
     if(full&&!full.startsWith(page)&&full.includes(page))return;
     const text=full.startsWith(page)?full:page;
-    const take=current={face,frame:portraitFrame,text,kind,shape,remaining:text.slice(page.length).trimStart(),
-      controller:new AbortController()};
+    const take=current={lineId,face,frame:portraitFrame,text,kind,shape,remaining:text.slice(page.length).trimStart(),
+      controller:new AbortController(),holdUntil:0};
     try{
       // Load both voices together. Repeated words and split actor takes
       // share one request. Losing the narrator must never silence the NPC.
@@ -263,8 +323,10 @@ export function dialogueVoice(ctx){
         if(!clips.has(file))clips.set(file,load(file,take.controller.signal));
         return clips.get(file);
       }
-      const narration=kind==='speech'?narrate(take)
-        .then(row=>current===take&&narrationParts(row,get)).catch(()=>{}):null;
+      const narration=kind==='speech'?narrate(take).then(row=>{
+        if(!row||current!==take)return row;
+        return narrationParts(row,get)??null;
+      }).catch(()=>null):null;
       const pinned=kind==='speech'&&petreClip(face,line,statement);
       let files;
       if(pinned)files=['petre/'+pinned+'.mp3'];
@@ -276,8 +338,11 @@ export function dialogueVoice(ctx){
       }
       const [actor,parts]=await Promise.all([Promise.all(files.map(get)),narration]);
       if(current!==take)return;
-      const audio=interleave(actor,parts);
+      // An actor-only fallback for failed narration leaves unread text.
+      const reading=parts===undefined?actor:interleave(actor,parts);
+      const audio=reading??actor;
       if(!audio.length){stop();return;}
+      take.canAdvance=kind==='speech'&&!!reading;
       const gain=take.gain=ctx.createGain();
       gain.connect(ctx.destination);
       take.sources=new Set();
@@ -286,7 +351,7 @@ export function dialogueVoice(ctx){
       // Leave a little lead time to submit the entire sequence together.
       const now=ctx.currentTime;
       let start=now+(audio.length>1 ? .015 : 0);
-      for(const {buffer,duration,levels,offset=0,cutEnd} of audio){
+      for(const {buffer,duration,levels,narrator,offset=0,cutEnd} of audio){
         const source=ctx.createBufferSource();
         source.buffer=buffer;
         // A short pause inside one recording can still contain a breath.
@@ -305,7 +370,7 @@ export function dialogueVoice(ctx){
           edge.connect(gain);
         }else source.connect(gain);
         take.sources.add(source);
-        take.parts.push({start,end:start+duration,levels,offset});
+        take.parts.push({start,end:start+duration,levels,narrator,offset});
         source.onended=()=>{
           take.sources.delete(source);
           if(!take.sources.size)take.parts=[];
@@ -322,9 +387,9 @@ export function dialogueVoice(ctx){
     if(!current)return;
     const now=ctx.currentTime;
     const part=current.parts?.find(p=>now>=p.start&&now<p.end);
-    if(!part?.levels)return 0;
+    if(!part||part.narrator)return 0;
     const t=(now-part.start+part.offset)*40,i=Math.floor(t),a=part.levels;
     return (a[i]||0)*(1-t+i)+(a[i+1]||0)*(t-i);
   }
-  return {play,advance,stop,level};
+  return {play,advance,stop,level,pageRead};
 }
