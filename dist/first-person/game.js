@@ -776,6 +776,12 @@ $('next').onclick=()=>advanceOpening();
 $('speech').addEventListener('click',event=>{
   if(!event.target.closest('button'))continuePage();
 });
+// Ignore the empty layout between pages so only the text and controls
+// disappear while the engine prepares its next line.
+new ResizeObserver(([entry])=>{
+  const height=entry.borderBoxSize[0].blockSize;
+  if(height)$('hud').style.setProperty('--speech-height',height+'px');
+}).observe($('speech'),{box:'border-box'});
 
 function clean(str) {
   return (str||'').replace(/@/g,'').replace(/\^(.)/g,(_,c)=>c.toUpperCase())
