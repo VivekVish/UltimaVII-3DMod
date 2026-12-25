@@ -27,10 +27,17 @@ For a desktop shortcut, right-click the executable and select **Show more option
 | Switch first and third person | V |
 | Inventory, spellbook | I, B |
 | Journal, atlas | N, J |
+| Follow a waypoint or tracked quest on foot, by ship or by flying carpet | P to start or stop |
+| Pass time during a route or while cruising with Q | T to switch between faster and normal time |
+| Share food automatically | H → Settings → Auto-eat when hungry |
 | Quicksave, load menu | F5, F9 |
 | Toggle fullscreen | F11 or Alt + Enter |
 
 Third person keeps a fixed distance by default. Walls, trees and other scenery fade where they block your view of the Avatar. For a camera that moves in near walls, press **H** and choose **Settings → Third person → Move closer**.
+
+Travel stops on arrival, danger or a blocked route. For a pin on land the ship heads for nearby open water. Use **E** to furl the sails or land the carpet when ready.
+
+Auto-eat is off by default. It shares carried rations with nearby hungry travellers outside combat, starting with the hungriest, and saves garlic for spells. Open **K** to feed someone manually.
 
 ## Installation help
 

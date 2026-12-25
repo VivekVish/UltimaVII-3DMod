@@ -199,9 +199,10 @@
         <dt>J · M</dt><dd>Atlas · Cloth map. A sextant shows your position outdoors. Use Local map in the atlas for streets.</dd>
         <dt>Shift + M</dt><dd>Show or hide the corner map underground. North stays up. Dots trace your steps. A hollow diamond points toward a distant marker.</dd>
         <dt>Q · P</dt><dd>Auto-walk · Follow a marker or quest. Underground without a marker, P follows the passage ahead. E talks on arrival. P or movement stops you. Shift runs.</dd>
+        <dt>T · Pass time</dt><dd>While following a route or cruising, press T to speed up the journey. Press T again for normal speed. Arrival, danger or a blocked path stops travel.</dd>
         <dt>Underground</dt><dd>Mark an explored passage with J and press P to follow it. Take over at doors, gates and signs of danger.</dd>
-        <dt>K · Party</dt><dd>Choose a member with 1–9 to share food or cast Cure or Heal. Use ← → to set hours to wait. Esc stops waiting.</dd>
-        <dt>Sailing</dt><dd>E at the mast sets sail. W steers where you look. A, S and D move without turning. Shift for speed, Q to auto-sail, V for deck view. E furls the sails. E at the rail lowers the gangplank.</dd>
+        <dt>K · Party</dt><dd>Choose a member with 1–9 to share food or cast Cure or Heal. Auto-eat shares rations when hunger stalls healing. Use ← → to set hours to wait. Esc stops waiting.</dd>
+        <dt>Sailing</dt><dd>E at the mast sets sail. W steers where you look. A, S and D move without turning. P follows a course to a pin or nearby water. Shift for speed, Q to auto-sail, V for deck view. E furls the sails. E at the rail lowers the gangplank.</dd>
         <dt>Flying carpet</dt><dd>Clear nearby enemies, then use E on the rug. WASD steers, Shift speeds up, Q cruises and V changes view. P flies to a pin. Hold Space to check the ground below. L finds a clearing. Move to stop. E lands.</dd>
         <dt>O · Orb</dt><dd>Look at open ground, scroll or press 1–8 to aim. P aims toward a marked destination. E opens the gate. Esc cancels.</dd>
         <dt>Shift + O</dt><dd>Use the enchanted hourglass to call the Time Lord once he is free.</dd>
@@ -214,6 +215,7 @@
     <label>Ambience <input id="ambience" type="range" min="0" max="100" value="55"></label>
     <label>Field of view <output id="degrees">65°</output> <input id="fov" type="range" min="50" max="90" value="65"></label>
     <label class="invert"><input type="checkbox" id="invert"> Invert mouse Y</label>
+    <label class="invert" title="Share rations with nearby hungry party members. Save garlic for spells."><input type="checkbox" id="autoEat"> Auto-eat when hungry</label>
     <label class="resolution">Third person
       <select id="thirdCamera">
         <option value="fixed" selected>Fixed distance</option>

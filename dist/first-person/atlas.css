@@ -6,7 +6,7 @@
 #travel{color:var(--gold)}
 #help{max-height:95vh}
 .invert{display:flex;align-items:center;gap:6px}
-#invert{width:auto}
+.invert input{width:auto}
 #help .resolution{grid-column:auto;gap:8px}
 #help #resolution{min-width:96px;flex:1}
 #degrees{float:right;color:var(--gold)}

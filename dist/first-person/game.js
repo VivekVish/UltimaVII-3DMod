@@ -52,6 +52,9 @@ import {createAmbience} from './ambience.js';
 import {createMusic} from './music.js';
 import {weatherCycle} from './weather-cycle.js';
 import {travelHeading} from './travel.js';
+import {travelTime} from './travel-time.js';
+import {shipRoute} from './ship-route.js';
+import {createAutoEat} from './auto-eat.js';
 import {carpetRoute,carpetWarning,landingStatus,clearGround} from './carpet-route.js';
 import {boardingTile} from './carpet-marker.js';
 import {createRoads} from './roads.js';
@@ -109,7 +112,8 @@ let atlas,autoWalk=false,lastStep=0,region='',arrivalTimer,sound;
 let walker,journey=0,planning=false,routeStep,manualLook=0,greeting,talkOnArrival;
 let inventory=null,inventoryAction='',openingItem=false,targeting=false,tryingLock=false;
 let usingOrb=false,usingWand=false,crossing=null;
-let carpetUse=null,flightRoute=null;
+let carpetUse=null,vehicleRoute=null,planSailing,travelLabel='';
+const travel=travelTime(engine);
 let placing=null,placementPending=null,plaquePose=null;
 let shutterUntil=0;
 let jumping=false,saveWhenReady=false;
@@ -117,6 +121,8 @@ const saves=createSaveStore(engine,notice);
 const checkpoints=checkpointPlan(),checkpointStatus=checkpointIndicator($('checkpoint'));
 let lastCheckpointSample,openAfterCheckpoint=false,arriving=false,hasRecovery=false;
 const packOf=(id=0)=>JSON.parse(engine.ccall('u7_fp_pack','string',['number'],[id]));
+const meals=createAutoEat({snapshot:packOf,count:()=>engine._u7_fp_party_count(377,-1,-1),
+  feed:(item,id)=>engine._u7_fp_feed(item,id)});
 const stakes=()=>JSON.parse(engine.ccall('u7_fp_stakes','string',[],[]));
 const wager=wagerPrompt(stakes,(...args)=>engine._u7_fp_place(...args));
 const gameResult=settlement();
@@ -221,7 +227,7 @@ const updateCombat=createCombatHud($('hud'));
 const fight=createFight({
   attack(id,heavy,force){
     const accepted=engine._u7_fp_attack(id,heavy,force,Number(input.has('KeyZ')),facing(view.yaw));
-    if(accepted){lastRead=0;autoWalk=false;$('travel').hidden=true;}
+    if(accepted){lastRead=0;autoWalk=false;travel.stop();$('travel').hidden=true;}
     return accepted;
   },
   guard(held,heading){
@@ -270,7 +276,7 @@ const errors=['','This item is no longer available.','Too heavy to carry.','No r
 const keyMessages=['','Unlocked','The lock did not turn.','Move closer to the lock.','Locked · No matching key',
   'Carry a lockpick in your inventory to try this lock.','Still locked','This door needs Unlock Magic'];
 const jumpErrors=['','Not enough headroom.','No clear landing here.'];
-const settings=['volume','speed','ambience','fov','invert','thirdCamera','resolution','difficulty','autosave'];
+const settings=['volume','speed','ambience','fov','invert','autoEat','thirdCamera','resolution','difficulty','autosave'];
 const preferences='u7.3d.controls';
 let showCaveMap=true;
 const steer=travelHeading();
@@ -278,14 +284,14 @@ function applyPreferences() {
   $('degrees').textContent=$('fov').value+'°';
   view?.setFov(Number($('fov').value));
   view?.setFixedCamera($('thirdCamera').value==='fixed');
-  const values=Object.fromEntries(settings.map(id=>[id,id==='invert'?$(id).checked:$(id).value]));
+  const values=Object.fromEntries(settings.map(id=>[id,$(id).type==='checkbox'?$(id).checked:$(id).value]));
   try {localStorage.setItem(preferences,JSON.stringify({...values,showCaveMap}));}catch{}
 }
 try {
   const saved=JSON.parse(localStorage.getItem(preferences));
   showCaveMap=saved?.showCaveMap!==false;
   for(const id of settings)if(saved?.[id]!=null) {
-    if(id==='invert')$(id).checked=saved[id]===true;
+    if($(id).type==='checkbox')$(id).checked=saved[id]===true;
     else if(!$(id).options||Array.from($(id).options).some(o=>o.value===saved[id]))$(id).value=saved[id];
   }
 }catch{}
@@ -339,11 +345,20 @@ function doorSwing(event){
   else if(routeDoor===event.id&&!event.opening&&$('notice').textContent===continueHint)
     notice('');
 }
+function showTravel(label=travelLabel){
+  travelLabel=label;
+  const text=travel.active?'Passing time · T Normal speed · '+(autoWalk?'Q':'P')+' Stop':label+' · T Pass time';
+  const bar=$('travel');
+  if(bar.textContent!==text)bar.textContent=text;
+  bar.hidden=false;
+  $('hud').classList.add('navigating');
+}
 function release() {
+  travel.stop();
   confirmSpell=null;
   pendingFocus=null;
   journey++;planning=false;routeStep=null;greeting=null;
-  flightRoute=talkOnArrival=null;
+  vehicleRoute=talkOnArrival=null;
   walker?.stop();
   if(journal?.caves.waypoint?.instruction)journal.caves.retrace(null);
   $('hud').classList.remove('navigating');
@@ -463,9 +478,9 @@ function noRoute(dest){
     return !journal.carpet.detour&&journal.carpet.location?'No walking route · J to find your flying carpet':'No walking route · Try a ship or flying carpet';
   return 'No walking route found · Try a closer waypoint';
 }
-async function followRoute(findGround=false,speakTo=null){
-  if(walker?.running||planning||flightRoute){release();return;}
-  if(!state?.ready||state.locked||state.ship&&!state.ship.carpet||state.wizardEye||paused||native||jumping||
+async function followRoute(findGround=false,speakTo=null,resumeFast=false){
+  if(walker?.running||planning||vehicleRoute){release();return;}
+  if(!state?.ready||state.locked||state.boarding||state.wizardEye||paused||native||jumping||
     dialogue.active||placing||waiting||opening||targeting)return;
   // An immediate P after a jump or a crossing must plan from this side,
   // even when the regular journal refresh is still a few frames away.
@@ -488,9 +503,7 @@ async function followRoute(findGround=false,speakTo=null){
     if(!walker.explore(state,view.yaw,elapsed))return notice('No clear passage ahead · J for cave map');
     if(sprint)input.add(sprint);
     manualLook=0;
-    $('hud').classList.add('navigating');
-    $('travel').textContent='Following passage · P to stop';
-    $('travel').hidden=false;
+    showTravel('Following passage · P to stop');
     return;
   }
   if(!dest&&!findGround&&!state.ship&&!state.combat&&journal.shrine&&atSpirituality(state)){
@@ -523,11 +536,23 @@ async function followRoute(findGround=false,speakTo=null){
   const running=input.has('ShiftLeft')?'ShiftLeft':input.has('ShiftRight')?'ShiftRight':null;
   release();
   if(running)input.add(running);
-  if(state.ship){
-    flightRoute=carpetRoute(state,dest,engine._u7_fp_landing,elapsed);
+  if(state.ship?.carpet){
+    vehicleRoute=carpetRoute(state,dest,engine._u7_fp_landing,elapsed);
     manualLook=0;
-    $('travel').textContent=dest?'Flying to destination':'Finding clear ground';
-    $('travel').hidden=false;
+    showTravel(dest?'Flying to destination':'Finding clear ground');
+    return;
+  }
+  if(state.ship){
+    const id=journey;
+    planning=true;
+    showTravel('Charting course…');
+    const sail=await planSailing(state,dest).catch(()=>null);
+    if(id!==journey)return;
+    planning=false;
+    if(!sail?.path){release();return notice(sail?.message||'No sailing route found');}
+    vehicleRoute=sail;
+    manualLook=0;
+    showTravel('Sailing to destination · P to stop');
     return;
   }
   const connection=dest&&markGate(dest);
@@ -538,9 +563,8 @@ async function followRoute(findGround=false,speakTo=null){
   const id=journey;
   if(speakTo&&Math.abs(speakTo)===journal.contact)talkOnArrival=speakTo;
   planning=true;
-  $('hud').classList.add('navigating');
-  $('travel').textContent='Finding a route…';
-  $('travel').hidden=false;
+  if(resumeFast)travel.start(state);
+  showTravel('Finding a route…');
   if(dest.instruction)journal.caves.followLeg(dest);
   const line=await walker.plan(state,dest).catch(()=>null);
   if(id!==journey)return;
@@ -550,7 +574,7 @@ async function followRoute(findGround=false,speakTo=null){
     return;
   }
   manualLook=0;
-  $('travel').textContent=!state.dungeon&&journal.contact&&!dest.channel?arrivalPrompt():'Following route · P to stop';
+  showTravel(!state.dungeon&&journal.contact&&!dest.channel?arrivalPrompt():'Following route · P to stop');
 }
 function menuCursor() {
   openingItem=false;
@@ -606,7 +630,7 @@ function automaticSave(){
   if(lastCheckpointSample===state)return;
   lastCheckpointSample=state;
   const free=canSave()&&!saves.busy&&!document.hidden&&!native&&!placing&&!autoWalk&&!planning&&!walker.running&&
-    !flightRoute&&!fight.busy&&!tryingLock&&!usingOrb&&!usingWand&&!saveWhenReady&&!openAfterCheckpoint;
+    !vehicleRoute&&!fight.busy&&!tryingLock&&!usingOrb&&!usingWand&&!saveWhenReady&&!openAfterCheckpoint;
   const reason=checkpoints.observe(state,region,elapsed,Number($('autosave').value),free);
   if(!reason||!engine._u7_fp_checkpoint_safe())return;
   const captured=state,location=region,time=elapsed;
@@ -734,7 +758,7 @@ $('back3d').onclick=toggleClassic;
 function stopAdvance(finished=false) {
   if(finished&&opening)arriving=true;
   clearTimeout(advanceTimer);
-  engine.fpHurry=skipping=false;
+  travel.opening=skipping=false;
   if(finished)opening=false;
   $('skip').hidden=!opening;
   $('skip').textContent='Skip to choice »';
@@ -764,7 +788,7 @@ function advanceOpening(all=false) {
     // Drain lines already delivered by Exult before advancing its clock.
     // Otherwise the first conversation can cut off the queued speakers.
     if(!all&&openingLines.advance())return;
-    engine.fpHurry=true;
+    travel.opening=true;
   }
   clearTimeout(advanceTimer);
   // Cold shader compilation can take longer than the timed opening.
@@ -861,7 +885,7 @@ engine.fpBark=(str,npc,shape)=>{
   // A passing dog or other bystander must not replace the opening
   // subtitle, interrupt its voice or consume the player's next click.
   if(intro&&npc!==1&&npc!==11)return;
-  if(engine.fpHurry)stopAdvance();
+  if(travel.opening)stopAdvance();
   if((intro||!ready)&&!classic&&!document.hidden&&dialogue.voice&&(npc===1||npc===11))
     return openingLines.push(text,npc);
   showBark(text,npc,shape);
@@ -902,6 +926,7 @@ engine.fpLine=(face,str)=>{
   dialogue.line=terfinStatement(face,clean(str),engine);
 };
 engine.fpWaiting=(active,conversation,x,y,w,h,selecting=false)=>{
+  if(active&&travel.active)release();
   // Direct spells and items can submit a target to this prompt only.
   // Leave the next number press free as soon as control returns.
   const direct=active&&selecting?(directSpell?.spell===aimedSpell?directSpell.id:quickPending?.on):null;
@@ -942,8 +967,8 @@ engine.fpWaiting=(active,conversation,x,y,w,h,selecting=false)=>{
     },0);
   }
   if(active&&(!conversation||engine.fpAnswers.length))stopAdvance(true);
-  else if(active&&!skipping&&engine.fpHurry)stopAdvance();
-  engine.fpHurry=skipping&&!active;
+  else if(active&&!skipping&&travel.opening)stopAdvance();
+  travel.opening=skipping&&!active;
   if(dialogue.active) {
     if(quake?.opening)stopQuake();
     showRecovery($('recovery'),null);
@@ -1120,7 +1145,7 @@ function stopQuake(){
 engine.fpQuake=ticks=>{
   // Let the original renderer and sound mixer handle classic mode.
   if(!ready||!playing||native||classic)return 0;
-  if(skipping||engine.fpHurry||document.hidden)return 1;
+  if(skipping||travel.opening||document.hidden)return 1;
   // In the opening the earth settles before Iolo speaks again. Carry
   // a quieter aftershock through the remaining scripted pause.
   const seconds=opening?3.85:Math.max(1,ticks)*.1;
@@ -1759,6 +1784,19 @@ window.addEventListener('keydown',event=>{
     else if(code==='KeyH'||code==='Escape')help();
     return;
   }
+  if((planning||walker?.running||vehicleRoute||autoWalk)&&!dialogue.active&&!waiting){
+    if(code==='KeyT'&&!state.combat){
+      if(travel.active)travel.stop();
+      else travel.start(state);
+      showTravel();
+      return;
+    }
+    if(quickPending?.verb==='autoEat'&&(/^(Key[WASD]|KeyP|KeyQ|Escape)$/.test(code))){
+      release();
+      if(/^Key[WASD]$/.test(code))input.add(code);
+      return;
+    }
+  }
   // A second use can replace the native transfer result before the next
   // frame reads it. Leave movement, camera control and queued saves live.
   if(quickPending&&!dialogue.active){
@@ -1778,7 +1816,7 @@ window.addEventListener('keydown',event=>{
     if(!/^(Key[WASDZFIJHN]|Arrow|Shift|F5$)/.test(code))return;
   }
   if(code==='Escape'&&(readingSign||inspecting)){readingSign=inspecting=0;return;}
-  if(code==='Escape'&&(mouse.active||autoWalk||planning||walker?.running||flightRoute)){freeMouse(mouse.active);return;}
+  if(code==='Escape'&&(mouse.active||autoWalk||planning||walker?.running||vehicleRoute)){freeMouse(mouse.active);return;}
   if(opening&&!dialogue.active&&['Space','Enter','KeyE'].includes(code))return advanceOpening();
   if(code==='KeyF'&&!dialogue.active){
     if(player)return player.postMessage('fullscreen');
@@ -1822,11 +1860,11 @@ window.addEventListener('keydown',event=>{
   if((code==='KeyE'||code==='KeyR'&&canPlayOnArrival())&&(walker.running||planning)&&!state.dungeon&&journal.contact&&!destination()?.channel){
     const request=code==='KeyR'?-144:journal.contact;
     talkOnArrival=talkOnArrival===request?null:request;
-    $('travel').textContent=arrivalPrompt();
+    showTravel(arrivalPrompt());
     return;
   }
   if(code!=='KeyE'&&code!=='F5'&&!(code==='KeyR'&&greeting?.npc===144))greeting=null;
-  if((planning||walker?.running||flightRoute)&&!(/^(Arrow|Shift)/.test(code)||['KeyZ','KeyV'].includes(code))){
+  if((planning||walker?.running||vehicleRoute)&&!(/^(Arrow|Shift)/.test(code)||['KeyZ','KeyV'].includes(code))){
     release();if(code==='KeyP'||code==='KeyQ'||(code==='KeyL'&&state.ship))return;
   }
   if(jumping) {
@@ -1926,11 +1964,11 @@ window.addEventListener('keydown',event=>{
     return packAction('use',orb.id,-1,orb);
   }
   if(code==='KeyQ'&&!opening&&!waiting) {
+    if(autoWalk)return release();
     steer(null);
-    autoWalk=!autoWalk;
-    $('travel').textContent='Auto-walk';
+    autoWalk=true;
+    showTravel(state.ship?state.ship.carpet?'Auto-fly':'Auto-sail':'Auto-walk');
     lastStep=elapsed;
-    $('travel').hidden=!autoWalk||!!state.ship;
     return;
   }
   if(autoWalk&&['KeyW','KeyS','KeyA','KeyD'].includes(code))release();
@@ -1985,7 +2023,7 @@ const mouse=mouseLook(canvas,{
   },
   click(event) {
     if(state?.vision)return engine._u7_fp_continue();
-    if(walker?.running||planning||flightRoute){release();return;}
+    if(walker?.running||planning||vehicleRoute){release();return;}
     if(combatClick){
       combatClick=false;
       if(!mouse.active&&canFight())mouse.start(event);
@@ -2080,15 +2118,22 @@ function jump() {
   hover=null;
 }
 function control(dt) {
+  if(travel.active){
+    const stop=travel.check(state,view.clearTo);
+    if(stop){
+      release();
+      return notice(stop.threat?dangerWarning(stop.threat,state,view.yaw):stop.message);
+    }
+  }
   if(!state||state.recovery||native||paused||inventory||company.advancing||!state.wizardEye&&!targeting&&(state.locked||waiting))return;
   const turnTime=dt*(input.has('KeyZ')?.4:1);
   view.look(axis('ArrowRight','ArrowLeft')*turnTime*1.9,axis('ArrowDown','ArrowUp')*turnTime*1.25);
   if(state.vision)return;
   if(targeting||jumping)return;
-  if(walker.running||flightRoute){
+  if(walker.running||vehicleRoute){
     if([...input].some(code=>code.startsWith('Arrow')||code==='KeyZ'))manualLook=elapsed+2.3;
-    const next=flightRoute?flightRoute.update(state,elapsed,lastScene?.objects):walker.update(state,destination(),elapsed);
-    if(next?.replan){followRoute(false,talkOnArrival);return;}
+    const next=vehicleRoute?vehicleRoute.update(state,elapsed,lastScene?.objects):walker.update(state,destination(),elapsed);
+    if(next?.replan){followRoute(false,talkOnArrival,travel.active);return;}
     if(!next||next.message){
       const requested=talkOnArrival,contact=state.dungeon||destination()?.channel?null:journal.contact;
       let doorId;
@@ -2124,10 +2169,13 @@ function control(dt) {
     }
     routeStep=next;
     if(next.sliding&&performance.now()-lastWorld>360)refresh=1;
-    if(flightRoute&&next.approach)$('travel').textContent='Lining up · '+next.approach+(next.approach===1?' tile':' tiles');
+    if(vehicleRoute&&next.approach)showTravel('Lining up · '+next.approach+(next.approach===1?' tile':' tiles'));
     if(elapsed>=manualLook&&next.bearing!=null)pointCamera(next.bearing,dt);
   }
-  if(autoWalk&&elapsed-lastStep>1.2)release();
+  if(autoWalk&&elapsed-lastStep>1.2){
+    if(travel.active)notice('Path blocked · Travel stopped');
+    release();
+  }
   const direction=movement();
   state.running=!!direction[2];
   // Bind a checked underground route step to its starting tile.
@@ -2234,7 +2282,7 @@ function hud() {
     marker.style.left=50+Math.max(-39,Math.min(39,offset*.93))+'%';
     marker.textContent=offset<-42?'‹':offset>42?'›':'◆';
     marker.hidden=info.arrived;
-    const walking=routeStep&&!flightRoute;
+    const walking=routeStep&&!vehicleRoute;
     const tiles=walking?routeStep.remaining:info.distance;
     const distance=tiles+(tiles===1?' tile':' tiles')+(walking?' on foot':'');
     guidance.textContent=dest.name+' · '+(info.arrived&&!walking?'Arrived':distance);
@@ -2334,7 +2382,7 @@ function hud() {
   const spirit=hover?.name==='ghost'&&isContact(hover,who)&&dest?.name;
   const label=[cell?.prisoner.id,hover?.id,hover?.name,spirit,winch,(hover?.door||isCurtain(hover)||courageLever(hover))&&hover.frame,hover?.quality,hover?.schedule,hover?.asleep,hover?.z,hover?.theft,hover?.locked,hover?.magicLock,keyReady,hover?.pickable,hover?.party,hover?.hostile,state.combat,targeting,readingSign,view.focused,view.screened,hover?.obstructed,tooFar,
     inspection,deck,hop,animalInReach,socket?.filled,socket?.occupied?.id,socket?.hint,carried,gateway,hasWand,usingWand,lab?.count,lab?.wrong,rite?.label,rite?.hint,audience,listening?.id,hive,hover?.fleeing,placing?.item.id,hover?.result,view.support?.id,view.blocker?.id,hover?.x,hover?.y,boardingHint,lockPrompt?.hint,
-    spikes,pouring,awaken,rite?.result?.id,tower?.label,tower?.hint,state.ship?.id,state.ship?.blocked,state.ship?.landable,state.boarding,carpetDanger,view.deckView,autoWalk,!!flightRoute,flightRoute?.local,!!dest,state.wizardEye,aimedSpell,view.gateAhead,orb,gate?.bearing,gateRoute?.index,orb&&state.hp<=3,greeting?.follow].join();
+    spikes,pouring,awaken,rite?.result?.id,tower?.label,tower?.hint,state.ship?.id,state.ship?.blocked,state.ship?.landable,state.boarding,carpetDanger,view.deckView,autoWalk,!!vehicleRoute,vehicleRoute?.local,!!dest,state.wizardEye,aimedSpell,view.gateAhead,orb,gate?.bearing,gateRoute?.index,orb&&state.hp<=3,greeting?.follow].join();
   const prompt=label+ground+(play?.label||'');
   if(prompt===lastTarget)return;
   lastTarget=prompt;
@@ -2361,8 +2409,8 @@ function hud() {
     }
     const cruise=flying?'Auto-fly':'Auto-sail';
     const camera=flying?view.deckView?'Chase view':'Seat view':view.deckView?'Ship view':'Deck view';
-    const controls=ground?(flightRoute?[[flightRoute.local?'L':'P','Stop']]:[['WASD','Steer']]):
-      flightRoute?[[flightRoute.local?'L':'P','Stop'],['Shift','Speed'],['V',camera]]:
+    const controls=ground?(vehicleRoute?[[vehicleRoute.local?'L':'P','Stop']]:[['WASD','Steer']]):
+      vehicleRoute?[[vehicleRoute.local?'L':'P','Stop'],['Shift','Speed'],['V',camera]]:
       flying?[['WASD','Steer'],['Q',autoWalk?'Stop':cruise],['V',camera]]:
       [['W','Steer'],['ASD','Maneuver'],['Q',autoWalk?'Stop':cruise],['V',camera]];
     if(flying)controls.push(['Space',ground?'Release to return':'Look down']);
@@ -2371,8 +2419,8 @@ function hud() {
       status.textContent=ground;
       box.append(status,document.createElement('br'));
     }
-    if(!flightRoute){
-      if(flying&&dest&&!ground)controls.push(['P','Fly to pin']);
+    if(!vehicleRoute){
+      if(dest&&!ground)controls.push(['P',flying?'Fly to pin':'Sail to pin']);
       controls.push(flying&&!state.ship.landable?['L','Find ground']:['E',flying?'Land':'Furl sails']);
     }
     for(const [code,action] of controls) {
@@ -2740,7 +2788,7 @@ function sample(now) {
   if(state?.wizardEye!==light.wizardEye){release();refresh=1;}
   if(placing&&(!light.ready||light.locked||light.loot||light.gump||light.map!==state?.map))cancelPlacement();
   if(!light.ready)placementPending=null;
-  if(!light.ready){if(opening)stopAdvance(true);state=null;lastScene=null;jumping=saveWhenReady=false;return;}
+  if(!light.ready){if(travel.active)release();if(opening)stopAdvance(true);state=null;lastScene=null;jumping=saveWhenReady=false;return;}
   nameTrialDragon(light,engine);
   presentCastleMage(light,engine);
   const restored=revision!==light.revision;
@@ -2761,6 +2809,7 @@ function sample(now) {
     pumping=workFocus=null;
     cagePending=null;
     quickPending=null;
+    meals.reset();
     confirmSpell=null;
     shortcuts.restore(saves.shortcuts());
     carpetUse=crossing=null;
@@ -3008,9 +3057,12 @@ function sample(now) {
   }
   if(quickPending&&light.transfer){
     if(quickPending.ritual)refresh=1;
-    const {verb,name}=quickPending;
+    const {verb,name,traveller,food}=quickPending;
     quickPending=null;
-    if(light.transfer<0)notice(errors[-light.transfer]||errors[1]);
+    if(verb==='autoEat'){
+      if(light.transfer>0&&!$('notice').textContent)notice(traveller+' ate '+food);
+    }
+    else if(light.transfer<0)notice(errors[-light.transfer]||errors[1]);
     else if(verb==='fitParty'){
       refresh=1;
       notice(helmetReport(light.companions));
@@ -3049,6 +3101,16 @@ function sample(now) {
   // A rejected F5 belongs to the conversation, not the next playable
   // frame where the arrival autosave may already have succeeded.
   if($('notice').textContent===saveBlocked&&canSave())notice('');
+  if($('autoEat').checked&&canSave()&&!paused&&!native&&!inventory&&!placing&&!saves.busy&&
+      !tryingLock&&!usingOrb&&!usingWand&&!openingItem&&!fight.busy&&!document.hidden){
+    const meal=meals.tick(light,now);
+    if(meal){
+      quickPending={verb:'autoEat',...meal};
+      // Queueing a meal clears Exult's movement intent. Reissue it even
+      // if the next step has the same direction.
+      lastMovement='';
+    }
+  }
 }
 function frame(now) {
   if(!playing||engine.u7Exited)return;
@@ -3064,7 +3126,7 @@ function frame(now) {
       const entering=!ready;
       // Resolve moving steps more precisely than the idle survey. At 85 Hz
       // a 35 ms poll otherwise lands on alternating third and fourth frames.
-      if(jumping||now-lastRead>(state?.moving?16:35)||!state){lastRead=now;sample(now);}
+      if(travel.active||jumping||now-lastRead>(state?.moving?16:35)||!state){lastRead=now;sample(now);}
       if(state&&!native&&!paused&&!inventory) {
         // Use Continue only. Space can also select a topic on a reply menu.
         if(dialogue.active&&!dialogue.choosing&&!skipping&&!classic&&!document.hidden&&
@@ -3086,12 +3148,19 @@ function frame(now) {
         state.quake=quake;
         state.opening=opening;
         state.checkGround=!!state.ship?.carpet&&!state.boarding&&!state.locked&&input.has('Space');
-        state.flightOffset=flightRoute?routeStep?.offset:undefined;
+        state.flightOffset=vehicleRoute?routeStep?.offset:undefined;
         hover=view.render(targeting?{...state,locked:false,targeting:true}:state,elapsed,dt,dialogue,intro?Math.max(.001,elapsed-firstTime):0,input.has('KeyZ'),fight.charge,routeStep?.steps,journal.caveLeg);
         if(entering)engine.fpMusic.ready();
         const mode=view.shoulder?'third':view.thirdPerson?'close':'first';
         if(canvas.dataset.view!==mode)canvas.dataset.view=mode;
         hud();
+        if(travel.active){
+          if(state.deathBolt!=null||state.wallArrows!=null||state.incomingFire!=null){
+            release();notice('Incoming attack · Route paused');
+          }else if(!document.hidden&&!planning&&!quickPending&&!waiting&&(autoWalk||routeStep?.dx||routeStep?.dy)){
+            travel.advance(now);
+          }
+        }
         if(pumping)workBellows();
         // Capture the first frame on land or aboard the ship, after
         // installing the new camera and finishing any pending action.
@@ -3111,6 +3180,7 @@ function frame(now) {
     }
     requestAnimationFrame(frame);
   } catch(error) {
+    travel.stop();
     mouse.stop();
     console.error(error);
     engine.fail('The 3D view stopped. '+error.message);
@@ -3149,6 +3219,7 @@ $('start').onclick=()=>{
     const signs=readInscriptions(scripts);
     spellWords=incantations(scripts);
     const surface=terrainReader(engine.FS);
+    planSailing=(from,to)=>shipRoute(from,to,elapsed,surface,engine.FS,lastScene?.objects);
     view=createView(canvas,surface,signs,doorSwing,engine.FS);
     view.resolution($('resolution').value);
     $('difficulty').onchange();
@@ -3156,7 +3227,7 @@ $('start').onclick=()=>{
       (from,to)=>view.canApproach(from,to,state?.dungeon||to.toward?null:journal.contact),view.clearTo,journal.caves);
     view.setFov(Number($('fov').value));
     view.setFixedCamera($('thirdCamera').value==='fixed');
-    atlas=createAtlas(engine.FS,signs,journal.manualMark,walker,followRoute,noRoute,journal.caves,journal.carpet,carpetCrossing);
+    atlas=createAtlas(engine.FS,signs,journal.manualMark,walker,followRoute,noRoute,journal.caves,journal.carpet,carpetCrossing,planSailing);
     journal.connect(atlas);
     sound=createAmbience();
     dialogue.voice=sound.voice;

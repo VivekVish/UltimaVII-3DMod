@@ -181,7 +181,7 @@ export function destinations(storage) {
   };
 }
 
-export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute,caves,carpet,carpetCrossing) {
+export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute,caves,carpet,carpetCrossing,planSailing) {
   const $=id=>document.getElementById(id);
   const dialog=$('atlas'),map=$('chart'),canvas=$('geography'),cursor=$('you'),pin=$('pin');
   const surface=prepareChart(canvas,fs),read=surface.read;
@@ -276,7 +276,20 @@ export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute
       follow.hidden=false;
       return;
     }
-    if(state.ship)return;
+    if(state.ship){
+      if(!planSailing)return;
+      description.textContent='Charting course…';
+      const voyage=await planSailing(state,to).catch(()=>null);
+      if(id!==request||!dialog.open)return;
+      if(!voyage?.path){description.textContent=voyage?.message||'No sailing route found';return;}
+      path=voyage.path;drawPath();
+      trail.setAttribute('aria-label','Sailing route');
+      description.textContent='Sail to open water near the pin. Press E to furl the sails.';
+      follow.firstChild.textContent='Sail to pin ';
+      follow.disabled=!!state.combat||!!state.boarding;
+      follow.hidden=false;
+      return;
+    }
     const crossing=carpet?.detour&&carpetCrossing?.();
     if(crossing){description.textContent=crossing;return;}
     trail.setAttribute('aria-label',below?'Route through explored passages':'Walking route');
