@@ -43,7 +43,7 @@ Third person keeps a fixed distance by default. Walls, trees and other scenery f
 
 The mod ships the 3D renderer, a WebAssembly build of Exult, supplemental resources, and new voice performances. The original `STATIC` files and complete engine preload are excluded. The player reads the selected installation in read-only mode, checks file sizes and SHA-256 digests, builds the missing portion of the preload in memory, and verifies the complete result before opening the game. WebView2 receives it directly from the player. No local web server, account sign-in, or upload of game files is involved. The check establishes that compatible data is present. It cannot verify a store purchase.
 
-The voice indexes use identifiers derived from the game's dialogue, including variable lines such as prices. The recordings contain spoken dialogue and selected narrator readings. In some conversations the narrator reads descriptions between a character's lines. Other descriptions remain on screen for you to read. Advance dialogue as usual to skip a reading.
+The voice indexes use identifiers derived from the game's dialogue, including variable lines such as prices. Characters speak their lines. Descriptions and stage directions appear as text only. Advance dialogue as usual to skip a recording.
 
 ## Build and test
 

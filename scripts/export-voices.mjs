@@ -16,12 +16,14 @@ const narration=JSON.parse(readFileSync(join(source,'sounds/narrator/manifest.js
 assert.equal(pack.version,1);
 assert.equal(pack.counts.pending,0);
 assert.equal(narration.version,1);
-assert(narration.lines.length);
+assert(Array.isArray(narration.lines));
+assert.equal(narration.lines.length,narration.counts.ready);
 const full=await original('voice-lookup.js');
 const {lines:petre}=await original('sounds/petre/lines.js');
 const {shandaLines:shanda}=await original('sounds/shanda/lines.js');
 const clips=new Set(readdirSync(join(destination,'cast')));
-const readings=new Set(readdirSync(join(destination,'narrator')));
+const readings=new Set(readdirSync(join(destination,'narrator')).filter(file=>/\.mp3$/i.test(file)));
+const usedReadings=new Set();
 const ids=new Map();
 function identify(text){
   const id=voiceId(text);
@@ -49,6 +51,7 @@ const lines=pack.lines.map(row=>{
 const index={version:2,npcs:pack.npcs,shapes:pack.shapes,lines};
 function reading(file){
   assert(/^n-[0-9a-f]{16}\.mp3$/.test(file)&&readings.has(file),'Missing or invalid narrator clip '+file);
+  usedReadings.add(file);
   return file;
 }
 // numberWords uses 0–19, the tens, hundred and thousand.
@@ -83,6 +86,9 @@ const narrated=narration.lines.map(row=>{
   }else assert(out.files===undefined&&out.numbers===undefined);
   return out;
 });
+// An empty narrator index is valid while casting. Keep unused takes out of the mod.
+assert.equal(usedReadings.size,narration.counts.recordings);
+assert.equal(readings.size,usedReadings.size,'Unreferenced narrator clips');
 let checked=0;
 function verify(input,output){
   const before=full.createVoiceLookup(input),after=createVoiceLookup(output);
