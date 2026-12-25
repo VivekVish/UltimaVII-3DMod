@@ -38,11 +38,12 @@ export function shipMotion(initial) {
   const pose={...to,y:flightHeight(initial),rotation:0,offset:0,wake:0};
   const flight=initial.carpet&&{x:flightAxis(to.x),z:flightAxis(to.z),y:flightAxis(pose.y)};
   let previous=-Infinity;
-  return (ship,time,offset)=>{
+  return (ship,time,offset,sailingBearing)=>{
     const target=hullCenter(ship);
     const distance=hypot(target.x-to.x,target.z-to.z);
     const dt=time-previous;
     const x=pose.x,z=pose.z;
+    const guided=!flight&&Number.isFinite(sailingBearing);
     if(flight){
       // Keep camera, passengers and carpet on one pose, including the
       // scripted lift changes. Snap on restore or across a world seam.
@@ -53,35 +54,46 @@ export function shipMotion(initial) {
       pose.y=flight.y(flightHeight(ship),t,decay);
       to=target;
     }else{
-      if(distance) {
-        // Discard interpolation across a world seam or a restored save.
-        const interval=time-start;
-        duration=interval>.045&&interval<.36?duration*.5+interval*.5:.16;
-        from=distance>4?target:{x:pose.x,z:pose.z};
-        to=target;
-        start=time;
-      }
+      // Sample the previous step before starting the next. During fast
+      // travel the native helm can advance on every rendered frame.
       const t=min(1,(time-start)/duration);
       pose.x=from.x+(to.x-from.x)*t;
       pose.z=from.z+(to.z-from.z)*t;
+      if(distance) {
+        // Discard interpolation across a world seam or a restored save.
+        const interval=time-start;
+        duration=interval>0&&interval<.36?duration*.5+interval*.5:.16;
+        if(distance>4){pose.x=target.x;pose.z=target.z;}
+        from={x:pose.x,z:pose.z};
+        to=target;
+        start=time;
+      }
     }
-    if(ship.dir!==heading) {
-      heading=ship.dir;
-      angle=pose.rotation;
-      const delta=(initial.dir-heading)*quarter-angle;
-      arc=atan2(sin(delta),cos(delta));
-      turnTime=.25+.15*abs(arc);
-      turned=time;
+    if(guided){
+      // Steer continuously through diagonal legs, even if a correction
+      // arrives in the middle of a turn. Resume manual turns from here.
+      const delta=initial.dir*quarter-sailingBearing-pose.rotation;
+      pose.rotation+=atan2(sin(delta),cos(delta))*(1-Math.exp(-dt*9));
+      heading=null;
+    }else{
+      if(ship.dir!==heading) {
+        heading=ship.dir;
+        angle=pose.rotation;
+        const delta=(initial.dir-heading)*quarter-angle;
+        arc=atan2(sin(delta),cos(delta));
+        turnTime=.25+.15*abs(arc);
+        turned=time;
+      }
+      const k=min(1,(time-turned)/turnTime);
+      pose.rotation=angle+arc*k*k*(3-2*k);
     }
-    const k=min(1,(time-turned)/turnTime);
-    pose.rotation=angle+arc*k*k*(3-2*k);
     // Passengers are already rotated to their final tiles in the engine.
-    // Apply only the part of the turn still in progress on screen.
-    pose.offset=pose.rotation-(initial.dir-heading)*quarter;
+    // Match the rendered bow even between the four native headings.
+    pose.offset=pose.rotation-(initial.dir-ship.dir)*quarter;
     pose.bearing=initial.dir*quarter-pose.rotation;
     if(dt>0&&dt<.4) {
       const speed=((pose.x-x)*sin(pose.bearing)-(pose.z-z)*cos(pose.bearing))/dt;
-      const power=speed>0&&speed<30?min(1,speed/7):0;
+      const power=speed>0&&(speed<30||guided&&distance<=4)?min(1,speed/7):0;
       pose.wake+=(power-pose.wake)*(1-Math.exp(-dt*(power>pose.wake?5:1.9)));
     } else pose.wake=0;
     previous=time;

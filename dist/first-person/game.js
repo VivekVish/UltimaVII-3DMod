@@ -3177,6 +3177,7 @@ function frame(now) {
         state.opening=opening;
         state.checkGround=!!state.ship?.carpet&&!state.boarding&&!state.locked&&input.has('Space');
         state.flightOffset=vehicleRoute?routeStep?.offset:undefined;
+        state.sailingBearing=vehicleRoute?routeStep?.sailingBearing:undefined;
         hover=view.render(targeting?{...state,locked:false,targeting:true}:state,elapsed,dt,dialogue,intro?Math.max(.001,elapsed-firstTime):0,input.has('KeyZ'),fight.charge,routeStep?.steps,journal.caveLeg);
         if(entering)engine.fpMusic.ready();
         const mode=view.shoulder?'third':view.thirdPerson?'close':'first';

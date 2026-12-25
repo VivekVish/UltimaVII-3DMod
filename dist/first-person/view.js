@@ -934,7 +934,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       seatShot=portraitCamera(speaker,people.get(speaker.id).model,state,closeUp,seated);
       cut=!!seatShot;
     }
-    const hull=state.ship&&motion?.(state.ship,time,state.flightOffset);
+    const hull=state.ship&&motion?.(state.ship,time,state.flightOffset,state.sailingBearing);
     const seatShift=ferrySeat(state.hero,boat);
     const spiritLights=[];
     workshop.stroke(dt);
