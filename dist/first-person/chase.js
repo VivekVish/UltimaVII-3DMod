@@ -157,6 +157,16 @@ export function cameraCutaway(camera,foot,yaw,chasing,other,height,actor,wasHidd
   return Math.hypot(camera.x-other.x,camera.z-other.z)<(wasHidden?.40:.30);
 }
 
+export function applyCameraCutaway(entry,camera,foot,yaw,chasing,framed){
+  const {model,o}=entry;
+  const height=model.userData.eyeHeight??o.h*.44;
+  entry.cutaway=model.visible&&!framed&&cameraCutaway(
+    camera,foot,yaw,chasing,model.position,height,o,entry.cutaway);
+  // Keep foreground companions out of picking, but let the shoulder
+  // camera fade just the pixels that cover the Avatar or the lens.
+  if(entry.cutaway&&!(chasing&&o.party))model.visible=false;
+}
+
 // Test the segment to the Avatar's torso, not the offset reticle. A party
 // member ahead of the Avatar must remain visible, including in combat.
 export function blocksShoulder(camera,foot,yaw,other,height,wasHidden=false){
@@ -167,8 +177,9 @@ export function blocksShoulder(camera,foot,yaw,other,height,wasHidden=false){
   const dx=other.x-camera.x,dz=other.z-camera.z;
   const t=clamp((x*dx+z*dz)/length,0,1);
   const y=camera.y+(foot.y+1.17-camera.y)*t-other.y;
-  if(y<-.08||y>height+.2)return false;
-  // A little hysteresis keeps a swaying shoulder at the edge from flashing.
+  // The head dips and the shoulders sway with each step. Keep a follower
+  // out of picking until they clear the sightline on either axis.
+  if(y<-.08||y>height+(wasHidden?.32:.2))return false;
   const radius=.45+.25*t+(wasHidden?.12:0);
   return (dx-x*t)**2+(dz-z*t)**2<radius*radius;
 }

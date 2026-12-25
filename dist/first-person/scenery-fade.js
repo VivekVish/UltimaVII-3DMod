@@ -38,7 +38,42 @@ const fragment=`
   }
 `;
 
+// Followers cross the sightline every few steps. Open a soft window over
+// the Avatar's projected silhouette instead of toggling a whole walker
+// when their animated head or shoulder touches the edge of the view.
+const companionTorso={value:new Vector4()};
+const companionMaterials=new WeakMap();
+const companionFragment=`
+  {
+    float depth=-sceneryPosition.z;
+    float fade=1.-smoothstep(.18,.85,depth);
+    float distanceToHero=-sceneryTorso.z;
+    if(depth<distanceToHero+1.){
+      float t=depth/max(.1,distanceToHero);
+      vec2 delta=sceneryPosition.xy-sceneryTorso.xy*t;
+      delta.y=max(0.,abs(delta.y)-.78*t);
+      float radius=length(delta)/max(.45,t);
+      vec3 up=viewMatrix[1].xyz;
+      vec3 offset=sceneryPosition-sceneryTorso.xyz;
+      float inFront=offset.z-up.z*clamp(dot(offset,up),-.96,.86);
+      float cover=smoothstep(.04,.46,inFront)*(1.-smoothstep(.17,.51,radius));
+      fade=max(fade,.78*cover);
+    }
+    // Leave the rest of a companion visible when aiming at loot.
+    if(depth<sceneryTorso.w){
+      float aim=length(sceneryPosition.xy)/max(.5,depth);
+      fade=max(fade,1.-smoothstep(.045,.14,aim));
+    }
+    float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+    if(grain<fade)discard;
+  }
+`;
+
 export function fadeMaterial(material){
+  return prepare(material,prepared,torso,fragment,'-scenery-fade');
+}
+
+function prepare(material,prepared,torso,fragment,key){
   if(!material||!(material.isMeshStandardMaterial||
       material.isMeshBasicMaterial||material.isMeshLambertMaterial))return material;
   if(prepared.has(material))return prepared.get(material);
@@ -60,7 +95,7 @@ export function fadeMaterial(material){
     }
   };
   material.addEventListener('dispose',()=>finish.dispose());
-  finish.customProgramCacheKey=()=>material.customProgramCacheKey()+'-scenery-fade';
+  finish.customProgramCacheKey=()=>material.customProgramCacheKey()+key;
   finish.onBeforeCompile=function(shader,renderer){
     material.onBeforeCompile(shader,renderer);
     shader.uniforms.sceneryTorso=torso;
@@ -71,6 +106,42 @@ export function fadeMaterial(material){
       '#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\n'+fragment);
   };
   return finish;
+}
+
+function companionMaterial(material){
+  const finish=prepare(material,companionMaterials,companionTorso,companionFragment,'-companion-fade');
+  // Mouth lining and worn gear can change without a shader recompile.
+  if(finish!==material){
+    finish.visible=material.visible;
+    finish.opacity=material.opacity;
+    finish.color.copy(material.color);
+  }
+  return finish;
+}
+
+// Gear can be replaced mid-stride and shared with non-party actors.
+// Borrow the cutaway finishes only for this draw, so animation, equipment
+// changes and disposal always see the original materials.
+export function drawCompanions(people,camera,foot,itemDepth,draw){
+  const point=companionTorso.value;
+  // A fully retracted camera only needs clearance at the lens and reticle.
+  if(foot)point.set(foot.x,foot.y+1,foot.z,1).applyMatrix4(camera.matrixWorldInverse);
+  else point.set(0,0,1,0);
+  point.w=itemDepth;
+  const meshes=[],originals=[];
+  function apply(mesh){
+    if(!mesh.isMesh)return;
+    const m=mesh.material;
+    meshes.push(mesh);
+    originals.push(m);
+    mesh.material=Array.isArray(m)?m.map(companionMaterial):companionMaterial(m);
+  }
+  try{
+    for(const {model,o} of people.values())if(o.party)model.traverseVisible(apply);
+    return draw();
+  }finally{
+    for(let i=0;i<meshes.length;i++)meshes[i].material=originals[i];
+  }
 }
 
 export function fadeScenery(group){

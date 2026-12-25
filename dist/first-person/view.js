@@ -44,8 +44,8 @@ import {createBondVoice,bondPortrait} from './bond-voice.js';
 import {westernStudyBox} from './arch-western-study.js';
 import {tableSetting} from './provisions.js';
 import {timeBarrier} from './arch-shrine.js';
-import {createChase,arrivalBearing,cameraCutaway} from './chase.js';
-import {fadeScenery,updateSceneryFade} from './scenery-fade.js';
+import {createChase,arrivalBearing,applyCameraCutaway} from './chase.js';
+import {drawCompanions,fadeScenery,updateSceneryFade} from './scenery-fade.js';
 import {shakeLens} from './earthquake.js';
 import {createAvatar} from './avatar.js';
 import {createArms} from './arms.js';
@@ -361,7 +361,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
   const jewel=createGemVoice(renderer);
   const bonded=createBondVoice(renderer);
   const gates=moongates(scene,compact);
-  let gateAhead=false;
+  let gateAhead=false,itemDepth=0;
   const illuminateCore=ritualLighting(scene);
   const beams=coreBeams(scene);
   const animateSky=skyLife(scene,renderer,compact);
@@ -759,6 +759,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
        (choice?.movable||choice?.shape===177||choice?.shape===788)&&!choice.actor&&preferItem(choice,state,ray.direction.y,near-offset)){
       for(const {o,box} of bodies){
         if(o.party&&ray.intersectBox(box,hit)&&ray.origin.distanceTo(hit)<near){
+          if(behind){itemDepth=near;break;}
           const entry=people.get(o.id);
           if(entry)entry.model.visible=false;
         }
@@ -1327,13 +1328,8 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     workshop.update(camera,state,time,dt,spiritLights);
     beams.update(state,time,spiritLights);
     // Test the actual lens in either camera mode, after dialogue framing.
-    for(const entry of people.values()){
-      const {model,o}=entry;
-      const height=model.userData.eyeHeight??o.h*.44;
-      entry.cutaway=model.visible&&!(focus&&speaker===o)&&pair?.partner!==o&&cameraCutaway(
-        camera.position,foot,yaw,offset,model.position,height,o,entry.cutaway);
-      if(entry.cutaway)model.visible=false;
-    }
+    for(const entry of people.values())applyCameraCutaway(entry,camera.position,foot,yaw,behind,
+      focus&&speaker===entry.o||pair?.partner===entry.o);
     if(shrine||mirror){
       const lead=mirror?aim.set(2215.5,1,1506.22):aim.set(shrine.target.x,1,shrine.target.y);
       for(const {model,o} of people.values())if(model.visible&&screensSpeaker(camera.position,lead,1.24,
@@ -1387,12 +1383,15 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     guide(canAim?routeSteps:null,foot,time);
     crossingLight(canAim&&!state.combat&&state.dungeon&&!state.vision&&!state.wizardEye?leg:null,foot,time);
     gateAhead=false;
+    itemDepth=0;
     const aimed=placement?destination:canAim?pick(state,zoom):null;
     games.aim(placement?null:aimed,ray,state,fixed.objects);
     if(forging.draw(dialogue,time,camera.aspect,reduceMotion.matches,workshop.sound))return null;
     const shake=state.quake&&!reduceMotion.matches&&state.quake.age<state.quake.seconds;
     if(shake)shakeLens(camera,state.quake);
-    draw((stone||bond) ? .46 : portraitDepth,dt,people,state.jump?null:hero?.model);
+    const drawWorld=()=>draw((stone||bond) ? .46 : portraitDepth,dt,people,state.jump?null:hero?.model);
+    if(behind)drawCompanions(people,camera,hero.model.visible?foot:null,itemDepth,drawWorld);
+    else drawWorld();
     if(prepareWorld){
       prepareWorld=false;
       draw.prepare?.(scene);
