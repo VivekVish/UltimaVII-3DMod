@@ -109,13 +109,13 @@ const caveArrival=(caves,from,to)=>distance(from,to)===0||
   abs(from.x-to.x)+abs(from.y-to.y)===1&&caveTerrain(caves,to.x,to.y)==='threshold';
 
 // Use the same corner, turn and door costs as a short walk, but search
-// the explored cave as a whole. A passage can double back on itself well
-// outside the active chunks. Never offer a partial trail across a gap.
-function cavePath(caves,from,to,avoid){
+// the explored cave as a whole for pins. A marked passage can double back
+// well outside the active chunks and needs a complete trail.
+function cavePath(caves,from,to,avoid,advance=false){
   const base={x:from.x,y:from.y,z:from.z};
   const terrain=(x,y)=>caveTerrain(caves,x,y);
   const destination=terrain(to.x,to.y);
-  if(!destination||(!terrain(base.x,base.y)&&!caves.underLeaf(from)))return null;
+  if((!advance&&!destination)||(!terrain(base.x,base.y)&&!caves.underLeaf(from)))return null;
   function floor(x,y,z){
     const tile=terrain(x,y);
     if(!tile||tile==='threshold')return -1;
@@ -139,6 +139,13 @@ function cavePath(caves,from,to,avoid){
     }
     costs.set(k,weight);
     return weight;
+  }
+  // A journal direction only guides the next few steps. Aim along the
+  // lane, stopping at the edge of explored floor until more is charted.
+  if(advance){
+    const toward=(a,b)=>a+max(-10,min(10,b-a));
+    const ahead={x:toward(base.x,to.x),y:toward(base.y,to.y)};
+    return [base,...localPath(base,ahead,floor,cost,avoid,0,12)];
   }
   const range=destination==='threshold'?1:0;
   const path=localPath(base,to,floor,cost,avoid,range,3072,p=>caveArrival(caves,p,to),65536);
@@ -392,13 +399,18 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
     stop();active=true;index=0;progress=Infinity;updated=time;health=s.hp;
     return true;
   }
-  function explore(s,yaw,time){
+  function passagePath(s,plan){
+    return plan.turn?cavePath(caves,s,plan.turn,avoid,true):
+      passage(caves,s,plan.yaw,avoid,plan.sideBudget);
+  }
+  function explore(s,yaw,time,turn){
     if(!caves||!s.dungeon||s.map||s.wizardEye||s.vision||s.ship||s.combat||s.locked||s.jump||s.loot)return false;
     stop();clear();
-    points=passage(caves,s,yaw);
-    if(points.length<2)return false;
-    planned={cave:true,explore:true,from:points[0],to:points.at(-1),revision:s.revision,yaw,
+    const plan={cave:true,explore:true,revision:s.revision,yaw,turn,
       axis:abs(Math.sin(yaw))>abs(Math.cos(yaw))?'x':'y',sideBudget:2};
+    points=passagePath(s,plan);
+    if(!points?.[1])return false;
+    planned={...plan,from:points[0],to:points.at(-1)};
     measure();
     active=true;index=0;progress=Infinity;updated=time;health=s.hp;
     return true;
@@ -438,7 +450,7 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
       if(!last||distance(s,last)||s.z!==last.z)return finish('Route paused');
       // Followers can repeatedly fill the gap as the party steps
       // aside. Never let that turn into a walk down a different hall.
-      if(planned.explore)planned.sideBudget=s[planned.axis]===here[planned.axis]?planned.sideBudget-1:2;
+      if(planned.explore&&!planned.turn)planned.sideBudget=s[planned.axis]===here[planned.axis]?planned.sideBudget-1:2;
       points[++index]=last;
       last=null;segment=[];updated=time;
       // A party of six can occupy dozens of different tiles over a
@@ -454,11 +466,15 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
         return finish('Path blocked · Step around the obstacle');
     }
     if(planned.explore){
+      if(planned.turn&&!distance(s,planned.turn)){
+        stop();
+        return {replan:true};
+      }
       if(index>=7||!points[index+1]){
-        points=passage(caves,s,planned.yaw,avoid,planned.sideBudget);
+        points=passagePath(s,planned);
+        if(!points?.[1])return finish(planned.turn?'Check the passage ahead · J for cave map':'Look along a passage · P to follow');
         index=0;measure();last=null;segment=[];
       }
-      if(!points[index+1])return finish('Look along a passage · P to follow');
     }else if(caveArrival(caves,s,to))return finish(to.instruction??'Arrived · '+to.name,to.turn);
     if(!points[index+1])return finish('Passage changed · Check the cave map');
     // The renderer may run several frames per state sample. Once the
@@ -474,7 +490,7 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
     while(next.blocked){
       if(++retries>8||avoid.has(key(next.x,next.y)))return finish('Path blocked · Check the cave map');
       avoid.add(key(next.x,next.y));
-      const revised=planned.explore?passage(caves,s,planned.yaw,avoid,planned.sideBudget):cavePath(caves,s,to,avoid);
+      const revised=planned.explore?passagePath(s,planned):cavePath(caves,s,to,avoid);
       if(!revised?.[1])return finish('Path blocked · Check the cave map');
       points=revised;index=0;measure();planned.from=points[0];
       last=null;segment=[];updated=time;

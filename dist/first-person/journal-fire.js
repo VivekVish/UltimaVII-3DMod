@@ -276,40 +276,64 @@ const ritualRocks=circle.map(([x,y])=>point('Ritual stone',x,y));
 
 // 06f9 links the open patch at the end of the east tunnel (2520,1736)
 // to the platform chamber (2439,1491). The surface planner cannot cross
-// either tunnel. Give bearings at the turns and keep cave waypoints local.
+// either tunnel. The third field is a local direction for P, never an
+// atlas pin. Leave the crossing itself to the player at each cave mouth.
 function lovePassages({x,y,objects=[]},outbound,pick){
+  const via=(text,x,y)=>[text,undefined,{x,y}];
+  const pause=(text,face)=>[text,undefined,{pause:text,face}];
   const closed=(dx,dy)=>objects.some(o=>o.shape===270&&o.frame===16&&o.x===dx&&o.y===dy);
   if(y<1648){
-    if(Math.abs(y-1499)<=4&&closed(2441,1499))return 'Open the door with E.';
+    const door=Math.abs(y-1499)<=4&&closed(2441,1499);
     if(outbound){
-      if(x<2428)return 'Follow the passage south into the grove.';
-      if(y<1525)return 'Head south to the crossing, then turn west.';
-      return 'Take the west passage, then turn south into the grove.';
+      if(x<2428)return via('Follow the passage south into the grove.',2423,1541);
+      if(y<1525)return via(door&&y<1499?'Open the door with E.':'Head south to the crossing, then turn west.',2439,1527);
+      return via('Take the west passage, then turn south into the grove.',2423,1527);
     }
-    if(y<=1498)return 'Step onto the platform against the north wall.';
-    if(y<1525)return 'Follow the passage north to the platform.';
-    if(y>1531)return 'Head north, then turn east at the junction.';
-    if(x>2442)return 'Head west to the north passage.';
-    return x<2437?'Go east to the first north passage.':'Take the north passage to the platform.';
+    if(y<=1498)return pause('Step onto the platform against the north wall.',0);
+    if(y<1525)return via(door&&y>1499?'Open the door with E.':'Follow the passage north to the platform.',2439,1495);
+    if(y>1531)return via('Head north, then turn east at the junction.',2423,1527);
+    if(x>2442)return via('Head west to the north passage.',2439,1527);
+    if(x<2437)return via('Go east to the first north passage.',2439,1527);
+    return via('Take the north passage to the platform.',2439,1495);
   }
-  if(x<2432)return 'Follow the passage south and turn east to leave the cave.';
-  if(pick&&x>=2492&&y>=1684&&y<=1691){
-    if(!outbound)return 'Keep to the south wall as you head west toward the door.';
-    return x<2519?'Follow the south wall east to the bend.':'Turn south and follow the tunnel to the open ground.';
+  if(x<2432)return ['Follow the passage south and turn east to leave the cave.'];
+  const picks=outbound&&!pick?objects.filter(o=>o.shape===624):[];
+  const nearby=picks.find(o=>Math.hypot(o.x-x,o.y-y)<=5);
+  if(nearby)return pause('Take the pick with R.',Math.atan2(nearby.x-x,y-nearby.y));
+  // The rubble is in a loop around a solid block. From either side
+  // rejoin the lower passage instead of aiming east through the rock.
+  if(y<1684){
+    if(x>=2492&&x<2500)return outbound?
+      via('Go east around the rock, then turn south.',2503,1674):
+      via('Go west around the rock, then turn south.',2487,1674);
+    if(x<2492)return via(outbound?'Go south past the rubble, then turn east.':
+      'Follow the passage south toward the door.',2487,1689);
+    return via(outbound?'Go south to the junction, then turn east.':
+      'Go south to the junction, then turn west.',2503,1689);
   }
   if(!outbound){
-    if(y>=1695&&x<2493&&closed(2489,1699))return 'Open the south door with E.';
-    if(x>=2513&&y>1691)return 'Follow the tunnel north, then turn west.';
-    return x>2491?'Go west, then turn south to leave the cave.':'Go south through the doorway to the clearing.';
+    if(x>=2513&&y>1691)return via('Follow the tunnel north, then turn west.',2520,1689);
+    if(x>2491)return via('Keep to the south wall as you head west toward the door.',2487,1689);
+    return via(y>=1695&&closed(2489,1699)?'Open the south door with E.':
+      'Go south through the doorway to the clearing.',2487,1700);
   }
-  if(!pick){
-    if(objects.some(o=>o.shape===624&&Math.hypot(o.x-x,o.y-y)<=5))return 'Take the pick with R.';
-    if(x>=2514&&y>1691)return 'Look for a pick near the north bend of this tunnel.';
+  if(x<2493&&y>=1692)return via('Go north to the first crossing, then turn east.',2487,1689);
+  // The east pick may already be gone. Only direct the party to the
+  // spare when it is still lying beside the far end of the tunnel.
+  const spare=!pick&&x>=2514&&picks.some(o=>o.x===2518&&o.y===1734)&&
+    !picks.some(o=>o.x>=2512&&o.y>=1684&&o.y<=1691);
+  if(!pick&&!spare){
+    if(x>=2514&&y>1691)return via('Look for a pick near the north bend of this tunnel.',2520,1689);
+    if(x>=2514)return pause('Look for a pick by the east bend.');
+    return via('Look for a pick at the east end of the passage.',2516,1689);
   }
-  if(x<2493&&y>=1692)return 'Go north through the passage, then turn east.';
-  if(x<2515)return pick?'Head east and follow the tunnel south.':'Look for a pick at the east end of the passage.';
-  if(y<1728)return 'Follow the tunnel south to the open ground.';
-  return 'Walk to the south end of the open ground.';
+  if(y<=1691&&x<2519)return via(x<2492?'Turn east here. Follow the south wall to the far bend.':
+    'Follow the south wall east to the bend.',2520,1689);
+  if(spare)return y<1727?via('Follow the tunnel south to the spare pick.',2520,1727):
+    pause('Walk south onto the open ground. Look for the pick on your right.',Math.PI);
+  if(y<1727)return via(y<=1691?'Turn south and follow the tunnel to the open ground.':
+    'Follow the tunnel south to the open ground.',2520,1727);
+  return pause('Walk south across the open ground.',Math.PI);
 }
 
 function loveRoute(f,at){
@@ -326,7 +350,7 @@ function loveRoute(f,at){
   const tunnel=at.dungeon||grove&&y<1536||!grove&&(x>=2512&&y<1740||x>=2480&&y<1700);
   if(tunnel){
     const outbound=harvest&&(f.bucket||f.heart)&&(!grove||f.pick);
-    return [lovePassages(at,outbound,f.pick)];
+    return lovePassages(at,outbound,f.pick);
   }
   if(grove){
     if(f.explained&&loose(203,10))return ['Take the new heart with R.'];
@@ -419,9 +443,10 @@ export function fireArrival(quest,step,at){
   // trial they are actually in takes precedence over the surface marker.
   const islandCaves=at.dungeon&&x>=2400&&x<2528&&y>=1664&&y<1744;
   if(!f.love&&(place==='Test of Love'||islandCaves)){
-    const [text,target]=loveRoute(f,at);
+    const [text,target,turn]=loveRoute(f,at);
     local(text);
     if(target)step.point=target;
+    if(turn&&at.dungeon)step.caveTurn=turn;
     return;
   }
   if(!f.courage&&place==='Test of Courage'){

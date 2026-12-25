@@ -512,12 +512,18 @@ async function followRoute(findGround=false,speakTo=null,resumeFast=false){
   const dest=findGround===true?null:destination()??(state.dungeon?journal.caveLeg:null);
   if(state.map)return notice('Return to the surface to follow a route.');
   if(state.dungeon&&!dest&&!state.combat&&!state.ship){
+    const turn=journal.caveTurn;
     const sprint=['ShiftLeft','ShiftRight'].find(code=>input.has(code));
     release();
-    if(!walker.explore(state,view.yaw,elapsed))return notice('No clear passage ahead · J for cave map');
+    if(turn?.pause){
+      if(turn.face!=null)pointCamera(turn.face,0,{range:0});
+      return notice(turn.pause);
+    }
+    if(!walker.explore(state,view.yaw,elapsed,turn))return notice('No clear passage ahead · J for cave map');
     if(sprint)input.add(sprint);
+    if(resumeFast)travel.start(state);
     manualLook=0;
-    showTravel('Following passage · P to stop');
+    showTravel(turn?'Following quest · P to stop':'Following passage · P to stop');
     return;
   }
   if(!dest&&!findGround&&!state.ship&&!state.combat&&journal.shrine&&atSpirituality(state)){
