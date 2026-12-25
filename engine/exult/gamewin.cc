@@ -1800,6 +1800,36 @@ Gump* Game_window::get_dragging_gump() {
 	return dragging ? dragging->gump : nullptr;
 }
 
+#ifdef U7_FIRST_PERSON
+// find_blocking checks at the Avatar's feet. On a one-lift step it
+// finds the support (e.g. a dropped pick) instead of the companion on
+// top. Never swap across lifts: the Avatar might not fit under the roof.
+static bool clear_raised_follower(Actor* avatar, int dir) {
+	auto tile = avatar->get_tile().get_neighbor(dir);
+	++tile.tz;
+	auto* ally = Party_manager::member_at(avatar, tile);
+	if (!ally || ally->get_tile() != tile || ally->get_party_id() < 0
+		|| ally->get_schedule_type() != Schedule::follow_avatar || !ally->can_act()
+		|| ally->in_usecode_control() || ally->get_flag(Obj_flags::charmed)
+		|| ally->is_moving() || ally->get_action()
+		|| (ally->get_framenum() & 15) > Actor::ready_frame) {
+		return false;
+	}
+	// Prefer a side exit. In a one-tile passage the only clear square
+	// may be straight ahead. Take one ordinary step without cutting corners.
+	extern bool u7_fp_avoid_field(Actor*, const Tile_coord&);
+	for (int turn : {2, 6, 1, 7, 0}) {
+		const int side = (dir + turn) % 8;
+		if (side % 2) continue;
+		auto to = tile.get_neighbor(side);
+		if (ally->is_blocked(to) || abs(to.tz - tile.tz) > 1
+			|| u7_fp_avoid_field(ally, to)) continue;
+		return ally->step(to, ally->get_dir_framenum(side, Actor::standing));
+	}
+	return false;
+}
+#endif
+
 /*
  *  Alternative start actor function
  *  Placed in an alternative function to prevent breaking barges
@@ -1857,6 +1887,14 @@ void Game_window::start_actor_alt(
 									 ? nullptr
 									 : main_actor->find_blocking(
 											   start.get_neighbor(dir), dir);
+#ifdef U7_FIRST_PERSON
+		if (steer && !main_actor->is_moving() && (!block || !block->as_actor())
+			&& !in_combat() && !is_online() && main_actor_can_act()
+			&& clear_raised_follower(main_actor, dir)) {
+			// A step can trigger a script. Recheck the walk next tick.
+			return;
+		}
+#endif
 		// We already know the blocking object isn't the avatar, so don't
 		// double check it here.
 		if (!block || !block->move_aside(main_actor, dir)) {
