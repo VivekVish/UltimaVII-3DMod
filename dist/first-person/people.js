@@ -717,20 +717,19 @@ function reptile(rig,{shape:s,remains}) {
   }};
 }
 
-function crawler(rig,{shape:s}) {
-  const {bone,path,oval} = rig;
-  const scorpion=s===706, color=scorpion ? 0x70422e : ink;
+function scorpion(rig,obj) {
+  const {bone,bind,path,oval} = rig;
+  const color=0x70422e;
   const root=bone(null,0,285,0);
-  oval(color,0,302,-219,249,207,scorpion ? 356 : 290);
+  oval(color,0,302,-219,249,207,356);
   oval(color,0,266,106,163,146,218);
   const legs=[];
   for (const k of sides) {
+    bind(root);
     for (let i=0;i<3;i++) oval(0xdf4f14,k*(34+28*i),310,299-i*i*6,15,19,24,6);
     path(color,[[k*57,211,243,53],[k*88,168,388,42],[k*43,118,398,2]]);
-    if (scorpion) {
-      path(color,[[k*86,211,116,66],[k*276,274,291,45],[k*261,288,469,91],[k*193,260,627,9]]);
-      path(color,[[k*248,251,463,57],[k*261,260,627,9]]);
-    }
+    path(color,[[k*86,211,116,66],[k*276,274,291,45],[k*261,288,469,91],[k*193,260,627,9]]);
+    path(color,[[k*248,251,463,57],[k*261,260,627,9]]);
     for (let i=0;i<4;i++) {
       const z=193-i*124;
       const leg=bone(root,k*132,265,z);
@@ -739,9 +738,23 @@ function crawler(rig,{shape:s}) {
       legs.push({k,i,leg});
     }
   }
-  if (scorpion) path(color,[[0,297,-323,116],[0,496,-623,107],[0,759,-433,82],[0,741,-99,67],[0,584,22,2]],9);
-  return {scale:[1,1,1],eyeHeight:.31,animate(t,walking) {
-    for (const {k,i,leg} of legs) leg.rotation.y=(walking ? .29 : .03)*sin(t*(walking ? 13 : 2)+i*3)*k;
+  const tail=bone(root,0,297,-323);
+  path(color,[[0,297,-323,116],[0,496,-623,107],[0,759,-433,82],[0,741,-99,67],[0,584,22,2]],9);
+  // The live animal occupies four tiles across. Static, searchable
+  // remains have their own smaller footprint and baked resting pose.
+  let down=0,last;
+  return {scale:obj.remains?[1,1,1]:[2.65,1.55,2.35],eyeHeight:.48,animate(t,walking,speaking,frame,framed,context) {
+    const actor=context?.actor??obj;
+    const fallen=!obj.remains&&(actor.hp<=0||actor.asleep)?1:0;
+    down=last==null?fallen:THREE.MathUtils.damp(down,fallen,10,Math.max(0,t-last));
+    last=t;
+    root.scale.y=1-.52*down;
+    root.position.y=.285*root.scale.y-.04*down;
+    tail.rotation.z=1.52*down;
+    for (const {k,i,leg} of legs) {
+      leg.rotation.y=(1-down)*(walking ? .29 : .03)*sin(t*(walking ? 13 : 2)+i*3)*k;
+      leg.rotation.z=.42*k*down;
+    }
   }};
 }
 
@@ -807,7 +820,7 @@ function spirit(rig,{shape:s}) {
 function makePose(rig,obj) {
   if (quadrupeds.has(obj.shape)) return quadruped(rig,obj);
   if ([505,525,530,844].includes(obj.shape)) return reptile(rig,obj);
-  if (obj.shape===706) return crawler(rig,obj);
+  if (obj.shape===706) return scorpion(rig,obj);
   if ([491,493,499,509,511,517,524,536,661].includes(obj.shape)) return spirit(rig,obj);
   return human(rig,obj);
 }

@@ -38,7 +38,7 @@ export function approachStep(s,id,step,footing){
 }
 
 export function attackTarget(o,forcedId){
-  if(!o||o.party||o.body||o.actor&&o.hp<=0)return 0;
+  if(!o||o.party||o.body||o.actor&&o.hp<=0&&!(o.hostile&&o.downed))return 0;
   return o.hostile||o.id===forcedId?o.id:0;
 }
 
@@ -56,6 +56,9 @@ export function pickOpponent(s,yaw,preferred,clear,lockedId=0,skipId=0){
   for(const o of s.objects){
     if(!o.actor||!o.hostile||!attackTarget(o)||o.z>=s.skipLift||Math.abs(o.z-s.z)>5)continue;
     if(o.id===skipId||lockedId&&o.id!==lockedId)continue;
+    // Allow a direct challenge or an existing lock on a knockout. Never
+    // divert a target switch or a search for an attacker to the floor.
+    if(o.downed&&o.id!==preferred&&o.id!==lockedId)continue;
     const dx=o.x-(o.w-1)/2-s.x,dy=o.y-(o.d-1)/2-s.y;
     const range=Math.hypot(dx,dy);
     if(range>(lockedId?16:12)||range<.1)continue;

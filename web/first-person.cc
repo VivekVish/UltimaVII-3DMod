@@ -19,6 +19,7 @@
 #include "gamemap.h"
 #include "gamewin.h"
 #include "Gump_manager.h"
+#include "monsters.h"
 #include "monstinf.h"
 #include "mouse.h"
 #include "npcdollinf.h"
@@ -412,6 +413,20 @@ bool enemy(Actor* actor, Actor* avatar) {
         (victim == avatar || (victim->as_actor() && victim->as_actor()->is_in_party()));
 }
 
+// Ordinary monsters can stay alive and solid below zero HP for minutes.
+// Only a settled knockout qualifies, never a sleep spell, a death frame,
+// a companion or a scripted surrender.
+bool downed_monster(Actor* actor) {
+    if (!actor->is_monster() || actor->get_npc_num() >= 0 || actor->is_in_party()
+        || !actor->is_knocked_out() || actor->is_dead() || actor->is_dying()
+        || !actor->get_flag(Obj_flags::asleep) || (actor->get_framenum() & 15) != Actor::sleep_frame
+        || actor->get_flag(Obj_flags::tournament) || actor->in_usecode_control()) return false;
+    const auto& info = actor->get_info();
+    const int frame = actor->get_framenum();
+    return info.is_solid() && info.get_3d_height() > 1 && info.get_3d_height() <= 3
+        && info.get_3d_xtiles(frame) > 1 && info.get_3d_ytiles(frame) > 1;
+}
+
 bool can_fight(Game_window* window) {
     return !classic && !eye.active && !u7_fp_jumping() && !Combat::is_paused()
         && !window->get_moving_barge() && !window->main_actor_dont_move()
@@ -734,12 +749,14 @@ void append_object(Game_object* obj, int x, int y, bool aboard, bool bulk = fals
         const bool listening_wisp = actor->get_shapenum() == 534
                 && (actor->get_schedule_type() == Schedule::shy || actor->get_schedule_type() == Schedule::talk);
         field("hostile", hostile && !listening_wisp);
+        const bool downed = hostile && hp <= 0 && downed_monster(actor);
+        if (downed) field("downed", 1);
         // Smoke (0301) sets the giant bees to flee without changing
         // alignment. Expose the live mode, including after save/load.
         if (hostile && actor->get_attack_mode() == Actor::flee) field("fleeing", 1);
         // Actor boxes can already be moving toward the next tile. Use the
         // same occupied-tile check as contact for the close-range prompt.
-        if (hostile && !classic && Game_window::get_instance()->in_combat() && hp > 0) {
+        if (hostile && !classic && Game_window::get_instance()->in_combat() && (hp > 0 || downed)) {
             const int distance = avatar->distance(actor);
             if (distance <= 5) {
                 int shape;
@@ -1072,6 +1089,34 @@ bool u7_fp_lost_trail(Actor* creature, Actor* target, bool pursuit) {
     const int hearing = (combat_level ? 5 : 4) + (pursuit ? 3 : 0);
     const int sight = (combat_level ? 13 : 10) + (pursuit ? 5 : 0);
     return range > hearing && (range > sight || !Fast_pathfinder_client::is_straight_path(creature, target));
+}
+
+// Retry an otherwise blocked party step at the height of a prone body.
+// Leave the cache intact so waking, changing maps and switching to the
+// overhead game never require rebuilding the monster's collision volume.
+bool u7_fp_step_over(Actor* walker, Map_chunk* chunk, Tile_coord& to, int height) {
+    if (classic || !ready || to.tz > 1 || !chunk->get_terrain()) return false;
+    const auto* cache = chunk->get_cache();
+    const int x = to.tx % c_tiles_per_chunk, y = to.ty % c_tiles_per_chunk;
+    // Rule out walls, low ceilings and overlapping actors before looking
+    // for a monster. Even the tallest eligible creature ends at lift 3.
+    if (cache->blocking_count(x, y, 1) != 1 || (height >= 3 && cache->is_tile_occupied(x, y, 3))
+        || cache->field_at(Tile_coord(to.tx, to.ty, 0))) return false;
+    const auto flat = chunk->get_flat(x, y);
+    if (flat.is_invalid() || flat.get_info().is_water() || flat.get_info().is_solid()
+        || flat.get_info().is_poisonous()) return false;
+    // An anchor can be in the next chunk. Check the whole footprint,
+    // including the tiles north and west of the monster's anchor.
+    for (auto* m = Monster_actor::get_first_in_world(); m; m = m->get_next_in_world()) {
+        if (!m->get_flag(Obj_flags::asleep) || !m->get_chunk() || m->get_lift() != 0 || m->get_map() != walker->get_map()
+            || !m->blocks(to) || !downed_monster(m)) continue;
+        const int top = m->get_info().get_3d_height();
+        for (int z = 1; z <= height; ++z)
+            if (cache->blocking_count(x, y, z) != (z < top ? 1 : 0)) return false;
+        to.tz = 1;
+        return true;
+    }
+    return false;
 }
 
 bool u7_fp_avoid_field(Actor* follower, const Tile_coord& to) {

@@ -213,6 +213,10 @@ function targetBox(o,objects) {
     pos.add(new T.Vector3(0,1.06,0)),new T.Vector3(.66,.68,.66));
   if(o.actor&&o.shape===494)return new T.Box3().setFromCenterAndSize(
     pos.add(new T.Vector3(0,.87,0)),new T.Vector3(1.42,.96,1.42));
+  if(o.actor&&o.shape===706){
+    const height=o.hp<=0||o.asleep ? .48 : 1.28;
+    return new T.Box3().setFromCenterAndSize(pos.add(new T.Vector3(0,height/2,0)),new T.Vector3(1.86,height,1.86));
+  }
   // The ethereal creature occupies five tiles. Aim through the shoulders
   // and torso, leaving the tiles swept by its claws and tail unobstructed.
   if(o.actor&&o.shape===230)return new T.Box3().setFromCenterAndSize(
@@ -695,7 +699,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     const target=people.get(o.id)?.model;
     if(!target?.visible)return false;
     candidate.copy(target.position);
-    candidate.y+=Math.min(1.45,o.h*.32);
+    candidate.y+=o.downed?.24:Math.min(1.45,o.h*.32);
     return !occluded(state,eye,candidate,.05);
   }
   function pick(state,zoom) {
@@ -717,7 +721,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     const start=fixedView?ray.direction.dot(candidate.subVectors(eye,ray.origin))-.04:offset-.85;
     // Exult can clear hostility before it replaces a fallen actor with
     // a body. Neither a strike nor a conversation is valid in that gap.
-    const fallen=o=>!state.targeting&&o.actor&&!o.party&&o.hp<=0&&(state.combat||o.hostile||o.npc<0);
+    const fallen=o=>!state.targeting&&o.actor&&!o.party&&o.hp<=0&&!o.downed&&(state.combat||o.hostile||o.npc<0);
     let near=limit+offset,choice=null,beside=null;
     for(const list of [solids,bodies])for(const {box,o,active,footpad} of list) {
       if(state.ship&&o.id===state.ship.captain.id)continue;
@@ -775,7 +779,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       if(o.door&&doors.moving(o))continue;
       if(state.ship&&o.id===state.ship.captain.id)continue;
       if(o.actor&&people.get(o.id)?.cutaway)continue;
-      if(state.combat&&!o.hostile||fallen(o))continue;
+      if(state.combat&&!o.hostile||fallen(o)||o.downed&&!state.targeting)continue;
       if(!active||!(o.actor||o.movable||o.door||o.container||o.body||o.sign)||o.z>=state.skipLift)continue;
       const range=box.distanceToPoint(ray.origin);
       if(range>near||range<.1||!fixedView&&range<start)continue;

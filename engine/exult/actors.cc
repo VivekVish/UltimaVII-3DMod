@@ -841,6 +841,13 @@ bool Actor::is_blocked(
 				ztiles, t.tz, t.tx % c_tiles_per_chunk,
 				t.ty % c_tiles_per_chunk, new_lift,
 				move_flags | get_type_flags());
+#ifdef U7_FIRST_PERSON
+		extern bool u7_fp_step_over(Actor*, Map_chunk*, Tile_coord&, int);
+		if (blocked && is_in_party() && (get_type_flags() & MOVE_WALK)
+			&& u7_fp_step_over(this, nlist, t, ztiles)) {
+			return false;
+		}
+#endif
 		t.tz = new_lift;
 		return blocked;
 	}

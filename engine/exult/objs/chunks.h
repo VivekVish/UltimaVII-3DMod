@@ -154,12 +154,16 @@ public:
 	bool field_at(const Tile_coord& tile) const;
 #endif
 
-	// Is there something on this tile?
-	inline bool is_tile_occupied(int tx, int ty, int tz) {
+	// Two bits per lift. Counts saturate at three.
+	inline int blocking_count(int tx, int ty, int tz) const {
 		const auto* b8 = static_cast<unsigned>(tz / 8) < blocked.size()
 								 ? blocked[tz / 8].get()
 								 : nullptr;
-		return b8 && (b8[ty * c_tiles_per_chunk + tx] & (3 << (2 * (tz % 8))));
+		return b8 ? (b8[ty * c_tiles_per_chunk + tx] >> (2 * (tz % 8))) & 3 : 0;
+	}
+
+	inline bool is_tile_occupied(int tx, int ty, int tz) const {
+		return blocking_count(tx, ty, tz) != 0;
 	}
 };
 
