@@ -230,7 +230,15 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
         row.append(el('em','',item.state));
         if(item.record.complete)row.classList.add('complete');
       }
-      row.onclick=()=>{paper(false);select(item,true);};
+      row.onclick=event=>{
+        if(tab===0&&event.detail>1&&picks[tab]===item.id)return;
+        paper(false);select(item,true);
+      };
+      if(tab===0&&!item.record.complete&&activeStep(item.record)&&history.track!==item.id){
+        row.title='Double-click to track this quest';
+        // The first click selects the quest and creates its Track quest button.
+        row.ondblclick=()=>find('[data-cmd=track]').click();
+      }
       rows.append(row);
     }
     if(!entries.length)rows.append(el('p','journal-empty',query?'No matches in '+names[tab].toLowerCase()+'.':hints[tab]));
