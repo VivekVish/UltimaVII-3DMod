@@ -253,12 +253,16 @@ export function createChronicle(engine,clean){
     get speaking(){return active?speaking:undefined;},
     nextTopic(answers,omitted){
       const topic=text=>clean(text).toLowerCase();
-      const topics=answers.map(topic);
-      if(!active||!topics.includes('bye')||topics.some(t=>/^(yes$|no$|[ab]:)/.test(t)))return -1;
+      const topics=answers.map((text,i)=>i===omitted?'':topic(text));
+      const bye=topics.indexOf('bye');
+      if(!active||bye<0||topics.some(t=>/^(yes$|no$|[ab]:)/.test(t)))return -1;
       // Use accepted replies in this exchange. Asking about a subject can
       // reorder the list, add new topics or leave the same one at the top.
       const asked=new Set(active.lines.filter(line=>line.reply).map(line=>topic(line.text)));
-      return topics.findIndex((t,i)=>i!==omitted&&t&&!manualReply.test(t)&&!asked.has(t));
+      const next=topics.findIndex(t=>t&&!manualReply.test(t)&&!asked.has(t));
+      if(next>=0)return next;
+      // Actions like buying or joining still count, even though Space skips them.
+      return topics.every(t=>!t||t==='bye'||asked.has(t))?bye:-1;
     },
     decisionPrompt:(face,answers,tail)=>decisionPrompt(active?.lines,face,answers,tail),
     spellQuote:(face,answers)=>spellQuote(active?.lines,face,answers),

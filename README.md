@@ -22,7 +22,7 @@ For a desktop shortcut, right-click the executable and select **Show more option
 | --- | --- |
 | Move, look, sprint, jump | WASD, mouse, Shift, Space |
 | Interact or talk | E |
-| Advance dialogue or ask the next unasked topic | Space. Waits at decisions and skips **Bye** |
+| Advance dialogue or ask about the next topic | Space waits at decisions and selects **Bye** once you’ve tried every other visible reply in this conversation |
 | Choose a reply or revisit a topic | Click, press its shortcut, or use the arrows and Enter |
 | Switch first and third person | V |
 | Inventory, spellbook | I, B |
