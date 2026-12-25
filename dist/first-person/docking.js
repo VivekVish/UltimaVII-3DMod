@@ -8,25 +8,33 @@ const same=(p,q)=>p.x===q.x&&p.y===q.y;
 const at=(p,q)=>same(p,q)&&p.dir===q.dir;
 const tile=(p,dx,dy,n)=>({x:p.x+dx*n,y:p.y+dy*n});
 const water=n=>n!==0xffff&&!!(n&0x8000);
+const reach=22;
+function cell(scene,x,y){
+  const r=scene.radius;
+  if(abs(x-scene.x)>r||abs(y-scene.y)>r)return 0xffff;
+  return scene.cells[(y-scene.y+r)*(2*r+1)+x-scene.x+r];
+}
+const dry=(scene,x,y)=>!(cell(scene,x,y)&0x8000);
 
 // Four-tile timber and stone pier sections sit one lift above the sea.
 // The same floors also occur in houses, so require water underneath.
 function pier(scene,o){
   if((o.shape!==367&&o.shape!==1014)||o.z!==1||o.h!==1||o.w!==4||o.d!==4)return false;
-  const r=scene.radius;
   for(const x of [o.x,o.x-3])for(const y of [o.y,o.y-3]){
-    if(abs(x-scene.x)>r||abs(y-scene.y)>r)continue;
-    if(water(scene.cells[(y-scene.y+r)*(2*r+1)+x-scene.x+r]))return true;
+    if(water(cell(scene,x,y)))return true;
   }
   return false;
 }
 function close(ship,o){
-  return max(ship.x-ship.w+1-o.x,o.x-3-ship.x,ship.y-ship.d+1-o.y,o.y-3-ship.y)<=22;
+  return max(ship.x-ship.w+1-o.x,o.x-3-ship.x,ship.y-ship.d+1-o.y,o.y-3-ship.y)<=reach;
 }
-export function nearPier(state,scene){
+function canDock(state,scene){
   const h=state.ship;
   return !!(h&&!h.carpet&&!state.boarding&&!state.map&&!state.combat&&scene?.cells&&
-    min(h.w,h.d)===6&&max(h.w,h.d)===22&&scene.objects.some(o=>pier(scene,o)&&close(h,o)));
+    min(h.w,h.d)===6&&max(h.w,h.d)===22);
+}
+export function nearPier(state,scene){
+  return canDock(state,scene)&&scene.objects.some(o=>pier(scene,o)&&close(state.ship,o));
 }
 
 // Sum the local survey once so each turn, hull and plank clearance
@@ -34,7 +42,8 @@ export function nearPier(state,scene){
 function clearance(state,scene){
   const r=scene.radius,size=2*r+1,stride=size+1;
   const left=scene.x-r,top=scene.y-r;
-  const blocked=Uint8Array.from(scene.cells,n=>water(n)?0:1);
+  const blocked=new Uint8Array(scene.cells.length);
+  for(let i=0;i<blocked.length;i++)if(!water(scene.cells[i]))blocked[i]=1;
   function mark(o){
     if(!o.solid||o.aboard||o.id===state.ship.id||o.z>=4||o.z+o.h<=0)return;
     const x=o.x-left,y=o.y-top,l=max(0,x-o.w+1),end=min(size,x+1);
@@ -59,45 +68,68 @@ function clearance(state,scene){
   };
 }
 
-// A folded panel is centred on each side of the 6 by 22 hull. Its
-// three-tile extension must end exactly one step short of the pier.
-function berthAt(p,dx,dy,clear,footing){
-  const hinge={x:p.x+(dx===1?-7:dx===-1?4:0),y:p.y+(dy===1?-7:dy===-1?4:0)};
-  const plank=tile(hinge,dx,dy,dx+dy>0?3:1);
-  if(!clear(plank.x,plank.y,dx?3:4,dy?3:4))return;
-  // A post or parapet may occupy one edge. Choose a clear central lane
-  // with room to step off the end, checking the engine's actual lifts.
-  for(const lane of [2,1]){
-    const rail={x:hinge.x-lane*abs(dy),y:hinge.y-lane*abs(dx)};
-    const landing=tile(rail,dx,dy,6);
-    if(![4,5,6].every(n=>footing(rail.x+n*dx,rail.y+n*dy,1)===2))continue;
-    const x=p.x+(dx===1?-10:dx===-1?6:-2),y=p.y+(dy===1?-10:dy===-1?6:-2);
-    return {x,y,dx,dy,hinge,plank,rail,landing};
+// The plank is at lift one. Step up to a pier or down to dry ground,
+// then walk far enough beyond the edge for the party to follow.
+function walkable(scene,footing,rail,dx,dy,shore){
+  let lift=1;
+  for(let n=4;n<=6;n++){
+    const x=rail.x+n*dx,y=rail.y+n*dy;
+    if(shore&&!dry(scene,x,y))return false;
+    lift=footing(x,y,lift);
+    if(lift!==(shore?0:2))return false;
   }
+  return true;
 }
 
 export function planDock(state,scene,footing){
-  if(!nearPier(state,scene))return null;
-  const clear=clearance(state,scene),start=center(state.ship);
+  if(!canDock(state,scene))return null;
+  const h=state.ship,start=center(h);
+  let clear;
   const fits=(x,y,dir)=>dir%2?clear(x+11,y+3,22,6):clear(x+3,y+11,6,22);
   // Opposite headings have identical clearance and panel locations.
   const key=(x,y,dir)=>(x+4096*y)*2+(dir&1);
   const goals=new Map();
+  // Work back from the first step off the plank to the folded panel
+  // on the rail, then to the centre of the 6 by 22 hull.
+  function offer(edge,dx,dy,lane,shore){
+    const rail=tile(edge,dx,dy,-4);
+    const hinge={x:rail.x+lane*abs(dy),y:rail.y+lane*abs(dx)};
+    const x=hinge.x-(dx===1?3:dx===-1?-2:2),y=hinge.y-(dy===1?3:dy===-1?-2:2);
+    const k=key(x,y,abs(dy));
+    if(goals.has(k))return;
+    const plank=tile(hinge,dx,dy,dx+dy>0?3:1);
+    clear??=clearance(state,scene);
+    if(!clear(plank.x,plank.y,dx?3:4,dy?3:4)||!fits(x,y,abs(dy))||
+       !walkable(scene,footing,rail,dx,dy,shore))return;
+    goals.set(k,{x,y,dx,dy,hinge,plank,rail,landing:tile(edge,dx,dy,2),shore});
+  }
   for(const p of scene.objects){
-    if(!pier(scene,p)||!close(state.ship,p))continue;
-    for(const [dx,dy] of directions){
-      const b=berthAt(p,dx,dy,clear,footing);
-      if(b&&fits(b.x,b.y,abs(dy)))goals.set(key(b.x,b.y,abs(dy)),b);
+    if(!pier(scene,p)||!close(h,p))continue;
+    for(const [dx,dy] of directions)for(const lane of [2,1]){
+      const x=p.x-(dx===1?3:dx===-1?0:lane),y=p.y-(dy===1?3:dy===-1?0:lane);
+      offer({x,y},dx,dy,lane,false);
     }
   }
+  const piers=goals.size,edges=[];
+  for(let y=h.y-h.d+1-reach;y<=h.y+reach;y++)for(let x=h.x-h.w+1-reach;x<=h.x+reach;x++){
+    if(!dry(scene,x,y))continue;
+    for(const [dx,dy] of directions)if(water(cell(scene,x-dx,y-dy)))edges.push({x,y,dx,dy});
+  }
+  // Prefer the middle of the plank. On a jagged coast only one of
+  // its outer lanes may line up with a clear strip of beach.
+  for(const lane of [2,1,3,0])for(const p of edges)offer(p,p.dx,p.dy,lane,true);
   if(!goals.size)return null;
+  // Keep the closest beach as a fallback if the pier is unreachable.
   const queue=[{...start,depth:0}],seen=new Set([key(start.x,start.y,start.dir)]);
+  let fallback=null;
   for(let i=0;i<queue.length;i++){
     const p=queue[i],berth=goals.get(key(p.x,p.y,p.dir));
-    if(berth){
+    if(berth&&(!fallback||!berth.shore)){
       const path=[];
       for(let q=p;q.prev;q=q.prev)path.push(q);
-      return {path:path.reverse(),berth};
+      const plan={path:path.reverse(),berth};
+      if(!piers||!berth.shore)return plan;
+      fallback=plan;
     }
     if(p.depth>=36)continue;
     function visit(dx,dy,dir){
@@ -113,7 +145,20 @@ export function planDock(state,scene,footing){
     if(fits(p.x,p.y,p.dir+1))for(const dir of [(p.dir+1)%4,(p.dir+3)%4])
       visit(...directions[dir],dir);
   }
-  return null;
+  return fallback;
+}
+
+// The HUD runs every frame. Only repeat the search after a helm step
+// or a new scenery survey. Pressing L always plans with live actors.
+const hints=new WeakMap();
+export function landingHint(state,scene,footing){
+  if(!canDock(state,scene))return '';
+  const ship=state.ship,previous=hints.get(scene);
+  if(previous&&at(previous,ship))return previous.label;
+  const berth=planDock(state,scene,footing)?.berth;
+  const label=berth?(berth.shore?'Shore nearby':'Pier nearby'):'';
+  hints.set(scene,{x:ship.x,y:ship.y,dir:ship.dir,label});
+  return label;
 }
 
 // Continue the same cancellable route after the sail script gives the
@@ -124,7 +169,7 @@ export function dockingRoute(start,scene,time,footing,use){
   const {path,berth:b}=plan,{dx,dy}=b;
   const inboard=tile(b.rail,dx,dy,-1);
   const stop=message=>({message});
-  const blocked=()=>stop('Docking blocked · Check the pier and try again');
+  const blocked=()=>stop('Docking blocked · Check the landing and try again');
   const hold={dx:0,dy:0,slow:true};
   let stage='steer',step=0,lastMove=time,previous=start,position=center(start.ship);
   let braking=!!start.ship.blocked,nextStep,recheck=0;
@@ -140,7 +185,7 @@ export function dockingRoute(start,scene,time,footing,use){
     previous=state;
     if(stage==='steer'){
       if(!h)return stop('Docking interrupted');
-      // The player may still be pushing against the pier. Give the
+      // The player may still be pushing against land. Give the
       // released helm a tick to clear that previous failed step.
       if(braking&&h.blocked&&now-time<.5)return hold;
       braking=false;
@@ -160,7 +205,7 @@ export function dockingRoute(start,scene,time,footing,use){
       if(!world.ship||!at(center(world.ship),current))return {...hold,survey:true};
       if(!world.objects.some(o=>o.aboard&&o.shape===781&&same(o,b.hinge))||
          !clearance(state,world)(b.plank.x,b.plank.y,dx?3:4,dy?3:4)||
-         ![4,5,6].every(n=>footing(b.rail.x+n*dx,b.rail.y+n*dy,1)===2)||
+         !walkable(world,footing,b.rail,dx,dy,b.shore)||
          !use(h.sail))return blocked();
       stage='furl';
       lastMove=now;
@@ -195,7 +240,7 @@ export function dockingRoute(start,scene,time,footing,use){
       // aside if the party fills the only open aisle.
       const search=throughParty=>localPath(state,end,(x,y,z)=>{
         const lift=footing(x,y,z);
-        if(lift===1||lift===2)return lift;
+        if(lift===1||lift===2||stage==='cross'&&b.shore&&lift===0&&dry(world,x,y))return lift;
         return throughParty&&state.objects?.some(o=>o.party&&o.x===x&&o.y===y&&o.z===z)?z:-1;
       },()=>10,new Set(),0,22,null,500);
       let route=search(false);
@@ -210,6 +255,6 @@ export function dockingRoute(start,scene,time,footing,use){
     return nextStep;
   }
   return {docking:true,update,get furling(){return stage==='furl';},
-    get label(){return {steer:'Approaching pier',furl:'Furling sails',deck:'Walking to gangplank',
+    get label(){return {steer:b.shore?'Approaching shore':'Approaching pier',furl:'Furling sails',deck:'Walking to gangplank',
       lower:'Lowering gangplank',cross:'Going ashore'}[stage];}};
 }

@@ -54,7 +54,7 @@ import {weatherCycle} from './weather-cycle.js';
 import {travelHeading} from './travel.js';
 import {travelTime} from './travel-time.js';
 import {shipRoute} from './ship-route.js';
-import {nearPier,dockingRoute} from './docking.js';
+import {nearPier,landingHint,dockingRoute} from './docking.js';
 import {createAutoEat} from './auto-eat.js';
 import {carpetRoute,carpetWarning,landingStatus,clearGround} from './carpet-route.js';
 import {boardingTile} from './carpet-marker.js';
@@ -485,9 +485,10 @@ function disembark(){
   // A cruising ship may have taken one more step since the last frame.
   const live=stateFromEngine(0);
   lastRead=0;
-  if(!nearPier(live,lastScene))return notice('Move closer to a pier to disembark');
   vehicleRoute=dockingRoute(live,lastScene,elapsed,engine._u7_fp_footing,engine._u7_fp_use);
-  if(!vehicleRoute)return notice('No clear berth · Try another side of the pier');
+  if(!vehicleRoute)return notice(nearPier(live,lastScene)?'No clear berth · Try another side of the pier':
+    'No clear landing · Move closer to shore or try farther along the coast');
+  notice('');
   manualLook=0;
   showTravel(vehicleRoute.label);
 }
@@ -2182,7 +2183,8 @@ function control(dt) {
           }
         }
       }
-      if(next?.arrived&&nearPier(state,lastScene))notice('Pier nearby · L to disembark');
+      const landing=next?.arrived&&landingHint(state,lastScene,engine._u7_fp_footing);
+      if(landing)notice(landing+' · L to disembark');
       else if(next?.message&&next.message!==journal.caveLeg?.instruction)
         notice(next.threat?dangerWarning(next.threat,state,view.yaw):next.message,doorId);
       return;
@@ -2366,7 +2368,7 @@ function hud() {
   if(!targeting&&!placing&&!state.combat&&hover)
     hover=bakeryTarget(hover,lastScene.objects);
   const ground=state.checkGround?landingStatus(state.ship):'';
-  const pier=nearPier(state,lastScene);
+  const landing=!vehicleRoute?.docking&&landingHint(state,lastScene,engine._u7_fp_footing);
   const table=!placing&&!targeting&&!state.combat&&!hover?.actor&&view.games.action;
   const nextBet=gamePrompt(table,state.objects,()=>engine._u7_fp_attendant(0),state.hour,gameResult.playing(table?.game));
   const play=tablePrompt=wager(nextBet,state,elapsed);
@@ -2409,7 +2411,7 @@ function hud() {
   const label=[cell?.prisoner.id,hover?.id,hover?.name,spirit,winch,(hover?.door||isCurtain(hover)||courageLever(hover))&&hover.frame,hover?.quality,hover?.schedule,hover?.asleep,hover?.z,hover?.theft,hover?.locked,hover?.magicLock,keyReady,hover?.pickable,hover?.party,hover?.hostile,state.combat,targeting,readingSign,view.focused,view.screened,hover?.obstructed,tooFar,
     inspection,deck,hop,animalInReach,socket?.filled,socket?.occupied?.id,socket?.hint,carried,gateway,hasWand,usingWand,lab?.count,lab?.wrong,rite?.label,rite?.hint,audience,listening?.id,hive,hover?.fleeing,placing?.item.id,hover?.result,view.support?.id,view.blocker?.id,hover?.x,hover?.y,boardingHint,lockPrompt?.hint,
     spikes,pouring,awaken,rite?.result?.id,tower?.label,tower?.hint,state.ship?.id,state.ship?.blocked,state.ship?.landable,state.boarding,carpetDanger,view.deckView,autoWalk,!!vehicleRoute,vehicleRoute?.local,!!dest,state.wizardEye,aimedSpell,view.gateAhead,orb,gate?.bearing,gateRoute?.index,orb&&state.hp<=3,greeting?.follow].join();
-  const prompt=label+ground+(play?.label||'')+pier+!!vehicleRoute?.docking;
+  const prompt=label+ground+(play?.label||'')+landing+!!vehicleRoute?.docking;
   if(prompt===lastTarget)return;
   lastTarget=prompt;
   const box=$('target');box.replaceChildren();
@@ -2441,7 +2443,7 @@ function hud() {
       flying?[['WASD','Steer'],['Q',autoWalk?'Stop':cruise],['V',camera]]:
       [['W','Steer'],['ASD','Maneuver'],['Q',autoWalk?'Stop':cruise],['V',camera]];
     if(flying)controls.push(['Space',ground?'Release to return':'Look down']);
-    if(pier)controls.push(['L','Disembark']);
+    if(landing)controls.push(['L','Disembark']);
     if(ground){
       const status=document.createElement('strong');
       status.textContent=ground;

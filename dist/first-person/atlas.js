@@ -284,7 +284,7 @@ export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute
       if(!voyage?.path){description.textContent=voyage?.message||'No sailing route found';return;}
       path=voyage.path;drawPath();
       trail.setAttribute('aria-label','Sailing route');
-      description.textContent='Sail to open water near the pin. Press E to furl the sails.';
+      description.textContent='Sail to open water near the pin. Press L to go ashore when a landing is in reach.';
       follow.firstChild.textContent='Sail to pin ';
       follow.disabled=!!state.combat||!!state.boarding;
       follow.hidden=false;
