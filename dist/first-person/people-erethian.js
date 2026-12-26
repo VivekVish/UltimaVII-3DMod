@@ -1,8 +1,7 @@
 import * as T from 'three';
 
-// Both expressions in portrait 286 share opaque, pearl-coloured eyes.
-// Work in the elder bust's coordinates before the speech and eyelid
-// morphs, so the lids close over the colour as the actor blinks.
+// Sculpt the sockets in the elder bust's coordinates. The shared skin
+// shader paints the milky eyes inside the moving lids after morphing.
 export function erethianFace(geometry,material){
   const p=geometry.attributes.position;
   for(let i=0;i<p.count;i++){
@@ -60,16 +59,7 @@ export function erethianFace(geometry,material){
       lines+=(furrow(uv.y+.23*corner,.0035,aa)+.74*furrow(uv.y+.58*corner,.003,aa)+
         .65*furrow(uv.y-.18*corner,.003,aa))*smoothstep(.004,.023,corner)*(1.-smoothstep(.032,.096,corner));
       dye*=1.+front*(nearDetail*grain*.13-.44*lines-.21*socket);
-      // A narrow wet rim, blue-grey limbus and shaded upper lid keep
-      // the unseeing eyes embedded in the sockets under changing light.
-      float opening=length(vec2(uv.x*.395,uv.y+.001));
-      float eye=front*(1.-smoothstep(.012,.021+aa*.28,opening));
-      float radius=length(uv);
-      vec3 pearl=mix(vec3(.84,.89,.92),vec3(.48,.565,.66),smoothstep(.003,.018,radius));
-      pearl=mix(pearl,vec3(.69,.71,.72),smoothstep(.018,.03,radius));
-      pearl*=1.-.45*smoothstep(.001,.019,uv.y)-.23*smoothstep(.008,.019,opening);
-      pearl+=.24*(1.-smoothstep(0.,.006+aa,length(uv-vec2(-.006*sign(p.x),.004))));
-      diffuseColor.rgb=mix(dye,pearl,eye);
+      diffuseColor.rgb=dye;
     `);
   };
 }

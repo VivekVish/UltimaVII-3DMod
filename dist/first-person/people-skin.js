@@ -309,9 +309,15 @@ const shading=`
     float ends=(1.-smoothstep(.0,reach,abs(lashDistance)))*nearDetail*lashes*sideFade;
     float fringe=lid*castIris.w*(.46+.54*outward)*(.58*root+ends);
     albedo*=1.-.75*lash+.27*tear;
-    // Restrict the focus response to small angles in front of the face.
     vec3 V=normalize(vViewPosition);
     vec2 ray=vec2(dot(V,castRight),dot(V,castUp));
+    #ifdef MILKY_EYES
+    // Erethian's opaque eyes catch the light without tracking the viewer.
+    vec2 focus=vec2(0.);
+    vec3 pearl=mix(vec3(.86,.91,.96),vec3(.55,.60,.64),smoothstep(.012,.125,length(posed)));
+    vec3 cornea=pearl*(.56+.44*smoothstep(-.01,.068,lidTop-posed.y));
+    #else
+    // Restrict the focus response to small angles in front of the face.
     float facing=dot(V,cross(castRight,castUp));
     vec2 focus=ray*vec2(.069,.054)*smoothstep(.68,.954,facing)*(.87+.38*castPose.w);
     focus+=vec2(.009*sin(53.*seed),.003)*smoothstep(.29,.45,castPose.w);
@@ -328,6 +334,7 @@ const shading=`
     vec3 whites=mix(albedo,vec3(.343,.305,.29),.72+.21*closure);
     float shade=.24+.76*smoothstep(-.017,.076,lidTop-posed.y);
     vec3 cornea=mix(whites,tint,irisMask)*shade;
+    #endif
     albedo=mix(albedo,cornea,eye);
     albedo=mix(albedo,vec3(.012,.007,.006),min(.88,fringe));
     diffuseColor.rgb=max(albedo,vec3(.0001));
@@ -400,6 +407,7 @@ export function skinDetail(portrait,name,spec,style,id,obj,source,crop){
   // Keep the per-costume shader key. A separate define distinguishes
   // the additional skin pass from the same base material on a player.
   material.defines={...material.defines,NPC_SKIN:1};
+  if(style.erethian)material.defines.MILKY_EYES=1;
   if(crop){
     material.defines.SHORT_CROP=1;
     uniforms.cropColor={value:crop};
