@@ -2,7 +2,7 @@ import {createView} from './view.js';
 import {sceneSnapshot} from './scene-snapshot.js';
 import {isCurtain} from './curtain.js';
 import {lifeTree,ritualStone,ritualAction} from './castambre.js';
-import {castleStation,forgeAction} from './forge-trial.js';
+import {castleStation,forgeAction,swordExchange} from './forge-trial.js';
 import {exhibitFocus,coreOffering} from './infinity.js';
 import {openingBarks} from './dialogue-voice.js';
 import {addressPage} from './dialogue-address.js';
@@ -943,7 +943,10 @@ engine.fpLine=(face,str)=>{
   dialogue.freed=face===284&&!!engine._u7_fp_flag(4);
   dialogue.concession=face===293&&!!engine._u7_fp_flag(0x311)&&!engine._u7_fp_flag(0x2ef);
   dialogue.lineId++;
-  dialogue.line=terfinStatement(face,clean(str),engine);
+  const line=terfinStatement(face,clean(str),engine);
+  const exchange=dialogue.multiple&&swordExchange(face,line,clean(engine.fpQuestion),dialogue.line);
+  dialogue.line=exchange?.line??line;
+  dialogue.captionOnly=exchange?.captionOnly;
 };
 engine.fpWaiting=(active,conversation,x,y,w,h,selecting=false)=>{
   if(active&&travel.active)release();

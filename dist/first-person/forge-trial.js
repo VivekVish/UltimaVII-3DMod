@@ -95,6 +95,22 @@ export function forgeHint(f,objects){
   return 'Press E at the anvil to return to the firepit.';
 }
 
+// Two consecutive stage directions put eight seconds of narration
+// between the gem's offer and the mage's warning. Keep them in the
+// captions, with Arcadion's last sentence on the otherwise silent page.
+export function swordExchange(face,line,statement,previous){
+  if(face===286&&statement.includes('before thou bindest Arcadion'))
+    return {line,captionOnly:'before'};
+  if(face!==291)return;
+  const offer=statement.match(/(stabilizing force\.) (In truth,[^"”]+["”]) (.+)$/);
+  if(!offer)return;
+  const [,end,last,aside]=offer;
+  // Only shift that sentence when the original page break follows it.
+  if(line.endsWith(end+' '+last))line=line.slice(0,-last.length-1);
+  else if(line===aside&&previous?.endsWith(end))line=last+' '+aside;
+  return {line,captionOnly:'after'};
+}
+
 // The checks in 0846 accept either order. Each press still uses the
 // standard, reversible equipment transfer. Only the conversation can
 // make the decision and exchange the two items for the reward.

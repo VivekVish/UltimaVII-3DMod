@@ -177,11 +177,14 @@ function validFiles(files){
   return Array.isArray(files)&&files.length&&files.every(name=>typeof name==='string'&&/^[\w.-]+\.mp3$/i.test(name));
 }
 
-function narrationParts(row,get){
+function narrationParts(row,get,captionOnly){
   if(!Array.isArray(row?.parts))return;
+  const caption=captionOnly==='before'?row.parts[0]:captionOnly==='after'?row.parts.at(-1):null;
   const parts=[];
   for(const part of row.parts){
     if(part?.actor===true)parts.push(part);
+    // Keep the text span for pageBoundary without playing the direction.
+    else if(part?.file&&part===caption)parts.push({narrator:true,duration:0});
     else{
       // The lookup has already expanded the single quantity on this line.
       const files=part?.number===true?row.files:[part?.file];
@@ -295,7 +298,7 @@ export function dialogueVoice(ctx){
     take.boundary??=pageTurn(take);
     return ctx.currentTime>=take.boundary;
   }
-  async function play({lineId,face,line,portraitFrame,kind='speech',shape},statement){
+  async function play({lineId,face,line,portraitFrame,kind='speech',shape,captionOnly},statement){
     if(lastId===lineId)return;
     lastId=lineId;
     const page=voiceText(line),full=voiceText(statement);
@@ -325,7 +328,7 @@ export function dialogueVoice(ctx){
       }
       const narration=kind==='speech'?narrate(take).then(row=>{
         if(!row||current!==take)return row;
-        return narrationParts(row,get)??null;
+        return narrationParts(row,get,captionOnly)??null;
       }).catch(()=>null):null;
       const pinned=kind==='speech'&&petreClip(face,line,statement);
       let files;
@@ -352,6 +355,8 @@ export function dialogueVoice(ctx){
       const now=ctx.currentTime;
       let start=now+(audio.length>1 ? .015 : 0);
       for(const {buffer,duration,levels,narrator,offset=0,cutEnd} of audio){
+        take.parts.push({start,end:start+duration,levels,narrator,offset});
+        if(!duration)continue;
         const source=ctx.createBufferSource();
         source.buffer=buffer;
         // A short pause inside one recording can still contain a breath.
@@ -370,7 +375,6 @@ export function dialogueVoice(ctx){
           edge.connect(gain);
         }else source.connect(gain);
         take.sources.add(source);
-        take.parts.push({start,end:start+duration,levels,narrator,offset});
         source.onended=()=>{
           take.sources.delete(source);
           if(!take.sources.size)take.parts=[];
