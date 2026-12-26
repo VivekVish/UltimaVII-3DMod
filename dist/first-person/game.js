@@ -3120,7 +3120,7 @@ function sample(now) {
     const message=inventoryAction==='fitParty'&&result>0?helmetReport(light.companions):
       result===1?completed[inventoryAction]:result===2?'Some items could not be taken.':errors[-result];
     inventoryAction='';
-    inventory.refresh(message);
+    inventory.refresh(message,result);
     if(!inventory) {state.loot=0;notice(message);}
     refresh=1;
   }

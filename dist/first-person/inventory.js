@@ -74,21 +74,52 @@ function sprite(item, palette) {
 
 // Surface every possession, including loose items carried without a backpack.
 // Bags are real objects. Keep the full path and don't add their weight twice.
-function possessions(items, path = '') {
+function possessions(items, path = '', parent) {
   const rows = [];
   for (const item of items) {
     const name = label(item);
     const equipped = !path && !!slots[item.slot];
     const displaySlot = item.occupiedSlots ? (item.wearSlot ?? item.slot) : item.slot;
-    rows.push({item, name, equipped, displaySlot, location: path || (equipped ? 'Equipped · ' + slots[displaySlot][0] : 'Carried')});
+    const row = {item, name, equipped, displaySlot, parent, location: path || (equipped ? 'Equipped · ' + slots[displaySlot][0] : 'Carried')};
+    rows.push(row);
     if (item.contents) {
-      rows.push(...possessions(item.contents, path ? path + ' › ' + name : name));
+      rows.push(...possessions(item.contents, path ? path + ' › ' + name : name, row));
     }
   }
   return rows;
 }
 
 export {el, icon, label, possessions, weight, sprite};
+
+// The first item is previewed automatically. Ctrl-click starts a deliberate
+// selection without including that preview. Shift extends from the last click.
+export function pickItems(current, anchor, row, order, {ctrlKey, metaKey, shiftKey}) {
+  const toggle = ctrlKey || metaKey;
+  if (shiftKey) {
+    const start = anchor ?? current.at(-1);
+    const a = order.indexOf(start), b = order.indexOf(row);
+    if (a >= 0 && b >= 0) {
+      const range = a <= b ? order.slice(a, b + 1) : order.slice(b, a + 1).reverse();
+      const items = toggle ? [...current.filter(r => !range.includes(r)), ...range] : range;
+      return {items, anchor: start};
+    }
+  }
+  if (toggle && anchor) {
+    const items = current.includes(row) ? current.filter(r => r !== row) : [...current, row];
+    return {items, anchor: items.at(-1)};
+  }
+  return {items: [row], anchor: row};
+}
+
+// A bag already moves all its contents, including nested bags. Never count
+// their weight twice or send a second command for an item that changed hands.
+export function transferRows(selection) {
+  const picked = new Set(selection);
+  return selection.filter(row => {
+    for (let bag = row.parent; bag; bag = bag.parent) if (picked.has(bag)) return false;
+    return true;
+  });
+}
 
 // The pack and the search window use the same nearby party handles.
 // Show carry weights in the picker before committing the whole stack.
@@ -271,7 +302,7 @@ const markup = `
     <section class="inv-details" aria-label="Item details" aria-live="polite"></section>
   </div>
   <div class="inv-footer">
-    <span class="inv-hint">Hover to inspect · Select for actions · Drag to equip</span>
+    <span class="inv-hint">Ctrl-click to toggle items · Shift-click for a range · Drag to equip</span>
     <span class="inv-message" role="status"></span>
     <span class="fit-message" role="status" hidden></span>
   </div>`;
@@ -292,7 +323,7 @@ export function openInventory({snapshot, action, close, targeting = false, membe
   const {makeTile,hide}=tiles;
   const search = find('input'), sort = find('select');
   let avatar, rows, selected, dragging, hovered, pending = false, restoreFocus = false;
-  let recipient;
+  let recipient, anchor, selection = [], batch;
   const quick = !targeting && shortcuts?.editor(find('.inv-bags'), () => pending);
 
   function message(text = '') {
@@ -307,6 +338,12 @@ export function openInventory({snapshot, action, close, targeting = false, membe
     restoreFocus = !!document.activeElement?.matches('.inventory [data-action]');
     dialog.setAttribute('aria-busy', 'true');
     for (const button of dialog.querySelectorAll('[data-action],.inv-give')) button.disabled = true;
+    if (selection.length > 1 && (verb === 'give' || verb === 'drop')) {
+      const ids = transferRows(selection).map(row => row.item.id);
+      batch = {ids, verb, slot, index: 0, moved: 0};
+      search.disabled = sort.disabled = true;
+      id = ids[0];
+    }
     action(verb, id, slot, verb === 'place' || verb === 'use' ? rows.find(r=>r.item.id===id)?.item : undefined);
   }
 
@@ -318,7 +355,7 @@ export function openInventory({snapshot, action, close, targeting = false, membe
     const members = avatar.party || [];
     party.hidden = targeting || members.length < 2;
     if (!party.hidden) {
-      find('.inv-hint').textContent = 'Select a name to see gear · Drag an item onto a name to give it';
+      find('.inv-hint').textContent = 'Ctrl-click to toggle items · Shift-click for a range · Drag onto a name to give';
       party.replaceChildren(...members.map(p => {
         const button = el('button', '', p.name);
         button.dataset.member = p.id;
@@ -381,14 +418,13 @@ export function openInventory({snapshot, action, close, targeting = false, membe
     const button = makeTile(row, avatar.palette);
     button.draggable = !targeting;
     if (equipped) button.dataset.slot = slot;
-    button.setAttribute('aria-pressed', row === selected);
-    button.onclick = () => select(row);
+    button.onclick = event => pick(row, event);
     button.ondragstart = event => {
       if (pending) return event.preventDefault();
       dragging = row;
       event.dataTransfer.effectAllowed = 'move';
       event.dataTransfer.setData('text/plain', name);
-      select(row);
+      if (!selection.includes(row)) pick(row);
     };
     return button;
   }
@@ -420,21 +456,58 @@ export function openInventory({snapshot, action, close, targeting = false, membe
     return items;
   }
 
-  function select(row) {
-    selected?.tile?.setAttribute('aria-pressed', 'false');
-    selected = row;
-    wearer.select(avatar,row);
+  function pick(row, event = {}) {
+    if (pending) return;
+    // Equipment wraps around the wearer on wide screens. Read the actual
+    // grid order so ranges also follow sorting, filtering and narrow layouts.
+    const order = event.shiftKey && !targeting ? rows
+      .filter(r => r.tile?.parentElement === row.tile.parentElement)
+      .sort((a,b) => a.tile.offsetTop - b.tile.offsetTop || a.tile.offsetLeft - b.tile.offsetLeft) : [];
+    const next = pickItems(selection, anchor, row, order, targeting ? {} : event);
+    select(next.items, next.anchor);
+  }
+
+  function select(items, start) {
+    for (const r of selection) r.tile.setAttribute('aria-pressed', 'false');
+    selection = items;
+    anchor = start;
+    selected = items.at(-1);
+    for (const r of items) r.tile.setAttribute('aria-pressed', 'true');
+    const multiple = items.length > 1;
+    const row = multiple ? undefined : selected;
+    dialog.classList.toggle('inv-multiple', multiple);
+    wearer.select(avatar, row);
     details.replaceChildren();
     for (const cell of gear.querySelectorAll('.inv-replaced')) cell.classList.remove('inv-replaced');
     details.scrollTop = 0;
     message();
     if (quick) quick.select(shortcuts.itemShortcut(row?.item), avatar, !!member);
+    if (selected) tabStop(selected.tile.parentElement, selected.tile);
+    if (multiple) {
+      const moving = transferRows(items);
+      const total = moving.reduce((sum, r) => sum + r.item.weight, 0);
+      const list = el('ul', 'inv-selection');
+      for (const {item, name} of moving) {
+        const line = el('li', '', (item.quantity > 1 ? item.quantity + ' × ' : '') + name);
+        line.append(el('span', '', weight(item.weight) + ' st'));
+        list.append(line);
+      }
+      details.append(el('h3', '', items.length + ' selected'), el('span', 'inv-location', weight(total) + ' st total'));
+      if (moving.some(r => r.item.contents?.length)) details.append(el('p', 'inv-note', 'Bags include all their contents.'));
+      const actions = el('div', 'inv-actions');
+      const give = giveControl(avatar.party || [], member, items.length + ' items', id => send('give', selected.item.id, id));
+      if (give) actions.append(give);
+      const drop = el('button', '', 'Drop');
+      drop.dataset.action = 'drop';
+      drop.onclick = () => send('drop', selected.item.id);
+      actions.append(drop);
+      details.append(list, actions);
+      return;
+    }
     if (!row) {
       details.append(el('p', 'inv-empty', 'Select an item to inspect it.'));
       return;
     }
-    tabStop(row.tile.parentElement, row.tile);
-    row.tile.setAttribute('aria-pressed', 'true');
     const {item, name, location, equipped} = row;
     details.append(tiles.art(row,avatar.palette), el('h3', '', name), el('span', 'inv-location', location), ...itemStats(row));
     for (const old of row.comparison?.replaced||[])
@@ -467,7 +540,7 @@ export function openInventory({snapshot, action, close, targeting = false, membe
           const match = rows.find(r => r.item.id === child.id);
           if (!match) return;
           if (!match.tile?.isConnected) { search.value = ''; carried(); }
-          select(match);
+          pick(match);
           match.tile.focus();
           match.tile.scrollIntoView({block:'nearest'});
         };
@@ -531,11 +604,33 @@ export function openInventory({snapshot, action, close, targeting = false, membe
     details.append(actions);
   }
 
-  function refresh(text = '') {
+  function refresh(text = '', result) {
     hide();
+    avatar = snapshot(member);
+    let retry;
+    if (batch) {
+      // The engine accepts one action at a time. Recheck ownership after
+      // each result since removing equipment can also run a game script.
+      const {ids, verb, slot} = batch;
+      if (result === 1) batch.moved++;
+      else batch.error ||= text;
+      const next = ids[++batch.index];
+      if (next && result != null && avatar) {
+        if (verb === 'give' && !avatar.party.some(p => p.id === slot)) batch.error = 'That companion is out of reach.';
+        else if (possessions(avatar.items).some(r => r.item.id === next)) {
+          message('Moving ' + (batch.index + 1) + ' of ' + ids.length);
+          return action(verb, next, slot);
+        } else batch.error = 'An item is no longer available.';
+      }
+      const count = batch.moved + ' of ' + ids.length;
+      text = (recipient ? 'Given to ' + recipient : 'Dropped') + ' · ' + count;
+      if (batch.error) text += ' · ' + batch.error;
+      retry = new Set(ids);
+      batch = null;
+      search.disabled = sort.disabled = false;
+    }
     pending = false;
     dialog.removeAttribute('aria-busy');
-    avatar = snapshot(member);
     if (!avatar && member) {
       member = 0;
       avatar = snapshot(0);
@@ -562,7 +657,10 @@ export function openInventory({snapshot, action, close, targeting = false, membe
     tabStop(gear);
     const items = carried();
     const same = rows.find(r => r.item.id === (initialItem??old?.item.id) && r.tile);
-    select(same || items[0] || rows.find(r => r.equipped));
+    const remaining = retry ? rows.filter(r => r.tile && retry.has(r.item.id)) : [];
+    const preview = same || items[0] || rows.find(r => r.tile);
+    if (remaining.length) select(remaining, remaining.at(-1));
+    else select(preview ? [preview] : []);
     if (focus) selected?.tile.focus({preventScroll: true});
     selected?.tile.scrollIntoView({block: 'nearest'});
     message(text === 'Transferred' && recipient ? 'Given to ' + recipient : text);
@@ -571,16 +669,19 @@ export function openInventory({snapshot, action, close, targeting = false, membe
   search.oninput = sort.onchange = () => {
     const visible = carried();
     pack.scrollTop = 0;
-    if (!selected?.equipped && !visible.includes(selected)) select(visible[0]);
+    const kept = selection.filter(r => r.equipped || visible.includes(r));
+    if (kept.length) select(kept, kept.includes(anchor) ? anchor : anchor && kept.at(-1));
+    else select(visible.slice(0, 1));
   };
 
-  // The engine validates the destination and performs exactly one operation.
+  // Groups can only be dragged to another party member.
   function destination(target) {
     const number = target.closest('[data-quick]');
     if (number && quick?.active) return {node: number, verb: 'bind', index: Number(number.dataset.quick)-1};
     const person = target.closest('[data-member]');
     if (person && Number(person.dataset.member) !== member)
       return {node: person, verb: 'give', index: Number(person.dataset.member)};
+    if (selection.length > 1) return;
     const slot = target.closest('[data-slot]');
     if (slot && dragging.item.equippable && slot !== dragging.tile) {
       const index=Number(slot.dataset.slot), item=dragging.item;
@@ -645,7 +746,7 @@ export function openInventory({snapshot, action, close, targeting = false, membe
     } else if (code === 'Enter' && event.target.classList.contains('inv-slot')) {
       event.preventDefault();
       if (!event.repeat) {
-        event.target.click();
+        if (selection.length < 2 || event.target.getAttribute('aria-pressed') !== 'true') event.target.click();
         details.querySelector('[data-action]')?.focus();
       }
     } else if (code.startsWith('Arrow') && event.target.classList.contains('inv-slot')) {
