@@ -4617,6 +4617,46 @@ static bool Is_draco(Actor* dragon) {
 	return cnt > 0;
 }
 
+// A prone monster and its body can have very different southeast anchors.
+// Between the old corner choices, keep as much of the footprint in common
+// as possible and pick the free spot with the least visible movement.
+static Tile_coord Find_prone_body_spot(
+		Tile_coord pos, const Actor& actor, const Dead_body& body, int dx, int dy) {
+	// Twice the center offset, in pixels. 3D centers its model on the
+	// footprint, while 2D draws each sprite relative to its own hotspot.
+	int cx = dx * c_tilesize, cy = dy * c_tilesize;
+#ifndef U7_FIRST_PERSON
+	const auto* from = actor.get_shape();
+	const auto* to   = body.get_shape();
+	if (from && to && !from->is_empty() && !to->is_empty()) {
+		cx = from->get_xright() - from->get_xleft() - to->get_xright() + to->get_xleft();
+		cy = from->get_ybelow() - from->get_yabove() - to->get_ybelow() + to->get_yabove();
+	}
+#endif
+	Tile_coord best = pos;    // Original fallback if every spot is blocked.
+	int        score = -1;
+	for (int j = 0; j <= std::abs(dy); ++j) {
+		for (int i = 0; i <= std::abs(dx); ++i) {
+			const int x = dx < 0 ? -i : i, y = dy < 0 ? -j : j;
+			const int ex = cx - 2 * x * c_tilesize, ey = cy - 2 * y * c_tilesize;
+			const int distance = ex * ex + ey * ey;
+			if (score >= 0 && distance >= score) {
+				continue;
+			}
+			Tile_coord spot = pos + Tile_coord(x, y, 0);
+			spot.fixme();
+			// Radius zero needs no random search direction.
+			spot = Map_chunk::find_spot(
+					spot, 0, body.get_shapenum(), body.get_framenum(), 0, 0);
+			if (spot.tx != -1) {
+				best  = spot;
+				score = distance;
+			}
+		}
+	}
+	return best;
+}
+
 /*
  *  We're dead.  We're removed from the world, but not deleted.
  */
@@ -4679,9 +4719,20 @@ void Actor::die(Game_object* attacker) {
 		body_keep = std::make_shared<Dead_body>(
 				shnum, frnum, 0, 0, 0, npc_num > 0 ? npc_num : -1);
 		body = body_keep.get();
-		Shape_frame* shp;
-		const bool   have_body_shape
-				= (shp = body->get_shape()) != nullptr && shp->is_empty();
+		const bool prone = GAME_BG && is_monster() && npc_num < 0 && !is_in_party()
+				&& get_flag(Obj_flags::asleep) && !get_flag(Obj_flags::tournament)
+				&& body->get_info().is_body_shape();
+		int blank_frame = 0;
+		const auto* shp = body->get_shape();
+#ifndef U7_FIRST_PERSON
+		// The frame script preserves the reflection of the blank frame.
+		// Keep it, and the collision footprint, until the sleeper vanishes.
+		if (prone && (get_framenum() & 15) == Actor::sleep_frame) {
+			blank_frame = frnum & 32;
+			shp = ShapeID(shnum, blank_frame).get_shape();
+		}
+#endif
+		const bool have_body_shape = shp && shp->is_empty();
 		if (have_body_shape) {
 			// Note: only do this if target shape is an actual
 			// body shape (frame 0 empty).
@@ -4709,10 +4760,9 @@ void Actor::die(Game_object* attacker) {
 					   - info.get_3d_xtiles(get_framenum());
 		const int dy = binf.get_3d_ytiles(frnum)
 					   - info.get_3d_ytiles(get_framenum());
-		Tile_coord bp;
-		// First, try matching corners of the NPC with corners of the body.
-		bp = Map_chunk::find_spot(
-				pos + Tile_coord(0, 0, 0), 0, shnum, frnum, 0);
+		// Keep the original corner order for standing deaths and named NPCs.
+		Tile_coord bp = prone ? Find_prone_body_spot(pos, *this, *body, dx, dy)
+							  : Map_chunk::find_spot(pos, 0, shnum, frnum, 0);
 		if (bp.tx == -1) {
 			bp = Map_chunk::find_spot(
 					pos + Tile_coord(dx, 0, 0), 0, shnum, frnum, 0);
@@ -4732,8 +4782,14 @@ void Actor::die(Game_object* attacker) {
 		// Add NPC back.
 		Game_object::move(pos);
 		body->move(bp);
+#ifdef U7_FIRST_PERSON
+		if (prone) {
+			extern void u7_fp_fallen_body(Actor*, Dead_body*);
+			u7_fp_fallen_body(this, body);
+		}
+#endif
 		if (have_body_shape) {
-			body->change_frame(0);    // Make body invisible
+			body->change_frame(blank_frame);    // Make body invisible
 		}
 	} else {
 		body = nullptr;

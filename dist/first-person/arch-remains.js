@@ -81,15 +81,18 @@ export function shrineHarpieRest(o,objects){
   return {x,y,w,d}
 }
 
-// Bleeding creates a separate mark at the actor's original tile. A 3x4
-// corpse can be aligned to any of that tile's four corners (Actor::die).
-// Only shrink real blood marks at those corners on the same floor.
+// Bleeding creates a separate mark at the actor's original tile. Use it
+// when known and retain the corner lookup for old and preplaced bodies.
 export function animalMarks(objects){
   const marks=new Map()
   for(const o of objects){
     if(!o.body)continue
     const size=animalRemains(o)?.[1]
     if(!size||size>1.4)continue
+    if(o.fallPose){
+      marks.set((o.z*4096+o.fallPose.ty)*4096+o.fallPose.tx,o)
+      continue
+    }
     for(const x of [o.x,o.x-o.w+1])for(const y of [o.y,o.y-o.d+1])
       marks.set((o.z*4096+y)*4096+x,o)
   }
@@ -101,7 +104,7 @@ export function animalStain(b,o,marks) {
   if(!body)return false
   const size=animalRemains(body)[1]*.47
   const side=body.frame&32?-1:1
-  b.origin(body.x-(body.w-1)*.5,body.z*.5,body.y-(body.d-1)*.5)
+  b.origin(body.fallPose?.x??body.x-(body.w-1)*.5,body.z*.5,body.fallPose?.y??body.y-(body.d-1)*.5)
   b.puddle('polished',0x54130e,side*size*.09,.012,size*.12,size,size*.71,1,0,-Math.PI/2,side*.8)
   b.puddle('polished',0x65160d,-side*size*.39,.013,size*.36,size*.18,size*.12,1,0,-Math.PI/2)
   return true

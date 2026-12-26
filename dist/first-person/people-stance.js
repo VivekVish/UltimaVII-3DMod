@@ -1,5 +1,6 @@
 // Ground contact for large creatures. Rig coordinates are in tiles here.
 import * as T from 'three'
+import {blankBody,harpiePlinth,shrineHarpieRest} from './arch-remains.js'
 
 const {sin,cos,PI,sqrt,max}=Math
 const {clamp,lerp}=T.MathUtils
@@ -7,6 +8,40 @@ const {clamp,lerp}=T.MathUtils
 // A sleep spell can put a healthy creature down. Use the same resting
 // posture as a knockout, leaving combat eligibility to the engine.
 export const isProne=actor=>actor.hp<=0||!!actor.asleep
+
+// The removal script can leave both objects in the same snapshot. Transfer
+// the settled rig once, keyed by Exult's actor and container handles. Keeping
+// its actual transform also preserves half tiles and the direction of the head.
+export function keepFallenPoses(objects,people,fallen,dispose){
+  const current=new Set()
+  for(let i=0;i<objects.length;i++){
+    const o=objects[i],id=o.fallenActor
+    if(!id||!o.body||blankBody(o)||harpiePlinth(o)||shrineHarpieRest(o,objects))continue
+    let pose=fallen.get(id)
+    if(!pose){
+      const entry=people.get(id)
+      if(!entry?.o.downed||entry.o.aboard||entry.o.z!==o.z)continue
+      const {model}=entry
+      model.updateMatrixWorld(true)
+      const box=new T.Box3().setFromObject(model,true)
+      pose={entry,body:o,box}
+      people.delete(id)
+      fallen.set(id,pose)
+    }
+    // Moving, transforming or removing a body ends the handoff. The usual
+    // body art then follows its new location, including after a restore.
+    const b=pose.body
+    if(o.id!==b.id||o.shape!==b.shape||o.frame!==b.frame||o.x!==b.x||o.y!==b.y||o.z!==b.z)continue
+    current.add(id)
+    const {model,o:actor}=pose.entry
+    // Only plain coordinates go to the scenery worker, never a live rig.
+    objects[i]={...o,fallPose:{x:model.position.x,y:model.position.z,tx:actor.x,ty:actor.y}}
+  }
+  for(const [id,pose] of fallen)if(!current.has(id)){
+    dispose(pose.entry)
+    fallen.delete(id)
+  }
+}
 
 // Anchor a foot in world space during stance. Each swing seeks a point
 // half a stance ahead along the actual direction of travel.

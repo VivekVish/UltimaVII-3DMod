@@ -50,7 +50,7 @@ import {shakeLens} from './earthquake.js';
 import {createAvatar} from './avatar.js';
 import {createArms} from './arms.js';
 import {aimHeight,closeOpponent,focusOpponent,pickOpponent} from './fight.js';
-import {isProne} from './people-stance.js';
+import {isProne,keepFallenPoses} from './people-stance.js';
 import {findSeat,idleAngle,playerSeat,trackSteps,playerStride} from './people-gait.js';
 import {isBed,bedSleeper,turnedDown} from './arch-bed.js';
 import {stairSurfaces} from './stairs.js';
@@ -286,10 +286,14 @@ function targetBox(o,objects) {
     o.shape===787?.8:o.actor&&o.h>=4?2:Math.max(.37,o.h*.5);
   return new T.Box3(new T.Vector3(pos.x-w/2,pos.y-.07,pos.z-d/2),new T.Vector3(pos.x+w/2,pos.y+h,pos.z+d/2));
 }
-function targets(objects) {
+function targets(objects,fallen) {
   const result=[];
   for(const o of objects) {
     if(blankBody(o)||lilyPads(o))continue;
+    if(o.fallPose){
+      result.push({o,active:true,box:fallen.get(o.fallenActor).box});
+      continue;
+    }
     if(exchangeRug(o)||lightPatch(o))continue;
     if(exchangeFloor(o)){
       if(objects.some(exchangeCrystal))result.push({o,active:true,box:new T.Box3().setFromCenterAndSize(
@@ -417,6 +421,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
   let thirdPerson=false,fixedCamera=true,hero=null,offset=0,behind=false,arrival=null;
   let lamps=[],chairs=[],beds=[],treads,floorHeight;
   const people=new Map(),eye=new T.Vector3(),aim=new T.Vector3(),hit=new T.Vector3(),ray=new T.Ray();
+  const fallen=new Map();
   let ground,trees,architecture,solids=[],bodies=[],previous,fixed=null,groundCenter=null;
   let vessel,motion,vesselHeading=0,cargo='',deckView=false,shipPose=null;
   let ferry;
@@ -497,6 +502,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     const raised=crossings.survey(state,shifts,time);
     const stationary=state.objects.filter(o=>!o.actor&&!o.aboard&&!(raised&&cubeSpan(o))&&o.shape!==157&&o.shape!==779&&!storedWorkshopProp(o)&&!coveredKey(o,state.objects)&&
       (!state.vision||o.z<state.skipLift)&&!crossing?.parts.has(o)&&!forgeStandIn(o)&&!ritualStandIn(o));
+    keepFallenPoses(stationary,people,fallen,removePerson);
     // Keep the landing in the scenery cache and worker message without
     // copying the full terrain survey or changing native object records.
     for(let i=0;i<stationary.length;i++){
@@ -594,12 +600,17 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     if(rebuildScene||changedDoors||changedPanels){
       const structures=stationary.filter(o=>!vegetation(o));
       if(!rebuildScene)prepareSigns(structures,inscriptions);
-      solids=targets(structures.filter(o=>o.shape!==668));
+      solids=targets(structures.filter(o=>o.shape!==668),fallen);
       if(ferry)solids.push(...ferry.boxes);
       chase.rebuild(stationary,solids);
       placement?.rebuild(stationary);
     }
     fixed=state;
+  }
+  function removePerson(entry) {
+    scene.remove(entry.model);
+    if(entry.preparing)entry.preparing.then(()=>entry.model.userData.dispose());
+    else entry.model.userData.dispose();
   }
   function updatePeople(state) {
     workshop.sample(state);
@@ -608,7 +619,8 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     while(solids.at(-1)?.o.shape===668)solids.pop();
     for(const o of state.objects)if(o.shape===668)
       solids.push({o,active:true,box:targetBox(o,state.objects)});
-    const actors=state.objects.filter(o=>o.actor);
+    const actors=state.objects.filter(o=>o.actor&&!fallen.has(o.id));
+    for(const {entry,body} of fallen.values())entry.model.visible=body.z<state.skipLift;
     if(state.ship)actors.push(state.ship.captain);
     bodies=targets(actors);
     const current=new Map(actors.map(o=>[o.id,o]));
@@ -618,9 +630,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       // outfits have permanent props, so refit on recruitment or dismissal.
       if(live&&live.shape===entry.o.shape&&live.liberated===entry.o.liberated&&
          (live.party===entry.o.party||live.npc===1&&live.shape===465))continue;
-      scene.remove(entry.model);
-      if(entry.preparing)entry.preparing.then(()=>entry.model.userData.dispose());
-      else entry.model.userData.dispose();
+      removePerson(entry);
       people.delete(id);
     }
     for(const o of actors) {
@@ -1508,6 +1518,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     },
     reset(){
       // A new world can reuse every old object ID, even on the same tile.
+      keepFallenPoses([],people,fallen,removePerson);
       updatePeople({objects:[]});
       doors.clear();
       store.clear();

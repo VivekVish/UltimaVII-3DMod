@@ -701,7 +701,7 @@ export function planArchitecture(objects, state) {
       figures.push([o,cx,cz,'destard'])
       b.shade(0,0,0,2.936,1.672)
     } else if (o.body || s===867) {
-      if(blankBody(o))continue
+      if(o.fallPose||blankBody(o))continue
       const rest=shrineHarpieRest(o,objects)
       if(rest){
         figures.push([o,rest.x,rest.y,'shrine'])

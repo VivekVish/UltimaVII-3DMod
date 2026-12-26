@@ -2937,6 +2937,9 @@ function sample(now) {
   }
   const changed=!lastScene||boarding||lastScene.map!==light.map||lastScene.dungeon!==light.dungeon||
     Math.max(Math.abs(lastScene.x-light.x),Math.abs(lastScene.y-light.y))>=8;
+  // The fast snapshot drops a dead actor before the next scenery poll.
+  // Read its new container while the downed model is still in the scene.
+  if(light.lastFallenBody!==state?.lastFallenBody)refresh=1;
   // The ritual removes the solid Core mid-conversation. Refresh its
   // surroundings on the transition even while the player is locked.
   if(state?.objects.some(o=>o.shape===990)!==light.objects.some(o=>o.shape===990))refresh=1;

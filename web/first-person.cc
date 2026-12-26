@@ -206,9 +206,11 @@ struct Handle {
     unsigned id = 0;
     unsigned seen = 0;
     int split_hp = 0;
+    unsigned fallen_actor = 0;
 };
 std::unordered_map<Game_object*, Handle> handles;
 unsigned next_id = 0, generation = 0;
+unsigned last_fallen_body = 0;
 
 Handle& handle_for(Game_object* obj) {
     auto& handle = handles[obj];
@@ -600,6 +602,7 @@ void append_identity(Game_object* obj) {
     const auto& handle = handle_for(obj);
     number(handle.id);
     if (handle.split_hp) field("splitHp", handle.split_hp);
+    if (handle.fallen_actor) field("fallenActor", handle.fallen_actor);
 }
 
 void append_string(const std::string& name) {
@@ -1161,6 +1164,17 @@ bool u7_fp_monster_fade(Actor* creature) {
     return ready && !classic && !window->is_online() && creature->is_monster()
         && creature->get_schedule_type() == Schedule::combat
         && enemy(creature, window->get_main_actor());
+}
+
+// Identify the exact model the new container replaces, even if several
+// monsters fall on the same tile. The link lasts only for this survey area.
+void u7_fp_fallen_body(Actor* actor, Dead_body* body) {
+    const auto it = handles.find(actor);
+    if (it == handles.end() || it->second.object.expired()) return;
+    const auto actor_id = it->second.id;
+    auto& remains = handle_for(body);
+    remains.fallen_actor = actor_id;
+    last_fallen_body = remains.id;
 }
 
 bool u7_fp_manual_combat(Actor* actor) {
@@ -1915,6 +1929,7 @@ static const char* read_state(int detailed, bool bulk) {
     field("z", pos.tz);
     field("map", map->get_num());
     field("revision", world_revision);
+    if (last_fallen_body) field("lastFallenBody", last_fallen_body);
     field("difficulty", combat_level);
     if (generator.period && !eye.active && !locked(window)
         && near_active_generator(window, pos)) {
@@ -2525,6 +2540,7 @@ void u7_fp_clear() {
     click_target = nullptr;
     deferred_tool = {};
     handles.clear();
+    last_fallen_body = 0;
 }
 
 void u7_fp_wait(bool waiting, bool conversation) {
