@@ -73,12 +73,13 @@ export function conditions(p,outsideCube=false) {
   ].filter(Boolean);
 }
 
-export function partyRows(members, combat, targeting, waiting=false, outsideCube=false) {
+export function partyRows(members, targeting, waiting=false, outsideCube=false) {
   return members.flatMap((p,i) => {
     const status = conditions(p,outsideCube);
     const critical = p.hp <= p.maxHp * .35;
     if(waiting&&!targeting&&!p.near&&status.length===1&&!critical)return [];
-    if (!targeting && !status.length && (!i || (!combat && p.hp > p.maxHp / 2))) return [];
+    // Only the Avatar already has a separate health bar.
+    if (!i && !targeting && !status.length) return [];
     return [{...p, key:i+1, critical, status:status.join(' · ')}];
   });
 }

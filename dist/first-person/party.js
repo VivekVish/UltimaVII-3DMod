@@ -229,7 +229,7 @@ export function createParty({open, finish, snapshot, feed, wait, status, treat, 
     return true;
   }
   function update(s, targeting,waiting) {
-    const rows=partyRows(s.companions||[],s.combat,targeting,waiting,insideCube(s));
+    const rows=partyRows(s.companions||[],targeting,waiting,insideCube(s));
     const id=JSON.stringify([targeting,rows]);
     if(signature===id)return;
     signature=id;
