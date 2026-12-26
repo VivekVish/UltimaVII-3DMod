@@ -15,7 +15,20 @@ function loop(g,c,x,y,z,r,width,turn=0){
 // All head pieces use the unscaled portrait's coordinates. This keeps
 // the frames and cloth aligned through head turns, posture and blinks.
 function eyewear(g,s,y){
-  if(s.blindfold){
+  if(s.mask){
+    // Open eyelets follow the cheek and turn out over the nose.
+    for(const k of sides){
+      g.strip(0x211916,48,5,4,(u,v)=>{
+        const a=u*2*PI,t=cos(a),s=sin(a);
+        const outside=Math.max(.001,.202+.282*t);
+        const x=(.2+.136*t)*(1-v)+outside*v;
+        const h=.011+.069*s*(1-v)+(.138*Math.sign(s)*Math.abs(s)**.56+.103*t*t*t)*v+.045*(x-.18);
+        return [k*x,y+h,.622-1.08*x*x+.059*Math.exp(-x*x*92)-.092*h,.87+.21*sin(v*PI)];
+      },false);
+      g.cord(0x271917,.033,[[k*.422,y+.091,.412],[k*.516,y+.066,.272],
+        [k*.557,y+.063,-.03],[k*.515,y+.071,-.318],[k*.343,y+.08,-.568],[0,y+.097,-.704]]);
+    }
+  }else if(s.blindfold){
     g.rings(0x1d3d92,0,-.039,[
       [y-.138,.484,.664,.38],[y-.136,.552,.721,.76],[y-.116,.566,.73,1.21],
       [y-.071,.55,.72,.72],[y-.051,.558,.728,.92],[y-.021,.555,.72,.67],
@@ -25,13 +38,16 @@ function eyewear(g,s,y){
     for(const k of sides)g.cord(0x233c82,.044,[[0,y,-.739],[k*.093,y-.192,-.694],[k*.134,y-.458,-.566]]);
   }else if(s.patch){
     // The strap passes over the bridge and rises to his left temple.
-    g.cord(0x2b1d19,.024,[[-.523,.211,-.107],[-.456,.183,.266],[-.23,.238,.567],
-      [-.009,.379,.594],[.27,.548,.515],[.501,.624,.263],[.539,.62,-.095]]);
+    const strap=[[-.523,.211,-.107],[-.456,.183,.266],[-.23,.238,.567],[-.009,.379,.594]];
+    if(s.headwear)strap.push([.152,.455,.566],[.249,.506,.421]);
+    else strap.push([.27,.548,.515],[.501,.624,.263],[.539,.62,-.095]);
+    g.cord(0x2b1d19,.024,strap);
     oval(g,0x402920,-.208,y,.544,.182,.149,.058,-.33,.24);
     oval(g,0x231b18,-.211,y,.553,.171,.137,.065,-.33,.24);
     g.stud(bronze,-.353,y+.023,.547,.014);
   }else{
-    const z=s.face==='young'?.732:s.face==='waves'?.676:.595;
+    const z=s.face==='young'?.732:s.face==='waves'?.676:s.face==='silver'?.56:
+      s.face==='temples'?.69:.595;
     const wire=s.likeness?0x493321:bronze;
     for(const k of sides){
       loop(g,wire,k*.214,y,z,.164,.015,k*.19);
@@ -42,11 +58,11 @@ function eyewear(g,s,y){
 }
 
 function headwear(s,portrait,eye){
-  if(!portrait||!(s.blindfold||s.glasses||s.patch||s.miner||s.mouse||s.wig||s.earring))return;
+  if(!portrait||!(s.blindfold||s.glasses||s.patch||s.mask||s.miner||s.mouse||s.wig))return;
   const g=tailor();
-  if(s.blindfold||s.glasses||s.patch){
+  if(s.blindfold||s.glasses||s.patch||s.mask){
     eyewear(g,s,eye);
-    return g.attach(portrait,s.blindfold?'Blue blindfold':s.patch?'Right eyepatch':'Spectacles');
+    return g.attach(portrait,s.mask?'Domino mask':s.blindfold?'Blue blindfold':s.patch?'Right eyepatch':'Spectacles');
   }
   if(s.miner){
     g.rings(iron,0,-.014,[[.485,.54,.659,.5],[.49,.733,.895,.72],[.516,.738,.896,1.3],
@@ -79,11 +95,6 @@ function headwear(s,portrait,eye){
       g.cord([0x9a6439,0xab764a,0xbd8955][i%3],.102,points);
     }
     return g.attach(portrait,'Stage wig');
-  }
-  if(s.earring){
-    loop(g,gold,-.491,-.128,.025,.075,.012,-.37);
-    g.stud(gold,-.491,-.055,.019,.027);
-    return g.attach(portrait,'Gold hoop');
   }
 }
 

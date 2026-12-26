@@ -20,6 +20,9 @@ import {gait,balanceLeap} from './people-gait.js';
 import {companionGear} from './people-gear.js';
 import {batlinMedallion,travelGear,supportsWear} from './avatar-outfit.js';
 import {costumeDetails} from './people-costume.js';
+import {portraitJewelry} from './people-jewelry.js';
+import {portraitHelm} from './people-helms.js';
+import {portraitHeadwear} from './people-headwear.js';
 import {faerieFlight,isKissme} from './people-faerie.js';
 import {articulateJaw,mouthOpening,mouthLining,speechCorners} from './people-speech.js';
 import {identity,sculptFace} from './people-identity.js';
@@ -385,9 +388,11 @@ function accessories(style,body,trunk,head,sides,player,geometry,freeHands,neckZ
       [.621,.117,.116,.91],[.624,.066,.058,.58]],.022,0,-.015);
   }else if(style.face&&!player&&!style.veil&&!style.seer)set.push(...fittedMantle(style,body,trunk,geometry,neckZ));
   if(style.seer){
+    // Roll the shawl inward over the white edge of the underlying tunic.
     cloth(trunk,0x542338,[[.426,.313,.204,.78],[.439,.318,.21,.95],[.46,.304,.205,.68],
       [.5,.272,.193,.96],[.55,.219,.152,.82],[.574,.173,.139,1],[.598,.139,.136,.73],
-      [.614,.142,.131,.84],[.624,.117,.132,.93],[.618,.086,.09,.64]],.044);
+      [.614,.142,.131,.84],[.624,.117,.132,.93],[.631,.086,.09,.75],
+      [.637,.056,.061,.55],[.616,.013,.015,.31]],.044);
     cloth(trunk,0xc48d49,[[.437,.319,.215,.87],[.447,.317,.214,1.17]],.044);
     clasp(0,.457,.211,.76);
   }
@@ -415,6 +420,7 @@ function accessories(style,body,trunk,head,sides,player,geometry,freeHands,neckZ
       [.19,.22,.207,.94],[.20,.189,.162,.6]],.003,0,.012);
     clasp(.011,.162,.223,.92);
   } else if (type==='peasant') {
+    if(style.headwear)return set;
     cloth(head,0xa47238,[[.876,.092,.121,.6],[.893,.105,.131,.85],[.907,.108,.128,1.08],[.912,.107,.133,.68],
       [.923,.125,.144,.84],[.962,.129,.14,1],[.994,.109,.119,1.02],[1.009,.07,.07,.75],[1.019,.001,.001,.6]],.006,.004,.055);
     cloth(head,0x714426,[[.89,.107,.135,.61],[.9,.11,.135,.97]],.006,.004,.055);
@@ -452,7 +458,7 @@ function accessories(style,body,trunk,head,sides,player,geometry,freeHands,neckZ
       cloth(trunk,0xc49352,[[.514,.241,.188,.86],[.52,.239,.187,1.04]],.042,0,-.02);
       clasp(.004,.504,.16,.675);
     }
-    if(style.hat||type==='jester'&&!style.chuckles){
+    if(!style.headwear&&(style.hat||type==='jester'&&!style.chuckles)){
       const top=type==='jester'?.115:0;
       cloth(head,style.dye,[[y+.229,.093,.109,.66],[y+.246,.118,.137,1],
         [y+.26,.12,.139,.8],[y+.281,.144,.148,.95],[y+.31,.142,.146,1.1],
@@ -1019,7 +1025,7 @@ function fitFace(name,head,style,body,id,obj,player,tailored) {
   const y=spec.y+(style.fixed?0:head.pivot.y-.634)-
     (style.watch?(name==='beard'?.008:.023):0);
   const npc=!player&&id!==0&&id!==236&&obj?.name!=='Ellen';
-  if(tailored)fitNape(g,name,body,scale,y-head.pivot.y+builds[body][3],npc&&!style.seer,style.trim);
+  if(tailored)fitNape(g,name,body,scale,y-head.pivot.y+builds[body][3],npc,style.trim);
   if(style.alagner)ageScholar(g,material);
   if(style.shamino)rangerFace(g,material);
   if(style.zorn)zornFace(g,material);
@@ -1165,12 +1171,21 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
   skin.bind(new T.Skeleton(bones));
   skin.boundingSphere=new T.Sphere(new T.Vector3(0,-.18,0),1.57);
   const portrait=face && fitFace(face,head,style,body,id,obj,!!playerStyle,center!=null);
-  const locks=!playerStyle&&id!==236&&portrait&&!style.watch&&!style.cowl&&
-    portraitHair(portrait,face,style,id,obj);
   const extra=accessories(style,body,trunk,head,sides,!!playerStyle,geometry,freeHands,center);
   const details=!playerStyle&&costumeDetails(style,body,portrait,faces[face]?.eye,trunk,sides,extra);
+  let hats;
+  if(!playerStyle&&portrait){
+    portraitJewelry(style,portrait,trunk,id,obj,extra);
+    const start=extra.length;
+    portraitHelm(style,portrait,faces[face].eye,id,obj,extra);
+    if(style.headwear)portraitHeadwear(style,portrait,faces[face].eye,fabric(0xffffff),extra);
+    if(extra.length>start)hats=extra.slice(start);
+  }
+  const locks=!playerStyle&&id!==236&&portrait&&!style.watch&&!style.cowl&&
+    portraitHair(portrait,face,style,id,obj);
+  if(locks&&hats)locks.visible=false;
   if(style.watch)extra.push(watchHeadwear(portrait,faces[face].eye,style.bandaged,
-    figures.get(body),fittedGeometry,fabric(0xffffff)));
+    figures.get(body),fittedGeometry,fabric(0xffffff),id,obj.shape));
   if(style.british)extra.push(...royalCrown(portrait));
   if(style.danag)extra.push(batlinMedallion(trunk,geometry),...danagBand(portrait));
   const den=(style.danag||style.sintag)&&denGesture(style,portrait,trunk,head,sides);
@@ -1198,8 +1213,8 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
     const veil=new T.Mesh(linenVeil(),fabric(style.seer?0x86394a:0xfff4df));
     if(style.seer){
       veil.scale.set(1.09,1.05,1.09);
-      const band=clothRings(head,fabric(0xc6944f),[[.834,.114,.133,.8],[.839,.115,.134,1.14],
-        [.852,.113,.129,.82],[.856,.113,.129,1.12]],.009,0,-.005);
+      const band=clothRings(head,fabric(0xc6944f),[[.834,.094,.106,.8],[.839,.096,.108,1.14],
+        [.852,.095,.103,.82],[.856,.093,.104,1.12]],.009,0,.02);
       extra.push(band);
     }
     veil.castShadow=veil.receiveShadow=true;
@@ -1363,8 +1378,10 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
     if(gear)gear.pose(context,step,m.breath,sleep>.2||seated>.2||crouch>.2||framed,g.hop);
     if(!playerStyle){
       const o=context?.actor;
-      if(locks)locks.visible=!(o?.party&&supportsWear(o.outfit?.[0]??o.headgear,0))&&!(context?.distance>13);
-      if(hood)hood.visible=!(o?.party&&supportsWear(o.outfit?.[0]??o.headgear,0));
+      const helmet=!!((o?.party||context?.opening)&&supportsWear(o?.outfit?.[0]??o?.headgear,0));
+      if(locks)locks.visible=!hats&&!helmet&&!(context?.distance>13);
+      if(hats)for(const hat of hats)hat.visible=!helmet;
+      if(hood)hood.visible=!helmet;
       if(band)band.visible=hood.visible;
       if(o&&(o.party||context.opening)&&(o.outfit||o.headgear)){
         worn??=travelGear({trunk,sides,head,root,helmetFit,seatDip,companion:true});
