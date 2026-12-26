@@ -1,4 +1,5 @@
 import {localPath} from './footpath.js';
+import {shipObstacle,bridgeExit} from './ship-clearance.js';
 
 const {abs,max,min}=Math;
 const directions=[[0,-1],[1,0],[0,1],[-1,0]];
@@ -44,8 +45,9 @@ function clearance(state,scene){
   const left=scene.x-r,top=scene.y-r;
   const blocked=new Uint8Array(scene.cells.length);
   for(let i=0;i<blocked.length;i++)if(!water(scene.cells[i]))blocked[i]=1;
-  function mark(o){
-    if(!o.solid||o.aboard||o.id===state.ship.id||o.z>=4||o.z+o.h<=0)return;
+  function mark(item){
+    const o=shipObstacle(state.ship,item);
+    if(!o)return;
     const x=o.x-left,y=o.y-top,l=max(0,x-o.w+1),end=min(size,x+1);
     if(l>=end)return;
     for(let j=max(0,y-o.d+1);j<=min(y,size-1);j++)blocked.fill(1,j*size+l,j*size+end);
@@ -172,7 +174,12 @@ export function planDock(state,scene,footing){
   }
   if(!goals.size)return null;
   // Keep the closest beach as a fallback if the pier is unreachable.
-  const queue=[{...start,depth:0}],seen=new Set([key(start.x,start.y,start.dir)]);
+  const exit=bridgeExit(h,scene.objects,(x,y)=>clear(x,y,h.w,h.d));
+  if(!exit)return null;
+  let root={...start,depth:0};
+  for(const {dx,dy} of exit)
+    root={x:root.x+dx,y:root.y+dy,dir:h.dir,dx,dy,maneuver:true,prev:root,depth:root.depth+1};
+  const queue=[root],seen=new Set([key(root.x,root.y,root.dir)]);
   let fallback=null;
   for(let i=0;i<queue.length;i++){
     const p=queue[i],berth=goals.get(key(p.x,p.y,p.dir));

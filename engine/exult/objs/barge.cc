@@ -204,6 +204,46 @@ inline void Barge_object::set_center() {
 	center.ty = (center.ty - ytiles / 2 + c_num_tiles) % c_num_tiles;
 }
 
+// The crowns of stepped bridges start at lift four. A sailing ship
+// needs that lift clear too, both when turning and when advancing.
+static constexpr int bridge_lift = 4;
+static constexpr int ship_height = bridge_lift + 1;
+
+static int barge_clearance(const Barge_object* barge) {
+#ifdef U7_FIRST_PERSON
+	if (!barge->get_lift() && Game::get_game_type() == BLACK_GATE) {
+		const auto* controls = barge->fp_controls();
+		if (controls && controls->get_shapenum() == 251) {
+			return ship_height;
+		}
+	}
+#else
+	ignore_unused_variable_warning(barge);
+#endif
+	return 4;
+}
+
+// The carved prow and rudder project one tile beyond the hull. Keep
+// them clear of bridge timbers, allowing an older save to back out
+// through tiles already covered by the ship.
+static bool hits_bridge(const TileRect& oldfoot, const TileRect& next) {
+	const auto rail = [&](int x, int y) {
+		if (oldfoot.has_world_point(x, y)) {
+			return false;
+		}
+		const auto* obj = Game_object::find_blocking(Tile_coord(x, y, bridge_lift));
+		return obj && obj->get_lift() == bridge_lift && obj->get_shapenum() >= 212
+			   && obj->get_shapenum() <= 214;
+	};
+	const int x = next.x + next.w / 2, y = next.y + next.h / 2;
+	if (next.w < next.h) {
+		return rail(x - 1, next.y - 1) || rail(x, next.y - 1)
+			   || rail(x - 1, next.y + next.h) || rail(x, next.y + next.h);
+	}
+	return rail(next.x - 1, y - 1) || rail(next.x - 1, y)
+		   || rail(next.x + next.w, y - 1) || rail(next.x + next.w, y);
+}
+
 /*
  *  See if okay to rotate.
  +++++++++++Handle wrapping here+++++++++++
@@ -213,6 +253,7 @@ int Barge_object::okay_to_rotate(
 		const Tile_coord& pos    // New position (bottom-right).
 ) {
 	const int lift = get_lift();
+	const int height = barge_clearance(this);
 	// Special case for carpet.
 	const int move_type = (lift > 0) ? (MOVE_LEVITATE) : MOVE_ALL_TERRAIN;
 	// Get footprint in tiles.
@@ -221,11 +262,14 @@ int Barge_object::okay_to_rotate(
 	const int      yts  = get_ytiles();
 	// Get where new footprint will be.
 	const TileRect newfoot(pos.tx - yts + 1, pos.ty - xts + 1, yts, xts);
+	if (height == ship_height && hits_bridge(foot, newfoot)) {
+		return 0;
+	}
 	int            new_lift;
 	if (newfoot.y < foot.y) {    // Got a piece above the old one?
 		// Check area.  (No dropping allowed.)
 		if (Map_chunk::is_blocked(
-					4, lift, newfoot.x, newfoot.y, newfoot.w,
+					height, lift, newfoot.x, newfoot.y, newfoot.w,
 					foot.y - newfoot.y, new_lift, move_type, 0)
 			|| new_lift != lift) {
 			return 0;
@@ -234,7 +278,7 @@ int Barge_object::okay_to_rotate(
 	if (foot.y + foot.h < newfoot.y + newfoot.h) {
 		// A piece below old one.
 		if (Map_chunk::is_blocked(
-					4, lift, newfoot.x, foot.y + foot.h, newfoot.w,
+					height, lift, newfoot.x, foot.y + foot.h, newfoot.w,
 					newfoot.y + newfoot.h - (foot.y + foot.h), new_lift,
 					move_type, 0)
 			|| new_lift != lift) {
@@ -243,7 +287,7 @@ int Barge_object::okay_to_rotate(
 	}
 	if (newfoot.x < foot.x) {    // Piece to the left?
 		if (Map_chunk::is_blocked(
-					4, lift, newfoot.x, newfoot.y, foot.x - newfoot.x,
+					height, lift, newfoot.x, newfoot.y, foot.x - newfoot.x,
 					newfoot.h, new_lift, move_type, 0)
 			|| new_lift != lift) {
 			return 0;
@@ -252,7 +296,7 @@ int Barge_object::okay_to_rotate(
 	if (foot.x + foot.w < newfoot.x + newfoot.w) {
 		// Piece to the right.
 		if (Map_chunk::is_blocked(
-					4, lift, foot.x + foot.w, newfoot.y,
+					height, lift, foot.x + foot.w, newfoot.y,
 					newfoot.x + newfoot.w - (foot.x + foot.w), newfoot.h,
 					new_lift, move_type, 0)
 			|| new_lift != lift) {
@@ -308,6 +352,14 @@ void Barge_object::gather() {
 				|| obj->get_owner() == this) {
 				continue;
 			}
+#ifdef U7_FIRST_PERSON
+			// Older saves can have a hull under a bridge. Leave fixed
+			// scenery in the world when gathering the crew and cargo.
+			if (!lift && Game::get_game_type() == BLACK_GATE
+				&& dynamic_cast<Ifix_game_object*>(obj)) {
+				continue;
+			}
+#endif
 			const Shape_info& info = obj->get_info();
 			// Above barge, within 5-tiles up?
 			const bool isbarge
@@ -919,7 +971,7 @@ bool Barge_object::step(
 		gather();
 	}
 	const Tile_coord cur = get_tile();
-	// Blocked? (Assume ht.=4, for now.)
+	// Blocked?
 	int move_type;
 	if (cur.tz > 0) {
 		move_type = MOVE_LEVITATE;
@@ -931,8 +983,11 @@ bool Barge_object::step(
 		move_type = MOVE_WALK;
 	}
 	// No rising/dropping.
+	const int height = barge_clearance(this);
+	const TileRect newfoot(t.tx - xtiles + 1, t.ty - ytiles + 1, xtiles, ytiles);
 	if (Map_chunk::is_blocked(
-				get_xtiles(), get_ytiles(), 4, cur, t, move_type, 0, 0)) {
+				get_xtiles(), get_ytiles(), height, cur, t, move_type, 0, 0)
+		|| (height == ship_height && hits_bridge(get_tile_footprint(), newfoot))) {
 #ifdef U7_WEB_QA
 		u7_qa_presentation("barge-step",0,t.tx,t.ty,t.tz,move_type);
 #endif

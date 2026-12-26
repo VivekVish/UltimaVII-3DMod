@@ -1,4 +1,5 @@
 import {fixedChunks} from './fixtures.js';
+import {shipObstacle,bridgeExit,bridgeLift,bridgeMargin,shipHeight} from './ship-clearance.js';
 
 // A ship's native anchor is its southeast tile. Its centre stays put
 // during a turn, but both the anchor and the captain's seat move.
@@ -13,17 +14,23 @@ const charts=new WeakMap();
 // in one scan, without a search node for every tile of open sea.
 async function channels(read,fs,w,d){
   const tfa=fs.readFile('/blackgate/static/tfa.dat'),visit=fixedChunks(fs);
-  const blocked=new Uint8Array(size*size),height=new Uint16Array(size),rows=[],across=[];
+  const blocked=new Uint8Array(size*size),height=new Uint16Array(size),rows=[],across=[],spans=[];
   let deadline=performance.now()+6;
   for(let y=0;y<size;y+=16){
     for(let x=0;x<size;x+=16)visit(x,y,(i,j,z,packed)=>{
       const shape=packed&1023,flags=tfa[shape*3];
-      // Barge_object::step checks four lifts above the waterline.
-      if(z>=4||!(flags&8)||!(flags>>5))return;
+      if(z>=shipHeight||!(flags&8)||!(flags>>5))return;
       const dims=tfa[shape*3+2],a=dims&7,b=dims>>3&7;
-      const left=Math.max(0,i-(packed&0x8000?b:a));
-      for(let k=Math.max(0,j-(packed&0x8000?a:b));k<=j;k++)
-        blocked.fill(1,k*size+left,k*size+i+1);
+      const width=(packed&0x8000?b:a)+1,depth=(packed&0x8000?a:b)+1;
+      let margin=0;
+      if(z===bridgeLift){
+        const span={x:i,y:j,z,w:width,d:depth,h:flags>>5,solid:true,shape};
+        spans.push(span);
+        margin=bridgeMargin(span);
+      }
+      const left=Math.max(0,i-width+1-margin),right=Math.min(size,i+1+margin);
+      for(let k=Math.max(0,j-depth+1-margin);k<=j+margin&&k<size;k++)
+        blocked.fill(1,k*size+left,k*size+right);
     });
     if(performance.now()>deadline){await pause();deadline=performance.now()+6;}
   }
@@ -41,15 +48,17 @@ async function channels(read,fs,w,d){
     }
     if(!(y&15)&&performance.now()>deadline){await pause();deadline=performance.now()+6;}
   }
-  return {rows,across,tfa,w};
+  return {rows,across,tfa,w,spans};
 }
 
 // Actors move between surveys. Prefer their live positions while keeping
 // scenery and other vessels from the detailed scene.
 function obstacles(state,scene,visit){
-  const solid=o=>o.solid&&!o.aboard&&o.id!==state.ship.id&&o.z<4&&o.z+o.h>0;
-  return state.objects?.some(o=>solid(o)&&visit(o))||
-    scene?.some(o=>(!o.actor||!state.objects)&&solid(o)&&visit(o));
+  function check(item){
+    const o=shipObstacle(state.ship,item);
+    return o&&visit(o);
+  }
+  return state.objects?.some(check)||scene?.some(o=>(!o.actor||!state.objects)&&check(o));
 }
 
 // A moving obstacle can close or split a channel. Apply these cuts only
@@ -230,11 +239,15 @@ function plotVoyage(start,to,scene,water,rejected){
   const open=nearby(water.w===w?water.rows:water.across,start,scene,w,d,rejected);
   const turned=nearby(water.w===w?water.across:water.rows,start,scene,d,w,rejected);
   const heads=headings(start,open,turned),initial=heads[dir];
+  const clear=(x,y)=>fits(initial,x,y);
+  const exit=clear(ship.x,ship.y)?[]:bridgeExit(ship,water.spans.concat(scene??[],start.objects??[]),clear);
+  if(!exit)return;
+  const origin=exit.at(-1)??ship;
   // Plot the final approach for each seat offset. Prefer an exact pin
   // over saving a turn, and the closest reachable coast for inland pins.
   let trip;
   function plot(chart,approach){
-    const seen=reachable(chart,ship,approach);
+    const seen=reachable(chart,origin,approach);
     if(!seen)return;
     for(const finish of heads){
       if(!finish)continue;
@@ -244,7 +257,7 @@ function plotVoyage(start,to,scene,water,rejected){
       let points=chart===initial?line.path:line.path.map(p=>({x:p.x-chart.ox,y:p.y-chart.oy}));
       // Let steer check the whole departure, including the turn and
       // the first tile after it, as a single sequence of helm orders.
-      if(approach&&(points[0].x!==ship.x||points[0].y!==ship.y))
+      if(approach&&(points[0].x!==origin.x||points[0].y!==origin.y))
         points=course(approach,points[0]).path.concat(points.slice(1));
       const plan=steer(points,heads,initial,finish);
       if(plan&&(!trip||line.nearest<trip.nearest||plan.cost<trip.cost))
@@ -257,6 +270,10 @@ function plotVoyage(start,to,scene,water,rejected){
   const other=heads[(dir+1)%4];
   if(other&&trip?.nearest!==0)plot(other,approach);
   if(!trip)return;
+  if(exit.length){
+    const prefix=[ship,...exit.slice(0,-1)].map(({x,y})=>({x,y,h:initial,withdrawing:true}));
+    trip.steps=prefix.concat(trip.steps);
+  }
   const vertical=w<=d?initial:other;
   const path=trip.steps.map(p=>({x:p.x+p.h.px,y:p.y+p.h.py}));
   return {...trip,heads,vertical,path};
@@ -349,8 +366,11 @@ export async function shipRoute(start,to,time,read,fs,scene){
     // New obstacles and other boats are absent from the immutable chart.
     // The native helm has the final say for every tile and every passenger.
     const occupied=(o,a,b)=>o.x>a+h.ox-h.w&&o.x-o.w<a+h.ox&&o.y>b+h.oy-h.d&&o.y-o.d<b+h.oy;
-    if(obstacles(state,objects,o=>occupied(o,next.x,next.y)||h!==current&&occupied(o,x,y)||
-      i&&j&&(occupied(o,x,next.y)||occupied(o,next.x,y))))return replot(state,now,objects);
+    if(obstacles(state,objects,o=>{
+      if(steps[index].withdrawing&&o.z===bridgeLift&&!o.actor&&occupied(o,x,y))return false;
+      return occupied(o,next.x,next.y)||h!==current&&occupied(o,x,y)||
+        i&&j&&(occupied(o,x,next.y)||occupied(o,next.x,y));
+    }))return replot(state,now,objects);
     return command();
   }
   return {sailing:true,get path(){return trip.path;},update};
