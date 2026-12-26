@@ -114,7 +114,11 @@ kbd{font:13px system-ui;border:1px solid #fff7;padding:2px 6px;background:#08111
 #place{top:21%;text-shadow:0 3px 12px black,0 0 6px #14180e;animation:arrival 5s both}
 #place span{font-size:14px}
 #place strong{display:block;font:normal clamp(25px,3.5vw,48px) 'Times New Roman';letter-spacing:.14em;border-bottom:1px solid #ffe5bb80;padding:.12em .4em}
-#hud:has(#place:not([hidden])) .journal-cue.tracked{visibility:hidden}
+#hud:not(.engaged):has(#place:not([hidden])) .journal-cue.tracked{visibility:hidden}
+@media(max-height:480px) and (orientation:landscape){
+  /* Use the space beside the compass, above the party's health bars. */
+  #hud:has(#fightSight:not([hidden])) .journal-cue.tracked{top:4vh;width:min(23vw,310px)}
+}
 #place{width:max-content;max-width:94vw;pointer-events:none}
 @keyframes arrival{0%,100%{opacity:0}20%,75%{opacity:1}}
 #vitals,#keys{position:absolute;bottom:4vh;display:flex;align-items:center}

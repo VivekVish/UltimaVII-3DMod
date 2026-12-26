@@ -498,7 +498,7 @@ async function followRoute(findGround=false,speakTo=null,resumeFast=false){
     dialogue.active||placing||waiting||opening||targeting)return;
   // An immediate P after a jump or a crossing must plan from this side,
   // even when the regular journal refresh is still a few frames away.
-  if(state.dungeon&&!state.combat&&!destination())journal.update(performance.now(),false,true);
+  if(state.dungeon&&!state.combat&&!destination())journal.update(performance.now(),state,true);
   if(!state.combat&&!destination()&&(inBeeCave(state)&&journal.leavingBeeCave||state.dungeon&&journal.leavingMine||
       inDeceit(state)&&journal.leavingDeceit||inRetreatCave(state)&&journal.leavingRetreat||
       state.dungeon&&inAmbrosia(state)&&journal.leavingAmbrosia)){
@@ -506,7 +506,7 @@ async function followRoute(findGround=false,speakTo=null,resumeFast=false){
     if(!destination())return notice('No connected trail to the entrance · J for cave map');
   }
   if(!findGround&&!speakTo&&!state.dungeon&&!state.ship&&!state.combat){
-    journal.update(performance.now(),false,true);
+    journal.update(performance.now(),state,true);
     journal.routeToCarpet(state);
   }
   const dest=findGround===true?null:destination()??(state.dungeon?journal.caveLeg:null);
@@ -3045,7 +3045,7 @@ function sample(now) {
   }
   state=light;
   if(!light.locked&&!light.dialog&&!light.gump&&!opening&&!waiting)
-    journal.update(now,light.combat||light.loot,!!(stepped&&walker?.running&&journal.castleRoute));
+    journal.update(now,light,!!(stepped&&walker?.running&&journal.castleRoute));
   // Horance's script changes his identity and name but retains shape
   // 519 for later usecode. Only the rendered character should change.
   const horance=light.objects.find(o=>o.npc===141&&o.shape===519);

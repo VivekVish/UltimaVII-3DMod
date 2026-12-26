@@ -77,10 +77,9 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
   cue.append(badge,title,objective);
   hud.append(cue);
   let tab=0,entries=[],picks=[],editor=null,removing=false,painted='',tracker,clock,supplier;
-  let until=0,feedback='',oldObjective='';
+  let until=0,feedback,oldObjective='';
   function notify(kind,name){
-    feedback=kind;
-    title.textContent=name;
+    feedback={kind,name};
     until=performance.now()+4700;
     cue.classList.remove('announced');
     cue.getAnimations().forEach(a=>a.cancel());
@@ -154,7 +153,7 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
     }
     return entries;
   }
-  function update(now,quiet=false,stepped=false){
+  function update(now,{combat,loot},stepped=false){
     if(!tracker)return;
     // A sprint can cover a whole bend between the usual half-second
     // polls. Update its next destination before walk arrival is tested.
@@ -171,8 +170,9 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
     const active=tracker.tracked,step=activeStep(active);
     if(step?.honey!=='return'&&!step?.leaveHive&&!step?.leaveMine&&!step?.leaveDeceit&&!step?.leaveRetreat&&!step?.leaveAmbrosia&&!step?.leg)
       history.caves.retrace(null);
-    const message=until>now&&feedback;
-    cue.hidden=quiet||(!message&&!step);
+    // Keep the tracked step in view instead of showing journal alerts mid-fight.
+    const message=!combat&&until>now?feedback:null;
+    cue.hidden=loot||(!message&&!step);
     if(cue.hidden)return;
     let goal=step?.localHint||step?.text;
     if(!message&&(step?.cube||step?.denVoyage||step?.blackGate)&&history.carpet.parked){
@@ -186,10 +186,11 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
             'Board with E, then press P to fly.':'Press P to return to your flying carpet.');
       }
     }
-    const key=[message,active?.title,goal].join('|');
+    const heading=message?message.name:active.title;
+    const key=[message?.kind,heading,goal].join('|');
     if(key!==oldObjective){
-      badge.textContent=message?message+'  ·  N Journal':'N  ·  Tracking';
-      if(!message)title.textContent=active.title;
+      badge.textContent=message?message.kind+'  ·  N Journal':'N  ·  Tracking';
+      title.textContent=heading;
       objective.textContent=!message&&step?goal:'';
       cue.classList.toggle('tracked',!message);
       oldObjective=key;
