@@ -29,9 +29,9 @@ function jump(from,to){
   return [0x06,distance&255,(distance>>8)&255];
 }
 
-// Run each addition at the end of the function, then replay the displaced
-// three-byte push. All original branch targets stay at their old offsets.
-function beforePush(body,offset,extra){
+// Run each addition at the end of the function, then replay three bytes
+// of whole instructions. All original branch targets keep their offsets.
+function insertBefore(body,offset,extra){
   const start=body.length;
   body.push(...extra,...body.slice(offset,offset+3));
   body.push(...jump(body.length,offset+3));
@@ -43,17 +43,17 @@ function beforePush(body,offset,extra){
 function earlierMurder(record,code){
   const body=Array.from(record.subarray(code));
   const topic=[0x1d,record[4],record[5]]; // pushs at the old data size
-  beforePush(body,0x0a5,[
+  insertBefore(body,0x0a5,[
     0x42,0x5b,0, 0x42,0xd1,0, 0x10,0x0e, // heard Finnigan && !referred to Patterson
     0x05,7,0, ...topic, 0x39,5,0,1       // add_answer
   ]);
   // Enter the king's account of the earlier case. Balance its pop_answers
   // at 030e just like the Trinsic submenu, without answering for the player.
   const match=[...topic, 0x07,1,0,7,0, 0x39,7,0,0]; // cmps, push_answers
-  beforePush(body,0x2e0,[...match,...jump(body.length+match.length,0x303)]);
+  insertBefore(body,0x2e0,[...match,...jump(body.length+match.length,0x303)]);
   // Both routes retire the shortcut and offer "ritualistic" and "killer".
   // Only the original "ritualistic" response sets the referral at 0333.
-  beforePush(body,0x312,[...topic, 0x39,6,0,1]); // remove_answer
+  insertBefore(body,0x312,[...topic, 0x39,6,0,1]); // remove_answer
   return updatedRecord(record,code,body,'murder in Britain');
 }
 
@@ -73,12 +73,24 @@ function brionViewer(record,code){
     0x38,0x28,0,4, 0x10,0x0e,             // no viewer (770/1) in the party
     0x05,offer.length,0, ...offer
   ];
-  beforePush(body,0x70,[
+  insertBefore(body,0x70,[
     0x42,0xdd,1, 0x42,6,2, 0x0e,          // offer heard and Addom met
     0x42,0xed,1, 0x10,0x0e,               // no outstanding crystal
     0x42,0xf0,1, 0x10,0x0e,               // viewer not yet awarded
     0x05,retry.length,0, ...retry
   ]);
+  return updatedRecord(record,code,body);
+}
+
+// The plank checks its own solidity (argument 3), so even surf blocks
+// deployment. Test the nearby object (loop local 7). Keep anything resting
+// on the plank at lift 1 or 2 from being stranded when it folds back up.
+function gangplank(record,code){
+  const body=Array.from(record.subarray(code));
+  body[0x8a]=7;
+  // Before combining the bounds and exclusions, OR is_solid with the
+  // object's lift. Reuse the existing position[3] read from local 8.
+  insertBefore(body,0x90,[...body.slice(0x68,0x6e),0x0f]);
   return updatedRecord(record,code,body);
 }
 
@@ -91,7 +103,7 @@ const referenceChecks=new Map([
   [0x41a,[0x06c,0x076]],    // Older failed saves can finish by speaking to Batlin.
   [0x852,[0,0x265]]          // Original success code clears confusion and flag 0x38.
 ]);
-const patchedFunctions=new Set([0x40a,0x417,0x434,0x4f8,0x8f2,0x948,...referenceChecks.keys()]);
+const patchedFunctions=new Set([0x40a,0x417,0x434,0x4f8,0x82c,0x8f2,0x948,...referenceChecks.keys()]);
 
 // Only the 3D tab installs this temporary overlay in MEMFS before
 // Exult opens its files. Never write to the installed game or saves.
@@ -116,7 +128,8 @@ export function installUsecodeFixes(fs,scripts){
       const offsets=id===0x40a?[0x270,0x277,0x27f]:id===0x8f2?[0x104,0x12d,0x135]:null;
       const bytes=offsets?rangerTitle(source,code-start,offsets):
         id===0x417?earlierMurder(source,code-start):
-        id===0x4f8?brionViewer(source,code-start):new Uint8Array(source);
+        id===0x4f8?brionViewer(source,code-start):
+        id===0x82c?gangplank(source,code-start):new Uint8Array(source);
       records.set(id,bytes);
       if(referenceChecks.has(id)){
         // Replace one three-byte instruction with a relative jump. Leave
