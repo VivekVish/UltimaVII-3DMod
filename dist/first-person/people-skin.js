@@ -63,7 +63,7 @@ export function surface(){
   return atlas;
 }
 
-// Measured on the nine neutral scans in eye-to-mouth units. Iris centre,
+// Measured on each neutral head in eye-to-mouth units. Iris centre,
 // upper and lower lid clearance, and diffuse iris colour in linear light.
 const eyes={
   elder:   [.493, .064,.039,.05, .048,.102,.073],
@@ -74,7 +74,18 @@ const eyes={
   villager:[.498, .012,.049,.069,.054,.107,.119],
   curls:   [.5,   .018,.053,.07, .046,.026,.019],
   pinned:  [.489, .013,.058,.075,.064,.032,.015],
-  coils:   [.544, .042,.064,.086,.069,.036,.019]
+  coils:   [.544, .042,.064,.086,.069,.036,.019],
+  boxed:   [.462, .016,.052,.067,.065,.040,.028],
+  bristle: [.506, .018,.035,.058,.064,.101,.117],
+  stubble: [.519, .019,.047,.071,.042,.028,.020],
+  temples: [.478, .017,.031,.048,.085,.124,.132],
+  quiff:   [.497, .019,.051,.064,.050,.091,.107],
+  swept:   [.508, .015,.066,.074,.055,.034,.021],
+  bald:    [.506, .018,.041,.059,.046,.092,.091],
+  straight:[.539, .016,.063,.085,.073,.052,.031],
+  bob:     [.493, .012,.049,.076,.059,.041,.026],
+  silver:  [.496, .013,.039,.064,.057,.091,.076],
+  parted:  [.501, .018,.062,.084,.047,.027,.016]
 };
 
 // Linear iris pigments, mixed with the colour of the original eye. Keep
@@ -85,13 +96,11 @@ const irisTones=[
 ];
 
 // Span relative to the mouth, turn at the ends, thickness and coverage
-// below the lip (0 bare, 1 goatee, 2 close beard).
+// below the lip (0 bare, 1 goatee). Full beards use their own meshes.
 const whiskerCuts={
   moustache:[1.18, .057,.111,0],
-  handlebar:[1.54,-.216,.113,0],
   horseshoe:[1.26, .324,.122,0],
-  goatee:   [1.28, .19,.097,1],
-  beard:    [1.33, .14,.096,2]
+  goatee:   [1.31, .105,.11,1]
 };
 
 // The scans split normals as well as UVs across the upper bridge and
@@ -213,6 +222,21 @@ const shading=`
     vec3 pigment=texture2D(map,vMapUv).rgb;
     float red=(pigment.r-pigment.g)/max(.05,pigment.r);
     float flesh=smoothstep(.08,.39,red)*smoothstep(.028,.13,pigment.r);
+    #ifdef BOXED_BEARD
+      // Soften the faint grid baked into this forehead before applying
+      // skin detail. Preserve the full resolution of the hair and eyes.
+      float forehead=front*smoothstep(.3,.55,y)*flesh;
+      albedo=mix(albedo,textureLod(map,vMapUv,2.5).rgb*vColor.rgb,forehead*.86);
+    #endif
+    #ifdef RECEDING_HAIR
+      // Continue the bare forehead under the clipped tuft, retaining
+      // the ring of silver hair across the sides and back of the head.
+      float scalp=smoothstep(.69,.811,castPoint.y)*(1.-smoothstep(.218,.3,abs(castPoint.x)))
+        *smoothstep(-.24,.12,castPoint.z);
+      vec3 temple=texture2D(map,castCheekUV.xy).rgb*complexion;
+      albedo=mix(albedo,temple*vec3(1.04,1.11,1.1),scalp);
+      flesh=mix(flesh,1.,scalp);
+    #endif
     float lip=front*castPatch(vec2(x,(y+1.)*2.52),vec2(castFace.z*1.39,.55));
     float cheek=front*castPatch(vec2(x-.615,y+.456),vec2(.56,.42));
     float tip=front*castPatch(vec2(x,y+.53),vec2(.36,.29));
@@ -236,6 +260,7 @@ const shading=`
     float hide=1.-max(lip,eye);
     float skin=flesh*hide;
     float ash=smoothstep(.6,.86,y)+smoothstep(.77,1.04,x);
+    ash=max(ash,smoothstep(.35,.8,-z)*smoothstep(-1.1,-.47,y));
     float whiskers=beard*smoothstep(.41,.88,-y+.19*x);
     float hair=(1.-flesh)*clamp(max(max(ash,brow),whiskers),0.,1.)*hide;
     #ifdef TINT_LOCKS
@@ -305,15 +330,32 @@ const shading=`
     #ifdef TINT_BEARD
       // A multiplicative dye is almost invisible on the near-black
       // scanned beard. Lift the fibres first, then add any grey strands.
-      if(castFace.w>0.){
-        // On the silver scan the same pigment darkens the roots. Let
-        // light guard hairs show through and keep the upper lip clear.
-        float silver=clamp(.765-.25*strand+.145*blood,0.,1.);
-        albedo*=mix(vec3(1.),castWhiskers,silver*hair);
-      }else{
-        float rootLight=smoothstep(.0,.068,pigment.r);
-        albedo+=castWhiskers*hair*max(0.,.04+.12*rootLight+.09*strand+.034*blood);
-      }
+      #ifdef SALT_PEPPER
+        // The ash-blond moustache and cropped hair have bright roots.
+        // Keep the short stubble on the cheeks lighter than the moustache.
+        float scalp=max(smoothstep(.21,.62,y),(1.-smoothstep(-.84,.18,z))*smoothstep(-.83,.13,y));
+        float fibres=max(scalp,front*castPatch(vec2(x,y+.83),vec2(.71,.24)));
+        float grey=(1.-smoothstep(.17,.36,red))*hide;
+        albedo*=mix(vec3(1.),.28+1.65*castWhiskers,grey*fibres);
+      #elif defined(TRIMMED_BEARD)
+        // Keep the highlight on the boundary of lighter beards soft.
+        albedo+=castWhiskers*hair*max(0.,.145+.088*strand+.049*blood);
+      #else
+        if(castFace.w>0.){
+          // On the silver scan the same pigment darkens the roots. Let
+          // light guard hairs show through and keep the upper lip clear.
+          float silver=clamp(.765-.25*strand+.145*blood,0.,1.);
+          albedo*=mix(vec3(1.),castWhiskers,silver*hair);
+        }else{
+          float rootLight=smoothstep(.0,.068,pigment.r);
+          albedo+=castWhiskers*hair*max(0.,.04+.12*rootLight+.09*strand+.034*blood);
+        }
+      #endif
+      #ifdef SILVER_CHIN
+        // A small tuft of grey follows Denby's chin as he speaks.
+        float tuft=front*hair*castPatch(vec2(x+.05*blood,y+1.36),vec2(.225,.314));
+        albedo=mix(albedo,vec3(.33,.313,.3),tuft*clamp(.5+1.14*strand+.48*blood,0.,1.));
+      #endif
     #endif
     #ifdef PORTRAIT_MARKS
       // Silver strands follow the beard. Dust collects in irregular
@@ -357,17 +399,18 @@ const shading=`
       float upper=smoothstep(-.034-aa,.032+aa,cut-abs(path)+fuzz+.106*fibres)
         *(1.-smoothstep(.79,1.05,u-.23*fibres));
       float edgeY=-y+fuzz+.15*fall;
-      float bare=length(vec2(.82*span,3.4*(y+1.019)));
-      float chin=length(vec2(.83*span,1.6*(edgeY-1.09)));
-      float growth=(1.-smoothstep(.84,1.19,chin))*smoothstep(.84,1.05,edgeY);
-      float cheekLine=smoothstep(1.09,1.35,edgeY+.83*x*x+.094*blood);
-      growth=mix(growth,max(growth,cheekLine),step(1.5,castCut.w))*step(.5,castCut.w);
-      growth*=smoothstep(.57,.94,bare+.22*fall)*(1.-smoothstep(1.57,1.82,edgeY));
-      float coverage=front*max(upper,growth);
+      // A central tuft widens into the chin. Vary the height of its
+      // roots under the lower lip, breaking up the edge at the corners.
+      float chinRoot=1.28-.119*exp(-12.*span*span)-.32*smoothstep(.52,1.15,span);
+      float growth=castCut.w*smoothstep(chinRoot-.078,chinRoot+.079,edgeY);
+      growth*=1.-smoothstep(.82,1.32,span+.43*abs(edgeY-1.35)-.27*fall);
+      growth*=1.-smoothstep(1.54,1.82,edgeY);
+      growth*=smoothstep(1.17,1.224,-y+.169*span*span);
+      float coverage=front*max(upper,growth)*(1.-smoothstep(.31,.88,lip));
       float tuft=mix(fall,fibres,upper);
       vec3 whiskerColor=castWhiskers*(.46+1.07*tuft+.36*blood+.38*grain)
         +vec3(.069,.054,.042)*max(0.,tuft);
-      albedo=mix(albedo,whiskerColor,clamp(coverage,0.,1.));
+      albedo=mix(albedo,whiskerColor,clamp(coverage*(.933+.28*tuft),0.,1.));
       fold-=coverage*(tuft+.25);
       hair=max(hair,coverage);
     #endif
@@ -448,7 +491,11 @@ const shading=`
     float det=dot(Vx,Tx);
     vec3 gradient=(Tx*dFdx(relief)+Ty*dFdy(relief))*sign(det);
     float unit=length(Vx)/max(length(dFdx(p)),.0001);
-    normal=normalize(normal-nearDetail*gradient*unit*.00168/max(1e-10,abs(det)));
+    // The stretched neck can turn perpendicular to its shading normal.
+    // Bound the pore slope by the actual surface area to avoid bright
+    // specks under the jaw where the projected area approaches zero.
+    float area=max(abs(det),.5*length(cross(Vx,Vy)));
+    normal=normalize(normal-nearDetail*gradient*unit*.00168/max(1e-10,area));
     vec2 lens=posed-vec2(-.015,.022)-focus*.56;
     vec3 corneaN=normalize(cross(castRight,castUp)+4.3*(castRight*lens.x+castUp*lens.y));
     vec3 lidN=normalize(cross(castRight,castUp)+castRight*posed.x*2.2+castUp*posed.y*3.2);
@@ -487,14 +534,15 @@ export function skinDetail(portrait,name,spec,style,id,obj,source,crop,fit){
   const [left,right,cheekUV]=eyeFit(source||portrait.geometry,portrait.geometry,spec,scan);
   const seed=Math.abs(style.likeness||id||obj?.shape||1);
   const child=style.type==='child';
-  const beard=name==='elder'||name==='beard';
+  const beard=name==='elder'||name==='beard'||name==='boxed'||name==='bristle';
   // The bespoke shaders already contribute age lines and facial hair.
   const creased=style.alagner||style.batlin||style.zorn;
   const age=style.age??(child?0:name==='elder'?.94:style.british?.86:id===12?.74:creased?.16:.28+.24*Math.sin(4.17*seed));
   const stubble=child||beard||!['villager','cropped','young','curls'].includes(name)?0:
     style.zorn||style.shamino?.15:.34+.33*Math.cos(seed*1.772);
   const freckles=child?style.freckles??.68:id===5?.97:.46+.42*Math.cos(seed*1.27);
-  const lashes=name==='elder'?.23:name==='coils'||name==='waves'?.97:name==='pinned'?.78:.57;
+  const lashes=name==='elder'?.23:name==='coils'||name==='waves'?.97:
+    ['pinned','straight','bob','parted'].includes(name)?.78:.57;
   const iris=style.british?new Vector4(.044,.115,.143,lashes):new Vector4(scan[4],scan[5],scan[6],lashes);
   // Only ordinary adult sculpts have a refitted mouth. Leave children,
   // custom likenesses and explicit descriptions in control of their eyes.
@@ -520,13 +568,18 @@ export function skinDetail(portrait,name,spec,style,id,obj,source,crop,fit){
   // Keep the per-costume shader key. A separate define distinguishes
   // the additional skin pass from the same base material on a player.
   material.defines={...material.defines,NPC_SKIN:1};
+  if(name==='boxed')material.defines.BOXED_BEARD=1;
+  if(name==='temples')material.defines.RECEDING_HAIR=1;
   if(style.whiskers){
     material.defines.TRIMMED_WHISKERS=1;
     uniforms.castCut={value:new Vector4(...whiskerCuts[style.whiskers])};
     uniforms.castWhiskers={value:new Color(style.hair)};
   }else if(fit&&beard){
     material.defines.TINT_BEARD=1;
+    if(name==='bristle')material.defines.SALT_PEPPER=1;
+    if(style.chinSilver)material.defines.SILVER_CHIN=1;
     uniforms.castWhiskers={value:new Color(style.hair)};
+    if(style.trim)material.defines.TRIMMED_BEARD=1;
   }
   if(style.glance){
     material.defines.SHIFTING_GAZE=1;
@@ -534,7 +587,8 @@ export function skinDetail(portrait,name,spec,style,id,obj,source,crop,fit){
   }
   if(style.grizzle||style.grime||style.scar||style.age>.5){
     material.defines.PORTRAIT_MARKS=1;
-    uniforms.castMarks={value:new Vector4(style.grizzle??0,style.grime??0,+!!style.scar,Math.max(0,2*age-1))};
+    const weather=Math.max(0,2*age-1)*(name==='temples'||name==='silver'?.28:1);
+    uniforms.castMarks={value:new Vector4(style.grizzle??0,style.grime??0,+!!style.scar,weather)};
   }
   if(style.erethian)material.defines.MILKY_EYES=1;
   if(crop){

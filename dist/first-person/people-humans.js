@@ -25,7 +25,7 @@ import {articulateJaw,mouthOpening,mouthLining,speechCorners} from './people-spe
 import {identity,sculptFace} from './people-identity.js';
 import {fitFooting} from './people-footing.js';
 import {skinDetail} from './people-skin.js';
-import {beardFringe} from './people-beard.js';
+import {beardFringe,handlebar} from './people-beard.js';
 import {portraitHair} from './people-hair.js';
 import {wovenMantle,scoutSurcoat} from './avatar-weave.js';
 import {travellerHead} from './avatar-head.js';
@@ -98,7 +98,18 @@ const faces = {
   curls:{scale:.196,y:.779,z:.073,eye:.215,lips:-.219,width:.192,corner:.005},
   waves:{scale:.181,y:.79,z:.034,eye:.208,lips:-.21,width:.172,corner:-.004},
   pinned:{scale:.178,y:.789,z:.046,eye:.254,lips:-.126,width:.143,corner:-.002},
-  coils:{scale:.181,y:.79,z:.04,eye:.159,lips:-.226,width:.163,corner:-.005}
+  coils:{scale:.181,y:.79,z:.04,eye:.159,lips:-.226,width:.163,corner:-.005},
+  boxed:   {scale:.194,y:.77, z:.079,eye:.226,lips:-.169,width:.147,corner:-.002,rim:true},
+  bristle: {scale:.185,y:.78, z:.056,eye:.193,lips:-.214,width:.182,corner:.002,rim:true},
+  stubble: {scale:.19, y:.784,z:.059,eye:.162,lips:-.238,width:.19, corner:-.001},
+  temples: {scale:.184,y:.787,z:.05, eye:.151,lips:-.267,width:.165,corner:.006,rim:true},
+  quiff:   {scale:.19, y:.79, z:.056,eye:.126,lips:-.274,width:.17, corner:-.006},
+  swept:   {scale:.185,y:.788,z:.062,eye:.142,lips:-.252,width:.178,corner:-.006,rim:true},
+  bald:    {scale:.208,y:.756,z:.074,eye:.281,lips:-.079,width:.154,corner:.001},
+  straight:{scale:.19, y:.775,z:.038,eye:.264,lips:-.105,width:.15, corner:-.008},
+  bob:     {scale:.188,y:.778,z:.035,eye:.252,lips:-.122,width:.16, corner:.005},
+  silver:  {scale:.19, y:.789,z:.039,eye:.19, lips:-.181,width:.158,corner:.009},
+  parted:  {scale:.198,y:.767,z:.037,eye:.295,lips:-.051,width:.155,corner:-.011}
 };
 const outfits = {
   bard:'archer',peasant:'monk',mayor:'king',guard:'guard',warrior:'warrior',
@@ -828,26 +839,52 @@ function portraitDepth(name,style,body){
 // neckline without shortening hair or pulling the chin down with it.
 // Restore the lateral flare of the exposed neck above the cut. The
 // scans have different tapers, and some include hair down to the base.
-const neckFlare={villager:.52,young:.39,cropped:.62,beard:.34,curls:.28,coils:.74,pinned:.54,waves:.32};
-function fitNape(g,name,body,scale,height,fit){
+const neckFlare={
+  villager:.52,young:.39,cropped:.62,beard:.34,curls:.28,coils:.74,pinned:.54,waves:.32,
+  boxed:.36,bristle:.33,stubble:.51,temples:.37,quiff:.56,swept:.56,
+  straight:.44,bob:.36,silver:.54,parted:.49
+};
+// Some busts include sloping white rims, a display stand, or shoulders.
+// Cut in source coordinates and extend the remaining neck into the collar.
+const rimHeight=(y,z)=>y+.5*Math.min(0,z);
+function portraitSurface(name,erethian,x,y,z){
+  if(name==='elder')return y>(erethian?-.17:-.021)||z>.137&&y>-.354||abs(x)<.257&&y>-.37;
+  if(faces[name].rim)return rimHeight(y,z)>-.745;
+  if(name==='bald')return y>-.34;
+  if(name==='silver')return y>-.76&&(y>-.18||z>-.56)&&(y>-.6||abs(x)<.38);
+  // A detached sliver of hair on the parted bust is bright on its reverse.
+  if(name==='parted'&&abs(x)>.581&&z>.1&&z<.14&&y>-.3&&y<.05)return false;
+  if(name==='straight'||name==='parted')return y>-.5||y>-.78&&abs(x)<.31&&z>-.34;
+  return y>-.8;
+}
+function fitNape(g,name,body,scale,height,fit,trim){
   const {position:p,normal:n}=g.attributes;
   // The neck has to fit the same opening even on a scaled-up head.
   const flare=fit&&neckFlare[name]?(1+neckFlare[name])*faces[name].scale/scale-1:0;
-  const locks=name==='pinned'||name==='waves';
-  const tall=locks||name==='coils';
+  const loose=name==='straight'||name==='bob'||name==='parted'||name==='waves';
+  const locks=name==='pinned'||loose;
+  const tall=locks||name==='coils'||name==='silver';
   const span=tall?.098:.082,top=tall?.112:.09;
   const stretch=name==='beard'?0:.2;
   const reach=name==='beard'?0:(body==='warrior'?.021:.012)/scale;
   for(let i=0;i<p.count;i++){
-    const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
-    const back=smooth(.32,.12,z);
+    const x=p.getX(i),z=p.getZ(i);
+    let y=p.getY(i);
+    if(faces[name].rim)y+=.45*Math.min(0,z)*smooth(-.56,-.74,rimHeight(y,z));
+    if(name==='bald')y-=.47*smooth(-.22,-.34,y)*smooth(.39,.16,z);
+    if(name==='silver')y-=.39*smooth(-.24,-.426,y)*smooth(-.16,-.43,z);
+    // Shorten the entire beard below the lower lip, including its sides.
+    // Start the neck behind the trimmed guard hairs so it can't pull them down.
+    const jawDepth=z+.23*abs(x);
+    if(trim)y+=trim*Math.max(0,-.3-y)*smooth(.066,.194,jawDepth);
+    const back=trim?smooth(.18,.04,jawDepth):smooth(.32,.12,z);
     const t=name==='elder'?smooth(.284,-.04,y)*back:
       smooth(-.23,-.757,y)*back+smooth(-.46,-.79,y)*.57*(1-back);
-    if(!t)continue;
-    const tuck=name==='elder'?.19:name==='waves'?.17:.52;
+    if(!t){p.setY(i,y);continue;}
+    const tuck=name==='elder'?.19:loose?.17:.52;
     const shift=body==='innkeeper'?.215:body==='farmer'?.122:.026;
     const w=x*(1-tuck*t),h=y-t*(name==='elder'?.254:.361);
-    const d=z*(1-t*(name==='waves'?.19:.54))+t*shift;
+    const d=z*(1-t*(loose?.19:.54))+t*shift;
     const u=T.MathUtils.clamp((top-height-h*scale)/span,0,1);
     if(!flare||!u){p.setXYZ(i,w,h,d);continue;}
     // Fade out before the jaw and the locks that hang over the collar.
@@ -883,17 +920,36 @@ const avatarFeatures=[
 
 // The hair and skin share a texture atlas. Use the scanned pigment to
 // refine the boundary between the vertex colours at the fringe and ears.
-function hairline(material,tint,fringe){
+function hairline(material,tint,fringe,chestnut){
+  const mask=fringe?'1.-smoothstep(.20,.48,pigment.r)':
+    chestnut?'1.-smoothstep(.055,.13,pigment.r)':
+    'smoothstep(.58,.73,pigment.g/max(pigment.r,.01))';
   material.onBeforeCompile=s=>{
     s.uniforms.complexion={value:tint};
     s.fragmentShader='uniform vec3 complexion;\n'+s.fragmentShader.replace('#include <color_fragment>',`
       vec3 pigment=diffuseColor.rgb;
-      float region=${fringe?'1.-smoothstep(.20,.48,pigment.r)':
-        'smoothstep(.58,.73,pigment.g/max(pigment.r,.01))'};
+      float region=${mask};
       diffuseColor.rgb*=mix(complexion,vColor.rgb,region);
     `);
   };
-  material.customProgramCacheKey=()=>fringe?'portrait-fringe':'portrait-waves';
+  material.customProgramCacheKey=()=>fringe?'portrait-fringe':chestnut?'portrait-chestnut':'portrait-waves';
+}
+
+// Blend the square tuft of the receding hairline into the rounded skull.
+// Project out from the centre so the near-vertical sides cannot fold over.
+function fitCrown(g){
+  const {position:p,normal:n}=g.attributes,normal=new T.Vector3(),original=new T.Vector3();
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+    const t=smooth(.55,.74,y)*smooth(.417,.23,abs(x))*smooth(.61,.39,abs(z));
+    if(!t)continue;
+    const r=Math.hypot(x/.522,(y-.35)/.536,(z-.025)/.687);
+    const k=1+t*(1/r-1);
+    p.setXYZ(i,x*k,.35+(y-.35)*k,.025+(z-.025)*k);
+    normal.set(x/.522**2,(y-.35)/.536**2,(z-.025)/.687**2).normalize();
+    normal.multiplyScalar(t).addScaledVector(original.fromBufferAttribute(n,i),1-t).normalize();
+    n.setXYZ(i,normal.x,normal.y,normal.z);
+  }
 }
 
 const portraitPatterns=new Map();
@@ -902,19 +958,27 @@ function fitFace(name,head,style,body,id,obj,player,tailored) {
   if(name==='traveller')return travellerHead(geometry,original,spec,head);
   const material=original.clone();
   const key=style.erethian?'erethian':name;
-  if(!portraitPatterns.has(key))portraitPatterns.set(key,fittedGeometry(geometry,(x,y,z) =>
-    name==='elder' ? (y>(style.erethian?-.17:-.021) || z>.137 && y>-.354 || abs(x)<.257 && y>-.37) : y>-.8));
+  if(!portraitPatterns.has(key)){
+    const pattern=fittedGeometry(geometry,(x,y,z)=>portraitSurface(name,style.erethian,x,y,z));
+    if(name==='temples')fitCrown(pattern);
+    portraitPatterns.set(key,pattern);
+  }
   const g=portraitPatterns.get(key).clone();
   const {position:vertices}=g.attributes;
   const colors=new Float32Array(vertices.count*3),hair=new T.Color(style.hair),tint=new T.Color(style.skin);
   const repair=name==='coils'||name==='curls';
   const waves=name==='waves'&&!player,child=style.type==='child';
+  const chestnut=name==='straight'||name==='quiff'||name==='parted';
+  const grey=name==='temples'||name==='silver';
   const fringe=name==='young'&&child;
   const crop=fringe?hair.clone().multiplyScalar(.61):name==='young'&&style.type==='ranger'?hair:null;
-  if(waves||fringe)hairline(material,tint,fringe);
+  const loose=waves||name==='bob'||name==='straight'||name==='parted';
+  if(loose||fringe||chestnut||grey)hairline(material,tint,fringe,chestnut);
   if(repair)tint.setHex(0xffffff);
   const bare=name==='waves'||name==='young'||name==='villager';
-  const base=fringe?.094+.58*hair.r:waves?.047:bare?.12:.95, pigment=fringe?3.82:waves?1.42:bare?1:2.8;
+  const natural=['elder','bald','bristle','boxed'].includes(name);
+  const base=fringe?.094+.58*hair.r:waves?.047:bare?.12:grey?1:chestnut||name==='bob'?.48:.95;
+  const pigment=fringe?3.82:waves?1.42:bare?1:grey?0:chestnut?4.2:name==='bob'?2.9:2.8;
   const red=base+hair.r*pigment,green=base+hair.g*pigment,blue=base+hair.b*pigment;
   const jawScale=y=>1+(style.jaw-1)*smooth(.1,-.48,y)*smooth(-.82,-.42,y);
   for(let i=0;i<vertices.count;i++){
@@ -922,8 +986,9 @@ function fitFace(name,head,style,body,id,obj,player,tailored) {
     vertices.setX(i,x*jawScale(y));
     // The long hair on this portrait extends below the ear. Follow it
     // all the way to the tips, leaving the front of the neck untouched.
-    const hairWeight=style.fixed||repair||name==='elder'?0:waves?
+    const hairWeight=style.fixed||repair||natural?0:loose?
       Math.max(smooth(.225,.042,z),smooth(.384,.474,abs(x)),smooth(.336,.506,y)):
+      grey||name==='quiff'?Math.max(smooth(.29,.49,y),smooth(.31,.04,z)*smooth(-.23,.07,y)):
       fringe?Math.max(smooth(.187,.305,y),smooth(.328,.075,z)*smooth(-.424,-.231,y)):
       Math.max(smooth(.54,.74,y),smooth(.29,.12,z)*smooth(-.15,.23,y),
       name==='waves'||name==='pinned'?smooth(.402,.52,abs(x)):0);
@@ -954,7 +1019,7 @@ function fitFace(name,head,style,body,id,obj,player,tailored) {
   const y=spec.y+(style.fixed?0:head.pivot.y-.634)-
     (style.watch?(name==='beard'?.008:.023):0);
   const npc=!player&&id!==0&&id!==236&&obj?.name!=='Ellen';
-  if(tailored)fitNape(g,name,body,scale,y-head.pivot.y+builds[body][3],npc&&!style.seer);
+  if(tailored)fitNape(g,name,body,scale,y-head.pivot.y+builds[body][3],npc&&!style.seer,style.trim);
   if(style.alagner)ageScholar(g,material);
   if(style.shamino)rangerFace(g,material);
   if(style.zorn)zornFace(g,material);
@@ -1034,8 +1099,10 @@ function fitFace(name,head,style,body,id,obj,player,tailored) {
   }
   portrait.castShadow=portrait.receiveShadow=true;
   if(!player&&id!==236)skinDetail(portrait,name,spec,style,id,obj,geometry,crop,fit);
-  if(detailedSpeech&&(name==='beard'||name==='elder'))
-    portrait.userData.dispose=beardFringe(portrait,name==='elder',id,style.british);
+  if(detailedSpeech&&(name==='beard'||name==='elder'||name==='boxed'))
+    portrait.userData.dispose=beardFringe(portrait,name==='elder',id,style.british||style.trim);
+  else if(detailedSpeech&&style.handlebar)
+    portrait.userData.dispose=handlebar(portrait,mouth,style,id);
   head.add(portrait);
   return portrait;
 }

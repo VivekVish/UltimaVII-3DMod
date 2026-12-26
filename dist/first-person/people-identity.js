@@ -67,7 +67,7 @@ function features(id,name,style){
     [0,-1.55,.94,.52,.157*point,-.068*chin,.069*trait(1.883),0,.019*trait(.844)],
     // Shape the lower outline of the beard, including the long silver tip.
     ...(elder?[[0,-2.93,1.84,1.8,.26*trait(.877),.233*trait(2.52),.084*jaw,0]]:
-      name==='beard'?[[0,-2.19,1.73,1.07,.18*point,.158*trait(2.52),.057*jaw,0]]:[]),
+      name==='beard'?[[0,-2.19,1.73,1.07,.18*point,style.trim?0:.158*trait(2.52),.057*jaw,0]]:[]),
     [.72,-.405+.091*height,.645,.62,.055*bone,0,.068*bone,0],
     [.65,-.737,.68,.72,.024*pads,0,.074*pads-.014*bone,0],
     // Eye spacing and depth, then the inner brow and outer arch.

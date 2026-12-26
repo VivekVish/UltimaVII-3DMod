@@ -25,6 +25,17 @@ Mint published the models in the table and their embedded material maps under [C
 | curls.glb | [African Man Head](https://mint.gg/free-3d-models/african-man-head) |
 | cropped.glb | [East Asian Man Head](https://mint.gg/free-3d-models/east-asian-man-head) |
 | young.glb | [Teenage Boy Head](https://mint.gg/free-3d-models/teenage-boy-head) |
+| boxed.glb | [Middle Eastern Man Head](https://mint.gg/free-3d-models/middle-eastern-man-head) |
+| bristle.glb | [Middle-Aged Man Head](https://mint.gg/free-3d-models/middle-aged-man-head) |
+| stubble.glb | [Latin American Man Head](https://mint.gg/free-3d-models/latin-american-man-head) |
+| temples.glb | [Old Man Head](https://mint.gg/free-3d-models/old-man-head) |
+| quiff.glb | [Young Man Head](https://mint.gg/free-3d-models/young-man-head) |
+| swept.glb | [South Asian Man Head](https://mint.gg/free-3d-models/south-asian-man-head) |
+| bald.glb | [Bald Male Head](https://mint.gg/free-3d-models/bald-male-head) |
+| straight.glb | [Young Woman Head](https://mint.gg/free-3d-models/young-woman-head) |
+| bob.glb | [Middle-Aged Woman Head](https://mint.gg/free-3d-models/middle-aged-woman-head) |
+| silver.glb | [Old Woman Head](https://mint.gg/free-3d-models/old-woman-head) |
+| parted.glb | [Middle Eastern Woman Head](https://mint.gg/free-3d-models/middle-eastern-woman-head) |
 
 At runtime [people-humans.js](../people-humans.js) combines faces and clothing, adjusts the fit and fabric, adds original accessories, and animates the characters with skeletal skinning and facial blend shapes.
 

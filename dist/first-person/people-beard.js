@@ -69,10 +69,14 @@ export function beardFringe(portrait,silver,seed,russet=false){
   const strands=new T.BufferGeometry();
   for(const [key,array,size] of [['position',positions,3],['normal',normals,3],['color',colors,3],['uv',texcoords,2]])
     strands.setAttribute(key,new T.Float32BufferAttribute(array,size));
+  return attach(portrait,strands,hair(portrait.material[0].map,silver),'Beard fringe',open,lift);
+}
+
+function attach(portrait,strands,material,name,open,lift){
   strands.morphTargetsRelative=true;
   strands.morphAttributes.position=[open,lift].map(arr=>new T.Float32BufferAttribute(arr,3));
-  const mesh=new T.Mesh(strands,hair(portrait.material[0].map,silver));
-  mesh.name='Beard fringe';
+  const mesh=new T.Mesh(strands,material);
+  mesh.name=name;
   mesh.receiveShadow=true;
   mesh.onBeforeRender=()=>{
     mesh.morphTargetInfluences[0]=portrait.morphTargetInfluences[0];
@@ -83,4 +87,50 @@ export function beardFringe(portrait,silver,seed,russet=false){
   detail.addLevel(new T.Group(),6);
   portrait.add(detail);
   return ()=>strands.dispose();
+}
+
+const whiskers=new T.MeshStandardMaterial({vertexColors:true,roughness:.88});
+// Sample the fitted upper lip by triangle area. Each tapered wisp carries
+// the jaw and smile of its root, including the ends beyond the cheeks.
+export function handlebar(portrait,{lips,width},style,id){
+  const {attributes:{position:p},index,groups,morphAttributes}=portrait.geometry;
+  const [jaw,,,smile]=morphAttributes.position;
+  const color=new T.Color(style.hair),positions=[],colors=[],normals=[],open=[],lift=[],indices=[];
+  let seed=id;
+  const random=()=>((seed=Math.imul(1664525,seed)+1013904223|0)>>>0)/4294967296;
+  for(let i=0;i<groups[0].count;i+=3){
+    const a=index.getX(i),b=index.getX(i+1),c=index.getX(i+2);
+    if(p.getZ(a)<.34||Math.abs(p.getX(a))>width+.09||Math.abs(p.getY(a)-lips-.06)>.12)continue;
+    const area=(p.getX(b)-p.getX(a))*(p.getY(c)-p.getY(a))-(p.getX(c)-p.getX(a))*(p.getY(b)-p.getY(a));
+    const count=Math.floor(area*17200+random());
+    for(let j=0;j<count;j++){
+      const r=Math.sqrt(random()),s=r*random();
+      const at=(attr,k)=>attr.array[3*a+k]*(1-r)+attr.array[3*b+k]*(r-s)+attr.array[3*c+k]*s;
+      const x=at(p,0),y=at(p,1),z=at(p,2),u=Math.abs(x)/width;
+      const h=(y-lips)/width+.28*u*u;
+      if(u>1.08||h<.21||h>.59||z<.34)continue;
+      const reach=(.37+.22*random())*(.52+.68*u);
+      const side=Math.sign(x),radius=.01+.01*random(),light=.24+.58*random()**2;
+      for(let k=0;k<=5;k++){
+        const t=k/5,arc=Math.sin(t*Math.PI),tip=u*u*t*t;
+        const centre=y+width*(-t*(.204+.122*u)+style.handlebar*tip*t);
+        const shade=light*(.45+.41*arc+.44*t);
+        const base=positions.length/3;
+        for(const edge of [-1,1]){
+          // Reverse the ribbon on the left so both halves face forward.
+          positions.push(x+side*width*t*reach,centre+side*edge*width*radius*(1-t*t),
+            z+width*(.131*arc+.05*t-.21*u*t));
+          colors.push(color.r*shade,color.g*shade,(color.b+.012)*shade);
+          normals.push(side*.36*u,.65-h,.92);
+          for(let d=0;d<3;d++){open.push(at(jaw,d));lift.push(at(smile,d));}
+        }
+        if(k)indices.push(base-2,base,base-1,base-1,base,base+1);
+      }
+    }
+  }
+  const g=new T.BufferGeometry();
+  g.setIndex(indices);
+  for(const [key,data] of [['position',positions],['normal',normals],['color',colors]])
+    g.setAttribute(key,new T.Float32BufferAttribute(data,3));
+  return attach(portrait,g,whiskers,'Handlebar moustache',open,lift);
 }
