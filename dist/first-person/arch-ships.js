@@ -133,7 +133,42 @@ function hatch(b) {
   b.ring('brass',brass,0,.581,.808,.215,.163,.137,0,half)
 }
 
-function plank(b,f,raised) {
+// Check the four tiles just beyond the outer edge. A pier can cover
+// land or water. A jagged beach may meet only one side of the ramp.
+export function plankGrade(o,objects,state) {
+  const side=outside(o.frame),alongX=o.d>o.w
+  const r=state?.radius
+  let beach=false
+  for(let lane=0;lane<4;lane++) {
+    const x=alongX?o.x+(side>0?-o.w:1):o.x-lane
+    const y=alongX?o.y-lane:o.y+(side>0?1:-o.d)
+    if(objects.some(p=>(p.shape===367||p.shape===1014)&&p.z===1&&p.h===1&&
+      p.w===4&&p.d===4&&x>p.x-p.w&&x<=p.x&&y>p.y-p.d&&y<=p.y))return 1
+    if(state?.cells&&Math.abs(x-state.x)<=r&&Math.abs(y-state.y)<=r) {
+      const cell=state.cells[(y-state.y+r)*(2*r+1)+x-state.x+r]
+      if(cell<0x8000)beach=true
+    }
+  }
+  return beach?-1:0
+}
+
+// Exult uses lift one for every tile of a lowered plank. Follow the
+// rendered incline between those tile centres without changing collision.
+const plankHeight=(grade,z)=>.5+grade*(z+1.5)/6
+export function plankFooting(objects) {
+  const ramps=objects.filter(o=>o.shape===150&&o.plankGrade)
+  if(!ramps.length)return
+  return p=>{
+    if(p.z!==1||p.aboard||p.ship||p.wizardEye)return
+    for(const o of ramps) {
+      if(p.x<=o.x-o.w||p.x>o.x||p.y<=o.y-o.d||p.y>o.y)continue
+      const z=o.d>o.w?o.x-1-p.x:p.y-o.y+1
+      return plankHeight(o.plankGrade,outside(o.frame)*z)
+    }
+  }
+}
+
+function plank(b,f,raised,grade) {
   const s=outside(f)
   if(raised) {
     for(let i=0;i<4;i++)b.box('wood',i%2?oak:wale,0,.124+i*.246,s*.187,3.978,.238,.208)
@@ -145,8 +180,7 @@ function plank(b,f,raised) {
     b.beam('wood',teak,0,.954,s*.182,3.989,.089,.309)
     for(const x of [-.473,.473])b.ring('brass',bronze,x,.786,s*.049,.19,.208,.203)
   } else {
-    // Trinsic's landing is one lift above the deck, three tiles away.
-    const pt=(x,z,h=0)=>[x,.75+z/6+h,s*z]
+    const pt=(x,z,h=0)=>[x,plankHeight(grade,z)+h,s*z]
     for(let i=0;i<12;i++) {
       const x=(i-5.5)/3
       span(b,'wood',i%2?oak:0xa97950,pt(x,-1.49,-.061),pt(x,1.49,-.061),.12,.325)
@@ -306,7 +340,7 @@ function sails(b,f) {
   }
 }
 
-export function shipPart(b,o,ferry) {
+export function shipPart(b,o,ferry,objects,state) {
   if(o.actor)return false
   if(ferry?.parts.has(o)||o.shape===155||o.shape===402||o.shape===888&&o.frame===1){
     ferryPart(b,o,ferry?.guide)
@@ -315,7 +349,7 @@ export function shipPart(b,o,ferry) {
   if(!isShipPart(o))return false
   const f=o.frame
   switch(o.shape) {
-    case 150:plank(b,f,false);break
+    case 150:plank(b,f,false,o.plankGrade??(objects?plankGrade(o,objects,state):1));break
     case 199:mast(b);break
     case 251:sails(b,f);break
     case 405:hatch(b);break

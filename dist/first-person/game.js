@@ -54,7 +54,7 @@ import {weatherCycle} from './weather-cycle.js';
 import {travelHeading} from './travel.js';
 import {travelTime} from './travel-time.js';
 import {shipRoute} from './ship-route.js';
-import {nearPier,landingHint,dockingRoute} from './docking.js';
+import {nearPier,landingHint,dockingRoute,boardingStep} from './docking.js';
 import {createAutoEat} from './auto-eat.js';
 import {carpetRoute,carpetWarning,landingStatus,clearGround} from './carpet-route.js';
 import {boardingTile} from './carpet-marker.js';
@@ -2126,6 +2126,10 @@ function movement(jumping=false) {
   const forward=autoWalk?1:axis('KeyW','KeyS'),right=axis('KeyD','KeyA');
   const angle=round((view.yaw+Math.atan2(right,forward))*4/PI)*PI/4;
   const step=autoWalk&&!state.ship?steer(state,view.yaw):forward||right?[round(sin(angle)),round(-cos(angle))]:[0,0];
+  if(!jumping&&!autoWalk&&!view.focused&&forward===1&&!right){
+    const align=boardingStep(state,lastScene,...step,engine._u7_fp_footing);
+    if(align)return [...align,0,0,1+state.x+4096*state.y];
+  }
   const approach=!jumping&&!!view.focused&&!autoWalk&&forward===1&&!right&&!state.ranged&&!state.ship;
   const [x,y]=approach?
     approachStep(state,view.focused,step,engine._u7_fp_footing):step;
@@ -2214,7 +2218,7 @@ function control(dt) {
   const direction=movement();
   state.running=!!direction[2];
   // Bind a checked cave or gangplank step to its starting tile.
-  // Zero (the default) keeps all manual controls continuous.
+  // Ordinary manual controls stay continuous.
   if(routeStep&&(state.dungeon&&walker.running||vehicleRoute?.docking&&!state.ship))
     direction.push(1+state.x+4096*state.y);
   const signature=direction.join();

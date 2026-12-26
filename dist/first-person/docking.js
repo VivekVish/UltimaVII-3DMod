@@ -68,17 +68,71 @@ function clearance(state,scene){
   };
 }
 
-// The plank is at lift one. Step up to a pier or down to dry ground,
-// then walk far enough beyond the edge for the party to follow.
-function walkable(scene,footing,rail,dx,dy,shore){
-  let lift=1;
-  for(let n=4;n<=6;n++){
-    const x=rail.x+n*dx,y=rail.y+n*dy;
-    if(shore&&!dry(scene,x,y))return false;
-    lift=footing(x,y,lift);
-    if(lift!==(shore?0:2))return false;
+// The whole lip of a beach landing must meet land. Keep both middle
+// lanes clear so walking straight back at the plank works from either.
+// A raised pier can have posts or rails beside the chosen aisle.
+function walkable(scene,footing,{hinge,rail,dx,dy,shore}){
+  const z=shore?0:2;
+  function laneClear(start,end){
+    for(let n=4;n<=end;n++){
+      const {x,y}=tile(start,dx,dy,n);
+      if(shore&&!dry(scene,x,y))return false;
+      if(footing(x,y,z)!==z||n===4&&footing(x,y,1)!==z)return false;
+    }
+    return true;
+  }
+  if(!shore)return laneClear(rail,6);
+  for(let lane=0;lane<4;lane++){
+    const start=tile(hinge,abs(dy),abs(dx),-lane);
+    if(!laneClear(start,lane===0||lane===3?4:6))return false;
   }
   return true;
+}
+
+// Once the real plank has unfolded, check the step back up from the
+// beach (or down from a quay) and the rest of the way to the rail.
+function canReturn(footing,{rail,dx,dy,shore}){
+  let lift=shore?0:2;
+  for(let n=3;n>=0;n--){
+    const {x,y}=tile(rail,dx,dy,n);
+    lift=footing(x,y,lift);
+    if(lift!==1)return false;
+  }
+  return true;
+}
+
+// A saved or manually lowered plank may touch the beach at just one
+// corner. If W points straight at it across a gap, line up on land,
+// one checked step at a time. Never walk on water or move the ship.
+export function boardingStep(state,scene,dx,dy,footing){
+  if(state.z!==0||state.ship||state.combat||state.map||state.dungeon||state.wizardEye||!scene?.cells||
+     abs(dx)+abs(dy)!==1||!dry(scene,state.x,state.y))return;
+  const next=tile(state,dx,dy,1);
+  if(!water(cell(scene,next.x,next.y))||footing(next.x,next.y,0)!==-1)return;
+  const clear=p=>dry(scene,p.x,p.y)&&footing(p.x,p.y,0)===0;
+  function reachesTip(p,gap){
+    for(let n=1;n<=gap;n++)if(!clear(tile(p,dx,dy,n)))return false;
+    const tip=tile(p,dx,dy,gap+1);
+    return footing(tip.x,tip.y,0)===1;
+  }
+  for(const o of scene.objects){
+    if(o.shape!==150||o.z!==0||o.w!==(dx?3:4)||o.d!==(dy?3:4))continue;
+    const [outX,outY]=directions[(o.frame+1)%4];
+    if(dx!==-outX||dy!==-outY)continue;
+    // The southeast anchor is at the far end when facing east or south.
+    const gap=(o.x-state.x)*dx+(o.y-state.y)*dy-(dx+dy>0?3:1);
+    const lane=dx?o.y-state.y:o.x-state.x;
+    if(gap<1||gap>3||lane<0||lane>3)continue;
+    for(const side of [-1,1]){
+      const x=dy?side:0,y=dx?side:0;
+      const available=side>0?lane:3-lane;
+      for(let i=1;i<=available;i++){
+        const p=tile(state,x,y,i);
+        if(!clear(p))break;
+        if(reachesTip(p,gap))return [x,y];
+      }
+    }
+  }
 }
 
 export function planDock(state,scene,footing){
@@ -98,10 +152,11 @@ export function planDock(state,scene,footing){
     const k=key(x,y,abs(dy));
     if(goals.has(k))return;
     const plank=tile(hinge,dx,dy,dx+dy>0?3:1);
+    const berth={x,y,dx,dy,hinge,plank,rail,landing:tile(edge,dx,dy,2),shore};
     clear??=clearance(state,scene);
     if(!clear(plank.x,plank.y,dx?3:4,dy?3:4)||!fits(x,y,abs(dy))||
-       !walkable(scene,footing,rail,dx,dy,shore))return;
-    goals.set(k,{x,y,dx,dy,hinge,plank,rail,landing:tile(edge,dx,dy,2),shore});
+       !walkable(scene,footing,berth))return;
+    goals.set(k,berth);
   }
   for(const p of scene.objects){
     if(!pier(scene,p)||!close(h,p))continue;
@@ -110,14 +165,11 @@ export function planDock(state,scene,footing){
       offer({x,y},dx,dy,lane,false);
     }
   }
-  const piers=goals.size,edges=[];
+  const piers=goals.size;
   for(let y=h.y-h.d+1-reach;y<=h.y+reach;y++)for(let x=h.x-h.w+1-reach;x<=h.x+reach;x++){
     if(!dry(scene,x,y))continue;
-    for(const [dx,dy] of directions)if(water(cell(scene,x-dx,y-dy)))edges.push({x,y,dx,dy});
+    for(const [dx,dy] of directions)if(water(cell(scene,x-dx,y-dy)))offer({x,y},dx,dy,2,true);
   }
-  // Prefer the middle of the plank. On a jagged coast only one of
-  // its outer lanes may line up with a clear strip of beach.
-  for(const lane of [2,1,3,0])for(const p of edges)offer(p,p.dx,p.dy,lane,true);
   if(!goals.size)return null;
   // Keep the closest beach as a fallback if the pier is unreachable.
   const queue=[{...start,depth:0}],seen=new Set([key(start.x,start.y,start.dir)]);
@@ -205,7 +257,7 @@ export function dockingRoute(start,scene,time,footing,use){
       if(!world.ship||!at(center(world.ship),current))return {...hold,survey:true};
       if(!world.objects.some(o=>o.aboard&&o.shape===781&&same(o,b.hinge))||
          !clearance(state,world)(b.plank.x,b.plank.y,dx?3:4,dy?3:4)||
-         !walkable(world,footing,b.rail,dx,dy,b.shore)||
+         !walkable(world,footing,b)||
          !use(h.sail))return blocked();
       stage='furl';
       lastMove=now;
@@ -218,7 +270,8 @@ export function dockingRoute(start,scene,time,footing,use){
     }
     if(h)return stop('Docking interrupted');
     if(stage==='lower'){
-      if(!world.objects.some(o=>o.shape===150&&same(o,b.plank)))
+      if(!world.objects.some(o=>o.shape===150&&same(o,b.plank))||
+         !walkable(world,footing,b)||!canReturn(footing,b))
         return now-lastMove>1.5?stop('Gangplank blocked · Check the landing'):{...hold,survey:true};
       stage='cross';
       lastMove=now;

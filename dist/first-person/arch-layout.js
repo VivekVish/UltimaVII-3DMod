@@ -582,7 +582,7 @@ export function planArchitecture(objects, state) {
     if (abyssProp(b,o,lights)) continue
     if (blackGateProp(b,o,lights)) continue
     if (tetraProp(b,o,lights)) continue
-    if ((isShipPart(o)||ferry?.parts.has(o)) && shipPart(b,o,ferry)) continue
+    if ((isShipPart(o)||ferry?.parts.has(o)) && shipPart(b,o,ferry,objects,state)) continue
     if (!state?.map && y===1514 && z===1 && (x===2208||x===2221) && (s===435||s===481||s===535)) {
       coreSconce(b,o,lights)
       continue

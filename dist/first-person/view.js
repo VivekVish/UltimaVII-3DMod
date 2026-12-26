@@ -12,7 +12,7 @@ import {createWorkshop,workshopPart,waterContact} from './workshop.js';
 import {hearthFire} from './arch-hearth.js';
 import {bakeryBoxes} from './arch-bakery.js';
 import {shipMotion,hullCenter,onDeck,nearbySail,altitude,mistyFerry,ferryMotion,ferrySeat} from './voyage.js';
-import {isShipPart} from './arch-ships.js';
+import {isShipPart,plankGrade,plankFooting} from './arch-ships.js';
 import {stablePlacement} from './stable-layout.js';
 import {harpiePlinth,shrineHarpieRest,dragonPatches,dragonRemains,blankBody} from './arch-remains.js';
 import {bettingMarker,honorFlag} from './relics.js';
@@ -89,7 +89,7 @@ function sameScenery(before,after){
   for(let i=0;i<after.length;i++){
     const a=before[i],b=after[i];
     if(a.id!==b.id||a.x!==b.x||a.y!==b.y||a.z!==b.z||a.shape!==b.shape||
-       a.quality!==b.quality||a.engaged!==b.engaged||
+       a.quality!==b.quality||a.engaged!==b.engaged||a.plankGrade!==b.plankGrade||
        a.frame!==b.frame&&staticFrame(a)!==staticFrame(b))return false;
   }
   return true;
@@ -416,7 +416,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
   let fallTime=0;
   const guide=roadGuide(scene);
   let thirdPerson=false,fixedCamera=true,hero=null,offset=0,behind=false,arrival=null;
-  let lamps=[],chairs=[],beds=[],treads,pileHeight;
+  let lamps=[],chairs=[],beds=[],treads,floorHeight;
   const people=new Map(),eye=new T.Vector3(),aim=new T.Vector3(),hit=new T.Vector3(),ray=new T.Ray();
   let ground,trees,architecture,solids=[],bodies=[],previous,fixed=null,groundCenter=null;
   let vessel,motion,vesselHeading=0,cargo='',deckView=false,shipPose=null;
@@ -498,6 +498,12 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     const raised=crossings.survey(state,shifts,time);
     const stationary=state.objects.filter(o=>!o.actor&&!o.aboard&&!(raised&&cubeSpan(o))&&o.shape!==157&&o.shape!==779&&!storedWorkshopProp(o)&&!coveredKey(o,state.objects)&&
       (!state.vision||o.z<state.skipLift)&&!crossing?.parts.has(o)&&!forgeStandIn(o)&&!ritualStandIn(o));
+    // Keep the landing in the scenery cache and worker message without
+    // copying the full terrain survey or changing native object records.
+    for(let i=0;i<stationary.length;i++){
+      const o=stationary[i];
+      if(o.shape===150)stationary[i]={...o,plankGrade:plankGrade(o,stationary,state)};
+    }
     // Loose objects can appear or disappear on a moving deck. A change
     // of heading alone rotates the cached mesh and its contents together.
     const aboard=state.ship?state.objects.filter(o=>o.aboard&&!o.actor):[];
@@ -558,7 +564,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       chairs=structures.filter(o=>o.shape===292||o.shape===873);
       beds=structures.filter(isBed);
       treads=stairSurfaces(structures);
-      pileHeight=state.dungeon&&!state.map?hoardFooting(structures):undefined;
+      floorHeight=state.dungeon&&!state.map?hoardFooting(structures):plankFooting(structures);
       prepareSigns(structures,inscriptions);
       lamps=structures.filter(o=>(o.light||o.shape===338||o.shape===526)&&!hearthFire(o)&&o.shape!==668).map(o=>{
         const p=center(o);p.y+=o.shape===526?2.85:1.06;return p;
@@ -620,7 +626,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     }
     for(const o of actors) {
       const destination=center(o);
-      if(pileHeight&&o.party)destination.y=pileHeight(o)??destination.y;
+      if(floorHeight&&o.party)destination.y=floorHeight(o)??destination.y;
       let entry=people.get(o.id);
       if(!entry) {
         const model=createPerson(state.vision?visionActor(o):o);scene.add(model);
@@ -830,7 +836,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
   const strideStart=new T.Vector3(),foot=new T.Vector3(),tile=new T.Vector3();
   let stepped=-1,period=.20,cadence=.20,returnView=null,jumpOffset=0;
   function follow(state,time) {
-    const floor=pileHeight?.(state)??state.z*.5;
+    const floor=floorHeight?.(state)??state.z*.5;
     if(state.jump) {
       // Interpolate the arc only once. Exult confirms each tile crossing
       // while the continuous position keeps the camera off the stairs.
