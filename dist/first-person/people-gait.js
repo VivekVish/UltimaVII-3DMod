@@ -23,15 +23,27 @@ export function playerStride(cadence,interval,remaining,state={}) {
   return {cadence,duration:clamp(.05,.30,cadence*distance/speed)};
 }
 
-// Sit_actor_action places the 2D sprite one tile in front of its chair.
-// Resolve only a chair facing this tile, on this floor, before adjusting
-// the visual pose. The simulation and interaction IDs stay on their tiles.
-export function findSeat(chairs,o,frame) {
+// Sit_actor_action places the sprite one tile in front of the chair.
+// A scripted turn (e.g. Lord British's reward) changes the sprite's
+// facing while it is still seated. The chair defines the body's yaw.
+const frontX=[0,1,0,-1],frontY=[-1,0,1,0];
+export function findSeat(chairs,o,frame,previous) {
   if(!o.human||(frame&15)!==10)return;
-  const dir=o.facing/2;
-  const dx=[0,1,0,-1][dir],dz=[-1,0,1,0][dir];
-  return chairs.find(c=>c.frame%4===dir&&c.z===o.z&&c.x+dx===o.x&&c.y+dz===o.y);
+  let seat,aligned,count=0;
+  for(const c of chairs){
+    const dir=c.frame%4;
+    if(c.z!==o.z||c.x+frontX[dir]!==o.x||c.y+frontY[dir]!==o.y)continue;
+    // Two chairs can face the same tile. Keep the occupied one across
+    // turns and scenery refreshes, otherwise use facing to break the tie.
+    if(c===previous||previous?.id!=null&&c.id===previous.id)return c;
+    if(dir*2===o.facing)aligned=c;
+    seat=c;
+    count++;
+  }
+  return count===1?seat:aligned;
 }
+
+export const idleAngle=(o,seat)=>seat?(2-seat.frame%4)*PI/2:PI-o.facing*PI/4;
 
 // Furling the sails hands the seated captain back to the on-foot view.
 // Keep the same chair alignment as the crew, independent of camera yaw.
@@ -39,7 +51,7 @@ export function playerSeat(chairs,state){
   const o=state.hero;
   if(!o||state.ship||state.jump||state.recovery||state.wizardEye)return;
   const seat=findSeat(chairs,o,o.frame);
-  if(seat)return {x:o.x+(seat.x-o.x)*.86,z:o.y+(seat.y-o.y)*.86,yaw:PI-o.facing*PI/4};
+  if(seat)return {x:o.x+(seat.x-o.x)*.86,z:o.y+(seat.y-o.y)*.86,yaw:idleAngle(o,seat)};
 }
 
 // Exult reports a new tile every ~200 ms for a patrolling guard. Estimate

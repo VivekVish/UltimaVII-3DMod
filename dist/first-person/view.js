@@ -51,7 +51,7 @@ import {createAvatar} from './avatar.js';
 import {createArms} from './arms.js';
 import {aimHeight,closeOpponent,focusOpponent,pickOpponent} from './fight.js';
 import {isProne} from './people-stance.js';
-import {findSeat,playerSeat,trackSteps,playerStride} from './people-gait.js';
+import {findSeat,idleAngle,playerSeat,trackSteps,playerStride} from './people-gait.js';
 import {isBed,bedSleeper,turnedDown} from './arch-bed.js';
 import {stairSurfaces} from './stairs.js';
 import {optics} from './optics.js';
@@ -78,7 +78,6 @@ import {conversationActor,conversationMotion,settledPose,screensSpeaker} from '.
 const {sin,cos,atan2,hypot,PI}=Math;
 const mix=(a,b,k)=>a+(b-a)*k;
 const turn=(a,b,k)=>a+atan2(sin(b-a),cos(b-a))*k;
-const idleAngle=o=>PI-o.facing*PI/4;
 const center=o=>new T.Vector3(o.x-(o.w-1)/2,o.z*.5,o.y-(o.d-1)/2);
 // Animated pieces have their own draw calls. A change of pose alone
 // should not resubmit every building and tree to the scenery builders.
@@ -637,11 +636,11 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
           model.add(patch);
           return {patch,sole};
         });
-        model.position.copy(destination);model.rotation.y=idleAngle(o);
         const anchor=destination.clone(),seatOffset=new T.Vector3();
         const seat=findSeat(chairs,o,o.frame);
         if(seat)seatOffset.set((seat.x-o.x)*.86,0,(seat.y-o.y)*.86);
-        entry={o,model,destination,prints,contact,anchor,seatOffset,advance:trackSteps(anchor),pose:o.human?settledPose(o.frame):null};
+        model.position.copy(destination).add(seatOffset);model.rotation.y=idleAngle(o,seat);
+        entry={o,model,destination,prints,contact,anchor,seat,seatOffset,advance:trackSteps(anchor),pose:o.human?settledPose(o.frame):null};
         // Start shader work when an actor enters the survey, even behind
         // the camera. The initial scene is prepared together after drawing.
         if(draw.prepare&&!prepareWorld&&!o.aboard){
@@ -877,10 +876,12 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
   // A seated speaker cannot turn the chair to face a visitor behind
   // them. Cut to a clear angle near the speaker, then restore the view.
   let seatShot;
-  function portraitCamera(person,model,state,close,seated){
+  function portraitCamera(person,entry,state,close,seated){
+    const {model}=entry;
     const v=model.position,toward=atan2(state.x-v.x,state.y-v.z);
     const standing=close&&!seated;
-    const face=standing?toward:idleAngle(person),angle=toward-face;
+    const seat=seated&&findSeat(chairs,person,person.frame,entry.seat);
+    const face=standing?toward:idleAngle(person,seat),angle=toward-face;
     if(!close&&cos(angle)>.35)return null;
     probe.origin.copy(v);
     probe.origin.y+=model.userData.eyeHeight||1.3;
@@ -970,7 +971,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       seatShot={id:fixedShot,yaw,pitch};
       cut=true;
     }else if(portrait&&!seatShot&&people.has(speaker.id)){
-      seatShot=portraitCamera(speaker,people.get(speaker.id).model,state,closeUp,seated);
+      seatShot=portraitCamera(speaker,people.get(speaker.id),state,closeUp,seated);
       cut=!!seatShot;
     }
     const hull=state.ship&&motion?.(state.ship,time,state.flightOffset,state.sailingBearing);
@@ -1014,8 +1015,9 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       const move=advance(destination,model.rotation.y,time,dt,joining,o.party);
       const walking=move.travel>0;
       entry.walking=walking;
-      const frame=pose?pose(o.frame,time):o.frame;
-      const seat=!walking&&findSeat(chairs,o,frame);
+      const frame=pose?pose(o.frame,time,!walking&&entry.seat&&o.schedule===16):o.frame;
+      const seat=!walking&&!aboard&&!bench&&findSeat(chairs,o,frame,entry.seat);
+      entry.seat=seat;
       const sleeping=!walking&&!aboard&&!bench&&(frame&15)===13&&entry.bed;
       entry.sleeping=sleeping;
       if(bench)seatOffset.set(boat.x+.5-boat.at,0,bench);
@@ -1041,8 +1043,8 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       }
       const dx=state.x-model.position.x,dz=state.y-model.position.z;
       const station=o.schedule===13?workshop.station(o,state.objects):undefined;
-      let desired=idleAngle(o);
-      if(o.incomingMs>=0)desired=atan2(dx,dz);
+      let desired=idleAngle(o,seat);
+      if(o.incomingMs>=0&&!seat)desired=atan2(dx,dz);
       else if(walking)desired=move.heading;
       else if(framed&&!seat&&!bench)desired=seatShot?.facing??atan2(dx,dz)+(model.userData.headPoint?(conceding?.15:.61):0);
       else if(station?.shape===719&&o.tool===994&&o.stock){
@@ -1607,7 +1609,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       const bed=contact&&people.get(contact.id)?.sleeping;
       // A seated actor's engine tile is in front of the chair. Aim at
       // their seated torso, otherwise the reticle can land on a seat.
-      const seat=contact&&findSeat(chairs,contact,contact.frame);
+      const seat=contact&&findSeat(chairs,contact,contact.frame,people.get(contact.id)?.seat);
       if(bed||seat){
         const dx=(bed?bed.x:mix(contact.x,seat.x,.86))-state.x;
         const dz=(bed?bed.z:mix(contact.y,seat.y,.86))-state.y;

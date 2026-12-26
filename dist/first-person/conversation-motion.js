@@ -168,8 +168,11 @@ export function conversationMotion() {
 // The initial pose, standing up, and ordinary action frames are immediate.
 export function settledPose(frame) {
   let shown=frame&15, candidate=shown, since=0;
-  return (frame,time)=>{
-    const pose=frame&15;
+  return (frame,time,alreadySeated=false)=>{
+    // On reload Sit_schedule can replay the bow before the sit frame.
+    // Keep an occupied chair through that bow even on a slow first draw.
+    let pose=frame&15;
+    if(alreadySeated&&shown===10&&pose===11)pose=10;
     if(candidate!==pose) { candidate=pose; since=time; }
     if(pose<10||pose>13||time-since>=.3)shown=pose;
     return (frame&~15)|shown;
