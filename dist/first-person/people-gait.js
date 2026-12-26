@@ -48,22 +48,30 @@ export function playerSeat(chairs,state){
 export function trackSteps(position) {
   let lastX=position.x,lastZ=position.z,lastTime=-Infinity,rate=3,cruise=3,speed=0;
   const move={position,travel:0,heading:0,warp:false};
-  return (target,angle,time,dt,joining=false)=>{
+  return (target,angle,time,dt,joining=false,party=false)=>{
     const dx=target.x-position.x,dz=target.z-position.z;
     const distance=hypot(dx,dz);
+    // Followers can sprint a tile on both axes every 100 ms. Match
+    // playerStride's tile cadence, but animate the full ground distance.
+    const following=party&&!joining;
+    const remaining=following?max(abs(dx),abs(dz)):distance;
     move.rise=target.y-position.y;
     move.travel=0;
-    // In Trinsic the script accelerates Iolo through six confirmed
-    // steps on joining. Let the rig cover that ground at a brisk walk.
-    move.warp=distance>(joining?8:4)||abs(target.y-position.y)>1.5;
+    // Allow for Iolo's six scripted steps on joining and bound the
+    // backlog of normal follower steps during fast travel.
+    move.warp=distance>(joining||party?8:4)||abs(move.rise)>1.5;
     if(lastX!==target.x||lastZ!==target.z) {
       const interval=time-lastTime;
-      const stride=hypot(target.x-lastX,target.z-lastZ);
+      const x=target.x-lastX,z=target.z-lastZ;
+      // A large jump between reports is still a teleport.
+      const jump=hypot(x,z);
+      if(following&&jump>4)move.warp=true;
+      const stride=following?max(abs(x),abs(z)):jump;
       if(interval>.04&&interval<.55) {
         rate+=.45*(min(10,stride/interval)-rate);
         // Correct for drift once per tile, not once per rendered frame.
         const reserve=min(.89,rate*rate/62+.07);
-        cruise=max(1,rate+2.4*(distance-stride-reserve));
+        cruise=max(1,rate+2.4*(remaining-stride-reserve));
       } else cruise=rate=3;
       lastX=target.x;lastZ=target.z;lastTime=time;
     }
@@ -76,10 +84,11 @@ export function trackSteps(position) {
       // Start facing the new direction before pushing off. On the final
       // approach brake into the last footfall rather than overshoot.
       const facing=.09+.91*clamp(0,1,.32+cos(move.heading-angle));
-      const goal=min(joining?2.55:cruise,sqrt(62*distance))*facing;
+      const goal=min(joining?2.55:cruise,sqrt(62*remaining))*facing;
       speed+=clamp(-40*dt,30*dt,goal-speed);
-      move.travel=min(distance,speed*dt);
-      position.lerp(target,move.travel/distance);
+      const fraction=min(1,speed*dt/remaining);
+      move.travel=distance*fraction;
+      position.lerp(target,fraction);
     }
     return move;
   };

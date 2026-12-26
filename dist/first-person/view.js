@@ -1011,7 +1011,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       const bench=ferrySeat(o,boat);
       if(aboard||bench)anchor.copy(destination);
       const joining=state.quake?.opening&&o.npc===1;
-      const move=advance(destination,model.rotation.y,time,dt,joining);
+      const move=advance(destination,model.rotation.y,time,dt,joining,o.party);
       const walking=move.travel>0;
       entry.walking=walking;
       const frame=pose?pose(o.frame,time):o.frame;
@@ -1374,8 +1374,10 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     updateSceneryFade(camera,behind&&fixedCamera?foot:null);
     workshop.update(camera,state,time,dt,spiritLights);
     beams.update(state,time,spiritLights);
-    // Test the actual lens in either camera mode, after dialogue framing.
-    for(const entry of people.values())applyCameraCutaway(entry,camera.position,foot,yaw,behind,
+    // The shoulder tracks the rendered feet. Clear the rest of the
+    // confirmed stride only while the player has an on-foot view.
+    const cutawayTarget=behind?foot:close||state.jump?null:tile;
+    for(const entry of people.values())applyCameraCutaway(entry,camera.position,cutawayTarget,yaw,behind,
       focus&&speaker===entry.o||pair?.partner===entry.o);
     if(shrine||mirror){
       const lead=mirror?aim.set(2215.5,1,1506.22):aim.set(shrine.target.x,1,shrine.target.y);

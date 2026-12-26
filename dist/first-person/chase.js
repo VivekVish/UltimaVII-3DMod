@@ -137,14 +137,37 @@ export function arrivalBearing(bearing,range,right){
   return range>0?bearing-Math.asin(clamp(right/range,-.85,.85)):bearing;
 }
 
+const lensRadius=wasHidden=>wasHidden?.56:.45;
+
 // On returning from a solo scene, usecode can put a follower on the
 // Avatar's exact tile. Keep the lens outside their head and shoulders
 // until they step away, including during remote conversations.
 export function coversLens(camera,other,height,wasHidden=false){
   const y=camera.y-other.y;
   if(y<-.08||y>height+.34)return false;
-  const radius=wasHidden?.56:.45;
+  const radius=lensRadius(wasHidden);
   return (camera.x-other.x)**2+(camera.z-other.z)**2<radius*radius;
+}
+
+// The first-person lens trails the confirmed tile by a stride. A follower
+// catching up to the previous tile can land anywhere along that segment.
+// Use floor height so a shorter companion's bob cannot uncover the lens.
+function coversStride(camera,tile,other,actor,wasHidden){
+  if(Math.abs(other.y-tile.y)>1)return false;
+  const dx=other.x-camera.x,dz=other.z-camera.z;
+  const radius=lensRadius(wasHidden);
+  if(dx*dx+dz*dz<radius*radius)return true;
+  const x=tile.x-camera.x,z=tile.z-camera.z,lengthSq=x*x+z*z;
+  // On a reversal a companion actually ahead can still be animating
+  // through the gap. Only extend the cutaway for trailing or shared tiles.
+  const backX=tile.x-actor.x,backZ=tile.z-actor.y;
+  if(!lengthSq)return false;
+  if((backX||backZ)&&backX*x+backZ*z<=0)return false;
+  const t=clamp((x*dx+z*dz)/lengthSq,0,1);
+  // Include both neighbours on a diagonal, narrowing to the normal
+  // lens radius at rest. A full tile to the side stays selectable.
+  const width=radius+.35*min(1,lengthSq);
+  return (dx-x*t)**2+(dz-z*t)**2<width*width;
 }
 
 // A scripted arrival can share a tile with a shopkeeper or a guard.
@@ -152,7 +175,8 @@ export function coversLens(camera,other,height,wasHidden=false){
 // close to an opponent should never erase them from the fight.
 export function cameraCutaway(camera,foot,yaw,chasing,other,height,actor,wasHidden){
   if(actor.party)return coversLens(camera,other,height,wasHidden)||
-    !!chasing&&blocksShoulder(camera,foot,yaw,other,height,wasHidden);
+    (chasing?blocksShoulder(camera,foot,yaw,other,height,wasHidden):
+      !!foot&&coversStride(camera,foot,other,actor,wasHidden));
   if(!actor.human||actor.hostile||!coversLens(camera,other,height))return false;
   return Math.hypot(camera.x-other.x,camera.z-other.z)<(wasHidden?.40:.30);
 }
