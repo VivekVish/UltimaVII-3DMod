@@ -78,10 +78,23 @@ function nearby(rows,state,scene,w,d,rejected){
 
 // Search connected channels. Retain the closest reachable approach when
 // the marker itself is inland. Never steer toward a disconnected lake.
-function reachable(rows,start){
-  const first=rows[start.y].find(p=>p.l<=start.x&&start.x<=p.r);
-  if(!first)return;
-  const origin={...first,x:start.x,cost:0},queue=[origin],seen=new Map([[first,origin]]);
+function reachable(chart,ship,approach){
+  const {rows,ox,oy}=chart,x=ship.x+ox,y=ship.y+oy;
+  const first=rows[y]?.find(p=>p.l<=x&&x<=p.r),seen=new Map();
+  if(first)seen.set(first,{...first,x,cost:0});
+  else if(approach){
+    // A ship moored against the bank may have to slide or back out
+    // before turning. Start each channel at its cheapest reachable
+    // overlap, comparing both footprints about the same hull centre.
+    for(const p of approach.values())for(const row of rows[p.y+oy]??[]){
+      const l=Math.max(p.l+ox,row.l),r=Math.min(p.r+ox,row.r);
+      if(l>r)continue;
+      const entry=clamp(p.x+ox,l,r),cost=p.cost+Math.abs(entry-p.x-ox);
+      if(cost<(seen.get(row)?.cost??Infinity))seen.set(row,{...row,x:entry,cost});
+    }
+  }
+  if(!seen.size)return;
+  const queue=[...seen.values()];
   for(let i=0;i<queue.length;i++){
     const p=queue[i];
     for(const y of [p.y-1,p.y+1])for(const row of rows[y]??[]){
@@ -97,7 +110,7 @@ function reachable(rows,start){
   return seen;
 }
 
-function course(seen,start,goal){
+function course(seen,goal){
   let best,nearest=Infinity,travel=Infinity;
   for(const p of seen.values()){
     const x=clamp(goal.x,p.l,p.r);
@@ -109,13 +122,14 @@ function course(seen,start,goal){
   // Work back through the overlaps to avoid sailing around the far side
   // of a channel. Diagonal moves must fit in both rows at both columns.
   const steps=[];
-  let target=best.x;
-  for(let p=best.node;p.prev;p=p.prev){
+  let target=best.x,p=best.node;
+  while(p.prev){
     const l=Math.max(p.l,p.prev.l),r=Math.min(p.r,p.prev.r);
     target=clamp(target,l,r);
     steps.push({l,r,target,y:p.y});
+    p=p.prev;
   }
-  let {x,y}=start;
+  let {x,y}=p;
   const path=[{x,y}];
   for(const step of steps.reverse()){
     while(x<step.l||x>step.r){
@@ -219,25 +233,29 @@ function plotVoyage(start,to,scene,water,rejected){
   // Plot the final approach for each seat offset. Prefer an exact pin
   // over saving a turn, and the closest reachable coast for inland pins.
   let trip;
-  function plot(chart){
-    const origin={x:ship.x+chart.ox,y:ship.y+chart.oy};
-    const seen=reachable(chart.rows,origin);
+  function plot(chart,approach){
+    const seen=reachable(chart,ship,approach);
     if(!seen)return;
     for(const finish of heads){
       if(!finish)continue;
       const x=to.x-finish.px,y=to.y-finish.py;
-      const line=course(seen,origin,{x:x+chart.ox,y:y+chart.oy});
+      const line=course(seen,{x:x+chart.ox,y:y+chart.oy});
       if(line.nearest&&fits(finish,x,y)||trip&&line.nearest>trip.nearest)continue;
-      const points=chart===initial?line.path:line.path.map(p=>({x:p.x-chart.ox,y:p.y-chart.oy}));
+      let points=chart===initial?line.path:line.path.map(p=>({x:p.x-chart.ox,y:p.y-chart.oy}));
+      // Let steer check the whole departure, including the turn and
+      // the first tile after it, as a single sequence of helm orders.
+      if(approach&&(points[0].x!==ship.x||points[0].y!==ship.y))
+        points=course(approach,points[0]).path.concat(points.slice(1));
       const plan=steer(points,heads,initial,finish);
       if(plan&&(!trip||line.nearest<trip.nearest||plan.cost<trip.cost))
         trip={...plan,nearest:line.nearest};
     }
+    return seen;
   }
-  plot(initial);
+  const approach=plot(initial);
   // A narrow inlet may admit the ship only after a quarter turn.
   const other=heads[(dir+1)%4];
-  if(other&&trip?.nearest!==0&&fits(other,ship.x,ship.y))plot(other);
+  if(other&&trip?.nearest!==0)plot(other,approach);
   if(!trip)return;
   const vertical=w<=d?initial:other;
   const path=trip.steps.map(p=>({x:p.x+p.h.px,y:p.y+p.h.py}));
