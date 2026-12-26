@@ -15,23 +15,24 @@ const cuts={
   king:    [.640,.090, .335,.268,.168, .474,.458,.455],
   monk:    [.638,.024, .324,.252,.214, .425,.486,.468],
   archer:  [.630,.025, .288,.207,.171, .486,.489,.464],
-  farmer:  [.604,.008, .206,.135,.192, .447,.541,.506],
-  innkeeper:[.634,.042,.331,.183,.337, .472,.513,.464],
-  woman:   [.577,-.018,.249,.181,.172, .454,.505,.451],
+  farmer:  [.604,.008, .337,.166,.235, .409,.432,.423],
+  innkeeper:[.634,.042,.442,.206,.359, .431,.431,.421],
+  woman:   [.577,-.018,.305,.21,.198,  .419,.425,.416],
+  lady:    [.577,-.018,.281,.181,.172, .454,.505,.451],
   warrior: [.647,.037, .181,.208,.152, .533,.601,.577]
 };
 
 // Keep the same neck socket on the children's tunics. Change how far
 // the cloth spreads, and how it falls at the front, shoulders and back.
 const collars={
-  laces:  [.604,.008, .214,.142,.201, .428,.501,.466],
-  wrap:   [.604,.008, .236,.153,.215, .394,.497,.439],
-  point:  [.604,.008, .232,.142,.210, .394,.501,.457],
-  toggle: [.604,.008, .201,.128,.202, .472,.499,.471],
-  petal:  [.604,.008, .278,.169,.219, .387,.472,.405],
-  bow:    [.604,.008, .241,.148,.219, .423,.486,.440],
-  buttons:[.604,.008, .207,.135,.202, .453,.494,.469],
-  bib:    [.604,.008, .212,.153,.209, .314,.507,.466]
+  laces:  [.604,.008, .348,.165,.232, .422,.449,.427],
+  wrap:   [.604,.008, .357,.173,.241, .394,.434,.408],
+  point:  [.604,.008, .354,.169,.236, .394,.441,.42],
+  toggle: [.604,.008, .344,.161,.228, .448,.457,.439],
+  petal:  [.604,.008, .381,.183,.247, .387,.403,.386],
+  bow:    [.604,.008, .364,.172,.241, .42,.428,.416],
+  buttons:[.604,.008, .352,.162,.23,  .426,.451,.432],
+  bib:    [.604,.008, .351,.174,.232, .314,.442,.431]
 };
 
 // Pack fibre height, border and embroidery into one mipmapped swatch.
@@ -110,7 +111,7 @@ function sash(style,coords,uv,colors,tri){
 function pattern(style,body,neckZ) {
   const {collar}=style;
   const child=collars[collar];
-  const [neck,origin,w,front,back,fy,sy,by]=child??cuts[style.sultan?'sultan':body];
+  const [neck,origin,w,front,back,fy,sy,by]=child??cuts[style.sultan?'sultan':style.type==='lady'?'lady':body];
   // Centre the lining on the fitted head. The lower rows still follow
   // the donor garment over the chest and shoulder blades.
   const fitted=neckZ!=null&&!style.sultan&&body!=='warrior';
@@ -125,17 +126,18 @@ function pattern(style,body,neckZ) {
   // standing collar. Keep the edge below the beard out over the chest.
   const broad=body==='merchant'||body==='innkeeper';
   const ease=fitted?(body==='merchant'?.036:body==='innkeeper'?.025:wrap||court?.018:.009):0;
-  const tie=type==='trade'||type==='town'||collar==='laces'||type==='peasant';
+  const tie=!style.plain&&(type==='trade'||type==='town'||collar==='laces'||type==='peasant');
   const rich=court||type==='lady'||type==='sage'||type==='jester'||collar==='petal'||collar==='point';
   const wide=long||shawl;
   // Leave room under the braid for the mage's raised sleeves at his desk.
-  const width=w+(style.erethian?.098:style.penumbra?.091:long?.06:shawl?.021:0);
+  const draped=body==='innkeeper'||body==='farmer'||body==='woman';
+  const width=w+(style.erethian?.098:style.penumbra?.091:long?.06:shawl?.013:0);
   const f=front+(style.erethian?.045:long?.026:shawl?.014:type==='peasant'?.03:0),b=back+(style.penumbra?.067:wide?.022:0);
   const drop=fy-(long?.122:type==='peasant'?.129:0);
   const side=sy-(long?.11:shawl?.034:0),rear=by-(long?.112:shawl?.038:0);
   const top=neck+(wrap?.064:court||collar==='buttons'?.042:body==='woman'?.052:.031);
   const phase=variant*.073;
-  const color=new T.Color(({mayor:0x243b56,bard:0x812819,peasant:0x735939})[type]??style.accent);
+  const color=new T.Color(style.plain?style.dye:({mayor:0x243b56,bard:0x812819,peasant:0x735939})[type]??style.accent);
   const trim=color.clone().multiplyScalar(.56);
   const dye=type==='jester'||collar==='buttons'?new T.Color(style.dye):color;
   const lining=child&&new T.Color(style.sleeve);
@@ -175,12 +177,16 @@ function pattern(style,body,neckZ) {
     const scallop=collar==='petal'||collar==='bow'?.014*cos(12*a):0;
     const flap=.026*bias*s*near*sin(4*t)+.056*s*near*wrap;
     const rim=smooth(0,.08,t)*(1-smooth(.29,.75,t));
-    const x=s*(sample(1)+folds+(fitted&&broad?.011*rim:0));
+    // From the collar outwards, spread the shoulder seam over the
+    // rounded sleeve cap. The arm sits behind the centre of the chest.
+    const seam=draped?spread:0,sleeve=seam*s*s;
+    const roll=sleeve*(1-smooth(.62,.966,t));
+    const x=s*(sample(1)+folds+(fitted&&broad?.011*rim:0)+.021*roll)*(1+.20*seam*c*c);
     const y=mix(sample(5),sample(c>0?4:6),c*c)+folds*.57+flap+
-      (opening+scallop)*smooth(.35,.9,t)-.017*near*near*bias*sin(6*t+2*s);
+      (opening+scallop)*smooth(.35,.9,t)-.017*near*near*bias*sin(6*t+2*s)+.021*roll;
     const pinch=(court?.009:wrap?.016:.007)*sin(18*a+phase+3*t*bias)*sin(smooth(.18,.99,t)*PI)*relief;
     const depth=mix(-sample(3),sample(2),(c+1)*.5)+c*(folds+pinch)
-      -ease*max(0,-c)*rim;
+      -ease*max(0,-c)*rim+sleeve*(.049*c-(body==='innkeeper'?.053:.014));
     return new T.Vector3(x,y,depth);
   }
   const coords=[],uv=[],colors=[],tri=[];
@@ -237,8 +243,7 @@ function fitUnderlay(body,geometry,{neck,width,f,b,drop,side,rear}){
     const cap=mix(neck-.044,hem-.009,smooth(.53,1.065,r));
     if(y<cap-.045)continue;
     const fit=cap-.045*Math.exp(-(y-cap+.045)/.045);
-    const shoulder=body==='farmer'||body==='woman';
-    const covered=shoulder?1-smooth(.72,1.08,r):1-smooth(1.04,1.28,r);
+    const covered=1-smooth(1.04,1.28,r);
     p.setY(i,mix(y,fit,covered));
   }
 }
@@ -503,6 +508,10 @@ function fasten(style,{rich,court,tie,wrap,point}){
         ring(button,.006,.002,gold);
       }
     }
+    // The concave back of a brooch needs a pin through the folds.
+    // A forward offset alone leaves the disk floating in profile.
+    const anchor=point(x,t);
+    ball(anchor.lerp(p,.42),radius*.51,bronze,1.25);
     ball(p,radius,bronze,.37);
     ring(p,radius*.9,.0037,gold);
     p.z+=.01;
@@ -631,6 +640,7 @@ export function fittedMantle(style,body,trunk,geometry,neckZ){
     trunk.add(item);
     return item;
   }
-  return [piece('Shoulder cloth',cut.g,fabric(cut.rich)),
-    piece('Fastening',fasten(style,cut),hardware)];
+  const cloth=piece('Shoulder cloth',cut.g,fabric(cut.rich));
+  if(style.plain)return [cloth];
+  return [cloth,piece('Fastening',fasten(style,cut),hardware)];
 }

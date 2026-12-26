@@ -85,41 +85,74 @@ function headwear(s,portrait,eye){
   }
   if(s.wig){
     // Powdered ringlets fall over both ears and down the nape.
-    oval(g,0xa97d50,0,.652,-.044,.633,.446,.808);
+    oval(g,0xa97d50,0,.68,-.044,.633,.408,.788);
     for(const k of sides)for(let i=0;i<8;i++){
-      const a=.77+i*.295,points=[];
-      for(let j=0;j<=40;j++){
-        const t=j/40,v=t*27+i;
-        points.push([k*(.528*sin(a)+.056*sin(v)),.803-t*(1.22-.12*cos(4*a)),.683*cos(a)-.014+.047*cos(v)]);
+      const a=.98+i*.268,points=[];
+      for(let j=0;j<=64;j++){
+        const t=j/64,v=t*26+i;
+        points.push([k*(.554*sin(a)+.046*sin(v)),.779-t*(1.18-.124*cos(4*a)),.683*cos(a)-.014+.046*cos(v)]);
       }
-      g.cord([0x9a6439,0xab764a,0xbd8955][i%3],.102,points);
+      g.cord([0x9a6439,0xab764a,0xbd8955][i%3],.079,points);
     }
     return g.attach(portrait,'Stage wig');
   }
 }
 
-function neckwear(s,body,trunk){
-  const g=tailor(),z=body==='innkeeper'?.248:body==='merchant'?.258:body==='woman'?.195:.176;
-  for(const k of sides){
-    g.cord(gold,.005,[[k*.123,.548,z-.073],[k*.127,.453,z-.011],
-      [k*.073,.369,z+.012],[0,.314,z+.012]]);
+function neckwear(s,trunk,geometry){
+  // Find the supporting plane of the shirt under the rigid setting.
+  // Both pieces are in bind space until the final fit of the costume.
+  const g=tailor(),p=geometry.attributes.position,tilt=s.medallion?.19:-.31;
+  const y=s.medallion?.265:.258,ring=y+(s.medallion?.052:.041);
+  const slope=Math.tan(tilt),bottom=s.medallion?-.094:-.052;
+  let z=0;
+  for(const i of geometry.index.array){
+    const dy=p.getY(i)-y;
+    if(dy<bottom||dy>.046||Math.abs(p.getX(i))>.063)continue;
+    z=Math.max(z,p.getZ(i)+dy*slope);
   }
-  loop(g,gold,0,.307,z+.012,.012,.004);
-  if(s.medallion)pendant(g.add,.105,.251,z+.021,.09);
-  else g.add(gold,wornLocket(.261,z+.012),true);
+  const clasp=z+(s.medallion?.004:.024);
+  // Follow the actual mantle from the collar studs down to the bail.
+  const cloth=trunk.getObjectByName('Shoulder cloth');
+  if(!cloth)return;
+  const shell=new T.Mesh(cloth.geometry,cloth.material);
+  const ray=new T.Raycaster(new T.Vector3(),new T.Vector3(0,0,-1));
+  for(const k of sides){
+    const path=[];
+    for(let j=0;j<=18;j++){
+      const t=j/19,x=k*.123*(1-t*t),h=.602+(ring-.602)*t;
+      ray.ray.origin.set(x,h,1);
+      const hit=ray.intersectObject(shell,false)[0];
+      if(hit&&hit.point.z>0)path.push([x,h,hit.point.z+.008]);
+    }
+    if(!path.length)continue;
+    g.stud(gold,...path[0],.009);
+    path.push([0,ring+.008,clasp]);
+    g.cord(gold,.0044,path);
+  }
+  loop(g,gold,0,ring,clasp,.012,.004);
+  if(s.medallion)pendant(g.add,.093,y,z+.012,tilt);
+  else{
+    g.stud(gold,0,ring-.014,clasp,.007);
+    g.add(gold,wornLocket(0,0).rotateX(-tilt).translate(0,y,z+.004),true);
+  }
   return g.attach(trunk,s.locket?'Gold locket':'Fellowship Medallion');
 }
 
 function sleeve(trunk){
   const g=tailor();
   // Fill the side of the shirt beneath the armhole, behind the folded cuff.
-  g.rings(0xe4b480,-.183,-.071,[[.019,.084,.129,.68],[.044,.132,.173,.78],
-    [.141,.134,.182,.86],[.221,.139,.205,.92],[.34,.146,.23,.82],[.439,.143,.193,.66]],1,32);
-  g.rings(0xc69b69,-.324,-.089,[[.353,.003,.003,.46],[.36,.126,.122,.71],
-    [.379,.163,.199,.92],[.395,.175,.227,1.08],[.418,.173,.229,.96],
-    [.472,.174,.23,.91],[.537,.135,.205],[.588,.072,.128,.92],[.598,.007,.01]],1,32);
-  g.rings(0xa37b4b,-.324,-.089,[[.391,.177,.23,.84],[.407,.181,.235,1.16],[.426,.175,.234,.73]],1,32);
-  g.stud(bronze,-.405,.414,.13,.013);
+  g.rings(0xe4b480,-.183,-.095,[[.062,.084,.128,.68],[.083,.126,.176,.78],
+    [.141,.132,.201,.86],[.221,.139,.217,.92],[.34,.141,.238,.82],[.439,.125,.221,.66]],1,32);
+  // Continue the apron belt over the replacement side panel.
+  g.rings(0x936c50,-.143,-.07,[[.05,.164,.215,.59],[.054,.18,.241,.93],
+    [.121,.181,.242,1],[.126,.166,.217,.72]],.79,32);
+  // Rutherford's pinned sleeve turns under the shoulder cloth. Keep
+  // the binding and button on the exposed side of the fold.
+  g.rings(0xc69b69,-.301,-.108,[[.324,.003,.003,.46],[.333,.105,.122,.71],
+    [.349,.142,.182,.92],[.372,.153,.197,1.08],[.395,.149,.19,.96],
+    [.433,.147,.193,.91],[.463,.109,.148],[.489,.041,.078,.92],[.497,.007,.01]],1,32);
+  g.rings(0xa37b4b,-.301,-.108,[[.359,.151,.197,.84],[.375,.157,.203,1.16],[.393,.15,.197,.73]],1,32);
+  g.stud(bronze,-.376,.376,.076,.013);
   return g.attach(trunk,'Pinned right sleeve');
 }
 
@@ -195,10 +228,10 @@ function keyRing(trunk){
   return g.attach(trunk,'Jailer’s keys');
 }
 
-export function costumeDetails(style,body,portrait,eye,trunk,arms,extra){
+export function costumeDetails(style,geometry,portrait,eye,trunk,arms,extra){
   const hat=headwear(style,portrait,eye);
   if(hat)extra.push(hat);
-  const necklace=(style.medallion||style.locket)&&neckwear(style,body,trunk);
+  const necklace=(style.medallion||style.locket)&&neckwear(style,trunk,geometry);
   if(necklace)extra.push(necklace);
   if(style.oneArm)extra.push(sleeve(trunk));
   if(style.keys)extra.push(keyRing(trunk));

@@ -173,7 +173,7 @@ const descriptions={
   202:[451,{face:'swept',age:.17,skin:0xda9662,width:1.124,depth:1.088}],
   203:[455,{face:'bristle',width:1.127,depth:1.063,medallion:true,hair:0x5c4935,
     headwear:['brim',0x835630,0x694025]}],
-  204:[463,{width:1.111,depth:1.066,hair:0xc79442,headwear:['diadem',0xcf9632,0xd5a040,'lamp']}],
+  204:[463,{width:1.027,depth:1.066,hair:0xc79442,headwear:['diadem',0xcf9632,0xd5a040,'lamp']}],
   205:[462,{face:'boxed',width:1.145,depth:1.096,hair:0x422716,skin:0xc1815a,
     headwear:['diadem',0xe7ba53,0xb98026,'gold']}],
   206:[455,{face:'bristle',hair:0x9a8871,headwear:['brim',0x504d49,0x393536,'pin']}], // Eldroth

@@ -398,10 +398,7 @@ function accessories(style,body,trunk,head,sides,player,geometry,freeHands,neckZ
     return set;
   }
   if(style.batlin)set.push(batlinCowl(trunk,fabric(0xffffff)));
-  else if(style.plain){
-    cloth(trunk,style.dye,[[.461,.182,.174,.79],[.521,.207,.17,.98],[.595,.14,.123,1],
-      [.621,.117,.116,.91],[.624,.066,.058,.58]],.022,0,-.015);
-  }else if(style.face&&!player&&!style.veil&&!style.seer)set.push(...fittedMantle(style,body,trunk,geometry,neckZ));
+  else if(style.face&&!player&&!style.veil&&!style.seer)set.push(...fittedMantle(style,body,trunk,geometry,neckZ));
   if(style.seer){
     // Roll the shawl inward over the white edge of the underlying tunic.
     cloth(trunk,0x542338,[[.426,.313,.204,.78],[.439,.318,.21,.95],[.46,.304,.205,.68],
@@ -574,7 +571,7 @@ function fitBody(type, body, neck, floor, swap, freeHands, hook, companion, oneA
     if (hook&&x<-.343&&y<.029)return false; // Right hand ends inside the leather cuff.
     // Keep the publican's tankard on the left and end the other sleeve
     // at the shoulder. The folded linen cap closes the cut.
-    if (oneArm&&x<(y<.036?-.355:-.30)&&y<.404&&y>-.3)return false;
+    if (oneArm&&x<(y<.036?-.355:-.30)&&y<.465&&y>-.3)return false;
     // The farmer stands off-centre. Do not mirror the sliver of the far
     // boot that crosses the tunic's centre line below the hem.
     if (both&&body==='farmer'&&y<-.345&&abs(x)<.095)return false;
@@ -1189,7 +1186,7 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
   skin.boundingSphere=new T.Sphere(new T.Vector3(0,-.18,0),1.57);
   const portrait=face && fitFace(face,head,style,body,id,obj,!!playerStyle,center!=null);
   const extra=accessories(style,body,trunk,head,sides,!!playerStyle,geometry,freeHands,center);
-  const details=!playerStyle&&costumeDetails(style,body,portrait,faces[face]?.eye,trunk,sides,extra);
+  const details=!playerStyle&&costumeDetails(style,geometry,portrait,faces[face]?.eye,trunk,sides,extra);
   let hats;
   if(!playerStyle&&portrait){
     portraitJewelry(style,portrait,trunk,id,obj,extra);
@@ -1268,6 +1265,8 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
   // The source figures stand with boots spread shoulder-width apart.
   // Bring the feet back under the centre of mass when stepping forward.
   const narrow=spec.narrow??.068;
+  // Leave room beside the hips of the belted scout tunic at rest.
+  const tuck=build&&type==='scout'?.066:body==='farmer'?.124:body==='woman'?.142:body==='archer'?.035:.023;
   const boot={center:body==='smith'?-.2:.025,length:body==='archer'?.16:.2,narrow,width:skin.scale.x,depth:skin.scale.z};
   const steps=gait(seed,scale,-sides[0].shin.position.y,-sides[0].foot.position.y,boot);
   actor.userData.animate=(seconds,walking,speaking=0,pose=frame,framed=false,context)=>{
@@ -1358,7 +1357,6 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
       const fixed=held || body==='guard'&&k<0 ||type==='farmer'&&k>0||type==='publican'&&(k>0||style.oneArm);
       if(gear)upper.rotation.y=fore.rotation.y=0;
       upper.rotation.x=fixed ? 0 : (.23+.135*g.run)*swing+.08*g.run-.09*gesture-.42*work-.19*crouch-.16*seated;
-      const tuck=body==='farmer'?.124:body==='woman'?.142:body==='archer'?.035:.023;
       upper.rotation.z=fixed ? 0 : k*(-tuck*(1-.83*g.weight)+.009*m.breath+.09*gesture+.075*work);
       const flex=relaxed*(.115+.046*k*sin(seed*4.37)+.021*m.breath);
       if(!fixed)upper.rotation.x+=flex*.29;

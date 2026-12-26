@@ -165,7 +165,7 @@ const profiles={
   201:[456,10,6], // Leigh
   202:[451,21,84], // Ian
   203:[455,7,70], // Cador
-  204:[463,21,92], // Mara
+  204:[463,78,67], // Mara
   205:[462,14,98], // Zaksam
   206:[455,-27,-21], // Eldroth
   207:[455,93,-21], // Yongi
@@ -265,11 +265,15 @@ function form(body,style,{fullness,muscle},hook){
   const [cx,cz,ribs,belt,shoulder]=cuts[body];
   const plate=body==='warrior',guard=body==='guard',forge=body==='smith';
   const archer=body==='archer',coat=body==='merchant',apron=body==='innkeeper';
+  const scout=style.type==='scout';
   // Preserve the existing broad/narrow frames and Batlin's tailored habit.
   const frame=max(0,1-1.36*abs((style.depth??1)-1));
   const f=fullness*frame*(style.batlin?.18:plate?.76:1);
   const m=muscle*(plate?.62:coat||forge?.70:1);
   const volume=f*(f>0?1:.75),heavy=max(0,f);
+  // Carry the fuller builds round the flanks as well as forwards.
+  // Only the loose tunic, apron and dress have room below the belt.
+  const round=apron||body==='farmer'||body==='woman'?ramp(.43,1,fullness):0;
   const shoulderDrop=.078*max(0,-f)+.023*abs(m)+.012*heavy;
   // On a very lean frame the collarbones still set a lower limit
   // to shoulder breadth, even with little muscle around them.
@@ -305,8 +309,8 @@ function form(body,style,{fullness,muscle},hook){
     const arm=ramp(.8,1.37,r)*ramp(-.32,-.064,y);
     const reach=tied?ramp(.003,.293,y):ramp(-.351,-.143,y);
     const sleeve=1-arm*(1-reach);
-    const front=ramp(-.038,.111,v);
-    const core=ramp(1.57,.73,r);
+    const front=ramp(-.038-.143*round,.111+.057*round,v);
+    const core=ramp(1.57+.14*round,.73+.12*round,r);
     // Muscle adds upper chest, lats and a rounded sleeve cap. The
     // silhouette tapers beneath the rib cage and widens at the thighs.
     const biceps=bell((y-shoulder+.154)/.198);
@@ -317,18 +321,37 @@ function form(body,style,{fullness,muscle},hook){
     const bulk=.117*chest+.189*middle+.147*hip+.088*lower+.072*shoulderCap;
     // Allow space beside the waist instead of swelling the hand itself.
     const span=min(w,ribs*(1.19+.31*shoulderCap));
-    const lateral=volume*bulk+shoulderMuscle*strength+m*(.089*lower-taper);
+    // The belted scout tunic uses the same scan as a farm shirt. Curve
+    // the side seams into the waist and let the hem fall from the hips.
+    const bust=scout?bell((y-.325)/.165):0;
+    const shape=scout?-.046*chest-.061*deltoid-.128*middle+.057*hip-.104*lower:0;
+    const lateral=volume*bulk+shoulderMuscle*strength*(scout?.52:1)+m*(.089*lower-taper)
+      +shape+round*(.074*middle+.036*hip+.042*chest);
     p.x+=fit*sign(u)*span*lateral*sleeve;
     const flank=(1-.36*min(1,r*r))*core;
     const abdomen=volume*middle*(.008+.109*front);
-    const soft=abdomen*flank+volume*v*(.155*chest+.175*hip+.113*lower);
+    const belly=bell((y-belt+.015)/.52);
+    const soft=abdomen*flank+volume*v*(.155*chest+.175*hip+.113*lower)
+      +round*(.077*belly*front*(1-.27*min(1,r*r))+v*(.112*chest+.051*hip));
     const pecs=m*(.229*chest-.038*middle+.143*lower);
     const tube=(m*(.263*biceps+.178*forearm+.162*shoulderCap)+f*.142)*reach;
     const limb=arm*(v+(apron?.063:0))*tube;
-    p.z+=fit*((soft+v*pecs)*core+limb);
+    const tailored=scout?.058*bust*front*(.84+.16*bell((w-.102)/.093))
+      -.032*hip*(1-front)-.018*middle*front:0;
+    p.z+=fit*((soft+v*pecs+tailored)*core+limb);
     // The front of a full belt sits lower. Keep the folds of a skirt
     // falling from the hips while tapering the change to zero at the boots.
-    p.y+=fit*(m*.023*deltoid-heavy*front*flank*(.034*middle+.009*hip));
+    p.y+=fit*(m*.023*deltoid-front*flank*(heavy*(.034*middle+.009*hip)+round*.008*belly));
+    if(scout)p.y+=fit*.051*core*bell((y-.074)/.27);
+    // Give each trouser leg its own centre. Scaling from the spine
+    // alone spreads the stance and leaves thin legs under a wide coat.
+    if(y<-.33&&(body==='farmer'||apron)){
+      const leg=(apron?ramp(-.49,-.60,y):ramp(-.33,-.46,y))*ramp(-.765,-.53,y);
+      const girth=.18*round+.10*heavy+.16*max(0,m)+(scout?.125:0);
+      const axis=(apron?.18:.21)*min(1,w/.124);
+      p.x+=leg*sign(u)*(girth*(w-axis)-fit*lateral*axis);
+      p.z+=leg*girth*(z+(apron?.115:.056));
+    }
     // On the rolled-sleeve shirt the outer shoulder starts higher
     // than the mantle. Let that seam fall as the shoulder narrows.
     if(apron)p.y-=fit*ramp(.219,.414,w)*ramp(.172,.559,y)*shoulderDrop;
