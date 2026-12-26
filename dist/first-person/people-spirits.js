@@ -30,7 +30,7 @@ const skinVertex=`
 `;
 const skinFragment=`
   varying float part;
-  uniform float time,voice;
+  uniform float time,voice,fire;
   uniform vec3 tint;
   varying vec3 dye,rest,N,toEye;
   #include <fog_pars_fragment>
@@ -50,6 +50,8 @@ const skinFragment=`
     vec3 person=mix(light,dye*shade,.23+.21*hair+.19*step(1.5,part));
     person*=1.+skin*.43;
     person+=iris*dye*(.48+.25*voice+.08*sin(time*2.3));
+    float flicker=.16*sin(time*13.+rest.x*42.)+.11*sin(time*23.);
+    person=mix(person,vec3(1.64,.31,.028)*(1.+flicker+.27*voice),iris*fire);
     float fiber=sin(rest.x*1260.+rest.z*1170.+.53*sin(rest.y*310.)+4.*sin(rest.y*31.));
     person*=1.+.2*hair*fiber*(1.-smoothstep(.001,.0032,length(fwidth(rest))));
     float a=rest.y*8.-time*1.82+sin(rest.x*13.+2.4*rest.z+time);
@@ -166,7 +168,7 @@ export function spiritAppearance(actor,obj){
   const tint=new T.Color(.081,.455,.837).lerp(new T.Color(.177,.71,.567),
     (Math.sin(obj.npc*2.39996)+1)*.5);
   const uniforms={...T.UniformsUtils.clone(T.UniformsLib.fog),tint:{value:tint},
-    time:{value:0},voice:{value:0},travel:{value:0}};
+    time:{value:0},voice:{value:0},travel:{value:0},fire:{value:0}};
   const skin=actor.material=new T.ShaderMaterial({uniforms,vertexColors:true,
     vertexShader:skinVertex,fragmentShader:skinFragment,transparent:true,fog:true});
   actor.castShadow=actor.receiveShadow=false;
@@ -183,6 +185,7 @@ export function spiritAppearance(actor,obj){
       const dt=T.MathUtils.clamp(time-(last??time),0,.1);
       last=time;
       uniforms.time.value=time+(obj.npc*.618034%1)*6.28;
+      if(obj.npc===142)uniforms.fire.value=(context?.actor??obj).acceptedRing?0:1;
       uniforms.travel.value=T.MathUtils.damp(uniforms.travel.value,+walking,6,dt);
       uniforms.voice.value=T.MathUtils.damp(uniforms.voice.value,speaking||0,9,dt);
       wisps.visible=(context?.distance??0)<14;

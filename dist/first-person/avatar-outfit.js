@@ -70,7 +70,8 @@ function finish(){
 
 // Work in each garment's bind coordinates. Each articulated section
 // becomes one indexed mesh, so a buckle or stitch adds no draw call.
-function tailor(){
+const origin=new V();
+export function tailor(){
   const pos=[],uv=[],tint=[],indices=[],polish=[],seams=[];
   const color=new T.Color();
   function put(c,x,y,z,u,v,light=1,shine=metal.has(c)){
@@ -143,7 +144,7 @@ function tailor(){
     rings(c,x,z,[[y-h,.001,.001,.5],[y-h+.002,w*.89,d*.78,.58],
       [y-h+lip,w,d,.89],[y+h-lip,w,d],[y+h-.002,w*.89,d*.85,1.13],[y+h,.001,.001]],.36,w>.06?20:12);
   }
-  function attach(parent,name,anchor=parent.pivot){
+  function attach(parent,name,anchor=parent.pivot??origin){
     if(!indices.length)return;
     const geo=new T.BufferGeometry();
     geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
@@ -160,13 +161,13 @@ function tailor(){
     }
     const m=new T.Mesh(geo,finish());
     m.name=name;m.castShadow=m.receiveShadow=true;
-    m.position.copy(anchor).sub(parent.pivot);parent.add(m);
+    m.position.copy(anchor).sub(parent.pivot??origin);parent.add(m);
     return m;
   }
   return {rings,panel,cord,stud,add,strip,attach};
 }
 
-function pendant(add,r,y,z,tilt=0){
+export function pendant(add,r,y,z,tilt=0){
   for(const [color,g] of pendantParts)
     add(color,g.clone().scale(r,r,r).rotateX(PI/2-tilt).translate(0,y,z),true);
 }

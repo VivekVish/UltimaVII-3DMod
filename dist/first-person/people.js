@@ -331,6 +331,22 @@ function face(rig, c, neck) {
 function doublet(rig, c, drape) {
   const { profile, oval, path } = rig;
   const { armored, skirt, cape, bard, noble, woman, monk, coat, trim } = c;
+  if(c.gharl){
+    // The starving prisoner's ribs rise under the skin as he breathes.
+    profile(0x615039,[[738,234,178],[861,214,159],[1002,165,121]],22,.065,drape);
+    profile(leather,[[963,184,135],[1012,174,132]]);
+    profile(c.complexion,[[978,165,126],[1093,151,114],[1184,177,133],
+      [1342,218,158],[1442,242,144],[1516,159,118],[1550,94,89],[1660,89,84]],28);
+    for(const k of sides){
+      for(let j=0;j<5;j++){
+        const y=1191+j*38,w=177+j*9,z=134+j*6;
+        path(c.complexion,[[k*14,y+32,z,4],[k*w*.42,y+12,z*.916,11],
+          [k*w*.82,y-16,z*.566,14],[k*w*.97,y-22,4,9],[k*w*.88,y-8,-z*.41,2]],12);
+      }
+      path(c.complexion,[[k*16,1427,144,5],[k*94,1445,132,12],[k*218,1440,51,8]]);
+    }
+    return;
+  }
   const w = woman ? 164 : 195, edge = noble ? gold : armored ? steel : brass;
   const hem = skirt ? 186 : noble || armored ? 638 : 758;
   const radius = skirt ? 348 : 267, depth = skirt ? 264 : 189;
@@ -413,7 +429,7 @@ function doublet(rig, c, drape) {
 function makeArm(rig, c, trunk, k) {
   const { bone, profile, oval, path } = rig;
   const { armored, bard, noble, coat, trim, complexion } = c;
-  const sleeve = armored ? iron : noble || bard ? linen : trim;
+  const sleeve = c.gharl ? complexion : armored ? iron : noble || bard ? linen : trim;
   const shoulder = bone(trunk,k*244,1424,0);
   path(sleeve, [[k*183,1448,0,57,.78],[k*234,1437,0,79],[k*264,1391,0,104],[k*284,1300,-9,96],
     [k*304,1198,-25,76,.77],[k*311,1105,-27,72,.74]],12);
@@ -424,7 +440,7 @@ function makeArm(rig, c, trunk, k) {
         [1373-j*31,104-j*5,123-j*7,0,k*(280+j*10),1.1]]);
     }
     oval(brass,k*313,1414,148,13,13,12,6);
-  } else {
+  } else if(!c.gharl) {
     profile(coat, [[1171,84,83,-18,k*310],[1207,90,89,-14,k*308]]);
     profile(noble ? gold : leather, [[1181,88,89,-18,k*310],[1194,88,88,-18,k*310]]);
   }
@@ -468,6 +484,8 @@ function makeLeg(rig, c, root, k) {
 function human(rig, obj) {
   const c = costume(obj);
   spiritCostume(c);
+  c.gharl=c.s===861&&c.id===111;
+  const smith=c.spectral&&c.id===142,portly=c.spectral&&c.id===140;
   const root = rig.bone(null,0,884,0);
   const drape = rig.bone(root,0,884,0);
   const trunk = rig.bone(root,0,1003,0);
@@ -481,14 +499,15 @@ function human(rig, obj) {
   }
   const {head, eye, lip, sculpt, perform} = spiritPortrait(rig,c,trunk)??face(rig, c, trunk);
   const limbs = sides.map(k => ({k, ...makeArm(rig,c,trunk,k), ...makeLeg(rig,c,root,k)}));
-  const size = faerie ? .426 : c.s === 864 ? .36 : c.emp ? .57 : c.child ? .697 : c.giant ? 1.38 : c.guard ? 1.055 :
+  const size = smith ? 1.09 : faerie ? .426 : c.s === 864 ? .36 : c.emp ? .57 : c.child ? .697 : c.giant ? 1.38 : c.guard ? 1.055 :
     c.mayor ? 1.01 : c.bard ? .988 : (c.woman ? .925 : .98) + .036*sin(c.id*4);
-  const width = c.woman ? .91 : c.mayor || c.s === 304 ? 1.13 : c.bard ? 1.018 : 1+.08*sin(c.id*1.5);
+  const width = c.gharl ? .76 : smith ? 1.18 : portly ? 1.23 :
+    c.woman ? .91 : c.mayor || c.s === 304 ? 1.13 : c.bard ? 1.018 : 1+.08*sin(c.id*1.5);
   const phase = (c.id * 7.57) % 5;
   const steps = gait(c.id,size,-limbs[0].knee.position.y,-limbs[0].foot.position.y);
   head.scale.setScalar(c.child ? 1.17 : c.mayor ? .96 : 1);
   return {
-    scale: [size*width, size, size],
+    scale: [size*width, size, size*(portly?1.18:smith?1.08:c.gharl?.87:1)],
     padding: winged ? 1.3 : .6, sculpt,
     get eyeHeight() {
       return (root.rotation.x ? .38 : root.position.y + .711 + .175*head.scale.y) * size;
@@ -511,6 +530,7 @@ function human(rig, obj) {
         -.14*wind+.21*thrust-.19*flinch;
       const gaze=framed?.085:1;
       trunk.rotation.y = walking ? .095*walk : gaze*.025*sin(t*1.35);
+      if(c.gharl)trunk.scale.z=1+.047*sin(t*2.15);
       head.rotation.x = .012*gaze*sin(t*1.77)+speaking*.006*sin(t*2.35) - .065*Number(walking);
       head.rotation.y = gaze*.099*sin(t*1.31);
       head.rotation.z = gaze*.027*cos(t*1.45);
@@ -562,7 +582,10 @@ function quadruped(rig, obj) {
   const {shape:s,id,remains}=obj;
   const fall=collapse(obj);
   const {bone, path, oval} = rig;
-  const [size, coat, light] = quadrupeds.get(s);
+  const [naturalSize, coat, light] = quadrupeds.get(s);
+  const size=s===478&&obj.npc===66?.327:naturalSize;
+  const frank=s===477&&obj.npc===165&&!remains;
+  let rise=frank?1:0,last;
   const rodent = [478,521].includes(s), cat = s===495, rabbit = s===811;
   const muzzle = cat || rabbit || rodent ? 78 : 157;
   const headY = 833, headZ = 490;
@@ -611,7 +634,13 @@ function quadruped(rig, obj) {
   }
   return {
     scale: [size,size,size],
-    eyeHeight: (headY+21)*.001*size,
+    get eyeHeight(){
+      if(!frank)return (headY+21)*.001*size;
+      // Follow the change of stance without bobbing the conversation
+      // camera for every small movement of his head.
+      const a=-root.rotation.x,b=a*.17;
+      return size*(root.position.y+.036*cos(a)+.269*sin(a)+.243*cos(b)+.221*sin(b));
+    },
     animate(time,walking,speaking,frame,framed,context) {
       const t = time + ((id || s) % 19);
       const {wind=0,thrust=0,flinch=0}=context?.battle??{};
@@ -627,6 +656,25 @@ function quadruped(rig, obj) {
         leg.scale.y=rodent?1-.28*down:1;
         leg.rotation.x=(walking?up*k*.5*sin(11*t):0)+down*((front>0?.43:-.82)+k*.127);
         shin.rotation.x=(walking?up*.45*Math.max(k*cos(11*t),0):0)-down*(front*1.59+k*.145);
+      }
+      if(frank){
+        // Stand up about the rear hips. Keep the hind paws planted
+        // and the muzzle facing the player as the front paws lift.
+        const target=walking||context?.battle?0:1;
+        const step=4*Math.max(0,time-(last??time));
+        last=time;
+        rise+=THREE.MathUtils.clamp(target-rise,-step,step);
+        const angle=1.22*up*THREE.MathUtils.smoothstep(rise,0,1);
+        root.rotation.x=-angle;
+        root.position.y+=.277*sin(angle)-.011*(1-cos(angle));
+        root.position.z=-.277*(1-cos(angle))-.011*sin(angle);
+        neck.rotation.x+=angle*.83;
+        head.rotation.x+=angle*.17;
+        tail.rotation.x+=angle;
+        for(const {leg,shin,front} of legs){
+          leg.rotation.x+=front<0?angle:.69*angle;
+          if(front>0)shin.rotation.x+=.4*angle;
+        }
       }
     }
   };

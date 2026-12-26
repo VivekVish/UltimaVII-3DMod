@@ -12,13 +12,14 @@ import {chucklesFace,motleyDye,jesterCap} from './people-chuckles.js';
 import {britishFace,royalCrown,royalCollar} from './people-british.js';
 import {motion} from './people-motion.js';
 import {smithRig} from './people-smith.js';
-import {smithNeck,zornFace,zornLayers} from './people-zorn.js';
+import {smithNeck,zornFace,smithLayers} from './people-zorn.js';
 import {denFace,denOutfit,denGesture,danagBand,danagDye} from './people-den.js';
 import {watchHeadwear} from './people-watch.js';
 import {pirateHook} from './people-hook.js';
 import {gait,balanceLeap} from './people-gait.js';
 import {companionGear} from './people-gear.js';
 import {batlinMedallion,travelGear,supportsWear} from './avatar-outfit.js';
+import {costumeDetails} from './people-costume.js';
 import {faerieFlight,isKissme} from './people-faerie.js';
 import {articulateJaw,mouthOpening,mouthLining,speechCorners} from './people-speech.js';
 import {identity,sculptFace} from './people-identity.js';
@@ -139,8 +140,8 @@ function proportions(body,style,player){
   const height=body==='guard'||body==='merchant'?1.122:body==='warrior'?1.064:
     body==='woman'?.973:player?.995:body==='smith'||style.type==='child'?1.047:1.006;
   const fixed=style.veil||style.sintag||style.danag||style.alagner||style.hood||
-    style.batlin||style.erethian||style.zorn||style.chuckles;
-  return {width,depth,scale:height*style.stature,center:fixed?null:center,rise:fixed?0:rise};
+    style.batlin||style.erethian||body==='smith'&&style.face||style.chuckles;
+  return {width,depth:depth*(style.depth??1),scale:height*style.stature,center:fixed?null:center,rise:fixed?0:rise};
 }
 
 // Frayed warp and weft, stretched creases, and a softer underlying yarn.
@@ -193,6 +194,10 @@ function tailor(material,style,body) {
   const {type,dye,skin,fixed}=style;
   const panel=style.avatar?'avatar':style.chuckles?'chuckles':style.batlin?'batlin':style.penumbra?'penumbra':style.sultan?'martingo':type;
   const m=material.clone();
+  if(style.green)m.defines={...m.defines,FOREST_GREEN:1};
+  if(style.mouse)m.defines={...m.defines,MOUSE_COSTUME:1};
+  if(style.dirtyHands)m.defines={...m.defines,DIRTY_HANDS:1};
+  if(body==='smith'&&style.face==='curls')m.defines.SMITH_SLEEVES=1;
   const colors={
     bard:`float moss = smoothstep(.004,.024,base.g-base.r);
       base=mix(base,vec3(3.2,1.4,.65)*base.g, moss*(1.-smoothstep(.24,.315,tailorPos.y)));
@@ -229,6 +234,10 @@ function tailor(material,style,body) {
       ${body==='innkeeper'?'hands=smoothstep(.345,.377,abs(tailorPos.x))*(1.-smoothstep(.025,.085,tailorPos.y))*smoothstep(-.35,-.264,tailorPos.y);':''}
       ${body==='farmer'&&type==='farmer'?'hands=max(hands,smoothstep(.32,.38,tailorPos.x));':''}
       float skinMask=max(faceRegion,hands)*smoothstep(.018,.12,base.r-base.b);
+      #ifdef SMITH_SLEEVES
+        float forearm=smoothstep(.27,.37,abs(tailorPos.x-.102))*(1.-smoothstep(.31,.45,tailorPos.y));
+        skinMask=max(skinMask,forearm*smoothstep(.08,.34,base.r));
+      #endif
       float lum=dot(base,vec3(.41,.47,.12));
       ${child?childPanel:`
       vec3 shadeColor=mix(dye,trim,smoothstep(.19,.4,tailorPos.y)*.15);
@@ -243,6 +252,18 @@ function tailor(material,style,body) {
       `}
       ${style.danag?danagDye:style.chuckles?motleyDye:style.batlin?batlinDye:style.alagner?scholarPanel:panelDetail(panel)}
       ${style.avatar?scoutSurcoat:''}
+      #ifdef FOREST_GREEN
+        float greenCloth=smoothstep(-.94,-.75,tailorPos.y)*(1.-hands);
+        base=mix(base,vec3(.38,1.24,.49)*dot(base,vec3(.4,.46,.14)),greenCloth);
+      #endif
+      #ifdef MOUSE_COSTUME
+        float plush=dot(base,vec3(.4,.46,.14));
+        base=mix(base,vec3(.99,.96,1.06)*plush,.96*(1.-hands));
+      #endif
+      #ifdef DIRTY_HANDS
+        float soil=texture2D(threads,tailorPos.xy*1.87+tailorPos.z*3.53).g;
+        base*=1.-vec3(.49,.62,.73)*hands*smoothstep(.54,.76,soil);
+      #endif
       float textureDetail=texture2D(threads,tailorPos.xy*4.9+tailorPos.z*vec2(2.4,.7)).g-.71;
       float shade=1.-.32*exp(-20.*length(tailorPos-vec3(0.,.635,.12)));
       diffuseColor.rgb=max(vec3(0.),base*(1.+textureDetail)*shade);`);
@@ -314,7 +335,7 @@ function accessories(style,body,trunk,head,sides,player,geometry,freeHands,neckZ
     [.643,.085,.095,.67],[.651,.085,.088,.95],[.642,.058,.052,.52]
   ],.015,0,.068)];
   if(style.danag||style.sintag)return denOutfit(style,trunk,fabric(0xffffff),geometry);
-  if(style.zorn)return zornLayers(trunk,fabric(0xffffff));
+  if(body==='smith'&&style.face)return smithLayers(trunk,fabric(0xffffff),style.zorn?undefined:style.skin);
   if(style.alagner&&!player)return scholarLayers(head,trunk,fabric(0xffffff),geometry);
   const {type}=style;
   const set=[];
@@ -348,7 +369,10 @@ function accessories(style,body,trunk,head,sides,player,geometry,freeHands,neckZ
     return set;
   }
   if(style.batlin)set.push(batlinCowl(trunk,fabric(0xffffff)));
-  else if(style.face&&!player&&!style.veil&&!style.seer)set.push(...fittedMantle(style,body,trunk,geometry,neckZ));
+  else if(style.plain){
+    cloth(trunk,style.dye,[[.461,.182,.174,.79],[.521,.207,.17,.98],[.595,.14,.123,1],
+      [.621,.117,.116,.91],[.624,.066,.058,.58]],.022,0,-.015);
+  }else if(style.face&&!player&&!style.veil&&!style.seer)set.push(...fittedMantle(style,body,trunk,geometry,neckZ));
   if(style.seer){
     cloth(trunk,0x542338,[[.426,.313,.204,.78],[.439,.318,.21,.95],[.46,.304,.205,.68],
       [.5,.272,.193,.96],[.55,.219,.152,.82],[.574,.173,.139,1],[.598,.139,.136,.73],
@@ -507,15 +531,18 @@ const quiverOffset=(x,y)=>abs(x+.38*y-.124);
 // the unmodified pattern before adding individual mantles and accessories.
 // The pattern count depends on the finite outfits, never on NPC identity.
 const bodyPatterns=new Map();
-function fitBody(type, body, neck, floor, swap, freeHands, hook, companion) {
-  const cut=type==='bard'||type==='king'||type==='peasant'?type:'';
+function fitBody(type, body, neck, floor, swap, freeHands, hook, companion, oneArm) {
+  const cut=oneArm?'one-arm':type==='bard'||type==='king'||type==='peasant'?type:'';
   const key=[body,cut,!!swap,freeHands,!!hook,companion].join('/');
   if(bodyPatterns.has(key))return bodyPatterns.get(key);
-  const both=swap&&['woman','farmer','innkeeper'].includes(body);
+  const both=swap&&!oneArm&&['woman','farmer','innkeeper'].includes(body);
   const source=both?symmetric(body):figures.get(body).geometry;
   const g=fittedGeometry(source,(x,y,z) => {
     if (y<floor-.002) return false; // Trim display plinths.
     if (hook&&x<-.343&&y<.029)return false; // Right hand ends inside the leather cuff.
+    // Keep the publican's tankard on the left and end the other sleeve
+    // at the shoulder. The folded linen cap closes the cut.
+    if (oneArm&&x<(y<.036?-.355:-.30)&&y<.404&&y>-.3)return false;
     // The farmer stands off-centre. Do not mirror the sliver of the far
     // boot that crosses the tunic's centre line below the hem.
     if (both&&body==='farmer'&&y<-.345&&abs(x)<.095)return false;
@@ -900,7 +927,7 @@ function fitFace(name,head,style,body,id,obj,player,tailored) {
       fringe?Math.max(smooth(.187,.305,y),smooth(.328,.075,z)*smooth(-.424,-.231,y)):
       Math.max(smooth(.54,.74,y),smooth(.29,.12,z)*smooth(-.15,.23,y),
       name==='waves'||name==='pinned'?smooth(.402,.52,abs(x)):0);
-    if(style.hood&&!style.shamino&&y>.48){
+    if((style.cowl||style.hood&&!style.shamino)&&y>.48){
       // Leave clearance under the crown without shifting the eyelids.
       vertices.setY(i,y-.09*smooth(.48,.83,y));
     }
@@ -916,7 +943,7 @@ function fitFace(name,head,style,body,id,obj,player,tailored) {
   }
   g.setAttribute('color',new T.BufferAttribute(colors,3));
   material.vertexColors=true;
-  if(!player)identity(g,name,spec,style,id,obj);
+  if(!player)identity(g,name,spec,style,style.likeness??id,obj);
   else if(name==='cropped')sculptFace(g,spec,avatarFeatures);
   const broad=body==='merchant'||body==='innkeeper'||body==='warrior';
   // The nursery bodies already scale the whole rig. Keep their heads
@@ -987,7 +1014,8 @@ function fitFace(name,head,style,body,id,obj,player,tailored) {
     g.morphAttributes.position.push(g.attributes[key]);
     g.deleteAttribute(key);
   }
-  const inner=detailedSpeech?mouthLining(name==='elder',id):new T.MeshStandardMaterial({vertexColors:true,roughness:.94});
+  const inner=detailedSpeech?mouthLining(name==='elder',style.likeness??id,style.missingTeeth):
+    new T.MeshStandardMaterial({vertexColors:true,roughness:.94});
   const portrait=new T.Mesh(g,[material,inner]);
   portrait.userData.detailedSpeech=detailedSpeech;
   portrait.scale.setScalar(scale);
@@ -998,8 +1026,8 @@ function fitFace(name,head,style,body,id,obj,player,tailored) {
     portrait.scale.setScalar(.185);
     portrait.position.set(0,.642,-.008).sub(head.pivot);
   }
-  if(style.zorn){
-    portrait.scale.setScalar(.246);
+  if(body==='smith'){
+    portrait.scale.setScalar(style.zorn?.246:.232);
     portrait.position.set(.102,.756,-.168).sub(head.pivot);
   }
   portrait.castShadow=portrait.receiveShadow=true;
@@ -1043,7 +1071,7 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
   const freeHands=!playerStyle&&(id===3||id===10&&obj.party)&&type==='ranger';
   const hook=!playerStyle&&id===291&&obj.shape===506&&type==='sailor'?pirateHook():null;
   const companion=!playerStyle&&(id===1&&type==='bard'||id===2&&type==='child'||freeHands);
-  const pattern=fitBody(type,body,spec.neck,spec.floor,face,freeHands,hook,companion);
+  const pattern=fitBody(type,body,spec.neck,spec.floor,face,freeHands,hook,companion,style.oneArm);
   // Pivot through the skull base so a sideways glance does not orbit
   // the opening in the mantle.
   const hinge=face&&center!=null?portraitDepth(face,style,body):undefined;
@@ -1068,14 +1096,16 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
   skin.bind(new T.Skeleton(bones));
   skin.boundingSphere=new T.Sphere(new T.Vector3(0,-.18,0),1.57);
   const portrait=face && fitFace(face,head,style,body,id,obj,!!playerStyle,center!=null);
-  const locks=!playerStyle&&id!==236&&portrait&&!style.watch&&portraitHair(portrait,face,style,id,obj);
+  const locks=!playerStyle&&id!==236&&portrait&&!style.watch&&!style.cowl&&
+    portraitHair(portrait,face,style,id,obj);
   const extra=accessories(style,body,trunk,head,sides,!!playerStyle,geometry,freeHands,center);
+  const details=!playerStyle&&costumeDetails(style,body,portrait,faces[face]?.eye,trunk,sides,extra);
   if(style.watch)extra.push(watchHeadwear(portrait,faces[face].eye,style.bandaged,
     figures.get(body),fittedGeometry,fabric(0xffffff)));
   if(style.british)extra.push(...royalCrown(portrait));
   if(style.danag)extra.push(batlinMedallion(trunk,geometry),...danagBand(portrait));
   const den=(style.danag||style.sintag)&&denGesture(style,portrait,trunk,head,sides);
-  const hood=style.hood&&rangerHood(head,fabric(0xffffff));
+  const hood=(style.hood||style.cowl)&&rangerHood(head,fabric(style.cowl?0xeeac92:0xffffff));
   const band=style.shamino&&rangerBand(head,fabric(0xffffff));
   if(hood)extra.push(hood);
   if(band)extra.push(band,rangerMoustache(head));
@@ -1115,7 +1145,8 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
   // The portrait, hair and headgear share one joint. Keep their native
   // proportions when tailoring the torso and rotate them together.
   if(portrait){
-    head.scale.set(style.width*(body==='innkeeper'?.84:body==='merchant'?.86:1)/width,1,1/bodyDepth);
+    const headWidth=style.depth?Math.sqrt(style.width):style.width;
+    head.scale.set(headWidth*(body==='innkeeper'?.84:body==='merchant'?.86:1)/width,1,1/bodyDepth);
     head.position.y+=rise;
     if(center!=null)
       head.position.z+=center-head.pivot.z-portrait.position.z*head.scale.z;
@@ -1167,7 +1198,8 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
     trunk.rotation.x=tilt+(rigid ? -.017+.006*m.breath+.28*m.lean :
       .007*m.breath+m.lean+crouch*(m.kneel?(spec.robe?.178:.073):.028));
     trunk.rotation.y=step*(held?.057:.112)+.014*m.rest+m.working+(framed?0:.12*m.turn);
-    trunk.rotation.z=-.82*g.shift+.012*m.rest+1.34*rest;
+    trunk.rotation.z=-.82*g.shift+.012*m.rest+1.34*rest+(style.tilt??0);
+    trunk.rotation.x+=(style.stoop??0)*(1-sleep);
     if(context?.battle){
       const {thrust,wind,flinch}=context.battle;
       trunk.rotation.x+=.22*thrust-.1*wind-.22*flinch;
@@ -1188,7 +1220,9 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
       portrait.morphTargetInfluences[0]=context?.delivery?.mouth??mouthOpening(t,speaking);
       portrait.material[1].visible=portrait.morphTargetInfluences[0]>0;
       portrait.morphTargetInfluences[1]=speaking*(.32+.26*cos(t*3.1))+.34*m.smile;
-      portrait.morphTargetInfluences[2]=m.blink+.12*Math.max(0,m.smile)*(1-m.blink);
+      const blink=style.nervous?Math.max(m.blink,Math.max(0,Math.cos(5.8*t))**24):m.blink;
+      if(style.glance)portrait.userData.glance.value=.056*Math.tanh(2.4*sin(t*style.glance));
+      portrait.morphTargetInfluences[2]=blink+.12*Math.max(0,m.smile)*(1-blink);
       portrait.morphTargetInfluences[3]=portrait.userData.detailedSpeech?
         speechCorners(t,portrait.morphTargetInfluences[0],m.smile):m.smile;
       portrait.morphTargetInfluences[4]=m.wink*(1-m.blink);
@@ -1219,7 +1253,7 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
       foot.rotation.x=leg.foot;
       const gesture=k===1 ? speaking*(.43+.22*sin(t*3.2)) : 0;
       const work=m.reach*(k===1?1:m.offhand);
-      const fixed=held || body==='guard'&&k<0 ||type==='farmer'&&k>0||type==='publican'&&k>0;
+      const fixed=held || body==='guard'&&k<0 ||type==='farmer'&&k>0||type==='publican'&&(k>0||style.oneArm);
       if(gear)upper.rotation.y=fore.rotation.y=0;
       upper.rotation.x=fixed ? 0 : (.23+.135*g.run)*swing+.08*g.run-.09*gesture-.42*work-.19*crouch-.16*seated;
       const tuck=body==='farmer'?.124:body==='woman'?.142:body==='archer'?.035:.023;
@@ -1253,8 +1287,9 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
       }
       if(g.hop)balanceLeap(g,k,upper,fore);
     }
-    if(body==='smith'&&!playerStyle&&m.smith)workwear??=smithRig(skin,root,trunk,style.zorn);
+    if(body==='smith'&&!playerStyle&&m.smith)workwear??=smithRig(skin,root,trunk,!!face);
     if(den)den(t,speaking,m,framed,context);
+    if(details)details(context,sleep,seated);
     workwear?.pose(m,context,step,framed,soles);
     if(gear)gear.pose(context,step,m.breath,sleep>.2||seated>.2||crouch>.2||framed,g.hop);
     if(!playerStyle){

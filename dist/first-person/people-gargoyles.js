@@ -672,7 +672,7 @@ function finery(r,c,spine){
   const {king,npc,warrior}=c;
   const trim=warrior?silver:gold;
   const jewel=king?0x2255a3:npc===183?0x4a7e64:0x335b7c;
-  const fellowship=npc===184||npc===185||npc===188||npc===274;
+  const fellowship=npc===184||npc===185||npc===186||npc===188||npc===274;
   bind(spine);
   layer(cloth);
   // The king's garnet mantle opens down the front, clear of the

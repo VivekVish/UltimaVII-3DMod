@@ -22,8 +22,9 @@ export function speechCorners(t,open,smile){
 // Inner UVs measure distance from the centre and between the lip edges.
 // Keep the arch on the same mesh as the face: a second set of floating
 // teeth can clip through the lips on narrow scans and during a smile.
-export function mouthLining(elder,id){
+export function mouthLining(elder,id,missingTeeth=false){
   const m=new MeshStandardMaterial({roughness:.79});
+  if(missingTeeth)m.defines={...m.defines,MISSING_TEETH:1};
   m.onBeforeCompile=s=>{
     // Vary the enamel shade and the width of the incisors by actor,
     // without changing the edge shared by the inner and outer lips.
@@ -49,6 +50,10 @@ export function mouthLining(elder,id){
         float bite=angle-.056*pow(edge,5.);
         float enamel=(1.-smoothstep(bite-.028,bite+.021,y))*
           smoothstep(.034,.158,y)*arch*smoothstep(.11,.61,oral.z);
+        #ifdef MISSING_TEETH
+          float slot=x<0.?1.5:.5;
+          enamel*=smoothstep(.46-softness,.54+softness,abs(course-slot));
+        #endif
         vec3 ivory=mix(vec3(.47,.394,.33),vec3(.344,.254,.178),enamelAge);
         ivory*=.39+.39*smoothstep(.055,.23,y)+.15*cos(1.86*tooth+.46);
         ivory*=1.-.31*gap-.5*side;

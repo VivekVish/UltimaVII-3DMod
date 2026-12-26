@@ -152,6 +152,12 @@ uniform vec3 cropColor;
 uniform vec3 lockColor;
 #endif
 uniform vec4 castFace,castTraits,castLid,castIris,castLeftEye,castRightEye,castCheekUV;
+#ifdef PORTRAIT_MARKS
+uniform vec4 castMarks;
+#endif
+#ifdef SHIFTING_GAZE
+uniform float castGlance;
+#endif
 float castPatch(vec2 p,vec2 span) {
   vec2 d=p/span;
   float r=max(0.,1.-dot(d,d));
@@ -266,6 +272,29 @@ const shading=`
     float comb=texture2D(castSurface,vec2(y+.7*x*x+.13*sin(5.*x),x*.72)+seed).a-.28;
     filaments=mix(filaments,comb*1.18,beard*front*castPatch(vec2(x,y+.816),vec2(.81,.53)));
     float strand=mix(filaments,brows*1.25,brow);
+    #ifdef PORTRAIT_MARKS
+      // Silver strands follow the beard. Dust collects in irregular
+      // patches on the cheekbones and temples, away from the eyes.
+      float silver=castMarks.x*hair*clamp(.74+.57*strand+.36*blood,0.,1.);
+      albedo=mix(albedo,vec3(.45,.406,.36)*(.76+strand*.55),silver);
+      float dust=castMarks.y*skin*smoothstep(.27,.64,deep.g+.28*grain-.12*tex.b);
+      albedo*=1.-vec3(.62,.69,.76)*dust;
+      // Kliftin's healed cut runs diagonally under the left eye.
+      vec2 mark=vec2(p.x-.626,y+.363);
+      float slash=mark.x+.65*mark.y+.012*sin(32.*mark.y)+.024*blood;
+      float taper=castMarks.z*front*hide*castPatch(mark,vec2(.456,.479));
+      float lineScar=castFold(slash,.049,aa)*taper;
+      albedo=mix(albedo,vec3(.194,.031,.024),clamp(1.58*lineScar,0.,1.));
+      albedo+=vec3(.33,.17,.1)*taper*max(0.,castFold(slash-.061,.038,aa));
+      // Deepen the nasolabial creases and the bags below older eyes.
+      float weather=castMarks.w*skin*front;
+      float bag=castPatch(vec2(e,q.y+.179),vec2(.308,.126));
+      float hollow=castPatch(vec2(x-.628,y+.792),vec2(.295,.426));
+      float creases=.71*castFold(smile,.052,aa)*castPatch(vec2(x-.412,y+.787),vec2(.288,.471))
+        +(.49*castFold(plane,.032,aa)+.31*castFold(plane-.139,.024,aa))*(1.-smoothstep(.29,.74,x));
+      albedo*=1.-weather*(.27*bag+.18*hollow+.93*creases+.28*spots);
+      fold+=.76*lineScar+weather*creases;
+    #endif
     albedo*=1.+hair*(strand*.67+.25*blood);
     albedo+=hair*vec3(.029,.024,.018)*max(0.,strand);
     float roots=hair*castFace.w*(.41+.57*whiskers);
@@ -321,6 +350,9 @@ const shading=`
     float facing=dot(V,cross(castRight,castUp));
     vec2 focus=ray*vec2(.069,.054)*smoothstep(.68,.954,facing)*(.87+.38*castPose.w);
     focus+=vec2(.009*sin(53.*seed),.003)*smoothstep(.29,.45,castPose.w);
+    #ifdef SHIFTING_GAZE
+      focus.x+=castGlance;
+    #endif
     vec2 gaze=posed-vec2(0.,.012)-focus;
     float r=length(gaze);
     float irisMask=1.-smoothstep(.083-aa*.45,.098+aa*.45,r);
@@ -382,31 +414,40 @@ export function skinDetail(portrait,name,spec,style,id,obj,source,crop){
   const material=portrait.material[0],previous=material.onBeforeCompile;
   if(source&&source!==portrait.geometry)softenBrow(source,portrait.geometry,spec);
   const [left,right,cheekUV]=eyeFit(source||portrait.geometry,portrait.geometry,spec,scan);
-  const seed=Math.abs(id||obj?.shape||1);
+  const seed=Math.abs(style.likeness||id||obj?.shape||1);
   const child=style.type==='child';
   const beard=name==='elder'||name==='beard';
   // The bespoke shaders already contribute age lines and facial hair.
   const creased=style.alagner||style.batlin||style.zorn;
-  const age=child?0:name==='elder'?.94:style.british?.86:id===12?.74:creased?.16:.28+.24*Math.sin(4.17*seed);
+  const age=style.age??(child?0:name==='elder'?.94:style.british?.86:id===12?.74:creased?.16:.28+.24*Math.sin(4.17*seed));
   const stubble=child||beard||!['villager','cropped','young','curls'].includes(name)?0:
     style.zorn||style.shamino?.15:.34+.33*Math.cos(seed*1.772);
   const freckles=child?style.freckles??.68:id===5?.97:.46+.42*Math.cos(seed*1.27);
   const lashes=name==='elder'?.23:name==='coils'||name==='waves'?.97:name==='pinned'?.78:.57;
   const iris=style.british?new Vector4(.044,.115,.143,lashes):new Vector4(scan[4],scan[5],scan[6],lashes);
-  if(child&&style.iris!=null){
+  if(style.iris!=null){
     const color=new Color(style.iris);
     iris.set(color.r,color.g,color.b,lashes);
   }
+  const aperture=style.wideEyes?1.18:style.narrowEyes?.78:1;
   const uniforms={
     castFace:{value:new Vector4(spec.eye,1/(spec.eye-spec.lips),spec.width/(spec.eye-spec.lips),+(name==='elder'))},
     castTraits:{value:new Vector4(seed*.853%1,age,stubble,+beard)},
-    castLid:{value:new Vector4(scan[2],scan[3],freckles,beard?.76:.29)},
+    castLid:{value:new Vector4(scan[2]*aperture,scan[3]*aperture,freckles,beard?.76:.29)},
     castIris:{value:iris},
     castLeftEye:{value:left},castRightEye:{value:right},castCheekUV:{value:cheekUV}
   };
   // Keep the per-costume shader key. A separate define distinguishes
   // the additional skin pass from the same base material on a player.
   material.defines={...material.defines,NPC_SKIN:1};
+  if(style.glance){
+    material.defines.SHIFTING_GAZE=1;
+    uniforms.castGlance=portrait.userData.glance={value:0};
+  }
+  if(style.grizzle||style.grime||style.scar||style.age>.5){
+    material.defines.PORTRAIT_MARKS=1;
+    uniforms.castMarks={value:new Vector4(style.grizzle??0,style.grime??0,+!!style.scar,Math.max(0,2*age-1))};
+  }
   if(style.erethian)material.defines.MILKY_EYES=1;
   if(crop){
     material.defines.SHORT_CROP=1;

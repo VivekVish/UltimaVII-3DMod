@@ -1,5 +1,6 @@
 import {createView} from './view.js';
 import {sceneSnapshot} from './scene-snapshot.js';
+import {questAppearances} from './people-descriptions.js';
 import {isCurtain} from './curtain.js';
 import {lifeTree,ritualStone,ritualAction} from './castambre.js';
 import {castleStation,forgeAction,swordExchange} from './forge-trial.js';
@@ -3053,10 +3054,7 @@ function sample(now) {
   state=light;
   if(!light.locked&&!light.dialog&&!light.gump&&!opening&&!waiting)
     journal.update(now,light,!!(stepped&&walker?.running&&journal.castleRoute));
-  // Horance's script changes his identity and name but retains shape
-  // 519 for later usecode. Only the rendered character should change.
-  const horance=light.objects.find(o=>o.npc===141&&o.shape===519);
-  if(horance)horance.liberated=!!engine._u7_fp_flag(0x1aa);
+  questAppearances(light.objects,engine,dialogue);
   if(dialogue.active&&(dialogue.face===142||dialogue.face===144))light.reunited=!!engine._u7_fp_flag(0x1a6);
   if(cagePending){
     const {well,until}=cagePending;

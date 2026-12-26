@@ -1,5 +1,6 @@
 import {castleMage} from './fire-isle.js';
 import {childClothes} from './people-child-clothes.js';
+import {describedAppearance} from './people-descriptions.js';
 
 // Select outfits by Black Gate shape, then tailor them to the NPC. This
 // never keys an identity to a transient map handle, time or daily schedule.
@@ -71,6 +72,7 @@ export function outfitFor(o) {
   return cut[o.shape];
 }
 export function wardrobe(type,id,obj){
+  const described=type===outfitFor({...obj,npc:id})?describedAppearance(id,obj.shape):undefined;
   if(type==='child'){
     const small=obj.shape===864;
     const key=id>0?id:obj.shape||471;
@@ -78,7 +80,7 @@ export function wardrobe(type,id,obj){
     const identity=portraits[id]?id:small?(obj.female?31:32):obj.female?213:[54,171,178][key%3];
     const variant=(key*971+23)%137*17;
     return {type,...portraits[identity],...childClothes[identity],small,variant,
-      stature:small?.35:id===2?.779:.713};
+      stature:small?.35:id===2?.779:.713,...described};
   }
   // The Den has a single acting branch leader and a single gaming-room
   // guard. Other actors (and transformations) share both shapes.
@@ -97,7 +99,7 @@ export function wardrobe(type,id,obj){
   // In his original shape Alagner wears the hood shown in face 246.
   if(type==='sage'&&id===246&&obj.shape===318)return {
     type,face:'villager',alagner:true,dye:0x35464a,accent:0x693127,
-    skin:0xffecdc,hair:0xb3a99d,jaw:1.04,stature:1.024,width:1.027
+    skin:0xffecdc,hair:0xb3a99d,jaw:1.04,stature:1.024,width:1.027,...described
   };
   // 06a3 gives the castle mage a temporary actor number. He can leave
   // the study for the forge and the eastern chamber during the story.
@@ -141,5 +143,6 @@ export function wardrobe(type,id,obj){
     width:fixed?1:1+.07*Math.sin(seed*.97),
     jaw:fixed?1:.99+.089*Math.cos(seed*3.37),
     ...type==='smith'&&id===87&&(obj.shape===304||obj.shape==null)&&{
-      face:'villager',zorn:true,skin:0xe9be9f,hair:0x33221c,jaw:1.17}};
+      face:'villager',zorn:true,skin:0xe9be9f,hair:0x33221c,jaw:1.17},
+    ...described};
 }

@@ -132,7 +132,7 @@ function harness(wear,fabric){
   wear('Steel buckles',batchGeometry(hardware.finish()[0]),steel);
 }
 
-export function zornLayers(trunk,fabric){
+export function smithLayers(trunk,fabric,tint=0xffffff){
   const layers=[];
   function wear(name,geometry,material){
     const mesh=new T.Mesh(geometry,material);
@@ -155,7 +155,7 @@ export function zornLayers(trunk,fabric){
     const fold=sin(22*a+y*14)+.55*sin(12*a-y*24)+.41*cos(31*a);
     return [.102+w*sin(a),y-.049*cos(a)+.0015*fold,z+d*cos(a),light+.044*fold];
   }),fabric);
-  wear('Smith neck',cloth([
+  const neck=cloth([
     [.544,.131,.117,.53,-.218,0xb87c5b],[.585,.136,.117,.95,-.215,0xbc7d5b],
     [.622,.145,.127,.85,-.212,0xb87959],[.645,.123,.114,.85,-.204,0xb87756],
     [.678,.102,.109,.73,-.193,0xac6c49],[.713,.094,.105,.58,-.184,0x925340],
@@ -165,7 +165,11 @@ export function zornLayers(trunk,fabric){
     const throat=exp(-((a/.14)**2));
     return [.102+l*w,y-.048*r*(1-smooth(y,.585,.717)),z+r*(d+.011*tendon+.004*throat),
       light+.108*tendon-.109*throat-.223*r*smooth(y,.60,.655)+.019*sin(8*a+280*y)];
-  }),skin);
+  });
+  const color=neck.attributes.color,tone=new T.Color(tint);
+  for(let i=0;i<color.count;i++)
+    color.setXYZ(i,color.getX(i)*tone.r,color.getY(i)*tone.g,color.getZ(i)*tone.b);
+  wear('Smith neck',neck,skin);
   harness(wear,fabric);
   return layers;
 }
