@@ -43,27 +43,43 @@ function childFeatures(style,id){
   ]
 }
 
-function features(id){
-  // Independent cycles keep characters with adjacent numbers distinct.
+function features(id,name,style){
+  // Give the large planes a common structure. A longer midface tends to
+  // be narrower, and a full cheek softens the hollow below the bone.
+  // Keep the chin, jaw angle and nose profile independent of one another.
   const trait=rate=>Math.cos(id*rate)
-  const jaw=trait(1.723),cheek=trait(2.399),breadth=trait(3.65)
-  const eyes=trait(5.376),brow=trait(4.17),bridge=trait(.57),chin=trait(7.787)
-  const nose=trait(2.88),mouth=trait(.918)
+  const length=trait(1.361),breadth=.77*trait(3.65)-.23*length
+  const jaw=trait(1.723),chin=trait(7.787),point=trait(2.124)
+  const bone=trait(2.399),pads=trait(1.19),height=trait(3.031)
+  const eyes=trait(5.376),brow=trait(4.17),arch=trait(1.643)
+  const bridge=trait(.57),tip=trait(2.704),nose=trait(2.88)
+  const mouth=trait(.918),fullness=trait(1.093)
+  // The outfit fit already widens or slims the entire jaw.
+  // Avoid compounding the extremes on especially broad or narrow builds.
+  const taper=.106*jaw-.35*((style.jaw??1)-1)-.24*((style.width??1)-1)-.019*(breadth+pads)
+  const fitted=style.glasses||style.patch||style.blindfold||style.mouse
+  const relief=fitted?.4:1
+  const elder=name==='elder'
   return [
-    // Breadth, jaw angles and chin.
-    [0,-.27,1.69,1.77,.098*breadth,0,0,0],
-    [.72,-1.03,.693,.963,.115*jaw,0,.031*jaw,0],
-    [0,-1.54,.96,.452,.171*jaw,-.094*chin,.061*jaw,0],
-    // Cheekbones and the softer pads below them.
-    [.68,-.47,.64,.8,.057*cheek,0,.05*cheek,0],
-    [.615,-.78,.592,.65,.035*breadth,0,.052*mouth,0],
-    // Eye spacing, aperture and brow ridge.
-    [.496,0,.478,.408,.076*eyes,0,-.029*brow,.13*chin],
-    [.475,.328,.469,.303,.037*eyes,.055*brow,.037*brow,0],
-    // Nose bridge, tip, then lip width and fullness.
-    [0,-.25,.355,.485,.126*nose,0,.05*bridge,0],
-    [0,-.537,.461,.367,.234*nose,-.048*bridge,.064*bridge,0],
-    [0,-1,.732,.342,.134*mouth,0,.04*mouth,.165*trait(1.19)]
+    [0,-.27,1.76,1.89,.109*breadth,0,0,0],
+    [0,-1.27,2.14,1.16,0,-.094*length,0,0],
+    [.75,-1.16,.79,1.02,taper,0,.04*jaw,0],
+    [0,-1.55,.94,.52,.157*point,-.068*chin,.069*trait(1.883),0,.019*trait(.844)],
+    // Shape the lower outline of the beard, including the long silver tip.
+    ...(elder?[[0,-2.93,1.84,1.8,.26*trait(.877),.233*trait(2.52),.084*jaw,0]]:
+      name==='beard'?[[0,-2.19,1.73,1.07,.18*point,.158*trait(2.52),.057*jaw,0]]:[]),
+    [.72,-.405+.091*height,.645,.62,.055*bone,0,.068*bone,0],
+    [.65,-.737,.68,.72,.024*pads,0,.074*pads-.014*bone,0],
+    // Eye spacing and depth, then the inner brow and outer arch.
+    [.496,0,.526,.368,.089*eyes,0,-.036*brow,.128*trait(.738)],
+    [.395,.298,.436,.307,.028*eyes,.047*brow,.056*brow*relief,0],
+    [.685,.294,.355,.291,0,.032*arch+.013*brow,.029*arch*relief,0],
+    // A high bridge need not end in a long or a wide nose. A slight
+    // off-centre tip breaks the mirror symmetry without moving the lips.
+    [0,-.206,.373,.565,.136*trait(1.221),0,.073*bridge*relief,0],
+    [0,-.54,.414,.373,.146*nose,.048*tip,.081*trait(2.031)*relief,0,.022*trait(1.537)],
+    [.217,-.591,.217,.265,.111*nose,.011*tip,.018*nose,0],
+    [0,-1,.792,.334,.168*mouth,0,.043*fullness,.217*fullness]
   ]
 }
 
@@ -73,19 +89,19 @@ export function identity(g,name,spec,style,id,obj){
   if(!Number.isInteger(id)||id<=0||reserved.has(id)||obj?.name==='Ellen'||style.fixed||style.veil||style.seer||
     style.alagner||style.shamino||style.zorn||style.danag||style.sintag||
     style.batlin||style.erethian||style.chuckles||style.penumbra||style.sultan)return
-  sculptFace(g,spec,features(id),name==='elder'?.82:1)
+  return sculptFace(g,spec,features(id,name,style),name==='elder'?.82:1,true)
 }
 
 // In units of the portrait's eye-to-mouth distance, with eyes at y=0.
 // Each field is [centre X, centre Y, radius X, radius Y, width factor,
-// elevation, depth, vertical stretch factor]. X is mirrored. The eye and
+// elevation, depth, vertical stretch factor, optional lateral shift].
+// X is mirrored except for that final offset. The eye and
 // mouth fields stretch vertically about their centres to preserve the rig.
-export function sculptFace(g,spec,fields,strength=1){
+export function sculptFace(g,spec,fields,strength=1,fitMouth=false){
   const {position:p,normal:n}=g.attributes,unit=spec.eye-spec.lips
-  for(let i=0;i<p.count;i++){
-    const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+  function deform(x,y,z,i){
     const u=x/unit,v=(y-spec.eye)/unit,a=Math.abs(u)
-    if(z<=.043)continue
+    if(z<=.043)return
     // Leave the neck, hair and rear skull anchored. The same smooth
     // warp acts on every UV seam copy. It never touches the colour map.
     const s=Math.min(1,(z-.043)/.321),gain=strength*s*s*(3-2*s)
@@ -96,13 +112,14 @@ export function sculptFace(g,spec,fields,strength=1){
       const t=1-du*du-dv*dv
       if(t<=0)continue
       const w=t*t,wx=-4*t*du*Math.sign(u)/f[2]*gain,wy=-4*t*dv/f[3]*gain
-      const lateral=u*f[4],vertical=f[5]+(v-f[1])*f[7]
+      const lateral=u*f[4]+(f[8]??0),vertical=f[5]+(v-f[1])*f[7]
       dx+=w*lateral;dy+=w*vertical;dz+=w*f[6]
       xx+=wx*lateral+w*f[4]*gain;xy+=wy*lateral
       yx+=wx*vertical;yy+=wy*vertical+w*f[7]*gain
       zx+=wx*f[6];zy+=wy*f[6]
     }
-    if(!dx&&!dy&&!dz)continue
+    if(i===undefined)return [x+unit*gain*dx,y+unit*gain*dy]
+    if(!dx&&!dy&&!dz)return
     p.setXYZ(i,x+unit*gain*dx,y+unit*gain*dy,z+unit*gain*dz)
     // The cofactor of the local deformation maps the authored normal
     // into the new surface. Rebuilding normals from split UV islands
@@ -113,8 +130,16 @@ export function sculptFace(g,spec,fields,strength=1){
     const Y=(xz*zy-xy*zz)*nx+(xx*zz-xz*zx)*ny+(xy*zx-xx*zy)*nz
     const Z=(xy*yz-xz*yy)*nx+(xz*yx-xx*yz)*ny+(xx*yy-xy*yx)*nz
     const length=Math.sqrt(X*X+Y*Y+Z*Z)
-    if(!length)continue
+    if(!length)return
     const inv=1/length
     n.setXYZ(i,X*inv,Y*inv,Z*inv)
   }
+  for(let i=0;i<p.count;i++)deform(p.getX(i),p.getY(i),p.getZ(i),i)
+  if(!fitMouth||!spec.width)return
+  // Carry the speech cut with the painted lips. Both landmarks lie in
+  // front of the depth falloff. The centre and corners can move by
+  // different amounts as the jaw narrows or the midface lengthens.
+  const [,lips]=deform(0,spec.lips,1)
+  const [width,edge]=deform(spec.width,spec.lips+(spec.corner??0),1)
+  return {lips,width,corner:edge-lips}
 }

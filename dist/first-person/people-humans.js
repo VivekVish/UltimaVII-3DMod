@@ -916,10 +916,10 @@ function fitFace(name,head,style,body,id,obj,player,tailored) {
   const bare=name==='waves'||name==='young'||name==='villager';
   const base=fringe?.094+.58*hair.r:waves?.047:bare?.12:.95, pigment=fringe?3.82:waves?1.42:bare?1:2.8;
   const red=base+hair.r*pigment,green=base+hair.g*pigment,blue=base+hair.b*pigment;
+  const jawScale=y=>1+(style.jaw-1)*smooth(.1,-.48,y)*smooth(-.82,-.42,y);
   for(let i=0;i<vertices.count;i++){
     const x=vertices.getX(i),y=vertices.getY(i),z=vertices.getZ(i);
-    const chin=smooth(.1,-.48,y)*smooth(-.82,-.42,y);
-    vertices.setX(i,x*(1+(style.jaw-1)*chin));
+    vertices.setX(i,x*jawScale(y));
     // The long hair on this portrait extends below the ear. Follow it
     // all the way to the tips, leaving the front of the neck untouched.
     const hairWeight=style.fixed||repair||name==='elder'?0:waves?
@@ -943,8 +943,10 @@ function fitFace(name,head,style,body,id,obj,player,tailored) {
   }
   g.setAttribute('color',new T.BufferAttribute(colors,3));
   material.vertexColors=true;
-  if(!player)identity(g,name,spec,style,style.likeness??id,obj);
-  else if(name==='cropped')sculptFace(g,spec,avatarFeatures);
+  const fit=player?null:identity(g,name,{...spec,width:spec.width*jawScale(spec.lips+spec.corner)},
+    style,style.likeness??id,obj);
+  const mouth=fit??spec;
+  if(player&&name==='cropped')sculptFace(g,spec,avatarFeatures);
   const broad=body==='merchant'||body==='innkeeper'||body==='warrior';
   // The nursery bodies already scale the whole rig. Keep their heads
   // about 5% larger in proportion than the older children's.
@@ -994,20 +996,20 @@ function fitFace(name,head,style,body,id,obj,player,tailored) {
     if(x<0)wink[i*3+1]=blink[i*3+1];
     // Pull the lip corners out and up. The cheek follows more gently
     // towards the lower eyelid. All copies of a lip seam move together.
-    const u=abs(x)/spec.width,v=(y-spec.lips)/spec.width;
+    const u=abs(x)/mouth.width,v=(y-mouth.lips)/mouth.width;
     const corner=front*smooth(1.96,1.23,u)*smooth(1.31,.12,abs(v));
     const cheek=front*smooth(.6,1.27,u)*smooth(.45,.245,abs(x))
       *smooth(.04,.67,v)*smooth(spec.eye+.01,spec.eye-.14,y);
-    smile[i*3]=Math.sign(x)*spec.width*.16*smooth(0,1.31,u)*corner;
-    smile[i*3+1]=spec.width*(.31*corner*u*u/(.65+u*u)+.13*cheek);
-    smile[i*3+2]=spec.width*(.064*cheek-.06*smooth(0,1,u)*corner);
+    smile[i*3]=Math.sign(x)*mouth.width*.16*smooth(0,1.31,u)*corner;
+    smile[i*3+1]=mouth.width*(.31*corner*u*u/(.65+u*u)+.13*cheek);
+    smile[i*3+2]=mouth.width*(.064*cheek-.06*smooth(0,1,u)*corner);
   }
   // Split after computing the poses. The lip cut interpolates each pose
   // along the same edges, avoiding tiny cracks where the seam ends.
   const poses={brow,blink,smile,wink};
   for(const [key,array] of Object.entries(poses))g.setAttribute(key,new T.BufferAttribute(array,3));
   const detailedSpeech=npc;
-  const jaw=articulateJaw(g,spec,detailedSpeech);
+  const jaw=articulateJaw(g,mouth,detailedSpeech);
   g.morphTargetsRelative=true;
   g.morphAttributes.position=[new T.BufferAttribute(jaw,3)];
   for(const key of Object.keys(poses)){
@@ -1031,7 +1033,7 @@ function fitFace(name,head,style,body,id,obj,player,tailored) {
     portrait.position.set(.102,.756,-.168).sub(head.pivot);
   }
   portrait.castShadow=portrait.receiveShadow=true;
-  if(!player&&id!==236)skinDetail(portrait,name,spec,style,id,obj,geometry,crop);
+  if(!player&&id!==236)skinDetail(portrait,name,spec,style,id,obj,geometry,crop,fit);
   if(detailedSpeech&&(name==='beard'||name==='elder'))
     portrait.userData.dispose=beardFringe(portrait,name==='elder',id,style.british);
   head.add(portrait);
