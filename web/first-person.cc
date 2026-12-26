@@ -172,6 +172,7 @@ struct Action {
     bool single = false;
     int bookmark = -1;
     bool shortcut = false;
+    unsigned loot_id = 0;
 };
 Action pending;
 int take_result = 0, transfer_result = 0, take_excess = 0;
@@ -2368,6 +2369,7 @@ EMSCRIPTEN_KEEPALIVE int u7_fp_take(unsigned id) {
 EMSCRIPTEN_KEEPALIVE int u7_fp_item(int verb, unsigned id, int slot) {
     if (!((verb >= 1 && verb <= 8) || verb == 13) || !queue_action(id, verb, false, slot)) return 0;
     if (verb == 7) pending.carrier = loot;
+    else if (auto source = loot.lock()) pending.loot_id = identify(source.get());
     return 1;
 }
 
@@ -2896,7 +2898,14 @@ void u7_fp_tick() {
             // A new command already waiting owns the next transfer result.
             if (!pending.id) transfer_result = 1;
         } else {
+            // Give and Drop also work on carried items. A queued search
+            // action must never fall back to a pack or a different chest.
             auto container = loot.lock();
+            if ((container ? identify(container.get()) : 0) != action.loot_id
+                || (container && container.get() != u7_fp_loot())) {
+                transfer_result = -1;
+                return;
+            }
             transfer_result = target ? u7_fp_transfer(action.verb, target.get(), container.get(), action.slot) : -1;
             if (transfer_result == 1 && (action.verb == 3 || action.verb == 6))
                 note_forest_item(window, target.get());

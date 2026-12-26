@@ -136,9 +136,11 @@ int equipment_slot(Actor* avatar, Game_object* item, int slot) {
     return slot;
 }
 
+bool placement_spot(Game_window*, Actor*, Game_object*, const Tile_coord&, Game_object*);
+
 // Test the whole footprint like Game_window::drop_at_lift. Prefer a tile
 // in view, then try progressively wider angles around the Avatar.
-bool ground_spot(Actor* avatar, Game_object* item, int direction, Tile_coord& pos) {
+bool ground_spot(Actor* avatar, Game_object* item, int direction, Tile_coord& pos, bool from_loot) {
     if (direction < 0 || direction >= 8) direction = avatar->get_dir_facing();
     const auto& info = item->get_info();
     const int w = info.get_3d_xtiles(item->get_framenum());
@@ -148,8 +150,11 @@ bool ground_spot(Actor* avatar, Game_object* item, int direction, Tile_coord& po
         int lift;
         if (Map_chunk::is_blocked(info.get_3d_height(), pos.tz, pos.tx - w + 1,
                 pos.ty - h + 1, w, h, lift, MOVE_WALK, 1)) continue;
+        // Keep loot off the body or chest and clear of previous drops.
+        if (from_loot && lift > pos.tz) continue;
         pos.tz = lift;
-        if (Fast_pathfinder_client::is_grabable(avatar, pos)) return true;
+        if (from_loot ? placement_spot(Game_window::get_instance(), avatar, item, pos, nullptr)
+                      : Fast_pathfinder_client::is_grabable(avatar, pos)) return true;
     }
     return false;
 }
@@ -249,11 +254,12 @@ int transfer(Game_window* window, Actor* avatar, int verb, Game_object* item,
     if (!item || item->as_actor() || item->as_egg()) return Invalid;
     if (u7_fp_golem_identity(item)) return CannotRemove;
     auto* owner = item->get_owner();
-    // Take, TakeAll and Store always operate on the Avatar. Only explicit
-    // gear commands may use another party member as the current carrier.
+    // The Avatar reaches into the open container. The selected companion
+    // receives the original object directly, even if the Avatar is full.
+    const bool from_loot = loot && (verb == Give || verb == Drop);
     const bool reposition = aim && !owner;
     const bool gear = verb == Equip || verb == Unequip || (verb == Drop && !reposition) || verb == Give;
-    auto* actor = gear ? item->get_outermost()->as_actor() : avatar;
+    auto* actor = gear && !from_loot ? item->get_outermost()->as_actor() : avatar;
     if (!actor) return Invalid;
     auto* receiver = gear ? recipient(window, actor, verb, slot) : actor;
     if (!receiver) return Invalid;
@@ -261,7 +267,7 @@ int transfer(Game_window* window, Actor* avatar, int verb, Game_object* item,
     const int worn = owner ? owner->find_readied(item) : -1;
     if (worn == ucont || !item->is_dragable()) return CannotRemove;
     if (item->inside_locked()) return Blocked;
-    if (verb == Take || reposition) {
+    if (verb == Take || from_loot || reposition) {
         // Loose world objects and items selected inside a specific open
         // container are distinct. A stale id must never cross the two.
         if (loot ? !inside(item, loot) : owner != nullptr) return Invalid;
@@ -292,7 +298,7 @@ int transfer(Game_window* window, Actor* avatar, int verb, Game_object* item,
     if (verb == Unequip && worn < 0) return CannotRemove;
     Tile_coord destination;
     if (aim) destination = *aim;
-    else if (verb == Drop && !ground_spot(actor, item, slot, destination)) return Blocked;
+    else if (verb == Drop && !ground_spot(actor, item, slot, destination, from_loot)) return Blocked;
 
     // Dragging_info::drop_on_map only treats moving an object more than
     // two tiles from its old position as possible theft.
@@ -543,7 +549,7 @@ int u7_fp_transfer(int verb, Game_object* item, Game_object* loot, int slot) {
     if ((verb < Take || verb > Drop) && verb != Give) return Invalid;
     const auto keep_item = shared_from_obj(item), keep_loot = shared_from_obj(loot);
     auto* bag = loot ? loot->as_container() : nullptr;
-    if (verb == TakeAll || verb == Store || (verb == Take && loot)) {
+    if (verb == TakeAll || verb == Store || (loot && (verb == Take || verb == Give || verb == Drop))) {
         if (!bag || bag->as_actor()) return Invalid;
         if (bag->get_info().is_container_locked() || !reachable(avatar, bag)) return Blocked;
     }

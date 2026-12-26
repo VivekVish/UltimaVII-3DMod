@@ -1,6 +1,6 @@
 // The world object and the Avatar are distinct owners. Opening a corpse
 // or chest never selects, or even displays, a carried item by default.
-import {el, icon, label, possessions, itemTiles, weight,compareGear} from './inventory.js';
+import {el, icon, label, possessions, itemTiles, weight,compareGear,giveControl} from './inventory.js';
 import {isInamo} from './stable-layout.js';
 import {destardRemains} from './relics.js';
 import {fallenGolem,stoneHeart} from './castambre.js';
@@ -64,15 +64,16 @@ export function openLoot({snapshot,action,close}) {
   const chosen = new Map();
   const tiles=itemTiles(dialog,()=>pending);
   const {makeTile,hide}=tiles;
-  let avatar, name, found, carried, pending = false, dragging, lastAction;
+  let avatar, name, found, carried, pending = false, dragging, lastAction, recipient;
 
-  function send(verb,id) {
+  function send(verb,id,slot=-1) {
     if (pending || !dialog.open) return;
     pending = true;
     lastAction = verb;
+    recipient = verb==='give' ? avatar.party.find(p=>p.id===slot)?.name : '';
     dialog.setAttribute('aria-busy','true');
     for (const b of dialog.querySelectorAll('[data-action]')) b.disabled = true;
-    action(verb,id);
+    action(verb,id,slot);
   }
   function select(panel, row) {
     const summary = panel.querySelector('.loot-selection');
@@ -97,7 +98,7 @@ export function openLoot({snapshot,action,close}) {
     const button = el('button','loot-transfer',taking ? (item.theft ? 'Steal' : 'Take') : 'Store');
     if (taking && item.theft) {
       button.classList.add('inv-warning');
-      info.append(el('span','inv-warning','Taking this counts as theft.'));
+      info.append(el('span','inv-warning','Moving this counts as theft.'));
     }
     button.dataset.action = verb;
     button.disabled = pending;
@@ -114,6 +115,21 @@ export function openLoot({snapshot,action,close}) {
       actions.append(read,button);
       summary.append(actions);
     }else summary.append(button);
+    if(taking && item.movable!==false){
+      const options=el('div','loot-options');
+      const give=giveControl(avatar.party||[],0,row.name,id=>send('give',item.id,id),item.theft);
+      if(give)options.append(give);
+      const drop=el('button','','Drop on floor');
+      drop.dataset.action='drop';
+      drop.title='Set down beside the Avatar';
+      drop.onclick=()=>send('drop',item.id);
+      options.append(drop);
+      for(const control of options.children){
+        control.disabled=pending;
+        if(item.theft)control.classList.add('inv-warning');
+      }
+      summary.append(options);
+    }
   }
   function draw(panel, rows) {
     const grid = panel.querySelector('.inv-grid');
@@ -217,7 +233,7 @@ export function openLoot({snapshot,action,close}) {
     takeAll.querySelector('span').textContent = theft ? 'Steal all' : 'Take all';
     draw(source,found);
     if (!player.hidden) drawPack();
-    find('.inv-message').textContent = text;
+    find('.inv-message').textContent = text==='Transferred' && recipient ? 'Given to '+recipient : text;
     if (focus) (chosen.get(focus)?.tile || toggle).focus();
   }
   function keydown(event) {
@@ -230,8 +246,8 @@ export function openLoot({snapshot,action,close}) {
       if (!event.repeat) close();
       return;
     }
-    if (event.target === filter) return;
-    if (code === 'Space' && event.target.closest('.loot-document')) return;
+    if (event.target === filter || event.target.matches('select')) return;
+    if (code === 'Space' && event.target.closest('.loot-document,.loot-options')) return;
     if (code === 'KeyE' && !player.contains(event.target)) {
       event.preventDefault();
       if (!event.repeat) source.querySelector('[data-action="read"]')?.click();

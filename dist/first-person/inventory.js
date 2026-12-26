@@ -90,6 +90,28 @@ function possessions(items, path = '') {
 
 export {el, icon, label, possessions, weight, sprite};
 
+// The pack and the search window use the same nearby party handles.
+// Show carry weights in the picker before committing the whole stack.
+export function giveControl(party,member,name,give,steal=false) {
+  const others=party.filter(p=>p.id!==member);
+  if(!others.length)return null;
+  const title=steal?'Steal for':'Give to';
+  const details=p=>p.name+' · '+weight(p.weight)+' / '+p.capacity+' st';
+  const one=others.length===1;
+  const control=one?el('button','',title+' '+others[0].name):el('select','inv-give');
+  control.dataset.action='give';
+  if(one){
+    control.title=details(others[0]);
+    control.onclick=()=>give(others[0].id);
+  }else{
+    control.setAttribute('aria-label',(steal?'Steal ':'Give ')+name+(steal?' for':' to')+' a party member');
+    control.append(new Option(title+'…',''));
+    for(const p of others)control.append(new Option(details(p),p.id));
+    control.onchange=()=>{if(control.value!=='')give(Number(control.value));};
+  }
+  return control;
+}
+
 // The engine reports the actual target plus any blocked slots. Only
 // compare with equipped items of the current wearer, never bag contents
 // or a corpse's equipment. These are base attributes, before combat rolls.
@@ -495,19 +517,8 @@ export function openInventory({snapshot, action, close, targeting = false, membe
         && !(bond?.verb==='use'&&bond.item===item)) option('use', item.shape===707?'Speak to Arcadion':
           item.shape===730?'Check on':item.shape===761?'Open spellbook':sealed?'Break seal':item.locked ? 'Open' : 'Use');
       if (!party.hidden) {
-        const others = avatar.party.filter(p => p.id !== member);
-        if (others.length === 1) {
-          option('give', 'Give to ' + others[0].name, others[0].id);
-        } else {
-          const give = el('select', 'inv-give');
-          give.setAttribute('aria-label', 'Give ' + name + ' to a party member');
-          give.append(new Option('Give to…', ''));
-          for (const p of others) give.append(new Option(p.name + ' · ' + weight(p.weight) + ' / ' + p.capacity + ' st', p.id));
-          give.onchange = () => {
-            if (give.value !== '') send('give', item.id, Number(give.value));
-          };
-          actions.append(give);
-        }
+        const give=giveControl(avatar.party,member,name,id=>send('give',item.id,id));
+        if(give){give.disabled=pending;actions.append(give);}
       }
       if (item.movable !== false) {
         if (item.quantity > 1) {

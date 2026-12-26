@@ -106,6 +106,29 @@ dialog.loot-window:has(.loot-player:not([hidden])) {
 .loot-panel .inv-slot.owned::after {content:'!';position:absolute;bottom:0;left:3px;color:#ffac98;font-weight:bold;}
 .loot-panel .inv-search {flex:none;width:100%;margin:0;}
 .loot-panel .loot-selection {min-height:fit-content;}
+.loot-source .loot-selection {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr) auto;
+}
+.loot-options {
+  grid-column:1/-1;
+  display:grid;
+  grid-auto-flow:column;
+  grid-auto-columns:minmax(0,1fr);
+  gap:8px;
+}
+.loot-options button,.loot-options select {
+  width:100%;min-width:0;max-width:100%;height:auto;
+  padding:.55em .4em;
+  font:clamp(15px,1.2vw,17px) Georgia,serif;
+  border:var(--rule);
+  color:var(--ivory);
+  background:#10171580;
+}
+.loot-options [data-action=give] {color:#a6dfce;border-color:#78b8a177;}
+.loot-options [data-action=drop] {color:#ecc0a6;border-color:#cd976f80;}
+.loot-options .inv-warning {color:#ffb49b;border-color:#c0755a;}
+.loot-options :is(button,select):hover:not(:disabled) {background-color:var(--glow);}
 .loot-document {display:grid;gap:5px;}
 .loot-item-info {display:grid;gap:3px;flex:1;}
 .loot-item-info strong {font:clamp(17px,1.4vw,22px) Georgia,serif;overflow-wrap:anywhere;}
