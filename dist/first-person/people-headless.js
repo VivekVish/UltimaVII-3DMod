@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {gait} from './people-gait.js';
+import {isProne} from './people-stance.js';
 
 // Shape 514 has a continuous sloping back between the shoulders. Its
 // hunched silhouette and very long arms are visible even in the small
@@ -113,11 +114,11 @@ export function createHeadless(rig,obj){
   group.add(mesh);
   const step=gait(id,scale,.383,.378,{width:scale*width,center:.069,length:.157,narrow:.032});
   const side=id%2?1:-1;
-  let collapse=obj.hp<=0?1:0,previous;
+  let collapse=isProne(obj)?1:0,previous;
   group.userData.animate=(t,walking,speech,frame,framed,context)=>{
     const dt=T.MathUtils.clamp(t-(previous??t),0,.12);
     previous=t;
-    collapse=T.MathUtils.damp(collapse,context?.actor?.hp<=0?1:0,8,dt);
+    collapse=T.MathUtils.damp(collapse,isProne(context?.actor??obj)?1:0,8,dt);
     const g=step(t,walking,context?.move),breath=sin(t*2.5+phase);
     const {wind=0,thrust=0,flinch=0}=context?.battle??{};
     const near=T.MathUtils.smoothstep(5-(context?.distance??20),0,2.5);

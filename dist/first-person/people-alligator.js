@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {isProne} from './people-stance.js';
 
 // Black Gate actor 492. All measurements below are thousandths of a tile,
 // with +Z forward, as in people.js. One skin, including the teeth and toes.
@@ -295,7 +296,7 @@ export function createAlligator(obj) {
   model.userData.eyeHeight=.43;
   model.userData.soles=legs.map(l=>l.sole);
   model.userData.dispose=()=>{mesh.skeleton.dispose();geometry.dispose();};
-  if(obj.remains){
+  function rest(){
     // Roll onto one flank with the jaw resting on the ground. The feet
     // and tail have independent roots so they can settle against the floor.
     torso.position.y=.188;
@@ -305,29 +306,48 @@ export function createAlligator(obj) {
     head.rotation.set(-.128,.26,-.059);
     jaw.rotation.x=.094;
     for(const eye of eyes)eye.scale.y=.03;
-    tail[0].position.y-=.103;
+    tail[0].position.y=tail[0].userData.rest.y-.103;
     const pitch=[.118,.018,-.051,-.031,-.023,.021],bend=[.07,.195,.275,.31,.324,.269];
     for(const [i,j] of tail.entries())j.rotation.set(pitch[i],bend[i],0);
-    for(const {hinge,ankle,front,side} of legs){
+    for(const {hinge,ankle,front,side,sole} of legs){
+      hinge.position.copy(hinge.userData.rest);
       hinge.position.y=.095-.02*side;
       hinge.position.x+=.058*side;
       hinge.position.z+=.024*side;
+      ankle.position.copy(ankle.userData.rest);
       ankle.position.x+=side*(front===1?.126:.095);
       ankle.position.z+=front*(.066-.055*side);
-      ankle.rotation.y=side*(front===1?.51:1.377);
+      ankle.rotation.set(0,side*(front===1?.51:1.377),0);
+      sole.x=ankle.position.x;sole.y=0;sole.z=ankle.position.z+.065;
     }
+  }
+  if(obj.remains){
+    rest();
     model.userData.animate=()=>{};
     return model;
   }
-  model.userData.animate=motion({seed,legs,eyes,torso,chest,neck,head,jaw,tail});
+  model.userData.animate=motion({obj,restPose:rest,seed,legs,eyes,torso,chest,neck,head,jaw,tail});
   model.userData.animate(0,false,false,0);
   return model;
 }
 
-function motion({seed,legs,eyes,torso,chest,neck,head,jaw,tail}){
-  let last,phase=seed%2*.5,weight=0,look=0,gape=0;
+function motion({obj,restPose,seed,legs,eyes,torso,chest,neck,head,jaw,tail}){
+  let last,phase=seed%2*.5,weight=0,look=0,gape=0,resting=false;
   return (time,walking,speech,frame,framed,context)=>{
     const dt=clamp(time-(last??time),0,.12);last=time;
+    if(isProne(context?.actor??obj)){
+      if(!resting)restPose();
+      resting=true;
+      return;
+    }
+    if(resting){
+      resting=false;
+      weight=look=gape=0;
+      chest.rotation.set(0,0,0);
+      tail[0].position.copy(tail[0].userData.rest);
+      for(const joint of tail)joint.rotation.x=0;
+      for(const {ankle} of legs)ankle.rotation.y=0;
+    }
     const move=context?.move,travel=move?.warp?0:move?.travel??(walking?dt*1.6:0);
     const stride=.87;
     phase=(phase+travel/stride)%1;
@@ -337,8 +357,7 @@ function motion({seed,legs,eyes,torso,chest,neck,head,jaw,tail}){
     const poised=(frame&15)===5||(frame&15)===8;
     const open=clamp(wind+thrust*(poised?.82:.035)+speech*.46,0,1);
     gape=damp(gape,open,open>gape?24:35,dt);
-    const down=context?.actor?.hp<=0;
-    const focus=!down&&(context?.distance??30)<5?clamp(context.watch??0,-.36,.36):0;
+    const focus=(context?.distance??30)<5?clamp(context.watch??0,-.36,.36):0;
     look=damp(look,focus,4,dt);
     const rest=.034*(1-weight)*(1-max(wind,thrust,gape));
     torso.position.y=.266-rest+.006*breath+.013*weight-.009*thrust;
@@ -352,7 +371,7 @@ function motion({seed,legs,eyes,torso,chest,neck,head,jaw,tail}){
       .52*look+.025*sin(time*1.59),-.019*roll);
     jaw.rotation.x=.025+.012*breath+.485*gape;
     const blink=1-.93*(1-smoothstep(abs((time+seed*.31)%5.32-4.31),0,.12));
-    for(const eye of eyes)eye.scale.y=down?.07:blink;
+    for(const eye of eyes)eye.scale.y=blink;
     for(const [i,j] of tail.entries()){
       const turn=.105*sin(time*.73+seed-i*.52);
       j.rotation.y=turn*(1-.62*weight)+weight*.128*sin(cycle-i*.76);

@@ -80,6 +80,15 @@ export function beyondReach(s,o,aimed){
   return Math.max(dx,dy)>range;
 }
 
+// Lock-on and close melee should follow the visible body. The original
+// collision height can be well below a flying bat or above a low animal.
+export function aimHeight(o){
+  if(o.downed||o.asleep)return o.shape===505?.48:.24;
+  if(o.shape===493||o.shape===661||o.shape===517)return 1.06;
+  if(o.shape===536||o.shape===492||o.shape===530)return .32;
+  return Math.min(1.45,o.h*.32);
+}
+
 // A low creature can pass under an eye-level reticle during a swing.
 // Only help with a near miss in melee. Ranged attacks, deliberate aim
 // and the decision to enter combat all stay under direct player control.
@@ -96,7 +105,7 @@ export function closeOpponent(s,yaw,pitch,clear){
     const forward=dx*ax+dy*ay;
     if(forward<=0)continue;
     const off=Math.abs(Math.atan2(dy*ax-dx*ay,forward));
-    const level=Math.atan2((o.z-s.z)*.5+Math.min(1.45,o.h*.32)-1.72,Math.hypot(dx,dy));
+    const level=Math.atan2((o.z-s.z)*.5+aimHeight(o)-1.72,Math.hypot(dx,dy));
     const vertical=Math.abs(level-pitch);
     if(off>.26+.36/Math.max(1,distance)||vertical>.36+.74/Math.max(1,distance))continue;
     const rating=off+vertical*.28+distance*.09;

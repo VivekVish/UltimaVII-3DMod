@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {isProne} from './people-stance.js';
 
 const {sin,cos,PI,abs,max}=Math;
 const {clamp,damp,smoothstep}=T.MathUtils;
@@ -198,8 +199,8 @@ export function createWolf(obj) {
   group.userData.animate=(time,walking,speech,frame,framed,context)=>{
     const dt=clamp(time-(last??time),0,.12);last=time;
     const move=context?.move,travel=move?.warp?0:move?.travel??(walking?dt*2:0);
-    const down=obj.remains||context?.actor?.hp<=0;
-    const {wind=0,thrust=0,flinch=0}=context?.battle??{};
+    const down=obj.remains||isProne(context?.actor??obj);
+    const {wind=0,thrust=0,flinch=0}=down?{}:context?.battle??{};
     const alert=max(wind,thrust);
     const stride=1.35;
     phase=(phase+travel/stride)%1;

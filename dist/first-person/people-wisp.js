@@ -205,10 +205,11 @@ export function createWisp(obj){
     pace=damp(pace,+walking,8,dt);
     const beat=.57*sin(t*2.8)+.43*sin(t*4.5+seed);
     const syllable=voice*(.56+.27*cos(t*16.)+.17*sin(t*10.7));
-    const flare=context?.delivery?.wispGlow||0;
+    const {wind=0,thrust=0}=context?.battle??{};
+    const flare=(context?.delivery?.wispGlow||0)+.38*wind+thrust;
     uniforms.time.value=t;
     uniforms.light.value=1+.13*beat+.74*syllable+1.6*flare;
-    orb.position.set(.045*sin(t*1.21),1.06+.075*beat,-.033*cos(t*1.48)-.071*pace);
+    orb.position.set(.045*sin(t*1.21),1.06+.075*beat,-.033*cos(t*1.48)-.071*pace-.08*wind+.19*thrust);
     orb.rotation.set(.27*sin(.9*t),.63*t,.32*cos(.73*t));
     orb.scale.setScalar(1+.07*beat+.085*syllable+.16*flare);
     veil.visible=!(context?.distance>16)||!!framed;

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {hydraHead} from './hydra-head.js'
-import {stepFoot,legSolver} from './people-stance.js'
+import {stepFoot,legSolver,isProne} from './people-stance.js'
 
 const {sin,cos,abs,max,min,PI}=Math
 const {damp,clamp,lerp}=T.MathUtils
@@ -426,7 +426,7 @@ export function createHydra(r,obj){
     mesh.skeleton.dispose()
   }
   const solve=legSolver(),hip=new T.Vector3(),ankle=new T.Vector3()
-  let last,yaw,phase=.19,pace=0,look=0,fall=obj.hp<=0?1:0
+  let last,yaw,phase=.19,pace=0,look=0,fall=isProne(obj)?1:0
   let active,start=0,cue={},lean=0,dozing=false
   group.userData.animate=(t,walking,speech,frame,framed,context)=>{
     const dt=clamp(t-(last??t),0,.1)
@@ -439,7 +439,7 @@ export function createHydra(r,obj){
     phase=move?.warp?.19:(phase+distance/stride)%1
     pace=move?.warp?0:damp(pace,distance>.0001?1:0,15,dt)
     const actor=context?.actor??obj
-    fall=damp(fall,actor.hp<=0||actor.asleep?1:0,8,dt)
+    fall=damp(fall,isProne(actor)?1:0,8,dt)
     const alive=1-fall
     const {wind=0,thrust=0,flinch=0}=context?.battle??{}
     const load=wind*alive,hit=thrust*alive,pain=flinch*alive

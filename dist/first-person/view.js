@@ -49,7 +49,8 @@ import {drawCompanions,fadeScenery,updateSceneryFade} from './scenery-fade.js';
 import {shakeLens} from './earthquake.js';
 import {createAvatar} from './avatar.js';
 import {createArms} from './arms.js';
-import {closeOpponent,focusOpponent,pickOpponent} from './fight.js';
+import {aimHeight,closeOpponent,focusOpponent,pickOpponent} from './fight.js';
+import {isProne} from './people-stance.js';
 import {findSeat,playerSeat,trackSteps,playerStride} from './people-gait.js';
 import {isBed,bedSleeper,turnedDown} from './arch-bed.js';
 import {stairSurfaces} from './stairs.js';
@@ -213,15 +214,37 @@ function targetBox(o,objects) {
     pos.add(new T.Vector3(0,1.06,0)),new T.Vector3(.66,.68,.66));
   if(o.actor&&o.shape===494)return new T.Box3().setFromCenterAndSize(
     pos.add(new T.Vector3(0,.87,0)),new T.Vector3(1.42,.96,1.42));
+  if(o.actor&&(o.shape===493||o.shape===661||o.shape===517)){
+    // The bat can be entirely above its native collision height.
+    const down=isProne(o),big=o.shape===661;
+    const height=down?(big?.57:.32):(big?1:.72),width=big?1.06:.72;
+    return new T.Box3().setFromCenterAndSize(pos.add(new T.Vector3(0,down?height/2:1.06,0)),
+      new T.Vector3(width,height,width));
+  }
   if(o.actor&&o.shape===706){
-    const height=o.hp<=0||o.asleep ? .48 : 1.28;
+    const height=isProne(o) ? .48 : 1.28;
     return new T.Box3().setFromCenterAndSize(pos.add(new T.Vector3(0,height/2,0)),new T.Vector3(1.86,height,1.86));
   }
   if(o.actor&&o.shape===505){
     // Keep the drake's folded wings below the reticle. Its head has
     // a separate target that follows the neck as it lunges or falls.
-    const height=o.hp<=0||o.asleep ? 1.1 : 2;
+    const height=isProne(o) ? 1.1 : 2;
     return new T.Box3().setFromCenterAndSize(pos.add(new T.Vector3(0,height/2,0)),new T.Vector3(2.1,height,2.1));
+  }
+  if(o.actor&&o.shape===525){
+    const height=isProne(o)?1:2.2;
+    return new T.Box3().setFromCenterAndSize(pos.add(new T.Vector3(0,height/2,0)),new T.Vector3(1.34,height,1.34));
+  }
+  if(o.actor&&o.shape===536){
+    const height=isProne(o)?.32:.87;
+    return new T.Box3().setFromCenterAndSize(pos.add(new T.Vector3(0,height/2,0)),new T.Vector3(1.36,height,1.36));
+  }
+  if(o.actor&&o.downed){
+    // Keep the direct-hit box on the body instead of intercepting attacks
+    // on a standing enemy behind it. Larger beasts keep a broader torso.
+    const width=Math.max(.72,Math.min(o.w,o.d)*.52);
+    const height=o.shape===504||o.shape===381?1.45:o.h>=5?.84:o.h<=2?.36:.56;
+    return new T.Box3().setFromCenterAndSize(pos.add(new T.Vector3(0,height/2,0)),new T.Vector3(width,height,width));
   }
   // The ethereal creature occupies five tiles. Aim through the shoulders
   // and torso, leaving the tiles swept by its claws and tail unobstructed.
@@ -705,7 +728,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     const target=people.get(o.id)?.model;
     if(!target?.visible)return false;
     candidate.copy(target.position);
-    candidate.y+=o.downed?(o.shape===505?.48:.24):Math.min(1.45,o.h*.32);
+    candidate.y+=aimHeight(o);
     return !occluded(state,eye,candidate,.05);
   }
   function pick(state,zoom) {
@@ -1039,12 +1062,13 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       }
       // Telegraph the native combat frames, including attacks by allies.
       // Only flinch on resolved hits and parries.
-      const stance=o.frame&15,telegraph=o.incomingMs>=0,attack=telegraph||
-        (o.shape!==529&&stance>=4&&stance<=9&&(state.combat||o.hostile));
+      const stance=o.frame&15,telegraph=o.incomingMs>=0;
+      const attack=!o.incapacitated&&!isProne(o)&&(telegraph||o.attackPhase||
+        (o.shape!==529&&stance>=4&&stance<=9&&(state.combat||o.hostile)));
       const parried=o.id===state.counterTarget&&entry.parrySerial!==state.parries;
       if(parried||attack||entry.wind||entry.thrust||entry.flinch){
         const rate=1-Math.exp(-18*dt);
-        const ready=telegraph?o.incomingMs>115:stance===4||stance===7;
+        const ready=telegraph?o.incomingMs>115:o.attackPhase===1||stance===4||stance===7;
         entry.wind=mix(entry.wind||0,attack&&ready?1:0,rate);
         entry.thrust=mix(entry.thrust||0,attack&&!ready?1:0,rate);
         if(parried){entry.flinch=1;entry.parrySerial=state.parries;}

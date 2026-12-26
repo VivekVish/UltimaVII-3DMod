@@ -4,6 +4,10 @@ import * as T from 'three'
 const {sin,cos,PI,sqrt,max}=Math
 const {clamp,lerp}=T.MathUtils
 
+// A sleep spell can put a healthy creature down. Use the same resting
+// posture as a knockout, leaving combat eligibility to the engine.
+export const isProne=actor=>actor.hp<=0||!!actor.asleep
+
 // Anchor a foot in world space during stance. Each swing seeks a point
 // half a stance ahead along the actual direction of travel.
 export function stepFoot(leg,phase,pace,dt,move,turn,travel,distance,stride){

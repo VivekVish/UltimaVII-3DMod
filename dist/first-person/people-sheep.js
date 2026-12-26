@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {isProne} from './people-stance.js';
 
 // Black Gate 970. Work in millitiles, facing +Z. Keep the whole animal on
 // one skin so that the 762/14 body can also bake it without a live rig.
@@ -309,12 +310,12 @@ export function createSheep(rig,obj){
     if(!--base.users){skin.geometry.dispose();templates.delete(variant);}
   };
 
-  let last,yaw,phase=firstPhase,start=.24,pace=0,graze=0,look=0,down=obj.remains||obj.hp<=0?1:0;
+  let last,yaw,phase=firstPhase,start=.24,pace=0,graze=0,look=0,down=obj.remains||isProne(obj)?1:0;
   let stopped=0,adjust=null;
   const seed=(id%73)*1.754;
   group.userData.animate=(time,walking,speaking,frame,framed,context)=>{
     const dt=clamp(time-(last??time),0,.12);last=time;
-    const fallen=obj.remains||(context?.actor?.hp??obj.hp)<=0;
+    const fallen=obj.remains||isProne(context?.actor??obj);
     down=damp(down,fallen?1:0,11,dt);
     const alive=1-down,t=time+seed;
     const move=context?.move,angle=move?.yaw??0;

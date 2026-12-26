@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {hideMesh} from './people-hide.js';
 import {lasherHead,finishLasher} from './people-lasher.js';
-import {stepFoot} from './people-stance.js';
+import {stepFoot,isProne} from './people-stance.js';
 
 const {sin,cos,atan2,PI,min,max,abs}=Math;
 const {damp,clamp,smoothstep}=T.MathUtils;
@@ -262,12 +262,12 @@ export function createHooved(obj){
   ];
   const stride=deer?1.43:cow?1.38:1.63;
   const seed=id%97*1.372;
-  let previous,yaw,phase=.16,start=.17*stride,pace=0,graze=0,watch=0,down=obj.remains||obj.hp<=0?1:0;
+  let previous,yaw,phase=.16,start=.17*stride,pace=0,graze=0,watch=0,down=obj.remains||isProne(obj)?1:0;
   group.userData.animate=(time,walking,speaking,frame,framed,context={})=>{
     const dt=clamp(time-(previous??time),0,.14);previous=time;
     const {move,actor,greeting=0,battle={}}=context;
     const {wind=0,thrust=0,flinch=0}=battle;
-    const fallen=obj.remains||(actor?.hp??obj.hp)<=0;
+    const fallen=obj.remains||isProne(actor??obj);
     down=damp(down,fallen?1:0,13,dt);
     const live=1-down,t=time+seed;
     const angle=move?.yaw??0,delta=angle-(yaw??angle);yaw=angle;

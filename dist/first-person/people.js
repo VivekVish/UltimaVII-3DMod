@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import {makeHuman} from './people-humans.js';
 import {outfitFor} from './people-wardrobe.js';
 import {gait,balanceLeap} from './people-gait.js';
+import {isProne} from './people-stance.js';
 import {createAlligator} from './people-alligator.js';
 import {createSlime} from './people-slime.js';
 import {createHeadless} from './people-headless.js';
@@ -496,6 +497,7 @@ function human(rig, obj) {
       const f = frame & 15;
       const sleeping = f === 13 && !walking, sitting = f === 10 && !walking;
       const kneeling = f === 12 && !walking, stance = f >= 3 && f <= 9;
+      const {wind=0,thrust=0,flinch=0}=sleeping?{}:context?.battle??{};
       const g=steps(time,walking,context?.move,context?.preview?null:context?.actor);
       const t = time + phase, breath = sin(t*2.15)*(framed?.14:1), walk = g.swing;
       if (winged) beat(obj.remains ? -PI/2 : t*3);
@@ -505,7 +507,8 @@ function human(rig, obj) {
       drape.scale.z = 1+Math.abs(walk)*(c.skirt ? 1.22 : c.noble || c.armored ? .87 : .58);
       drape.rotation.x = sitting || kneeling ? (c.skirt ? -.68 : -1.31) : 0;
       drape.position.y = (sitting || kneeling) && c.skirt ? .32 : 0;
-      trunk.rotation.x = f === 11 ? .45 : kneeling ? .22 : .059*g.weight+.078*g.run+.009*breath;
+      trunk.rotation.x = f === 11 ? .45 : kneeling ? .22 : .059*g.weight+.078*g.run+.009*breath
+        -.14*wind+.21*thrust-.19*flinch;
       const gaze=framed?.085:1;
       trunk.rotation.y = walking ? .095*walk : gaze*.025*sin(t*1.35);
       head.rotation.x = .012*gaze*sin(t*1.77)+speaking*.006*sin(t*2.35) - .065*Number(walking);
@@ -522,7 +525,7 @@ function human(rig, obj) {
         foot.rotation.x = leg.foot;
         const gesture = k<0 ? speaking*(.39+.27*sin(t*3.25)) : 0;
         shoulder.rotation.z = k*(.054+.012*breath+gesture*.21);
-        shoulder.rotation.x = f===14 ? -2.9 : f===15 ? -1.6 : stance && k>0 ? -1.1 :
+        shoulder.rotation.x = f===14 ? -2.9 : f===15 ? -1.6 : (stance||wind||thrust) && k>0 ? -1.1-.85*wind-.36*thrust :
           swing*.33 - .035*breath - gesture*.24 - (sitting ? .38 : 0);
         elbow.rotation.x = -.115 - gesture - (sitting || stance ? .5 : 0) - Math.max(0,swing)*.18-.44*g.run;
         if(g.hop)balanceLeap(g,k,shoulder,elbow);
@@ -543,7 +546,21 @@ const quadrupeds = new Map([
   [811,[.45,0xa18c7c,linen]]
 ]);
 
-function quadruped(rig, {shape: s, id,remains}) {
+// The first pose can already be unconscious when loading a save. Subsequent
+// changes use the live actor so the same model can fall and get back up.
+function collapse(obj) {
+  let down,last;
+  return (time,actor=obj)=>{
+    const fallen=!obj.remains&&isProne(actor)?1:0;
+    down=last==null?fallen:THREE.MathUtils.damp(down,fallen,10,Math.max(0,time-last));
+    last=time;
+    return down;
+  };
+}
+
+function quadruped(rig, obj) {
+  const {shape:s,id,remains}=obj;
+  const fall=collapse(obj);
   const {bone, path, oval} = rig;
   const [size, coat, light] = quadrupeds.get(s);
   const rodent = [478,521].includes(s), cat = s===495, rabbit = s===811;
@@ -598,30 +615,18 @@ function quadruped(rig, {shape: s, id,remains}) {
     animate(time,walking,speaking,frame,framed,context) {
       const t = time + ((id || s) % 19);
       const {wind=0,thrust=0,flinch=0}=context?.battle??{};
-      // Bake a tucked pose for small four-legged animals.
-      if(remains){
-        root.rotation.z=PI*.5;
-        root.position.y=girth*.001;
-        root.position.x=-.074;
-        tail.rotation.x=-.86;
-        neck.rotation.x=.59;
-        head.rotation.set(-.31,.11,-.14);
-        tail.rotation.y=0;
-        for(const {leg,shin,k,front} of legs){
-          leg.scale.y=rodent?.72:1;
-          leg.rotation.x=(front>0?.43:-.82)+k*.127;
-          shin.rotation.x=-front*1.59-k*.145;
-        }
-        return;
-      }
-      neck.rotation.x = (walking ? .06*sin(10*t) : .055*sin(2*t))-.33*wind+.48*thrust-.27*flinch;
-      head.rotation.x = .16*wind-.25*thrust+.14*flinch;
-      head.rotation.y = .24*sin(1.7*t)*(1-Math.max(thrust,wind));
-      head.rotation.z = speaking ? .13*cos(t*4) : .045*cos(t*2.2);
-      tail.rotation.y = .52*sin(t*(s===496?8:3.7));
-      for (const {leg,shin,k} of legs) {
-        leg.rotation.x = walking ? k*.5*sin(11*t) : 0;
-        shin.rotation.x = walking ? .45*Math.max(k*cos(11*t),0) : 0;
+      const down=remains?1:fall(time,context?.actor),up=1-down;
+      root.rotation.z=PI*.5*down;
+      root.position.set(-.074*down,.575*up+girth*.001*down,0);
+      neck.rotation.x=up*((walking?.06*sin(10*t):.055*sin(2*t))-.33*wind+.48*thrust-.27*flinch)+.59*down;
+      head.rotation.set(up*(.16*wind-.25*thrust+.14*flinch)-.31*down,
+        up*.24*sin(1.7*t)*(1-Math.max(thrust,wind))+.11*down,
+        up*(speaking?.13*cos(t*4):.045*cos(t*2.2))-.14*down);
+      tail.rotation.set(-.86*down,up*.52*sin(t*(s===496?8:3.7)),0);
+      for (const {leg,shin,k,front} of legs) {
+        leg.scale.y=rodent?1-.28*down:1;
+        leg.rotation.x=(walking?up*k*.5*sin(11*t):0)+down*((front>0?.43:-.82)+k*.127);
+        shin.rotation.x=(walking?up*.45*Math.max(k*cos(11*t),0):0)-down*(front*1.59+k*.145);
       }
     }
   };
@@ -700,43 +705,31 @@ function reptile(rig,obj) {
   const jaw=bone(head,x,y-92,869);
   oval(scales,x,y-146,1050,132,68,265);
   const pose={scale:[size,size,size],eyeHeight:1.25*size};
-  if(serpent)return {...pose,animate(t,walking,speaking) {
-    neck.rotation.y=.14*sin(t*1.37);
-    neck.rotation.x=.09*cos(t*1.99);
-    jaw.rotation.x=.1+(speaking ? .36 : .1)*sin(t*(speaking ? 9 : 1.2));
-    tail.rotation.y=.26*cos(t*(walking ? 5 : 1));
-  }};
-  const beat=wings(rig,root,566,29,1.32,hide);
-  if(remains)return {...pose,animate() {
+  const beat=drake&&wings(rig,root,566,29,1.32,hide);
+  if(remains&&drake)return {...pose,animate() {
     neck.rotation.set(1.13,.39,0);
     head.rotation.set(-1.07,.36,-.32);
     jaw.rotation.x=.12;
     tail.rotation.y=-.58;
     beat(-PI/2);
   }};
-  const snout=new THREE.Vector3();
-  pose.pickVolumes=[{point:snout,size:new THREE.Vector3(.82,.68,.82)}];
-  let down=0,last;
+  const snout=new THREE.Vector3(),fall=collapse(obj);
+  pose.pickVolumes=[{point:snout,size:new THREE.Vector3(.64,.53,.64).multiplyScalar(size)}];
   return {...pose,animate(t,walking,speaking,frame,framed,context) {
-    // A knockout can outlast a save and a load. Start on the floor in
-    // that case, then let the same rig fold or rise as the actor changes.
-    const actor=context?.actor??obj;
-    const fallen=actor.asleep||actor.hp<=0?1:0;
-    down=last==null?fallen:THREE.MathUtils.damp(down,fallen,10,Math.max(0,t-last));
-    last=t;
-    const up=1-down;
+    const down=fall(t,context?.actor),up=1-down;
     const {wind=0,thrust=0,flinch=0}=context?.battle??{};
-    root.position.y=.42-.13*down;
+    root.position.y=.42-(drake?.13:0)*down;
     for (const {leg,sign,k} of legs) {
       leg.rotation.x=walking ? up*sign*.4*sin(t*7) : 0;
       leg.rotation.z=k*.72*down;
     }
-    neck.rotation.set(up*(.09*cos(t*1.99)-.32*wind+.55*thrust-.26*flinch)+1.15*down,
+    neck.rotation.set(up*(.09*cos(t*1.99)-.32*wind+.55*thrust-.26*flinch)+(drake?1.15:1.29)*down,
       up*.14*sin(t*1.37)+.59*down,0,'YXZ');
-    head.rotation.set(-1.14*down+up*(.21*wind-.27*thrust),.48*down,-.46*down);
-    jaw.rotation.x=.1+up*(.1*sin(t*1.2)+.25*wind+.46*thrust);
-    tail.rotation.set(.18*down,up*.26*cos(t*(walking ? 5 : 1))-.56*down,0,'YXZ');
-    beat(t*2,down);
+    head.rotation.set((drake?-1.14:-1.28)*down+up*(.21*wind-.27*thrust),.48*down,-.46*down);
+    const talking=serpent&&speaking;
+    jaw.rotation.x=.1+up*((talking?.36:.1)*sin(t*(talking?9:1.2))+.25*wind+.46*thrust);
+    tail.rotation.set(drake?.18*down:0,up*.26*cos(t*(walking ? 5 : 1))-.56*down,0,'YXZ');
+    if(beat)beat(t*2,down);
     snout.set(0,-.04,.26).applyQuaternion(head.quaternion).add(head.position)
       .applyQuaternion(neck.quaternion).add(neck.position).add(root.position).multiplyScalar(size);
   }};
@@ -748,11 +741,12 @@ function scorpion(rig,obj) {
   const root=bone(null,0,285,0);
   oval(color,0,302,-219,249,207,356);
   oval(color,0,266,106,163,146,218);
-  const legs=[];
+  const legs=[],claws=[];
   for (const k of sides) {
     bind(root);
     for (let i=0;i<3;i++) oval(0xdf4f14,k*(34+28*i),310,299-i*i*6,15,19,24,6);
     path(color,[[k*57,211,243,53],[k*88,168,388,42],[k*43,118,398,2]]);
+    claws.push({k,arm:bone(root,k*86,211,116)});
     path(color,[[k*86,211,116,66],[k*276,274,291,45],[k*261,288,469,91],[k*193,260,627,9]]);
     path(color,[[k*248,251,463,57],[k*261,260,627,9]]);
     for (let i=0;i<4;i++) {
@@ -767,15 +761,16 @@ function scorpion(rig,obj) {
   path(color,[[0,297,-323,116],[0,496,-623,107],[0,759,-433,82],[0,741,-99,67],[0,584,22,2]],9);
   // The live animal occupies four tiles across. Static, searchable
   // remains have their own smaller footprint and baked resting pose.
-  let down=0,last;
+  const fall=collapse(obj);
   return {scale:obj.remains?[1,1,1]:[2.65,1.55,2.35],eyeHeight:.48,animate(t,walking,speaking,frame,framed,context) {
-    const actor=context?.actor??obj;
-    const fallen=!obj.remains&&(actor.hp<=0||actor.asleep)?1:0;
-    down=last==null?fallen:THREE.MathUtils.damp(down,fallen,10,Math.max(0,t-last));
-    last=t;
+    const down=fall(t,context?.actor),up=1-down;
+    const {wind=0,thrust=0,flinch=0}=context?.battle??{};
     root.scale.y=1-.52*down;
     root.position.y=.285*root.scale.y-.04*down;
-    tail.rotation.z=1.52*down;
+    tail.rotation.set(up*(-.31*wind+.74*thrust),0,1.52*down+.46*up*flinch);
+    for(const {k,arm} of claws){
+      arm.rotation.set(up*(-.49*wind-.14*thrust),k*up*(.29*wind-.31*thrust+.32*flinch),0);
+    }
     for (const {k,i,leg} of legs) {
       leg.rotation.y=(1-down)*(walking ? .29 : .03)*sin(t*(walking ? 13 : 2)+i*3)*k;
       leg.rotation.z=.42*k*down;
@@ -783,9 +778,11 @@ function scorpion(rig,obj) {
   }};
 }
 
-function spirit(rig,{shape:s}) {
+function spirit(rig,obj) {
+  const {shape:s}=obj;
   const {bone,path,oval} = rig;
   const root=bone(null,0,0,0);
+  const fall=collapse(obj),arms=[];
   const gazer=s===511, fish=s===509, bat=s===493||s===661;
   const insect=s===517, slime=s===491, reaper=s===524;
   const hovering=gazer||bat||insect;
@@ -819,9 +816,11 @@ function spirit(rig,{shape:s}) {
         oval(hue,x*425,133,z*411,218,182,224);
         oval(0xc9e675,x*317,362,z*328,45,51,47,8);
       } else if (reaper) {
+        arms.push({limb:bone(root,0,1194,0),x,z});
         path(hue,[[0,1194,0,106],[429*x,1015+266*cos(a),431*z,67],
           [628*x,1635+201*sin(a*2),648*z,39],[933*x,1708+511*cos(a),900*z,4]]);
       } else {
+        arms.push({limb:bone(root,0,y,0),x,z});
         path(hue,[[0,y,0,107],[399*x,y-150,403*z,76],
           [573*x,y+143,613*z,47],[701*x,y+443+199*cos(a*4),772*z,5]]);
         if (gazer) {
@@ -833,12 +832,33 @@ function spirit(rig,{shape:s}) {
   }
   return {scale:[size,size,size],hover:hovering ? 1.06/size : 0,
     eyeHeight:hovering ? 1.06 : reaper ? 1.35 : .28*size,
-    padding:hovering ? .42+.16/size : .45,animate(t,walking) {
-    if (hovering) root.position.y=(1.06+.16*cos(t*3.4))/size;
-    if (beat) beat(t*(insect?36:13));
-    if (fish || reaper || gazer || bat || insect) root.rotation.y=.13*sin(t*4);
-    else root.rotation.y=t*(walking ? 1.45 : .36);
-    if (slime) root.scale.y=1+.18*cos(t*5);
+    padding:hovering ? .42+1.06/size : .45,animate(t,walking,speaking,frame,framed,context) {
+    const down=fall(t,context?.actor),up=1-down;
+    const {wind=0,thrust=0,flinch=0}=context?.battle??{};
+    const brace=up*wind,strike=up*thrust,recoil=up*flinch;
+    if (hovering) {
+      root.position.y=up*(1.06+.16*cos(t*3.4)+.19*wind-.28*thrust)/size+.21*down;
+      root.position.z=(.32*strike-.15*brace-.24*recoil)/size;
+      root.rotation.set(-.36*brace+.41*strike,.13*up*sin(t*4),.5*recoil+.16*down);
+      if (beat) beat(t*(insect?36:13),down);
+    } else if (fish) {
+      root.position.z=.17*strike-.09*brace-.11*recoil;
+      root.rotation.set(-.32*brace+.23*strike,.13*up*sin(t*4),1.57*down+.34*recoil);
+    } else if (slime) {
+      root.position.z=.29*strike-.13*brace-.18*recoil;
+      root.rotation.y=t*(walking?1.45:.36);
+      root.scale.y=1+.18*cos(t*5)+.46*brace-.29*strike-.43*recoil;
+    } else {
+      // Bend the reaper's branches and the corpser's tendrils from
+      // their roots. Leave the trunk planted throughout the blow.
+      root.rotation.y=up*.13*sin(t*4);
+      root.scale.y=1-.68*down;
+      for(const {limb,x,z} of arms){
+        const reach=reaper?.45:.69;
+        limb.rotation.set(reach*strike-.32*brace-.46*recoil+.12*z*up*sin(3*t+x),
+          -x*.35*strike,x*(.29*brace-.12*strike));
+      }
+    }
   }};
 }
 

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {isProne} from './people-stance.js';
 
 // Black Gate 865 fills three tiles across, two lifts high. Its pale, bristly
 // abdomen, red head shield and green eyes distinguish it from scorpion 706.
@@ -191,7 +192,7 @@ function aim(link,a,b){
 function motion(body,abdomen,legs,mouth,obj){
   const seed=(obj.id??0)%19,hip=new T.Vector3(),knee=new T.Vector3();
   const ankle=new T.Vector3(),toe=new T.Vector3();
-  let last,yaw,phase=.265,pace=0,down=obj.hp<=0?1:0,look=0;
+  let last,yaw,phase=.265,pace=0,down=isProne(obj)?1:0,look=0;
   return (time,walking,speaking,frame,framed,context)=>{
     const dt=clamp(time-(last??time),0,.1);last=time;
     const move=context?.move,angle=move?.yaw??0;
@@ -202,8 +203,8 @@ function motion(body,abdomen,legs,mouth,obj){
     phase=(phase+distance/stride)%1;
     pace=damp(pace,distance>.0001?1:0,16,dt);
     if(move?.warp){phase=.265;pace=0;}
-    const dead=(context?.actor?.hp??obj.hp)<=0;
-    down=damp(down,dead?1:0,dead?9:15,dt);
+    const fallen=isProne(context?.actor??obj);
+    down=damp(down,fallen?1:0,fallen?9:15,dt);
     const alive=1-down;
     const {wind=0,thrust=0,flinch=0}=context?.battle??{};
     const brace=wind*alive,bite=thrust*alive,recoil=flinch*alive;

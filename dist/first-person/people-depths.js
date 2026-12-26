@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {gait} from './people-gait.js'
+import {isProne} from './people-stance.js'
 
 const {PI,cos,sin,abs}=Math
 const sides=[-1,1],ivory=0xd8be8e,ink=0x201416,hide=0x543422,cord=0xa67947
@@ -276,12 +277,12 @@ export function createDepthsFoe(r,obj){
   group.add(mesh)
   group.name=heavy?'Troll':'Skeleton'
   const steps=gait(seed,scale,.414,.414,{center:.058,length:heavy?.215:.134,narrow:heavy?.067:.021,width:scale})
-  let fall=obj.hp<=0?1:0,last
+  let fall=isProne(obj)?1:0,last
   const side=seed%2===0?1:-1
   group.userData.animate=(t,walking,speech=0,frame,framed,ctx)=>{
     const dt=T.MathUtils.clamp(t-(last??t),0,.1)
     last=t
-    fall=T.MathUtils.damp(fall,(ctx?.actor??obj).hp<=0?1:0,8,dt)
+    fall=T.MathUtils.damp(fall,isProne(ctx?.actor??obj)?1:0,8,dt)
     const step=steps(t,walking,ctx?.move)
     const {wind=0,thrust=0,flinch=0}=ctx?.battle??{}
     const breath=sin(t*2.4+phase),angle=fall*PI*.5,live=1-fall

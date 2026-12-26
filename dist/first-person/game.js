@@ -2415,7 +2415,7 @@ function hud() {
   }else boardingHint='';
   const spirit=hover?.name==='ghost'&&isContact(hover,who)&&dest?.name;
   const label=[cell?.prisoner.id,hover?.id,hover?.name,spirit,winch,(hover?.door||isCurtain(hover)||courageLever(hover))&&hover.frame,hover?.quality,hover?.schedule,hover?.asleep,hover?.z,hover?.theft,hover?.locked,hover?.magicLock,keyReady,hover?.pickable,hover?.party,hover?.hostile,state.combat,targeting,readingSign,view.focused,view.screened,hover?.obstructed,tooFar,
-    inspection,deck,hop,animalInReach,socket?.filled,socket?.occupied?.id,socket?.hint,carried,gateway,hasWand,usingWand,lab?.count,lab?.wrong,rite?.label,rite?.hint,audience,listening?.id,hive,hover?.fleeing,hover?.downed,placing?.item.id,hover?.result,view.support?.id,view.blocker?.id,hover?.x,hover?.y,boardingHint,lockPrompt?.hint,
+    inspection,deck,hop,animalInReach,socket?.filled,socket?.occupied?.id,socket?.hint,carried,gateway,hasWand,usingWand,lab?.count,lab?.wrong,rite?.label,rite?.hint,audience,listening?.id,hive,hover?.fleeing,hover?.downed,hover?.incapacitated,placing?.item.id,hover?.result,view.support?.id,view.blocker?.id,hover?.x,hover?.y,boardingHint,lockPrompt?.hint,
     spikes,pouring,awaken,rite?.result?.id,tower?.label,tower?.hint,state.ship?.id,state.ship?.blocked,state.ship?.landable,state.boarding,carpetDanger,view.deckView,autoWalk,!!vehicleRoute,vehicleRoute?.local,!!dest,state.wizardEye,aimedSpell,view.gateAhead,orb,gate?.bearing,gateRoute?.index,orb&&state.hp<=3,greeting?.follow].join();
   const prompt=label+ground+(play?.label||'')+landing+!!vehicleRoute?.docking;
   if(prompt===lastTarget)return;
@@ -2633,6 +2633,7 @@ function hud() {
       }
     }
     if(hover.downed)box.append(document.createElement('br'),'Unconscious · X to strike');
+    else if(hover.incapacitated)box.append(document.createElement('br'),'Incapacitated · X to strike');
     else if(hover.fleeing)box.append(document.createElement('br'),'Fleeing');
     else smokeHint();
     return;

@@ -102,6 +102,7 @@ public:
 	Combat_schedule(Actor* n, Schedule_types prev_sched);
 #ifdef U7_FIRST_PERSON
 	int fp_melee_delay() const;
+	int fp_attack_phase() const;
 #endif
 	static void monster_died();    // Checks for victory.
 	static void stop_attacking_npc(Game_object* npc);

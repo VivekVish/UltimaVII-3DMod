@@ -1287,6 +1287,15 @@ void Combat_schedule::start_strike() {
 }
 
 #ifdef U7_FIRST_PERSON
+// The 3D pose also needs attacks without a guard cue. Sea serpents use
+// frames 1..3 and some creatures substitute standing for missing frames.
+int Combat_schedule::fp_attack_phase() const {
+	if ((state != strike && state != fire) || !npc->can_act()) return 0;
+	const auto* frames = dynamic_cast<const Frames_actor_action*>(npc->get_action());
+	if (!frames || !frames->get_index()) return 0;
+	return frames->get_index() == 1 ? 1 : 2;
+}
+
 // The queue, including a paused queue, is authoritative. A wall clock
 // countdown gets ahead of animation when streaming a new part of town.
 int Combat_schedule::fp_melee_delay() const {

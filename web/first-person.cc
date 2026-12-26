@@ -34,6 +34,7 @@
 #include "ucmachine.h"
 #include "ucsched.h"
 #include "usefuns.h"
+#include "vgafile.h"
 #include "weaponinf.h"
 
 #include <algorithm>
@@ -417,10 +418,18 @@ bool enemy(Actor* actor, Actor* avatar) {
 // Only a settled knockout qualifies, never a sleep spell, a death frame,
 // a companion or a scripted surrender.
 bool downed_monster(Actor* actor) {
-    return actor->is_monster() && actor->get_npc_num() < 0 && !actor->is_in_party()
-        && actor->is_knocked_out() && !actor->is_dead() && !actor->is_dying()
-        && actor->get_flag(Obj_flags::asleep) && (actor->get_framenum() & 15) == Actor::sleep_frame
-        && !actor->get_flag(Obj_flags::tournament) && !actor->in_usecode_control();
+    if (!actor->is_monster() || actor->get_npc_num() >= 0 || actor->is_in_party()
+        || !actor->is_knocked_out() || actor->is_dead() || actor->is_dying()
+        || !actor->get_flag(Obj_flags::asleep) || actor->get_flag(Obj_flags::tournament)
+        || actor->in_usecode_control()) return false;
+    const int frame = actor->get_framenum();
+    if ((frame & 15) == Actor::sleep_frame) return true;
+    // Actor::change_frame substitutes standing when the sleep sprite is
+    // empty (e.g. Black Gate bats). Check the same facing and shape file.
+    if ((frame & 15) != Actor::standing) return false;
+    const ShapeID sleep(actor->get_shapenum(), (frame & 48) | Actor::sleep_frame, actor->get_shapefile());
+    const auto* sprite = sleep.get_shape();
+    return !sprite || sprite->is_empty();
 }
 
 bool can_fight(Game_window* window) {
@@ -747,6 +756,10 @@ void append_object(Game_object* obj, int x, int y, bool aboard, bool bulk = fals
         field("hostile", hostile && !listening_wisp);
         const bool downed = hostile && hp <= 0 && downed_monster(actor);
         if (downed) field("downed", 1);
+        // Sleep immunity prevents lying down, but Actor::can_act still
+        // stops at zero native HP. The reserve remains real damage to deal.
+        if (reserve && hp > 0 && actor->is_knocked_out() && !actor->get_flag(Obj_flags::asleep))
+            field("incapacitated", 1);
         // Smoke (0301) sets the giant bees to flee without changing
         // alignment. Expose the live mode, including after save/load.
         if (hostile && actor->get_attack_mode() == Actor::flee) field("fleeing", 1);
@@ -767,10 +780,13 @@ void append_object(Game_object* obj, int x, int y, bool aboard, bool bulk = fals
             field("ranged", weapon && weapon->get_uses() == Weapon_info::ranged);
             field("shield", shield(actor));
         }
-        if (!classic && actor->get_target() == avatar && actor->get_schedule_type() == Schedule::combat) {
+        if (!classic && actor->get_schedule_type() == Schedule::combat) {
             if (const auto* combat = dynamic_cast<const Combat_schedule*>(actor->get_schedule())) {
-                const int delay = combat->fp_melee_delay();
-                if (delay >= 0) field("incomingMs", delay);
+                if (const int phase = combat->fp_attack_phase()) field("attackPhase", phase);
+                if (actor->get_target() == avatar) {
+                    const int delay = combat->fp_melee_delay();
+                    if (delay >= 0) field("incomingMs", delay);
+                }
             }
         }
         field("hp", hp);
