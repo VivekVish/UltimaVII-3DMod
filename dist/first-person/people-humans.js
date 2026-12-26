@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {mergeGeometries} from './lib/utils/BufferGeometryUtils.js';
-import {wardrobe} from './people-wardrobe.js';
+import {wardrobe,outfitFor} from './people-wardrobe.js';
+import {physique,fitPhysique} from './people-physique.js';
 import {childPanel,fitChildTunic} from './people-child-clothes.js';
 import {fittedMantle,panelDetail,mageHeaddress,sultanHeaddress} from './people-tailoring.js';
 import {linenVeil} from './people-veil.js';
@@ -208,6 +209,7 @@ function tailor(material,style,body) {
   const {type,dye,skin,fixed}=style;
   const panel=style.avatar?'avatar':style.chuckles?'chuckles':style.batlin?'batlin':style.penumbra?'penumbra':style.sultan?'martingo':type;
   const m=material.clone();
+  if(style.physique)m.defines={...m.defines,FITTED_BODY:1};
   if(style.green)m.defines={...m.defines,FOREST_GREEN:1};
   if(style.mouse)m.defines={...m.defines,MOUSE_COSTUME:1};
   if(style.dirtyHands)m.defines={...m.defines,DIRTY_HANDS:1};
@@ -236,8 +238,21 @@ function tailor(material,style,body) {
       shader.uniforms.sleeveDye={value:new T.Color(style.sleeve)};
       shader.fragmentShader='uniform int design; uniform float hem; uniform vec3 sleeveDye;\n'+shader.fragmentShader;
     }
-    shader.vertexShader='varying vec3 tailorPos;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\ntailorPos=position;');
+    // Keep embroidery, belt, glove and skin masks on their original
+    // vertices when the garment is let out or taken in.
+    shader.vertexShader=`
+      varying vec3 tailorPos;
+      #ifdef FITTED_BODY
+        attribute vec3 garmentPosition;
+      #endif
+    `+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      #ifdef FITTED_BODY
+        tailorPos=garmentPosition;
+      #else
+        tailorPos=position;
+      #endif
+    `);
     shader.fragmentShader='varying vec3 tailorPos; uniform sampler2D threads; uniform vec3 dye,trim,skinTone;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec3 base=diffuseColor.rgb;
@@ -674,7 +689,7 @@ function fitBody(type, body, neck, floor, swap, freeHands, hook, companion, oneA
       seat[i*4]=bend;
       seat[i*4+1]=(.041+.53*z)*round;
       seat[i*4+2]=.435*bend*(1-cloak);
-      seat[i*4+3]=.57*z*round;
+      seat[i*4+3]=round;
     }
     kneel[3*i]=x*.095*t;
     kneel[3*i+1]=.385*t;
@@ -699,7 +714,7 @@ function dress({geometry,seat},seatDip,depthScale){
   const g=geometry.clone(),sit=new Float32Array(g.attributes.position.count*3);
   for(let i=0,j=0;i<seat.length;i+=4,j+=3){
     sit[j+1]=seatDip*seat[i]+seat[i+1];
-    sit[j+2]=seat[i+2]/depthScale-seat[i+3];
+    sit[j+2]=seat[i+2]/depthScale-.57*geometry.attributes.position.getZ(j/3)*seat[i+3];
   }
   g.morphAttributes.position.splice(1,0,new T.BufferAttribute(sit,3));
   return g;
@@ -1134,7 +1149,9 @@ export function staticPortrait(name) {
 }
 
 export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
+  const build=!playerStyle&&type===outfitFor({...obj,npc:id})&&physique(id,obj.shape);
   const style=playerStyle??batlinStyle(wardrobe(type,id,obj),id,obj);
+  if(build)style.physique=build;
   type=style.type;
   const body=outfits[type],face=playerStyle?.avatar&&!obj.female&&figures.has('traveller')?'traveller':style.face;
   if (!figures.has(body) || face && !figures.has(face)) return;
@@ -1221,6 +1238,7 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
     portrait.add(veil);
     extra.push(veil);
   }
+  if(build)fitPhysique(body,style,geometry,pattern.seat,trunk,extra,hook);
   const tunic=extra.filter(item=>item.userData.tunic);
   const actor=new T.Group();
   if(portrait&&!playerStyle)actor.userData.talkingPortrait=true;

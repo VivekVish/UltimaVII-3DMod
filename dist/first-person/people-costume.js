@@ -226,8 +226,13 @@ export function costumeDetails(style,body,portrait,eye,trunk,arms,extra){
     oval(g,iron,-.254,.7,-.3,.052,.073,.098);
     g.rings(iron,-.26,-.417,[[.527,.006,.126],[.571,.015,.122],[.655,.037,.109],[.739,.028,.122]],.36,16);
     prop=g.attach(trunk,'Woodcutter’s axe');
+    // Swing the haft out around the grip to rest beside the upper arm.
+    prop.geometry.translate(.443,-.112,-.403).rotateY(.65).translate(-.443,.112,.403);
   }
-  if(prop)extra.push(prop);
+  if(prop){
+    prop.userData.handheld=true;
+    extra.push(prop);
+  }
   if(!prop&&!style.locket)return;
   return (context,sleep,seated)=>{
     if(style.locket)necklace.visible=!context?.actor?.gaveLocket;

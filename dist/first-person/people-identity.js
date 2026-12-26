@@ -54,6 +54,12 @@ function features(id,name,style){
   const eyes=trait(5.376),brow=trait(4.17),arch=trait(1.643)
   const bridge=trait(.57),tip=trait(2.704),nose=trait(2.88)
   const mouth=trait(.918),fullness=trait(1.093)
+  // Keep the individual cheekbones. Let the soft tissue below them
+  // follow the build, particularly on the fuller and leaner faces.
+  const mass=style.physique?.fullness??0,soft=mass*(.4+.6*Math.abs(mass))
+  // The bald scan ends at the jaw. Its last row stretches to the
+  // collar, so keep the added volume above that row.
+  const short=name==='bald'
   // The outfit fit already widens or slims the entire jaw.
   // Avoid compounding the extremes on especially broad or narrow builds.
   const taper=.106*jaw-.35*((style.jaw??1)-1)-.24*((style.width??1)-1)-.019*(breadth+pads)
@@ -63,13 +69,17 @@ function features(id,name,style){
   return [
     [0,-.27,1.76,1.89,.109*breadth,0,0,0],
     [0,-1.27,2.14,1.16,0,-.094*length,0,0],
-    [.75,-1.16,.79,1.02,taper,0,.04*jaw,0],
+    [.75,-1.16,.79,1.02,taper+.095*soft,0,.04*jaw+.029*soft,0],
+    // Round the underside of the jaw into the neck below the speech cut.
+    ...(!elder&&name!=='beard'&&soft>0?[
+      [.52,short?-1.38:-1.73,1.13,short?.32:.57,.16*soft,-.028*soft,(short?.05:.135)*soft,0]
+    ]:[]),
     [0,-1.55,.94,.52,.157*point,-.068*chin,.069*trait(1.883),0,.019*trait(.844)],
     // Shape the lower outline of the beard, including the long silver tip.
     ...(elder?[[0,-2.93,1.84,1.8,.26*trait(.877),.233*trait(2.52),.084*jaw,0]]:
       name==='beard'?[[0,-2.19,1.73,1.07,.18*point,style.trim?0:.158*trait(2.52),.057*jaw,0]]:[]),
     [.72,-.405+.091*height,.645,.62,.055*bone,0,.068*bone,0],
-    [.65,-.737,.68,.72,.024*pads,0,.074*pads-.014*bone,0],
+    [.65,-.737,.68+.13*Math.abs(soft),.72,.024*pads+.088*soft,0,.074*pads-.014*bone+.09*soft,0],
     // Eye spacing and depth, then the inner brow and outer arch.
     [.496,0,.526,.368,.089*eyes,0,-.036*brow,.128*trait(.738)],
     [.395,.298,.436,.307,.028*eyes,.047*brow,.056*brow*relief,0],
