@@ -41,7 +41,7 @@ async function channels(read,fs,w,d){
     }
     if(!(y&15)&&performance.now()>deadline){await pause();deadline=performance.now()+6;}
   }
-  return {rows,across,tfa};
+  return {rows,across,tfa,w};
 }
 
 // Actors move between surveys. Prefer their live positions while keeping
@@ -54,21 +54,25 @@ function obstacles(state,scene,visit){
 
 // A moving obstacle can close or split a channel. Apply these cuts only
 // to this voyage, leaving the reusable chart intact for the next trip.
-function nearby(rows,state,scene,w,d){
+function nearby(rows,state,scene,w,d,rejected){
   const open=rows.slice();
+  function cut(y,left,right){
+    if(!open[y]?.some(p=>p.l<=right&&p.r>=left))return;
+    const row=[];
+    for(const p of open[y]){
+      if(p.r<left||p.l>right){row.push(p);continue;}
+      if(p.l<left)row.push({...p,r:left-1});
+      if(p.r>right)row.push({...p,l:right+1});
+    }
+    open[y]=row;
+  }
   obstacles(state,scene,o=>{
     const left=o.x-o.w+1,right=o.x+w-1;
-    for(let y=Math.max(0,o.y-o.d+1);y<size&&y<o.y+d;y++){
-      if(!open[y].some(p=>p.l<=right&&p.r>=left))continue;
-      const row=[];
-      for(const p of open[y]){
-        if(p.r<left||p.l>right){row.push(p);continue;}
-        if(p.l<left)row.push({...p,r:left-1});
-        if(p.r>right)row.push({...p,l:right+1});
-      }
-      open[y]=row;
-    }
+    for(let y=Math.max(0,o.y-o.d+1);y<size&&y<o.y+d;y++)cut(y,left,right);
   });
+  // A native refusal without a visible obstacle rules out just that
+  // anchor and footprint. The same water may be clear after a turn.
+  for(const p of rejected)if(p.w===w&&p.d===d)cut(p.y,p.x,p.x);
   return open;
 }
 
@@ -205,23 +209,13 @@ function steer(points,heads,initial,finish){
   return {steps:steps.reverse(),cost:end.cost};
 }
 
-const failed=message=>({path:null,message,update:()=>({message})});
-export async function shipRoute(start,to,time,read,fs,scene){
-  const ship=start.ship;
-  if(!ship||ship.carpet||!inside(start)||!inside(ship)||!inside(to)||start.map||start.dungeon||to.map||to.dungeon||
-    !Number.isInteger(ship.w)||!Number.isInteger(ship.d)||ship.w<1||ship.d<1)
-    return failed('No sailing route · Choose a surface waypoint');
-  const {w,d,id,dir}=ship;
-  let chart=charts.get(read);
-  if(!chart||!(chart.w===w&&chart.d===d||chart.w===d&&chart.d===w)){
-    chart={w,d,ready:channels(read,fs,w,d)};
-    charts.set(read,chart);
-  }
-  const {rows,across,tfa}=await chart.ready;
-  const open=nearby(chart.w===w?rows:across,start,scene,w,d);
-  const turned=nearby(chart.w===w?across:rows,start,scene,d,w);
+// Reuse the water chart, but start each approach at the live helm.
+// A newly sighted ship can require a different final heading at the pin.
+function plotVoyage(start,to,scene,water,rejected){
+  const ship=start.ship,{w,d,dir}=ship;
+  const open=nearby(water.w===w?water.rows:water.across,start,scene,w,d,rejected);
+  const turned=nearby(water.w===w?water.across:water.rows,start,scene,d,w,rejected);
   const heads=headings(start,open,turned),initial=heads[dir];
-  const unreachable='No sailing route · Choose a reachable waypoint';
   // Plot the final approach for each seat offset. Prefer an exact pin
   // over saving a turn, and the closest reachable coast for inland pins.
   let trip;
@@ -244,46 +238,102 @@ export async function shipRoute(start,to,time,read,fs,scene){
   // A narrow inlet may admit the ship only after a quarter turn.
   const other=heads[(dir+1)%4];
   if(other&&trip?.nearest!==0&&fits(other,ship.x,ship.y))plot(other);
-  if(!trip||trip.nearest>Math.max(w,d)**2&&(tfa[read(to.x,to.y)*3]&16))return failed(unreachable);
-  const {steps}=trip;
+  if(!trip)return;
   const vertical=w<=d?initial:other;
-  const path=steps.map(p=>({x:p.x+p.h.px,y:p.y+p.h.py}));
-  let index=0,lastMove=time;
+  const path=trip.steps.map(p=>({x:p.x+p.h.px,y:p.y+p.h.py}));
+  return {...trip,heads,vertical,path};
+}
+
+const failed=message=>({path:null,message,update:()=>({message})});
+export async function shipRoute(start,to,time,read,fs,scene){
+  const ship=start.ship;
+  if(!ship||ship.carpet||!inside(start)||!inside(ship)||!inside(to)||start.map||start.dungeon||to.map||to.dungeon||
+    !Number.isInteger(ship.w)||!Number.isInteger(ship.d)||ship.w<1||ship.d<1)
+    return failed('No sailing route · Choose a surface waypoint');
+  const {w,d,id}=ship;
+  let chart=charts.get(read);
+  if(!chart||!(chart.w===w&&chart.d===d||chart.w===d&&chart.d===w)){
+    chart={w,d,ready:channels(read,fs,w,d)};
+    charts.set(read,chart);
+  }
+  const water=await chart.ready,rejected=[];
+  const offshore=water.tfa[read(to.x,to.y)*3]&16;
+  let trip=plotVoyage(start,to,scene,water,rejected);
+  if(!trip||offshore&&trip.nearest>Math.max(w,d)**2)return failed('No sailing route · Choose a reachable waypoint');
+  let index=0,lastMove=time,braking=!!ship.blocked,retryAt=0,attempts=0;
   const stop=message=>({message});
   const blocked='Passage blocked · Maneuver or choose another waypoint';
+  const hold={dx:0,dy:0,slow:true};
+  function replot(state,now,objects){
+    if(now<retryAt)return hold;
+    if(++attempts>6)return stop(blocked);
+    const alternative=plotVoyage(state,to,objects,water,rejected);
+    // Don't claim arrival at the current position or abandon a reachable
+    // pin for a blocked approach. Give moving traffic a moment to clear.
+    if(!alternative||alternative.steps.length<2||offshore&&alternative.nearest>trip.nearest){
+      retryAt=now+.4;
+      return {...hold,survey:true};
+    }
+    trip=alternative;
+    index=0;
+    braking=false;
+    return command();
+  }
+  function command(){
+    const {steps,vertical}=trip,at=steps[index],next=steps[index+1],h=next.h;
+    const remaining=steps.length-1-index,i=next.x-at.x,j=next.y-at.y;
+    const bend=steps[index+2],bearing=Math.atan2(i,-j);
+    const slow=remaining<=2||h!==at.h||bend.h!==h||bend.x-next.x!==i||bend.y-next.y!==j;
+    const [u,v]=axes[h.dir];
+    const diagonal=i&&j&&i*u+j*v>0&&vertical&&roomToSwing(vertical,next);
+    const sailingBearing=diagonal?bearing:h.dir*Math.PI/2;
+    return {dx:i,dy:j,maneuver:h===at.h,bearing,sailingBearing,remaining,slow};
+  }
   function update(state,now,objects){
+    const {heads,steps,path}=trip;
     const hull=state.ship;
     const current=hull&&heads[hull.dir];
     if(!current||!inside(state)||hull.id!==id||hull.carpet||hull.w!==current.w||hull.d!==current.d||
         state.map||state.locked||state.boarding||state.combat||state.revision!==start.revision)
       return stop('Voyage interrupted');
-    if(hull.blocked)return stop(blocked);
     // A slow frame can contain several confirmed steps. Only accept a
     // position on the current leg, never skip ahead across a bend.
     const at=steps[index],x=hull.x-current.ox,y=hull.y-current.oy;
-    if(x!==at.x||y!==at.y){
-      const next=steps[index+1],n=Math.max(Math.abs(at.x-x),Math.abs(at.y-y));
-      if(!next||n>4||next.h!==current||steps[index+n]?.h!==current||
+    const expected=steps[index+1];
+    // The helm turns before stepping. It can stay turned after a failed
+    // step, or slide in the old heading if the turn itself was refused.
+    const missedTurn=expected&&expected.h!==at.h&&current===at.h&&x===expected.x&&y===expected.y;
+    if(!missedTurn&&(x!==at.x||y!==at.y)){
+      const n=Math.max(Math.abs(at.x-x),Math.abs(at.y-y));
+      if(!expected||n>4||expected.h!==current||steps[index+n]?.h!==current||
         steps[index+n].x!==x||steps[index+n].y!==y||
-        n*(next.x-at.x)!==x-at.x||n*(next.y-at.y)!==y-at.y)return stop('Off course · Plot a new route');
+        n*(expected.x-at.x)!==x-at.x||n*(expected.y-at.y)!==y-at.y)return stop('Off course · Plot a new route');
       index+=n;lastMove=now;
+      // A short sidestep isn't enough to rule out getting stuck in a
+      // loop. Reset the retry budget after sailing a full hull length.
+      if(attempts&&index>=Math.max(w,d)){attempts=0;rejected.length=0;}
     }
-    if(steps[index].h!==current||path[index].x!==state.x||path[index].y!==state.y)return stop('Voyage interrupted');
+    if(x+current.px!==state.x||y+current.py!==state.y||
+       steps[index].h!==current&&!((hull.blocked||braking)&&expected?.h===current))return stop('Voyage interrupted');
     const remaining=path.length-1-index;
     if(!remaining)return {arrived:true,message:trip.nearest?'Nearest coast · E to furl sails':'Arrived · E to furl sails'};
     if(now-lastMove>2.5)return stop(blocked);
     const next=steps[index+1],h=next.h,i=next.x-x,j=next.y-y;
+    if(braking)return hull.blocked?hold:replot(state,now,objects);
+    if(hull.blocked||missedTurn){
+      const failedAt=current===h?next:steps[index];
+      rejected.push({x:failedAt.x+h.ox,y:failedAt.y+h.oy,w:h.w,d:h.d});
+      braking=true;
+      // Release the previous command for a native tick and refresh the
+      // scenery before trying a different approach.
+      return {...hold,survey:true};
+    }
     // New obstacles and other boats are absent from the immutable chart.
     // The native helm has the final say for every tile and every passenger.
     const occupied=(o,a,b)=>o.x>a+h.ox-h.w&&o.x-o.w<a+h.ox&&o.y>b+h.oy-h.d&&o.y-o.d<b+h.oy;
     if(obstacles(state,objects,o=>occupied(o,next.x,next.y)||h!==current&&occupied(o,x,y)||
-      i&&j&&(occupied(o,x,next.y)||occupied(o,next.x,y))))return stop(blocked);
-    const bend=steps[index+2],bearing=Math.atan2(i,-j);
-    const slow=remaining<=2||h!==current||bend.h!==h||bend.x-next.x!==i||bend.y-next.y!==j;
-    const [u,v]=axes[h.dir];
-    const diagonal=i&&j&&i*u+j*v>0&&vertical&&roomToSwing(vertical,next);
-    const sailingBearing=diagonal?bearing:h.dir*Math.PI/2;
-    return {dx:i,dy:j,maneuver:h===current,bearing,sailingBearing,remaining,slow};
+      i&&j&&(occupied(o,x,next.y)||occupied(o,next.x,y))))return replot(state,now,objects);
+    return command();
   }
-  return {path,update};
+  return {sailing:true,get path(){return trip.path;},update};
 }

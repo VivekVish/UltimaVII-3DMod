@@ -2152,7 +2152,7 @@ function jump() {
 }
 function control(dt) {
   if(travel.active){
-    const stop=travel.check(state,view.clearTo);
+    const stop=travel.check(state,view.clearTo,vehicleRoute?.sailing);
     if(stop){
       release();
       return notice(stop.threat?dangerWarning(stop.threat,state,view.yaw):stop.message);
@@ -2204,10 +2204,8 @@ function control(dt) {
       return;
     }
     routeStep=next;
-    if(vehicleRoute?.docking){
-      if(next.survey)refresh=1;
-      if(travelLabel!==vehicleRoute.label)showTravel(vehicleRoute.label);
-    }
+    if(next.survey)refresh=1;
+    if(vehicleRoute?.docking&&travelLabel!==vehicleRoute.label)showTravel(vehicleRoute.label);
     if(next.sliding&&performance.now()-lastWorld>360)refresh=1;
     if(vehicleRoute&&next.approach)showTravel('Lining up · '+next.approach+(next.approach===1?' tile':' tiles'));
     if(elapsed>=manualLook&&next.bearing!=null)pointCamera(next.bearing,dt);
@@ -2923,7 +2921,7 @@ function sample(now) {
     release();
     notice('The noise hurts · Step back or press forward again');
   }
-  if(light.ship?.blocked&&!state?.ship?.blocked) {
+  if(light.ship?.blocked&&!state?.ship?.blocked&&!vehicleRoute?.sailing) {
     if(autoWalk)release();
     notice(light.ship.carpet?'Flight blocked · Change course':'Passage blocked · Change course or furl the sails');
   }

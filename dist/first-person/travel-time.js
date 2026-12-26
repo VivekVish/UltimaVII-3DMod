@@ -24,7 +24,7 @@ export function travelTime(engine){
       nextPulse=0;
     },
     stop,
-    check(state,exposed){
+    check(state,exposed,sailing=false){
       if(!previous)return;
       const before=previous;
       previous=state;
@@ -33,7 +33,10 @@ export function travelTime(engine){
          state.gump||state.waitHours||state.vision||state.wizardEye||state.map!==before.map||
          state.revision!==before.revision||state.ship?.id!==before.ship?.id)
         return {message:'Travel interrupted'};
-      if(state.ship?.blocked)return {message:state.ship.carpet?'Flight blocked · Change course':'Passage blocked · Change course'};
+      // A charted voyage can try another approach. Keep checking danger
+      // during the maneuver, even while the helm is stopped.
+      if(state.ship?.blocked&&(!sailing||state.ship.carpet))
+        return {message:state.ship.carpet?'Flight blocked · Change course':'Passage blocked · Change course'};
       if(state.combat||state.hp<before.hp||state.fireFrom!=null||
          state.companions?.some(p=>p.hp<=0||p.paralyzed||p.asleep||p.charmed||
            p.hp<before.companions?.find(q=>q.id===p.id)?.hp))
