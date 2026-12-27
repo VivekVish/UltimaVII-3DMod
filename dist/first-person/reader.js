@@ -1,4 +1,4 @@
-import {bookplate,drawBinding} from './reader-art.js';
+import {bookplate,drawBinding,drawDogEar} from './reader-art.js';
 import {correctSpelling} from './spelling.js';
 
 // These markers are part of the original script. Preserve verse, signatures,
@@ -94,9 +94,11 @@ export function createReader(finish,sound) {
   dialog.className='reader';
   dialog.innerHTML=`
     <div class="volume">
-      <canvas aria-hidden="true"></canvas>
+      <canvas class="binding" aria-hidden="true"></canvas>
       <article><div></div><span></span></article>
       <article><div></div><span></span></article>
+      <canvas class="dog-ear left" aria-hidden="true" hidden></canvas>
+      <canvas class="dog-ear right" aria-hidden="true" hidden></canvas>
     </div>
     <nav aria-label="Reading controls">
       <div>
@@ -118,6 +120,11 @@ export function createReader(finish,sound) {
   const notice=dialog.querySelector('.reader-notice');
   let noticeTimer;
   const [smaller,larger,prev,next,close]=dialog.querySelectorAll('button');
+  const [cover,leftEar,rightEar]=volume.querySelectorAll('canvas');
+  drawDogEar(leftEar);
+  drawDogEar(rightEar);
+  leftEar.title=prev.title;
+  rightEar.title=next.title;
   const preference='u7.3d.readingSize';
   let size=0;
   try {size=Math.min(3,Math.max(-1,Number(localStorage.getItem(preference))||0));}catch{}
@@ -139,6 +146,8 @@ export function createReader(finish,sound) {
     });
     prev.disabled=!index;
     next.disabled=last===leaves.length;
+    leftEar.hidden=scroll||prev.disabled;
+    rightEar.hidden=scroll||next.disabled;
     indicator.textContent=(last===index+1?last:index+1+'–'+last)+' / '+leaves.length;
     dialog.querySelector('.pages').hidden=leaves.length<=columns;
     smaller.disabled=size<=-1;
@@ -166,7 +175,7 @@ export function createReader(finish,sound) {
     const binding=folded?'folded':narwhal?(foldout?'narwhal-wide':'narwhal'):
       silverleaf?'silverleaf':dialog.classList.contains('motley')?'motley':kind;
     if(binding!==art) {
-      drawBinding(volume.querySelector('canvas'),binding);
+      drawBinding(cover,binding);
       art=binding;
     }
     const column=articles[0].firstElementChild;

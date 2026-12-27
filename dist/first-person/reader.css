@@ -22,7 +22,15 @@ body:has(.reader[open]) #hud {visibility:hidden}
   width:min(97vw,calc((100dvh - var(--bar)) * .89),810px);
   aspect-ratio:660/740;--type:clamp(15px,3.56cqw,28px)
 }
-.reader .volume>canvas {position:absolute;width:100%;height:100%;inset:0;pointer-events:none}
+.reader .binding {position:absolute;width:100%;height:100%;inset:0;pointer-events:none}
+/* Follow the paper corners on the 1200×740 binding and 600×740 leaf. */
+.reader .dog-ear {
+  position:absolute;top:6.08%;height:9.73%;--edge:3.92%;cursor:pointer;
+}
+.reader[data-kind=leaf] .dog-ear {--edge:6.17%}
+.reader .dog-ear.left {left:var(--edge);transform:scaleX(-1)}
+.reader .dog-ear.right {right:var(--edge)}
+.reader .dog-ear:hover {filter:brightness(1.08)}
 .reader article {
   position:absolute;inset:17.6% auto 20% 9.15%;width:34.8%;color:#38200f;
   font:calc(var(--type) * var(--scale))/1.44 Georgia,'Times New Roman',serif;

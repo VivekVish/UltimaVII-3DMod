@@ -59,6 +59,37 @@ export function bookplate() {
   return stamp;
 }
 
+// Fold the upper corner at a slight angle to clear the floral rule.
+// The opposite page mirrors this small overlay in CSS.
+export function drawDogEar(canvas) {
+  canvas.width=canvas.height=144;
+  const c=canvas.getContext('2d');
+  c.scale(2,2);
+  // Shade the sheet below the crease without losing its paper grain.
+  const shade=c.createLinearGradient(41,24,56,1);
+  shade.addColorStop(0,'#492104cb');
+  shade.addColorStop(.32,'#74390752');
+  shade.addColorStop(1,'#ffda881a');
+  c.fillStyle=shade;
+  c.fill(new Path2D('M10 4 Q45 6 68 8 Q71 9 71 15 L70 44Z'));
+
+  // The lifted tip falls back onto the page, casting a soft shadow.
+  const fold=new Path2D('M10 4 Q30 27 39 58 Q52 48 70 44 Q38 25 10 4Z');
+  const curl=c.createLinearGradient(35,58,52,32);
+  curl.addColorStop(0,'#af7943');
+  curl.addColorStop(.28,'#eac88cdb');
+  curl.addColorStop(.68,'#fff2ccde');
+  curl.addColorStop(.91,'#ffe6ac');
+  curl.addColorStop(1,'#ce9653');
+  c.fillStyle=curl;
+  c.shadowColor='#482509bf';c.shadowBlur=9;c.shadowOffsetX=-4;c.shadowOffsetY=6;
+  c.fill(fold);
+  c.shadowColor='transparent';
+  c.strokeStyle='#7c4b25';c.lineWidth=1;c.stroke(fold);
+  c.strokeStyle='#fff7d1';c.lineWidth=1.5;
+  c.stroke(new Path2D('M14 9 Q39 28 67 44'));
+}
+
 // Paint the leather, paper and metal at twice the layout resolution. Text
 // stays in HTML and changing pages doesn't have to redraw these materials.
 export function drawBinding(canvas,kind) {
