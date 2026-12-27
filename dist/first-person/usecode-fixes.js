@@ -103,7 +103,7 @@ const referenceChecks=new Map([
   [0x41a,[0x06c,0x076]],    // Older failed saves can finish by speaking to Batlin.
   [0x852,[0,0x265]]          // Original success code clears confusion and flag 0x38.
 ]);
-const patchedFunctions=new Set([0x40a,0x417,0x434,0x4f8,0x82c,0x8f2,0x948,...referenceChecks.keys()]);
+const patchedFunctions=new Set([0x40a,0x417,0x434,0x4f8,0x622,0x82c,0x8f2,0x948,...referenceChecks.keys()]);
 
 // Only the 3D tab installs this temporary overlay in MEMFS before
 // Exult opens its files. Never write to the installed game or saves.
@@ -137,6 +137,9 @@ export function installUsecodeFixes(fs,scripts){
         const [from,to]=referenceChecks.get(id);
         bytes.set(jump(from,to),code-start+from);
       }
+      // Beds and bedrolls advance the clock immediately. Start the original
+      // fade-in and wake-up sequence after 2 ticks instead of 33 (6.6 s).
+      if(id===0x622)bytes[code-start+0x159]=2;
       // Exult docs/usecode_bugs.txt, "Selling flour". The stock script
       // asks for a closed sack AND a butter churn.
       if(id===0x434)bytes[code-start+0x7c]=13;
