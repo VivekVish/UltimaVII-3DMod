@@ -177,7 +177,9 @@ export function faerieFlight(actor,skin,trunk,sides,head){
       skin.position.y=base+lift
       skin.position.x=.064*flight*cos(t*1.65)
       skin.position.z=.061*flight*sin(t*2.1)
-      trunk.rotation.x+=flight*(.098+.34*pace+.047*sway)
+      const lean=flight*(.098+.34*pace+.047*sway)
+      trunk.rotation.x+=lean
+      head.rotation.x-=focus*lean
       trunk.rotation.z+=flight*.069*cos(t*2.35)
       for(const {k,upper,fore,thigh,shin,foot} of sides){
         const gesture=focus*(k<0?.78+.18*sin(t*3.2):.2+.13*cos(t*3.2))

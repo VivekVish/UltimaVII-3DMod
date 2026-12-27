@@ -78,6 +78,7 @@ function reaction(text,name,face) {
   const action=/\b([A-Z][\w'-]*|he|she|[Tt]he [\w -]{1,30}?) (?:smiles|grins|beams|frowns|nods|winks)\b/g;
   const cue={};
   if(wispLight.test(stage.trim()))cue.wispGlow=true;
+  if(face===167&&/\bHe looks you up and down\b/.test(stage))cue.appraise=true;
   // 04fb and 04e1 describe the two introductions on the same page
   // as the spoken words. Don't time Sintag's grunt to the narration.
   if(face===251||face===225){
@@ -157,6 +158,8 @@ export function conversationMotion() {
         result.bow=Math.sin(Math.PI*(age-cue.bow)/1.68)**2;
       if(cue.smile&&age<3.2)result.smile=cue.smile*Math.min(1,age/.36,(3.2-age)/.86);
       if(cue.nod&&age<.92)result.nod=.5-.5*Math.cos(age*2*Math.PI/.92);
+      // Feridwyn sizes up the visitor once, before his first spoken line.
+      if(cue.appraise&&age>.5&&age<2.1)result.nod=Math.sin(Math.PI*(age-.5)/1.6)**2;
       if(cue.wink&&age>.23&&age<.63)result.wink=Math.min(1,(age-.23)/.11,(.63-age)/.14);
     }
     return result;

@@ -1255,7 +1255,7 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
   const depth=portrait?portrait.position.z+head.pivot.z:undefined;
   const helmetFit={body,eyes:eyes-rise,depth,child:type==='child'};
   if(playerStyle)actor.userData.rig={trunk,sides,root,head,portrait,helmetFit};
-  let worn,workwear;
+  let worn,workwear,neckLift=0,lastPose;
   const phase=(id*5.72)%4.6;
   const seed=id>0?id:obj.id||1;
   const drive=motion(seed);
@@ -1286,6 +1286,7 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
     }
     const rigid=body==='warrior'||body==='guard'||spec.rigid;
     const dip=.655*sleep+.385*crouch+seatDip*seated;
+    const height=((eyes-spec.floor-dip-g.dip)*(1-sleep)+.28*sleep)*scale;
     root.position.y=spec.hips-dip-g.dip;
     // Settle a little more weight on one hip while waiting. Cancel the
     // shift below the knee to leave both planted boots on their marks.
@@ -1300,7 +1301,8 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
       .007*m.breath+m.lean+crouch*(m.kneel?(spec.robe?.178:.073):.028));
     trunk.rotation.y=step*(held?.057:.112)+.014*m.rest+m.working+(framed?0:.12*m.turn);
     trunk.rotation.z=-.82*g.shift+.012*m.rest+1.34*rest+(style.tilt??0);
-    trunk.rotation.x+=(style.stoop??0)*(1-sleep);
+    const stoop=(style.stoop??0)*(1-sleep);
+    trunk.rotation.x+=stoop;
     if(context?.battle){
       const {thrust,wind,flinch}=context.battle;
       trunk.rotation.x+=.22*thrust-.1*wind-.22*flinch;
@@ -1308,11 +1310,26 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
     }
     trunk.scale.y=1+.0035*m.breath;
     head.rotation.set(m.pitch+.78*m.lean-.82*tilt,m.gaze*(portrait?1:.58)-step*.06,m.tilt+.5*g.shift);
+    // Keep the shoulders stooped as the speaker turns to meet our eyes.
+    // Account for the torso's depth scale when pitching the neck.
+    if(style.stoop){
+      const viewer=context?.viewer;
+      let lift=framed?stoop:0;
+      if(framed&&viewer){
+        const dy=viewer.y-actor.position.y-height;
+        const range=Math.hypot(viewer.x-actor.position.x,viewer.z-actor.position.z);
+        lift+=T.MathUtils.clamp(Math.atan2(dy*bodyDepth,Math.max(.8,range)),-.14,.21);
+      }
+      const dt=Math.max(0,seconds-(lastPose??seconds));
+      lastPose=seconds;
+      neckLift=T.MathUtils.damp(neckLift,lift,12,dt);
+      head.rotation.x-=neckLift;
+    }
     if(framed&&seated){
       const turn=context?.seatTurn??T.MathUtils.clamp(context?.watch||0,-1.2,1.2);
       trunk.rotation.y+=.39*turn*seated;
       head.rotation.y+=.57*turn*seated;
-      head.rotation.x-=.1*seated;
+      if(!style.stoop||!context?.viewer)head.rotation.x-=.1*seated;
     }
     if(portrait?.userData.hero){
       head.rotation.x+=.069;
@@ -1407,7 +1424,6 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
         worn.dispose();worn=null;
       }
     }
-    const height=((eyes-spec.floor-dip-g.dip)*(1-sleep)+.28*sleep)*scale;
     actor.userData.eyeHeight=flight?
       flight.pose(t,walking,framed,speaking,sleep>.3||context?.actor?.hp<=0,height):height;
   };

@@ -1115,6 +1115,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       }
       if(o===hydra&&dialogue.active&&!dialogue.choosing)
         context.hydra={face,line:dialogue.line,id:dialogue.lineId};
+      if(framed&&model.userData.talkingPortrait)context.viewer=seatShot?.eye??eye;
       if(framed&&seatShot)context.seatTurn=seatShot.turn;
       model.userData.animate(time+(o.id%11),walking,speaker===o?speech:0,frame,framed,context);
       if(model.visible&&model.userData.radiance)spiritLights.push(model.userData.radiance);
