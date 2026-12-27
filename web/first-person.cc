@@ -916,6 +916,14 @@ bool cube_walkway(const Tile_coord& p) {
     return p.tz == 1 && p.tx >= 1836 && p.tx <= 1874 && p.ty >= 2796 && p.ty <= 2847;
 }
 
+bool aboard(Barge_object* ship, Game_object* obj) {
+    if (!ship) return false;
+    if (obj == ship) return true;
+    // contains() reflects the last gather. Also check the current position.
+    const auto tile = obj->get_tile();
+    return ship->get_tile_footprint().has_world_point(tile.tx, tile.ty) && ship->contains(obj);
+}
+
 void append_objects(Game_map* map, Actor* avatar, const Tile_coord& pos, bool detailed, Barge_object* ship, bool bulk) {
     bool comma = false;
     // The generator can exchange two bridges in one step. Send just the
@@ -968,9 +976,7 @@ void append_objects(Game_map* map, Actor* avatar, const Tile_coord& pos, bool de
                 || !visible(obj, avatar)) continue;
             if (comma) state += ',';
             comma = true;
-            append_object(obj, x, y, ship && (obj == ship ||
-                (ship->get_tile_footprint().has_world_point(obj->get_tile().tx, obj->get_tile().ty)
-                    && ship->contains(obj))), bulk);
+            append_object(obj, x, y, aboard(ship, obj), bulk);
         }
     });
     if (detailed) {
@@ -1507,12 +1513,14 @@ std::vector<std::pair<unsigned, Actor*>> u7_fp_party(Game_window* window) {
     std::vector<std::pair<unsigned, Actor*>> result{{0, avatar}};
     Actor* party[EXULT_PARTY_MAX];
     const int count = window->get_party(party, 0);
+    auto* ship = sailing_ship(window, avatar);
     for (int i = 0; i < count; ++i) {
         auto* member = party[i];
         if (!member->is_in_party() || member->is_dead() || !member->get_chunk()
             || member->get_map() != avatar->get_map() || !visible(member, avatar)
-            || member->get_lift() >= window->get_render_skip_lift()
-            || avatar->distance(member) > 10) continue;
+            || member->get_lift() >= window->get_render_skip_lift()) continue;
+        // The Golden Ankh's outer seats are eleven tiles apart.
+        if (avatar->distance(member) > 10 && !aboard(ship, member)) continue;
         result.emplace_back(identify(member), member);
     }
     return result;
