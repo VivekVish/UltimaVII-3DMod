@@ -216,16 +216,27 @@ function rune(b,o){
     b.beam('brass',gold,.124*s,.124,.028,.033,.156,.067,0,-.47)
     b.ball('brass',gold,.124*s,.145,.085,.045,.045,.038)
   }
-  const f=o.frame
-  b.tower(marble,patina[f],0,.275,0,.434,.084,.434,0,half)
-  b.tower(marble,patina[f],0,.275,.044,.393,.018,.393,0,half)
+  runeFace(b,o.frame,false)
+}
+
+export function looseRune(b,f){
+  b.shade(0,0,0,.615,.605)
+  runeFace(b,f,true)
+}
+
+// Lay the same relief face-up when it leaves the gallery mount.
+function runeFace(b,f,flat){
+  const point=(x,y,z)=>flat?[x,.043+z,-y]:[x,.275+y,z]
+  const pitch=flat?-half:0
+  b.tower(marble,patina[f],...point(0,0,0),.434,.084,.434,0,half+pitch)
+  b.tower(marble,patina[f],...point(0,0,.044),.393,.018,.393,0,half+pitch)
   if(!b.near)return
-  b.ring('brass',brass,0,.275,.054,.381,.381,.068)
+  b.ring('brass',brass,...point(0,0,.054),.381,.381,.068,0,pitch)
   for(const path of seals[f])for(let j=1;j<path.length;j++){
     const [x,y]=path[j-1],[u,v]=path[j],len=.031*hypot(u-x,v-y)
     const a=Math.atan2(v-y,u-x)
     for(const [tint,h,d] of [[dark,.026,.057],[gold,.014,.063]])
-      b.block('brass',tint,.0155*(x+u),.275+.0155*(y+v),d,len+h*.4,h,.008,a)
+      b.block('brass',tint,...point(.0155*(x+u),.0155*(y+v),d),len+h*.4,h,.008,a,pitch)
   }
 }
 
@@ -269,11 +280,24 @@ function sidePiece(b,s){
     b.rock('polished',0x24698c,0,.291,.03,.05,.059,.039)
     return
   }
-  b.beam('forged',slate,0,.311,0,.351,.33,.352)
+  vortexCube(b,.311)
+}
+
+export function vortexCube(b,y=.205){
+  b.beam('forged',slate,0,y,0,.351,.33,.352)
   for(const side of sides)for(const t of sides){
-    b.block('brass',brass,.166*side,.311,.166*t,.027,.35,.027)
-    b.block('brass',brass,.166*side,.311+.162*t,0,.027,.027,.352)
-    b.block('brass',brass,0,.311+.162*side,.166*t,.352,.027,.027)
+    b.block('brass',brass,.166*side,y,.166*t,.027,.35,.027)
+    b.block('brass',brass,.166*side,y+.162*t,0,.027,.027,.352)
+    b.block('brass',brass,0,y+.162*side,.166*t,.352,.027,.027)
+  }
+  if(!b.near)return
+  for(const s of sides){
+    const d=.18*s
+    for(const [x,h,z,rx,ry] of [[0,y,d,0,0],[d,y,0,0,half],[0,y+d,0,half,0]]){
+      b.ring('brass',brass,x,h,z,.223,.223,.079,0,rx,ry)
+      b.rock('polished',0x328899,x,h,z,.103,.103,.048,0,rx,ry)
+      b.block('brass',gold,x,h,z,.132,.132,.014,half/2,rx,ry)
+    }
   }
 }
 

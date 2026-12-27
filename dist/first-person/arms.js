@@ -300,10 +300,14 @@ export function createArms(renderer,world,camera,compact) {
     if(!main)return;
     // Small wrist rotations are amplified at the far end of a long
     // silhouette. Keep the release clear of the centre aiming reticle.
-    if(arc) {
+    if(shape===278||shape===563){
+      // Keep the long muzzle below the top of the view, leveling it at release.
+      main.rotation.set(-.79-.49*roll-.17*wind,.34,.045,'YXZ');
+    } else if(arc) {
       main.rotation.set(-.23-.09*wind+.09*settle,shape===598||shape===647?-.18:.52,.07+.14*wind-.16*roll,'YXZ');
     } else if(thrust) {
-      main.rotation.set(-.34-.72*roll+.07*wind-.15*settle,.05,.06+.21*roll);
+      const pitch=shape===592?-.63:-.34;
+      main.rotation.set(pitch-.72*roll+.07*wind-.15*settle,.05,.06+.21*roll);
       // Turn the whole wrist inward on narrower screens, keeping the
       // Hawk's far wing in view while the tail stays in the glove.
       if(shape===555){

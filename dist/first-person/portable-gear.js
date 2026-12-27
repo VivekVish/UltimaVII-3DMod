@@ -2,10 +2,11 @@
 // tiles and inspection. Keep bespoke quest props in their own builders.
 import {arcArt,heldItem,quiverArt,sparkPieces,restingSword,restingStaff} from './arms-art.js'
 
-const crest=new Set([543,572,578,663])
-const bundle=new Set([417,554,556,558,560,568,722,723])
+const crest=new Set([543,572,578,609,663])
+const bundle=new Set([417,554,556,558,560,568,722,723,948])
 const arc=new Set([597,598,606,647])
-const prop=new Set([547,551,552,553,559,561,564,567,590,591,593,596,599,601,602,603,629,630,636,659,707,792,885])
+const prop=new Set([278,547,548,549,550,551,552,553,559,561,562,563,564,565,567,581,589,590,591,592,
+  593,596,599,601,602,603,605,608,614,615,618,620,622,625,626,629,630,635,636,637,659,698,703,707,792,885,947])
 const models=new Map()
 let spark
 
@@ -21,7 +22,10 @@ function laidDown(shape){
   g.morphAttributes={}
   g.userData.bakedPaint=true
   // Centre the footprint on the tile, laying the decorated face up.
-  if(crest.has(shape))g.rotateX(Math.PI/2)
+  if(crest.has(shape)){
+    g.rotateX(Math.PI/2)
+    if(shape===609)g.rotateY(Math.PI)
+  }
   else if(arc.has(shape)){
     if(shape===597||shape===606)g.rotateZ(Math.PI/2)
   }else if(!bundle.has(shape))g.rotateX(-Math.PI/2)
@@ -55,7 +59,8 @@ export function portableGear(b,o){
   }
   if(!models.has(shape))models.set(shape,laidDown(shape))
   const draw=b.primitive(models.get(shape))
-  const n=bundle.has(shape)?Math.min(b.near?5:2,o.quantity||1):1
+  // 948 is the triple projectile. Actual crossbow stacks are 723 and 417.
+  const n=shape===948?3:bundle.has(shape)?Math.min(b.near?5:2,o.quantity||1):1
   for(let i=0;i<n;i++) {
     const k=i-(n-1)/2
     draw('polished',0xffffff,k*.049,.009,0,1,1,1,0,0,-.62+k*.071)

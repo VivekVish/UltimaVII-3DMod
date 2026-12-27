@@ -9,6 +9,8 @@ const sides=[-1,1]
 // keep their distinct native targets even though they share one model.
 export const turnedDown=frame=>frame>=4&&frame<=16&&!(frame%2)
 export const isBed=o=>o.shape===696||o.shape===1011||o.shape===312||o.shape===363
+export const isBedroll=o=>o.shape===583||o.shape===1011&&(o.frame&31)===17
+const campTop=.155, campHead=-1.185
 const mattress=h=>h>=1?.835:.408
 const pillowX=(w,side)=>-w*.344+side*.054
 const pillowZ=(d,side)=>side*d*.421
@@ -25,13 +27,13 @@ export function bedSleeper(beds,o) {
   const north=bed.d>bed.w,w=Math.max(bed.w,bed.d),d=Math.min(bed.w,bed.d)
   // On doubles, use the pillow nearest the actor's native tile. This
   // also keeps the sleeper inside the Soul Cage laid over that tile.
-  const side=d<2.5?0:north?-.5:.5
+  const camp=isBedroll(bed),side=camp||d<2.5?0:north?-.5:.5
   const length=Math.max(1.32,Math.min(2.2,o.h*.5))
-  const along=pillowX(w,side)+length*.43,across=pillowZ(d,side)
+  const along=(camp?campHead:pillowX(w,side))+length*.43,across=pillowZ(d,side)
   const x=bed.x-(bed.w-1)*.5+(north?-across:along)
   const z=bed.y-(bed.d-1)*.5+(north?along:across)
   const floor=bed.z-bed.z%5
-  const y=floor*.5+mattress((o.z-floor)*.5)+.11
+  const y=camp?bed.z*.5+campTop+.075:floor*.5+mattress((o.z-floor)*.5)+.11
   const yaw=north?0:Math.PI/2
   const size=new THREE.Vector3(north?.78:length+.12,.51,north?length+.12:.78)
   return {x,y,z,yaw,size}
@@ -147,7 +149,97 @@ function frame(b,w,d,top,paired) {
   }
 }
 
+const wool=0xa04731, binding=0x67302a, braid=0xe1a35b, hide=0x532c1e, brass=0xe4ae55
+let winding
+
+// The belts dent the roll. The two ends flare back out around the
+// spiral of lighter lining. Keep the handle and clasps on the same face.
+function rolled(b) {
+  const radius=(x,a)=>.235-.039*Math.exp(-((Math.abs(x)-.52)**2)/.01145)
+    +.005*Math.sin(6*a+2*x)+.003*Math.cos(11*a-3*x)
+  function wrap(x0,x1,tint,n,finish='linen',extra=0) {
+    patch(b,finish,tint,n,b.near?32:12,(u,v)=>{
+      const a=v*Math.PI*2,x=x0+(x1-x0)*u,r=radius(x,a)+extra
+      return [x,.246+r*Math.cos(a),r*Math.sin(a),x,1.5*v]
+    })
+  }
+  wrap(-.76,.76,wool,b.near?30:12)
+  if(b.near) {
+    winding??=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({length:68},(_,i)=>{
+      const a=.307*i,r=.015+.00296*i
+      return new THREE.Vector3(0,r*Math.cos(a),r*Math.sin(a))
+    })),96,.022,7)
+    patch(b,'linen',binding,32,3,(u,v)=>{
+      const x=1.52*u-.76,a=2.01+.1*v+.062*Math.cos(7*x),r=radius(x,a)+.008
+      return [x,.246+r*Math.cos(a),r*Math.sin(a),x,v*.04]
+    })
+  }
+  for(const s of sides) {
+    const band=(a,c,tint)=>wrap(s===1?a:-c,s===1?c:-a,tint,1)
+    band(.76,.793,braid)
+    band(.793,.838,wool)
+    band(.838,.88,binding)
+    patch(b,'linen',binding,1,b.near?32:12,(u,v)=>{
+      const a=-s*v*Math.PI*2,r=radius(.88*s,a)*u
+      return [.88*s,.246+r*Math.cos(a),r*Math.sin(a),r*Math.cos(a),r*Math.sin(a)]
+    })
+    if(b.near)b.primitive(winding)('linen',braid,s*.88,.246,0,1,1)
+    else b.ring('linen',braid,s*.881,.246,0,.359,.359,.108,0,0,Math.PI/2)
+    const x=.52*s
+    wrap(x-.059,x+.059,hide,4,'iron',.017)
+    b.block('iron',hide,x,.262,.22,.108,.193,.031)
+    for(const k of sides) {
+      b.block('brass',brass,x+k*.065,.251,.237,.018,.134,.021)
+      b.block('brass',k===1?brass:0xb47736,x,.251+k*.059,.237,.124,.018,.021)
+    }
+    b.block('brass',brass,x,.231,.252,.016,.095,.013,-.08)
+    b.ball('brass',brass,x,.37,.183,.055,.055,.036)
+    if(b.near)for(const k of sides)wrap(x+k*.049-.004,x+k*.049+.004,0xa76537,1,'iron',.019)
+  }
+  // The leather grip loops back into the rivets above both buckles.
+  patch(b,'iron',hide,b.near?20:8,8,(u,v)=>{
+    const t=2*u-1,a=v*Math.PI*2
+    return [.52*t,.357+.085*(1-t*t)+.034*Math.cos(a),.145+.187*(1-t*t)+.014*Math.sin(a),u,v]
+  })
+  b.shade(0,0,0,2.83,.91)
+}
+
+// Frame 17 occupies the native bed footprint but has a single ground
+// mat, no bedstead. Use the same wool, binding and stripes as the roll.
+function unfurled(b) {
+  b.beam('linen',binding,0,.055,0,3.32,.11,1.78)
+  b.beam('linen',braid,0,.097,0,3.28,.045,1.74)
+  b.beam('linen',wool,0,.121,0,3.25,.068,1.72)
+  pillow(b,campHead,.234,0,.661,1.29,-.043)
+  // Weave a chevron into the foot of the quilt. The stripes share
+  // vertices along each pleat so the cloth shows through no gaps.
+  const stripes=[[-1,-.87,wool,4],[-.87,-.84,braid,1],[-.84,.49,wool,16],
+    [.49,.519,braid,1],[.519,.602,binding,1],[.602,.631,braid,1],[.631,1,wool,5]]
+  function panel(left,right,tint,n) {
+    for(const [start,end,dye,count] of stripes)patch(b,'linen',tint??dye,b.near?count:Math.ceil(count/2),n,(u,v)=>{
+      const t=start+(end-start)*u,z=left+(right-left)*v
+      const fold=Math.exp(-169*(t+.91)**2)
+      const zig=tint||t<.48||t>.64?0:.058*(1-Math.abs((v*12)%2-1))
+      const x=.405+1.201*t+.062*Math.cos(5*z)*(1-t)**2/4+zig
+      const y=.207+.052*fold+.021*Math.cos(9*z+6*t)+.014*Math.cos(17*z-8*t)
+        -Math.max(.108*Math.abs(t)**16,.091*Math.abs(z/.89)**18)
+      return [x,y,z,x,z]
+    })
+  }
+  panel(-.765,.765,null,b.near?24:12)
+  for(const s of sides) {
+    const band=(a,c,tint)=>panel(s===1?a:-c,s===1?c:-a,tint,2)
+    band(.765,.8,braid)
+    band(.8,.845,wool)
+    band(.845,.89,binding)
+    b.block('iron',hide,1.699,.04,s*.52,.214,.026,.111)
+    b.ring('brass',brass,1.828,.041,s*.52,.116,.162,.132,0,Math.PI/2)
+  }
+  b.shade(0,0,0,4.71,2.51)
+}
+
 export function bed(b,o,name,w,h,d) {
+  if(isBedroll(o))return o.shape===583?rolled(b):unfurled(b)
   const low=name.includes('futon'), top=mattress(h)
   if(!low) frame(b,w,d,top,o.spread!==undefined)
   const thick=low?top:top*.32

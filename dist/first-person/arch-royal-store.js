@@ -1,8 +1,8 @@
 // Northern tower stores in Castle Britannia. Props follow the native
 // shape and lift, never a placement list. Removing an item leaves the
 // floor and the other supplies exactly as they were.
-import {CatmullRomCurve3,ExtrudeGeometry,LatheGeometry,Shape,ShapeGeometry,
-  SphereGeometry,TubeGeometry,Vector2,Vector3} from './lib/three.module.min.js'
+import {ExtrudeGeometry,LatheGeometry,Shape,ShapeGeometry,
+  SphereGeometry,Vector2} from './lib/three.module.min.js'
 
 const {PI,sin,cos,sqrt}=Math,half=PI/2,sides=[-1,1]
 const oak=0xa96a39,timber=0x784326,walnut=0x49291b,tan=0xc59457
@@ -114,29 +114,6 @@ function kite(b){
   if(b.near)for(const s of sides)
     for(const [x,z] of [[.284,-.528],[.365,-.341],[.36,-.135],[.336,.078],[.258,.278],[.141,.45]])
       b.tower('brass',gold,s*x,.123,z,.03,.019,.03)
-}
-
-let scroll
-function bedroll(b){
-  b.shade(0,0,0,2.911,1.049)
-  b.cylinder('linen',0x783221,0,.241,0,.437,1.806,.437,half)
-  b.block('linen',0x8b4228,0,.124,.162,1.798,.051,.117,0,-.619)
-  if(!scroll){
-    const line=new CatmullRomCurve3(Array.from({length:63},(_,i)=>{
-      const a=.305*i,r=.017+.00299*i
-      return new Vector3(0,r*sin(a),r*cos(a))
-    }))
-    scroll=new TubeGeometry(line,82,.019,6,false)
-  }
-  for(const s of sides){
-    b.primitive(scroll)('linen',0xb57144,s*.907,.241,0,1,1)
-    b.cylinder('wood',walnut,.531*s,.24,0,.478,.094,.478,half)
-    b.block('brass',gold,.533*s,.271,.227,.124,.113,.039)
-    b.block('wood',walnut,.533*s,.27,.247,.072,.073,.012)
-    b.block('brass',gold,.533*s,.242,.259,.013,.094,.01)
-    b.block('wood',walnut,.494*s,.057,.283,.053,.054,.394,0,.204)
-  }
-  b.box('wood',walnut,0,.018,.46,1.037,.035,.052)
 }
 
 // Cinch the gathered cloth at the neck. The same bags sit on the floor
@@ -342,8 +319,7 @@ export function royalStore(b,o,lights,signs,lantern){
   if(s===258&&x===884&&y===1125&&z===5&&o.w===3&&o.d===4){
     b.origin(883,2.5,1123.5)
     tun(b)
-  }else if(s===583&&f===0&&o.w===3)bedroll(b)
-  else if(s===609&&f===0&&o.w===2&&o.d===2){
+  }else if(s===609&&f===0&&o.w===2&&o.d===2){
     b.origin(x-.5,z*.5,y-.5,-.243)
     kite(b)
   }else if(s===802&&(f===0||f===1))pouch(b,f)

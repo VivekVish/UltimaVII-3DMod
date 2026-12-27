@@ -9,7 +9,7 @@ const cache=new Map()
 
 // u runs across the garment from -1 to 1. v runs from collar to hem.
 // Gather the sample points at the turned edges for a soft seam.
-function fold(sample,n,m){
+export function fold(sample,n,m){
   const xyz=[],uv=[],index=[],stride=n+1,layer=stride*(m+1)
   for(let side=0;side<2;side++)for(let j=0;j<=m;j++)for(let i=0;i<=n;i++){
     const u=-cos(PI*i/n),v=(1-cos(PI*j/m))*.5
@@ -40,7 +40,7 @@ function fold(sample,n,m){
 }
 
 // The bindings follow the same rolled surface as the cloth.
-function cloth(x,y,z,floor,u,v,inside){
+export function cloth(x,y,z,floor,u,v,inside){
   const round=(u**16+(1-u**16)*(2*v-1)**16)*.38
   return [x,inside?floor+(y-floor)*round:y-(y-floor)*round,z]
 }

@@ -1,21 +1,22 @@
 import * as T from 'three';
 import {mergeGeometries} from './lib/utils/BufferGeometryUtils.js';
-import {quiverArt} from './arms-art.js';
+import {heldItem,quiverArt} from './arms-art.js';
 
 const arrows=new Set([554,556,558,560,568,722]);
 const bolts=new Set([417,723]);
 export function quiverAmmo(shape){
-  return arrows.has(shape)||bolts.has(shape);
+  return shape===581||arrows.has(shape)||bolts.has(shape);
 }
 
 // Use the actual fletching from the quiver slot. Stack counts and
 // carried spares stay with the native inventory.
 function stitchedCase(shape,archer){
   const short=bolts.has(shape),height=short?.345:.447;
-  const item=quiverArt(shape,false);
+  const item=shape===581?heldItem(shape):quiverArt(shape,false);
   item.name='Quiver';
   item.userData.shape=shape;
   item.castShadow=item.receiveShadow=true;
+  if(shape===581)return item;
   if(archer){
     // Only the exposed ends go above the archer's existing case.
     const g=item.geometry.rotateX(-Math.PI/2);
@@ -83,7 +84,11 @@ export function readiedQuiver(trunk,body='scout'){
     const bag=outfit[1]===802,pack=outfit[1]===801||bag;
     const warrior=body==='warrior',scout=body==='scout';
     const rise=bolts.has(shape)?.111:0;
-    if(body==='archer'){
+    if(shape===581){
+      // The musket ammunition is a bound packet tucked into the belt.
+      item.rotation.set(0,-.86,-.15);
+      item.position.set(-.175,.058,.125);
+    }else if(body==='archer'){
       item.rotation.set(0,0,.36);
       item.position.set(-.134,.679,bard?-.208:-.158);
     }else if(pack){

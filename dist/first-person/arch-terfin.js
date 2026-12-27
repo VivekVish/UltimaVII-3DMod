@@ -249,7 +249,7 @@ function islandFuton(b,o) {
 }
 
 let frond
-function palm(b) {
+export function palm(b) {
   b.shade(0,0,0,1.49,1.49)
   b.jar('plaster',0xc27550,0,0,0,.734,.563,.734)
   b.cylinder('wood',0x3a231a,0,.509,0,.379,.016,.379)

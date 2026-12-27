@@ -45,12 +45,12 @@ function fittings(){
   }
 }
 
-export function lantern(b,o){
+export function lantern(b,o,raised=false){
   const lit=o.shape===338,spent=o.shape===997
   const blue=spent?0x605d7e:0x64a9ff,glass=lit?0xffbf51:blue
   const steel=0x525468,edge=0xc8ddf9,bronze=0xb2712d,gold=0xffce74
   const {primitive,cylinder,ball}=b
-  b.shade(0,0,0,.68,.68)
+  if(!raised)b.shade(0,0,0,.68,.68)
   if(!b.near){
     cylinder('brass',steel,0,.077,0,.346,.154,.346)
     cylinder(lit?'flame':'polished',glass,0,.322,0,.274,.354,.274)

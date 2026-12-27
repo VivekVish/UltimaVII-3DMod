@@ -1,6 +1,7 @@
 import * as T from './lib/three.module.min.js';
 import {swordArt} from './black-sword.js';
 import {firedoomArt} from './firedoom-staff.js';
+import {equipmentArt} from './arms-equipment.js';
 
 // Spark's smaller silhouette needs its own prop. The general ranged
 // fallback would give him the same large arc as the adults.
@@ -234,6 +235,11 @@ function crest(b,shape) {
   disk(leather,[[-.1,.069],[-.09,.058],[-.085,.035],[-.086,.002]]);
   oval(iron,0,0,-.13,.083,.083,.036,18);
   oval(etched?aqua:brass,0,0,-.158,.036,.036,.016,14);
+  if(shape===578)for(let i=0;i<=8;i++){
+    const x=i?.135*cos(i*PI/4):0,y=i?.135*sin(i*PI/4):0,z=i?-.112:-.171;
+    oval(bronze,x,y,z,.029,.029,.009);
+    sweep(steel,[[x,y,z,.022],[x,y,z-.012,.019],[x*1.09,y*1.09,z-(i?.067:.109),.001]],8);
+  }
   for(let i=0;i<16;i++){
     const x=cos(PI*i/8),y=sin(PI*i/8);
     oval(gilt,x*.208,y*.208,-.056,.0047,.0047,.005,7);
@@ -353,9 +359,9 @@ export function arcArt(shape,overlay){
 // and recovery of the actual item all belong to the simulation.
 export function quiverArt(item,overlay) {
   const {sweep,mesh}=sculpt();
-  const wide=item===417||item===723;
+  const wide=item===417||item===723||item===948;
   const size=wide?.47:.592;
-  const hue=({417:aqua,554:ember,556:aqua,558:brass,560:ruby,568:velvet})[item]||flax;
+  const hue=({417:aqua,554:ember,556:aqua,558:brass,560:ruby,568:velvet,948:bronze})[item]||flax;
   const along=(tone,rows,n=10)=>sweep(tone,rows.map(([z,r])=>[0,0,-z*size,r]),n);
   along(oak,[[0,.0045],[.14,.0051],[.88,.0049],[.96,.004]]);
   along(bronze,[[.865,.006],[.89,.008],[.94,.006]]);
@@ -372,7 +378,7 @@ export function quiverArt(item,overlay) {
 
 function magicFocus(b,shape) {
   const {axisY,sweep,oval}=b;
-  const gem=shape===630?ember:aqua;
+  const gem=shape===630?ember:shape===771?ruby:shape===792?gilt:shape===885?brass:aqua;
   const length=shape===885?.54:.33;
   const base=length-.11;
   axisY(enamel,[[-.26,.007],[-.1,.019],[.09,.016],[base,.013],[base+.018,.022]]);
@@ -443,14 +449,14 @@ function serpentineDagger({axisY,sweep,oval,vertex,index}){
 
 function relic(b,shape) {
   const {axisY,sweep,oval,vertex,index}=b;
-  const fire=shape===551,glass=shape===604;
+  const fire=shape===551,glass=shape===604,ornate=shape===608,custom=shape===635;
   const bright=shape===547||shape===567||glass;
-  const gem=fire?ember:bright?aqua:ruby;
-  const face=glass?aqua:fire?bronze:steel;
-  const trim=fire?ember:edge;
+  const gem=fire?ember:bright?aqua:shape===564||custom?velvet:shape===559?enamel:ruby;
+  const face=glass?aqua:fire?bronze:ornate?brass:shape===559?iron:steel;
+  const trim=fire?ember:shape===564?paint(0x79b755,.3,.2,.15):edge;
   const parrying=shape===591,short=parrying||[561,564,594].includes(shape);
-  const h=parrying?.393:short?.342:shape===602?.884:.703;
-  const width=short?.021:.032;
+  const h=parrying?.393:short?shape===561?.396:.342:shape===602?.884:custom?.77:ornate?.628:.703;
+  const width=short?.021:custom?.024:ornate?.045:.032;
   // The angular facets catch the sky and lantern independently. A raised
   // central ridge and two narrow contrasting borders survive at a distance.
   for(const sign of [-1,1]){
@@ -474,6 +480,13 @@ function relic(b,shape) {
         sweep(steel,[row(.001,.077,.016),row(.044,.079,.015),row(.079,.087,.01),
           row(.103,.108,.008),row(.109,.139,.006),row(.104,.15,.003)],10,Z);
         oval(gilt,side*.106,.132,0,.008,.009,.008,8);
+      }else if(sign>0&&(ornate||custom||shape===567)){
+        const reach=ornate?.136:custom?.119:.101;
+        sweep(custom?steel:brass,[row(0,.08,.018),row(.046,.085,.015),row(reach,.137,.013),
+          row(reach+.007,.158,.007),row(reach-.006,.169,.002)],10,Z);
+        if(ornate)for(let i=0;i<3;i++)
+          sweep(gilt,[row(.036+i*.029,.083+i*.014,.01),row(.043+i*.035,.135+i*.016,.001)],8,Z);
+        else if(custom)sweep(iron,[row(.009,.085,.007),row(.069,.05,.008),row(.084,-.071,.007),row(.013,-.114,.009)],8,Z);
       }else if(sign>0)sweep(brass,[row(.001,.078,.018),row(.041,.079,.014),
         row(.084,.069,.009),row(.111,.084,.011),row(.115,.101,.0025)],10,Z);
     }
@@ -497,25 +510,37 @@ function relic(b,shape) {
 
 function heavyRelic(b,shape) {
   const {axisY,sweep,oval}=b;
-  const crescent=[552,562,593,601,603,618].includes(shape);
-  const h=shape===623||shape===593?.308:shape===603?.742:.49;
+  const crescent=[552,593,601].includes(shape);
+  const h=shape===623||shape===593?.308:shape===600||shape===601?.63:.49;
   axisY(walnut,[[-.21,.014],[.082,.019],[h,.014]]);
   axisY(bronze,[[h-.143,.019],[h-.123,.025],[h-.106,.02],[h-.04,.024],[h,.022]]);
   if(crescent) {
     for(const s of [-1,1]){
       const row=(x,y,w)=>[x*s,y+h,0,w,w*.31];
+      if(shape===593&&s>0){
+        sweep(iron,[row(0,-.045,.034),row(.047,-.046,.023),row(.064,-.054,.018)],9,Y);
+        continue;
+      }
       sweep(iron,[row(0,-.045,.037),row(.073,-.039,.047),
         row(.115,-.058,.098),row(.142,-.067,.113)],10,Y);
-      sweep(steel,[row(.137,-.065,.112),row(.151,-.066,.115),row(.156,-.065,.121)],7,Y);
+      sweep(shape===552?aqua:steel,[row(.137,-.065,.112),row(.151,-.066,.115),row(.156,-.065,.121)],7,Y);
     }
   } else if(shape===590||shape===596||shape===659){
     oval(shape===590?oak:iron,0,h-.05,0,.061,.085,.061);
-    for(let j=0;j<8;j++)oval(bronze,.057*sin(j*PI/4),h-.05,.057*cos(j*PI/4),.009,.058,.009);
+    if(shape===596){
+      for(let i=0;i<3;i++)for(let j=0;j<6;j++){
+        const a=(j+.5*i)*PI/3,y=i-1;
+        const point=(r,w)=>[r*sin(a),h-.05+r*y,r*cos(a),w];
+        sweep(steel,[point(.042,.015),point(.056,.013),point(.103,.0007)],7,Y);
+      }
+    }else if(shape===590){
+      for(const y of [h-.1,h-.006])axisY(iron,[[y-.009,.052],[y,.056],[y+.009,.054]]);
+    }else for(let j=0;j<8;j++)oval(bronze,.057*sin(j*PI/4),h-.05,.057*cos(j*PI/4),.009,.058,.009);
   } else {
     sweep(iron,[[-.104,h,0,.045,.044],[-.089,h,0,.053,.047],[0,h,0,.04,.04],
       [.089,h,0,.053,.047],[.104,h,0,.045,.044]],8,Y);
   }
-  oval(brass,0,h-.043,.041,.018,.018,.011);
+  oval(shape===557?aqua:brass,0,h-.043,.041,.018,.018,.011);
 }
 
 // The little bronze Hawk rests in the hand at the base of the tail.
@@ -577,13 +602,14 @@ export function itemStyle(shape,ranged) {
   if(!shape)return 'bare';
   if([553,629,630,761,771,792,885].includes(shape))return 'magic';
   if([597,598,606,647].includes(shape))return 'arc';
-  if([552,557,562,590,593,596,600,601,603,618,623,659].includes(shape))return 'heavy';
-  if([555,561,564,591,594,636].includes(shape))return 'short';
+  if([548,552,557,562,589,590,593,596,600,601,603,618,620,623,624,625,626,659].includes(shape))return 'heavy';
+  if([550,555,561,564,565,591,592,594,605,614,615,636,698,782,994].includes(shape))return 'short';
   return ranged?'arc':'relic';
 }
 
 const {held:heldSword,resting:restingSword}=swordArt(sculpt,paint);
 const {held:heldStaff,resting:restingStaff}=firedoomArt(sculpt,paint);
+const equipment=equipmentArt({paint,walnut,oak,suede,leather,seam,flax,bronze,brass,gilt,velvet,enamel,steel,edge,iron,ruby,aqua,ember});
 export {restingSword,restingStaff};
 
 export function heldItem(shape,ranged=false,shield=false,overlay=false,frame=15) {
@@ -605,8 +631,8 @@ export function heldItem(shape,ranged=false,shield=false,overlay=false,frame=15)
     return item;
   }
   const b=sculpt();
-  if(shield)crest(b,shape);
-  else {
+  if(shape===578||shield&&shape!==545&&shape!==609)crest(b,shape);
+  else if(!equipment(b,shape)){
     b.axisY(leather,[[-.103,.018],[-.085,.015],[.062,.015],[.071,.017]]);
     for(const y of [-.089,-.077,-.065,.054,.063])
       b.axisY(brass,[[y-.003,.016],[y,.018],[y+.002,.017]]);

@@ -1,4 +1,11 @@
 import {portable} from './portable.js'
+import {moveableLight} from './portable-light.js'
+import {householdProp} from './portable-household.js'
+import {clothProp} from './portable-cloth.js'
+import {curio} from './portable-curios.js'
+import {furnitureProp} from './portable-furniture.js'
+import {townProp} from './arch-town.js'
+import {floorScatter} from './arch-deceit.js'
 import {portableGear} from './portable-gear.js'
 import {portableArmour} from './portable-armour.js'
 import {provision,tableSetting} from './provisions.js'
@@ -17,7 +24,7 @@ import {ferryPart} from './arch-ferry.js'
 import {hearth} from './arch-hearth.js'
 import {smithy} from './arch-smithy.js'
 import {castleWell} from './arch-castle-well.js'
-import {bed} from './arch-bed.js'
+import {bed,isBedroll} from './arch-bed.js'
 import {nurseryProp} from './arch-cradle.js'
 import {altar,brassCandelabra,darkCore,lens,pedestal,talisman} from './relics.js'
 import {candelabrum} from './arch-fellowship.js'
@@ -89,25 +96,9 @@ function waterWell(b) {
   box('wood',dark,0,3.14,0,3.75,.14,.21)
 }
 
-function farmTool(b, shape) {
-  b.cylinder('wood',wood,-.12,.086,0,.071,1.54,.071,half)
-  if (shape===625 || shape===626) {
-    b.box('iron',0x767274,.79,.092,0,.47,.052,.27)
-    b.ball('iron',0x767274,1,.092,0,.25,.048,.27)
-    b.ring('iron',iron,-.95,.09,0,.23,.28,.38,0,half)
-  } else {
-    const tines = shape===589 ? 3 : 7, width = tines===3 ? .34 : .7
-    b.box('iron',iron,.61,.085,0,.09,.079,width+.05)
-    for (let i=0;i<tines;i++) b.box('iron',iron,.79,.095,width*(i/(tines-1)-.5),tines===3?.51:.25,.04,.032)
-  }
-  b.shade(0,0,0,2.8,.72)
-}
-
 function vessel(b, shape, frame) {
   const {cylinder, ball, ring} = b
-  const bucket = shape===810 || shape===803
-  const cup = shape===628
-  if (cup) {
+  if (shape===628) {
     cylinder('polished',0x9b542f,0,.12,0,.26,.214,.26)
     for (const y of [.028,.184,.226]) ring('brass',gold,0,y,0,.296,.296,.079,0,half)
     cylinder('iron',0x39241e,0,.228,0,.217,.009,.217)
@@ -116,17 +107,12 @@ function vessel(b, shape, frame) {
     b.shade(0,0,0,.47,.43)
     return
   }
-  const weight = bucket ? .63 : .48
-  const finish = bucket ? 'wood' : 'iron', color = bucket ? wood : 0xb1613b
-  const y = weight*.43
-  if (bucket) cylinder(finish,color,0,y,0,weight,y*2,weight)
-  else ball(finish,color,0,y,0,weight*1.1,y*1.9,weight*1.1)
-  cylinder('iron',bucket?iron:color,0,y*1.91,0,weight*1.03,.036,weight*1.03)
-  cylinder('iron',bucket && frame ? 0x4e7977 : 0x31221d,0,y*1.94+.012,0,weight*.86,.03,weight*.86)
-  if (bucket) {
-    cylinder('iron',iron,0,.062,0,weight*1.03,.045,weight*1.03)
-    ring('iron',iron,0,y*1.6,0,weight*1.17,weight*1.5,.21)
-  }
+  const weight=.63, y=weight*.43
+  cylinder('wood',wood,0,y,0,weight,y*2,weight)
+  cylinder('iron',iron,0,y*1.91,0,weight*1.03,.036,weight*1.03)
+  cylinder('iron',frame?0x4e7977:0x31221d,0,y*1.94+.012,0,weight*.86,.03,weight*.86)
+  cylinder('iron',iron,0,.062,0,weight*1.03,.045,weight*1.03)
+  ring('iron',iron,0,y*1.6,0,weight*1.17,weight*1.5,.21)
   b.shade(0,0,0,weight*1.7,weight*1.7)
 }
 
@@ -186,7 +172,7 @@ export function coreSconce(b,o,lights){
 }
 
 function candle(b, o, lit, close) {
-  const variant = Math.sin(o.x+.593*o.y)
+  const variant = Math.sin((o.x??0)+.593*(o.y??0))
   if (!b.near) {
     b.cylinder('brass',0xa76b31,0,.273,0,.082,.52,.082)
     b.cylinder('iron',ceramic,0,.651,0,.11,.25,.11)
@@ -227,11 +213,23 @@ function stain(b, o) {
   }
 }
 
+// Turning a ship can set bit 5 even on loose cargo. These builders use
+// exact frame numbers. Resolve the art on a copy so the usecode and quest
+// checks keep the original ID, frame and quality. The footprint already
+// carries the rotated width and depth.
+const reflected=new Set([286,726,730,771,815,827,921,981,987,992,999])
+export function modelItem(o) {
+  return o.frame>=32&&o.frame<64&&reflected.has(o.shape)?{...o,frame:o.frame-32}:o
+}
+
 export function furnish(b, o, name, w, h, d, state, objects) {
+  o=modelItem(o)
   const stone=objects&&!state?.map&&dragonLoot(o)
   if(stone)b=restLoot(b,stone)
   const {box, cylinder, shade, ball, rock, ring} = b
   const {shape:s,frame:f} = o
+  if (moveableLight(b,o)) return
+  if (isBedroll(o)) return bed(b,o,name,w,h,d)
   if (containerProp(b,o)||wildProp(b,o)||dungeonProp(b,o)||wallDisplay(b,o,objects)) return
   if (instrument(b,o)||fixture(b,o,w,h)||statuary(b,o)||machinery(b,o,w,h,d)||carriage(b,o,w,h,d,objects)) return
   if (s===724) return icon(b)
@@ -269,7 +267,9 @@ export function furnish(b, o, name, w, h, d, state, objects) {
   if (prismwork(b,o)) return
   if (portableArmour(b,o)) return
   if (portable(b,o,!!objects)) return
-  if (portableGear(b,o)) return
+  if (portableGear(b,o)||furnitureProp(b,o)||curio(b,o)||clothProp(b,o)||householdProp(b,o)) return
+  if (s===756) return floorScatter(b,o)
+  if (s===681||s===715||s===819||s===923||s===984) return townProp(b,o,name,w,h,d)
   const close = !state || Math.abs(o.x-state.x)+Math.abs(o.y-state.y)<26
   if (/^surf$|^waves$|^water$|^bubbles$|^delta$|^egg$|^path$/.test(name)) return
   if (name==='mountain' && o.z>=5) {
@@ -280,9 +280,9 @@ export function furnish(b, o, name, w, h, d, state, objects) {
       rock('plaster',0x635c56,Math.sin(f*11+i*3.4)*w*.28,.077,Math.cos(f*16+i*2)*d*.29,
         w*.43,.28,d*.39,0,0,i*.45)
     }
-  } else if (/rock|mountain|boulder|cavern/.test(name)) {
+  } else if (s===203 || /rock|mountain|boulder|cavern/.test(name)) {
     const mountain = name==='mountain', height = mountain ? Math.max(h,3.6) : Math.max(.23,h)
-    const size = o.movable ? .45 : 1.1
+    const size = o.movable || s===203 ? .45 : 1.1
     rock('plaster',f%2?0x776e62:0x95897c,0,height*.28,0,w*size,height*1.42,d*size,0,0,f*.03)
     if (mountain || w>=2) rock('plaster',0x726d62,-w*.29,height*.18,.16,w*.58,height,d,0,0,.15)
     shade(0,0,0,w*1.6,d*1.6)
@@ -299,9 +299,9 @@ export function furnish(b, o, name, w, h, d, state, objects) {
     for (const x of [.017,.076]) cylinder('brass',gold,x,.033,0,.069,.019,.069,half)
     b.ball('flame',0xe59d30,-.16,.048,0,.052,.032,.032)
     b.panel('aura',0xffffff,0,.016,0,.83,.83,1,0,-half)
-  } else if (name.includes('table') || name==='desk' || name==='seat' || name==='chair') {
+  } else if (s===873 || name.includes('table') || name==='desk' || name==='seat' || name==='chair') {
     const seat = w===1, top = seat ? .5 : h
-    if (seat) b.origin(o.x,o.z*.5,o.y,(s===292||s===873 ? 2-f%4 : f%4)*half)
+    if (seat) b.origin(...b.point(0,0,0),(s===292||s===873 ? 2-f%4 : f%4)*half)
     if (s===407 || s===964&&f===1) tableInlay(b,w,top,d,s===407)
     else if (!b.near || seat) box('wood',wood,0,top-.08,0,w-.16,.16,d-.16)
     else {
@@ -362,7 +362,7 @@ export function furnish(b, o, name, w, h, d, state, objects) {
     shade(0,0,0,w*1.7,d*1.7)
   } else if (brassCandelabra(o)) {
     candelabrum(b,s===338)
-  } else if (s===336 || s===338 || s===435 || s===481 || s===535) {
+  } else if (s===336 || s===338 || s===997 || s===435 || s===481 || s===535) {
     candle(b,o,s===338 || s===435,close)
   } else if (s===1023) {
     for (let i=0;i<3;i++) {
@@ -383,13 +383,7 @@ export function furnish(b, o, name, w, h, d, state, objects) {
     box('wood',dark,1.79,.73,0,.08,.48,.08)
     cylinder('iron',iron,1.91,.53,0,.072,.31,.072,half)
   } else if (s===232 || s===222 || s===248) pennant(b,o,objects)
-  else if ([589,620,625,626].includes(s)) farmTool(b,s)
-  else if (s===998) {
-    for (let i=0;i<12;i++) {
-      const a = (i-5.5)*.39
-      box('iron',iron,Math.sin(a)*.15,.036,Math.cos(a)*.15,.079,.044,.059,0,0,a)
-    }
-  } else if ([628,810,803,944,824].includes(s)) vessel(b,s,f)
+  else if ([628,810,803].includes(s)) vessel(b,s,f)
   else if (s===616 || name.includes('bottle')) {
     const glass = [0x3e7958,0xaa5021,0x347562,0x8f3439,0x305778][f%5]
     cylinder('polished',glass,0,.13,0,.185,.236,.185)
@@ -418,9 +412,6 @@ export function furnish(b, o, name, w, h, d, state, objects) {
       ball('plaster',0xf9c666,x,.196-Math.abs(x)*.07,0,.037,.039,.16,0,0,.32)
     }
     shade(0,0,0,.73,.52)
-  } else if (s===615 || s===388) {
-    box('iron',0xa2aaa9,.05,.026,0,.4,.03,.043)
-    box('wood',dark,-.2,.032,0,.17,.045,.055)
   } else if (s===677 || s===802 || s===801 || /sack|bag|pack/.test(name)) {
     const scale = s===677 ? 1 : .52
     ball('wood',s===677?0xd0a76c:wood,0,.34*scale,0,.91*scale,.74*scale,.69*scale)
@@ -477,13 +468,15 @@ export function furnish(b, o, name, w, h, d, state, objects) {
     // A container flag controls looting. Only these sprites depict wooden storage.
     chest(b,w,d,h,s!==804,o)
   } else if (o.movable || o.container || !o.solid) {
-    // Keep unique interactive items visible even before a bespoke model exists.
+    // Keep unknown scenery and custom mod objects visible.
     const scale = Math.min(w,2)*.34
     rock('plaster',covers[s%5],0,scale*.4,0,scale,scale*.79,scale*.68)
     box('iron',gold,0,scale*.45,0,scale*.14,scale*.74,scale*.66)
     shade(0,0,0,scale*1.7,scale*1.5)
+    return false
   } else {
     // Preserve the footprint of an unknown solid without suggesting loot.
     rock('plaster',0x827a6f,0,h*.45,0,w*.92,h,d*.92)
+    return false
   }
 }

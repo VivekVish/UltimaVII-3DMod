@@ -2,9 +2,14 @@
 // surface and reuse the thumbnails when sorting, filtering or moving items.
 import * as THREE from './lib/three.module.min.js';
 import {batchGeometry,construction} from './arch-geometry.js';
-import {furnish} from './arch-props.js';
+import {blankBody} from './arch-remains.js';
+import {isBedroll} from './arch-bed.js';
+import {furnish,modelItem} from './arch-props.js';
 import {cradle,swaddled} from './arch-cradle.js';
 import {gearModel} from './portable-gear.js';
+import {clothModel} from './portable-cloth.js';
+import {curioModel} from './portable-curios.js';
+import {furnitureModel,furniturePose} from './portable-furniture.js';
 import {armourModel} from './portable-armour.js';
 import {gargoyleJewelry} from './arch-terfin.js';
 import {alagnerNotebook,amuletStone,bettingMarker,brassCandelabra,foldedNote,goldLocket,honorFlag,rowenaRing,shipPlans,smallVial,stoneChips,wispWhistle} from './relics.js';
@@ -19,32 +24,41 @@ import {caddelliteGlass} from './caddellite-glass.js';
 import {caddelliteMetal} from './caddellite-metal.js';
 import {oreMaterial} from './mine-ore.js';
 import {chipMaterial} from './stone-chips.js';
-import {writingTool} from './arch-lycaeum-library.js';
 import {sealedPaper} from './arch-sage.js';
 
+// Only the WebGL studio needs character assets. Keep shape lookups and
+// layout checks independent of the browser's portrait loading lifecycle.
+const bodyArt=typeof document!=='undefined'&&await import('./arch-body.js');
 const thumbnails=new Map();
-const props=new Set([177,178,249,264,295,296,297,298,307,340,415,542,545,546,555,557,569,574,576,587,594,595,600,604,616,623,627,628,
+const props=new Set([729,300,388,675,682,749,823,824,944,
+  201,203,336,338,507,522,681,701,715,756,800,804,819,873,923,984,997,998,1023,
+  177,178,249,264,295,296,297,298,307,340,415,542,545,546,555,557,569,574,576,587,594,595,600,604,616,623,627,628,
   638,640,641,642,644,645,646,648,649,650,653,654,658,666,677,717,726,728,747,752,754,759,760,761,769,770,771,772,785,797,798,799,801,
   802,803,810,839,842,851,863,887,914,915,916,937,955,981,668,991,994,995,624]);
-const flat=new Set([178,249,264,295,296,297,298,415,545,546,555,557,576,594,595,600,604,623,627,640,641,642,644,646,654,675,
+const flat=new Set([285,329,738,159,300,388,507,662,691,692,693,701,756,823,877,923,984,998,
+  178,249,264,295,296,297,298,415,545,546,555,557,576,594,595,600,604,623,627,640,641,642,644,646,654,675,
   668,717,726,747,759,761,771,772,797,851,937,955,994,624]);
 const size=192;
 let shared,failed=false;
 
 export function modeled(item) {
+  item=modelItem(item);
   if(failed||item.shape===842&&(item.frame&31)>7)return false;
-  return props.has(item.shape)||swaddled(item)||cradle(item)||smallVial(item)||stoneChips(item)||honorFlag(item)||bettingMarker(item)||
-    handLantern(item)||brassCandelabra(item)||gearModel(item.shape)||armourModel(item)||item.shape===377||
+  if(item.body)return !blankBody(item);
+  return props.has(item.shape)||clothModel(item)||curioModel(item)||furnitureModel(item)||isBedroll(item)||
+    swaddled(item)||cradle(item)||stoneChips(item)||honorFlag(item)||bettingMarker(item)||
+    gearModel(item.shape)||armourModel(item)||item.shape===377||
     item.shape===838&&!(item.frame&31)||
     item.shape===999&&item.frame===4||
-    item.shape===827&&item.frame>=0&&item.frame<4||
-    item.shape===203&&item.frame===10||item.shape===675&&
-    ([2,3,4,5,6,13].includes(item.frame)||/abacus/i.test(item.name))||wispWhistle(item);
+    item.shape===827&&item.frame>=0&&item.frame<4;
 }
 
 // Apply the same initial viewing angle in both places. The turntable
 // rotates about the centre of the item, never its original floor pivot.
 export function modelPose(group,item) {
+  item=modelItem(item);
+  if(item.body)return group.rotation.set(1.09,-.18,.29,'ZXY');
+  if(furnitureModel(item))return furniturePose(group,item);
   const top=(flat.has(item.shape)&&!alagnerNotebook(item))||wispWhistle(item)||item.shape===842&&[2,3,5,6].includes(item.frame&31)
     ||item.shape===863&&[1,3,4,5,6,7,8,9,10,11].includes(item.frame&31)
     ||item.shape===377&&[5,6,7,12,13,15,17,18,19,22,23,30].includes(item.frame&31);
@@ -53,7 +67,13 @@ export function modelPose(group,item) {
   const signet=item.shape>=296&&item.shape<=298;
   const pitch=signet?1.02:angled?.81:top?1.13:item.shape===842?.56:raised?.64:.35;
   group.rotation.set(pitch,top?-.18:-.45,0,'YXZ');
-  if(isEtherGem(item))group.rotation.set(1.09,-.24,.07,'YXZ');
+  if(isBedroll(item))group.rotation.set(item.shape===583?.45:1.09,-.52,.34,'ZXY');
+  else if(item.shape===822&&(item.frame&31)!==2)group.rotation.set(1.21,-.16,.24,'ZXY');
+  else if(item.shape===675&&[1,2,3,8,9,10,15,17,18,19,20].includes(item.frame&31))group.rotation.set(.37,-.36,0,'YXZ');
+  else if(item.shape===767)group.rotation.set(.82,-.25,0);
+  else if(item.shape===877||item.shape===159)group.rotation.set(1.27,-.12,.09,'YXZ');
+  else if(item.shape===662)group.rotation.set(1.26,-.1,.61,'ZXY');
+  else if(isEtherGem(item))group.rotation.set(1.09,-.24,.07,'YXZ');
   else if(shipPlans(item))group.rotation.set(1.29,-.1,.15,'ZXY');
   else if(foldedNote(item))group.rotation.set(1.24,-.09,.21,'ZXY');
   else if(item.shape===839)group.rotation.set(.235,-.27,0,'XYZ');
@@ -137,12 +157,21 @@ function studio() {
   const camera=new THREE.OrthographicCamera(-1,1,1,-1,.01,12);
   const detailed=new Map();
   function build(item,inspect){
+    item=modelItem(item);
     const group=new THREE.Group(),b=construction();
     b.origin(0,0,0);
-    if(item.shape===937)gargoyleJewelry(b,item.frame);
+    // Body containers are posed meshes in the world, independent of the
+    // architecture batches. Preserve the same species and pose in the pack.
+    if(item.body)group.add(bodyArt.fallenBody({...item,z:0},0,0));
+    else if(item.shape===937)gargoyleJewelry(b,item.frame);
     else if(item.shape===675&&(item.frame===6||item.frame===13))sealedPaper(b,inspect);
-    else if(item.shape===675&&[2,3,4,5].includes(item.frame))writingTool(b,item);
-    else furnish(b,item,(item.name||'').toLowerCase(),1,.5,1,null);
+    else {
+      // Use the native footprint but keep the pack independent of any world anchor.
+      const {w=1,d=1,h=1}=item;
+      // Leave a custom shape's decoded icon intact if the world only has
+      // an approximate collision volume for it.
+      if(furnish(b,item,(item.name||'').toLowerCase(),Math.max(w,d),h*.5,Math.min(w,d),null)===false)return null;
+    }
     for(const batch of b.finish()) {
       const f=batch.finish;
       if(f==='shadow'||f==='aura'||f==='mineralWash')continue;
@@ -176,7 +205,10 @@ function studio() {
     return group;
   }
   function dispose(group){
-    for(const mesh of group.children)mesh.geometry.dispose();
+    for(const mesh of group.children){
+      if(mesh.userData.dispose)mesh.userData.dispose();
+      else mesh.geometry.dispose();
+    }
   }
   function render(group,pixels,zoom,x=0,y=0) {
     renderer.shadowMap.enabled=pixels>size;
@@ -208,11 +240,13 @@ function studio() {
     if(!group)return null;
     const initial=group.quaternion.clone();
     group.quaternion.identity();
-    const center=new THREE.Box3().setFromObject(group,true).getCenter(new THREE.Vector3());
+    const bounds=new THREE.Box3().setFromObject(group,true);
+    const center=bounds.getCenter(new THREE.Vector3());
     const p=new THREE.Vector3();
-    let radius=.01;
+    let radius=item.body?bounds.getSize(p).length()*.5:.01;
     for(const mesh of group.children) {
       mesh.position.sub(center);
+      if(item.body)continue;
       const positions=mesh.geometry.attributes.position;
       for(let i=0;i<positions.count;i++)radius=Math.max(radius,p.fromBufferAttribute(positions,i).distanceTo(center));
     }
@@ -278,7 +312,8 @@ export function thumbnail(item) {
   try {
     // Spell panel and pack use the same reagent meshes even when a stack
     // is split or a spell consumes one of the ingredients.
-    const key=alagnerNotebook(item)?'alagner-notebook':wispWhistle(item)?'wisp-whistle':rowenaRing(item)?'rowena-ring':
+    const key=item.body?[item.shape,item.frame,item.liveShape,item.liveNpc,item.fallenActor,item.id].join('/'):
+      alagnerNotebook(item)?'alagner-notebook':wispWhistle(item)?'wisp-whistle':rowenaRing(item)?'rowena-ring':
       item.shape===842||item.shape===761?[item.shape,item.frame&31].join('/'):
       [item.shape,item.frame,item.name,item.quantity,item.quality].join('/');
     let image=thumbnails.get(key);

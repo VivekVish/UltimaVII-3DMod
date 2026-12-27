@@ -704,6 +704,11 @@ export function portable(b,o,placed=false) {
     case 587: boots(b); break
     case 801: backpack(b); break
     case 595: torch(b); break
+    case 701:
+      torch(b)
+      b.fire('flame',0xff8628,.271,.117,-.166,1.33,1.19,1.33,0,0,.55)
+      b.ball('flame',0xffdf71,.271,.153,-.166,.102,.136,.102)
+      break
     case 627: lockpicks(b,count); break
     case 642:
       if(alagnerNotebook(o))notebook(b)
@@ -741,7 +746,7 @@ export function portable(b,o,placed=false) {
       break
     }
     case 675:
-      if(!/abacus/i.test(o.name))return false
+      if((o.frame&31)!==11&&!/abacus/i.test(o.name))return false
       abacus(b)
       break
     case 955: {

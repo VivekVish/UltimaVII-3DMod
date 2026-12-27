@@ -1,7 +1,7 @@
 // Study furnishings and instruments. All the small pieces belong to their
 // original object, so reading, moving and switching keep the same anchors.
 import {BufferGeometry,CatmullRomCurve3,Float32BufferAttribute,LatheGeometry,Sphere,TubeGeometry,Vector2,Vector3} from './lib/three.module.min.js'
-import {alagnerNotebook,smallVial} from './relics.js'
+import {alagnerNotebook} from './relics.js'
 import {glassVial} from './portable-vial.js'
 import {truthLever} from './fire-isle.js'
 import {mountainSwitch} from './arch-shutters.js'
@@ -437,7 +437,7 @@ export function sageProp(b,o) {
     case 252: b.origin(o.x,o.z*.5,o.y,half); longcaseClock(b,f); break
     case 695: longcaseClock(b,f); break
     case 749:
-      if(!smallVial(o))return retort(b,o,f)
+      if(f!==30)return retort(b,o,f)
       glassVial(b)
       break
     case 787: lever(b,o,f); break

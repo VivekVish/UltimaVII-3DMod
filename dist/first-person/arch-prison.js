@@ -192,8 +192,10 @@ function pallet(b){
 
 // The cloak is a loose native item. All of its folds and its clasp go
 // away with it when picked up.
-function cloak(b){
+export function cloak(b,frame=2){
   b.shade(0,0,0,2.341,2.209)
+  const dye=[0x6d7981,0x326447,0x875039][frame]
+  const trim=[0x38434d,0x143a2a,0x6e3729][frame]
   const folds=(t,v)=>{
     const q=2*v-1,flare=.31+.373*t
     const x=(t-.5)*1.69+.053*Math.sin(q*5+t*6)
@@ -205,9 +207,13 @@ function cloak(b){
     const y=.014+deep*(1-q**6)*(1-t**8)*(1-(1-t)**14)
     return [x,y,z]
   }
-  for(const [left,right,tint] of [[0,.916,0x875039],[.916,.951,0xb88650],[.951,1,0x6e3729]]){
+  for(const [left,right,tint] of [[0,.916,dye],[.916,.951,0xc69954],[.951,1,trim]]){
     fold(b,tint,left?2:b.near?32:12,b.near?32:14,(u,v)=>folds(left+u*(right-left),v))
   }
+  if(b.near)fold(b,trim,32,32,(u,v)=>{
+    const [x,y,z]=folds(u,1-v)
+    return [x,.014+.014*(y-.014),z]
+  })
   const [x,y,z]=folds(.22,.5)
   b.tower('forged',iron,x,y,z,.143,.044,.143)
   b.ring('brass',0xc5914e,x,y+.02,z,.124,.124,.126,0,half)

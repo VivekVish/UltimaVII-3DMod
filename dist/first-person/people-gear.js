@@ -15,8 +15,9 @@ import {materials} from './arch-materials.js';
 
 const shields=new Set([543,545,572,578,609,663]);
 const arcs=new Set([597,598,606,647]);
-const spare=new Set([555,557,562,591,594,600,604,608,618,623,635,637,771]);
-const painted=s=>spare.has(s)||gearModel(s)&&!quiverAmmo(s);
+// These have separate floor models. Loose shot and stingers have no hand grip.
+const spare=new Set([555,557,594,595,600,604,623,624,701,771,782,994]);
+const painted=s=>spare.has(s)||gearModel(s)&&!quiverAmmo(s)&&s!==703&&s!==947&&s!==948;
 
 // Exult reports combat gear only when drawn, and any armour in the
 // secondary hand can contribute defence. A carried helmet is not a

@@ -65,9 +65,9 @@ function writingDesk(b){
   }
 }
 
-// The extinguished lamp on the desk is 997/8. Its small wick should
-// stay dark. Let another frame or a moved item use the normal renderer.
-function oilLamp(b){
+// The spent desk lamp is 997/8. Portable lamps share its metalwork
+// and add a flame at the tip of the spout only for the lit shape.
+export function oilLamp(b){
   b.shade(0,0,0,.845,.534)
   b.cylinder('brass',bronze,0,.031,0,.303,.058,.303)
   b.ball('brass',gold,0,.119,0,.407,.191,.387)
