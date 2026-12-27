@@ -943,9 +943,9 @@ export function createPerson(obj) {
   if(obj.shape===511)return createGazer(makeRig(),obj);
   if(isGargoyle(obj))return createGargoyle(makeRig(),obj);
   if(obj.shape===532||obj.shape===753&&(obj.npc===261||obj.remains))return createGuardian(makeRig(),obj);
-  // Static bodies are baked by architecture.js from a single vertex-colored
-  // mesh. Keep that path independent of the live actors' textured outfits.
-  if (obj.npc>=0 || (obj.frame&15)!==13) {
+  // Only the generic single-mesh remains need a vertex-coloured fallback.
+  // A complete resting model uses the same tailor as a standing actor.
+  if (!obj.remains) {
     const outfit=outfitFor(obj);
     const model=outfit && makeHuman(outfit,obj.npc,obj.frame,obj);
     if (model) return model;

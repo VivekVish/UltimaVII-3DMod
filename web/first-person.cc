@@ -59,6 +59,19 @@ extern bool u7_fp_is_sailor(const Game_object*);
 extern bool u7_fp_file_tick(Game_window*, bool);
 bool u7_fp_manual_combat(Actor*);
 
+// A Dead_body keeps its NPC number in the save, even inside a backpack.
+// Keep these appearance fields separate from the container's own identity.
+std::string u7_fp_body_appearance(const Game_object* body) {
+    const int npc = body->get_live_npc_num();
+    if (npc > 0) {
+        if (const auto* source = Game_window::get_instance()->get_npc(npc)) {
+            return ",\"liveNpc\":" + std::to_string(npc)
+                + ",\"liveShape\":" + std::to_string(source->get_shapenum());
+        }
+    }
+    return {};
+}
+
 namespace {
 constexpr int radius = 52;
 bool ready = false;
@@ -819,6 +832,7 @@ void append_object(Game_object* obj, int x, int y, bool aboard, bool bulk = fals
     field("building", building);
     field("roof", building && obj->get_lift() >= 5);
     field("body", info.is_body_shape());
+    if (info.is_body_shape()) state += u7_fp_body_appearance(obj);
     if (obj->get_shapenum() == 414 && ((frame & 31) == 4 || (frame & 31) == 5))
         field("hasHeart", obj->count_objects(203, c_any_qual, 10) > 0);
     field("facing", obj->get_dir_facing());

@@ -71,13 +71,29 @@ export function createPlacement(scene,item,check) {
   // as the real object. Only the preview's private materials change tint.
   const model={...item,w,d,h:item.h??1,x:cx,y:cz,z:0};
   const stock=materials(),{batches,figures}=planArchitecture([model],model);
+  const originals=new Map(),finishes=[];
+  function tint(source) {
+    const material=source.clone();
+    // Three does not clone the fitted clothing and portrait shaders.
+    material.onBeforeCompile=source.onBeforeCompile;
+    material.customProgramCacheKey=source.customProgramCacheKey;
+    material.transparent=true;
+    material.opacity=.63;
+    if(material.uniforms?.opacity)material.uniforms.opacity.value=.63;
+    finishes.push(material);
+    return material;
+  }
   function addGhost(ghost) {
-    ghost.material=ghost.material.clone();
-    ghost.material.transparent=true;
-    ghost.material.opacity=.63;
-    if(ghost.material.uniforms?.opacity)ghost.material.uniforms.opacity.value=.63;
-    ghost.castShadow=ghost.receiveShadow=false;
-    ghost.renderOrder=3;
+    ghost.traverse(mesh=>{
+      if(!mesh.isMesh)return;
+      const {material}=mesh;
+      // The figure's disposer needs its own materials back. Ordinary
+      // scenery meshes only borrow their original shared finish.
+      if(ghost.userData.dispose)originals.set(mesh,material);
+      mesh.material=Array.isArray(material)?material.map(tint):tint(material);
+      mesh.castShadow=mesh.receiveShadow=false;
+      mesh.renderOrder=3;
+    });
     root.add(ghost);
   }
   function addBatches(parts) {
@@ -119,7 +135,7 @@ export function createPlacement(scene,item,check) {
       legal=result===1;
       mark.geometry.setDrawRange(0,legal?mark.userData.validCount:Infinity);
       mark.material.color.setHex(legal?0x75ffcf:0xff7459);
-      for(const {material} of root.children)if(material.emissive) {
+      for(const material of finishes)if(material.emissive) {
         material.emissive.copy(mark.material.color).multiplyScalar(legal?.17:.38);
       }
     }
@@ -173,10 +189,13 @@ export function createPlacement(scene,item,check) {
     },
     dispose() {
       scene.remove(root);
-      for(const mesh of root.children) {
-        mesh.geometry.dispose();
-        mesh.material.dispose();
+      for(const [mesh,material] of originals)mesh.material=material;
+      mark.material.dispose();
+      for(const child of root.children) {
+        if(child.userData.dispose)child.userData.dispose();
+        else child.geometry.dispose();
       }
+      for(const material of finishes)material.dispose();
     }
   };
 }

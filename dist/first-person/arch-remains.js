@@ -37,6 +37,17 @@ const creatures={
   }
 }
 export const animalRemains=o=>creatures[o.shape]?.[o.frame&31]
+// The original human body sheets also cover unnumbered actors and bodies
+// placed by scripts. Shared frames can tell us the cut of the clothing,
+// but only the saved NPC can distinguish two people wearing it.
+const humans={
+  400:[,721,989,445,446,318,448,449,450,319,452,455,454,451,456,457,
+    458,459,460,461,462,463,464,720,467,468,469,265,304,864,471,472],
+  414:{13:466,16:482,17:485,18:465,19:487,20:488,21:489,22:490,23:617,27:229,28:228},
+  762:{22:154,23:247,25:401},
+  892:{1:882,2:881,5:884,7:806,8:946,10:394,11:447,19:506}
+}
+export const humanRemains=o=>humans[o.shape]?.[o.frame&31]
 // The engine can leave the new body on an empty frame during the fall.
 export const blankBody=o=>o.body&&(o.shape===400||creatures[o.shape])&&
   ((o.frame&31)===0||o.shape===762&&(o.frame&31)===3)

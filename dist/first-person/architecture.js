@@ -144,7 +144,7 @@ function unicornStatue(o){
   return figure
 }
 
-function assemble({batches,figures,lights,daylight,stains,chimneys,mills,signs,crops},objects,state) {
+function assemble({batches,figures,lights,daylight,stains,chimneys,mills,signs,crops},objects,state,previous) {
   const group = new THREE.Group()
   group.name = 'Exult buildings and furnishings'
   group.userData.lights=lights.map(([x,y,z,power])=>{
@@ -210,20 +210,30 @@ function assemble({batches,figures,lights,daylight,stains,chimneys,mills,signs,c
   addBlackGate(group,objects)
   if(crops?.length)addCrops(group,crops)
   addLetters(group,signs)
-  for (const args of figures) group.add(body(...args))
+  for (const args of figures) {
+    // Rebuilding a street shouldn't refit every portrait and costume.
+    // Keep unchanged rigs in the visible layer until installation, so a
+    // discarded worker result can never take a body out of the scene.
+    const [o,x,z,variant]=args
+    const key=[o.id,o.shape,o.frame,o.liveNpc,o.liveShape,x,o.z,z,variant].join('/')
+    const existing=previous?.userData.resting?.get(key)
+    const figure=existing??body(...args)
+    if(!existing)group.add(figure)
+    if(figure.userData.dispose)(group.userData.resting??=new Map()).set(key,figure)
+  }
   const victims=figures.map(([o])=>o).filter(stablePlacement)
   if (stains.length || victims.length) group.add(stableStains(stains,victims))
   return group
 }
 
-export function buildArchitecture(objects,state) {
-  return assemble(planArchitecture(objects,state),objects,state)
+export function buildArchitecture(objects,state,previous) {
+  return assemble(planArchitecture(objects,state),objects,state,previous)
 }
 
 // Keep the existing buildings on screen until their replacement is ready.
 // Teleports and the initial view are immediate. A late reply from an old
 // location must never replace the scene after a load or map transition.
-export function streamArchitecture(install) {
+export function streamArchitecture(install,current) {
   let worker, revision=0, queued
   if (typeof Worker!=='undefined') {
     worker=new Worker(new URL('./arch-worker.js',import.meta.url),{type:'module'})
@@ -231,20 +241,20 @@ export function streamArchitecture(install) {
       if (data.revision!==revision) return
       const {objects,center}=queued
       queued=null
-      install(assemble(data,objects,center))
+      install(assemble(data,objects,center,current?.()))
     }
     worker.onerror=event=>{
       console.warn('Building scenery on the main thread',event.message)
       worker.terminate()
       worker=null
-      if (queued) install(buildArchitecture(queued.objects,queued.center))
+      if (queued) install(buildArchitecture(queued.objects,queued.center,current?.()))
       queued=null
     }
   }
   return (objects,state,immediate)=>{
     revision++
     queued=null
-    if (immediate || !worker) return install(buildArchitecture(objects,state))
+    if (immediate || !worker) return install(buildArchitecture(objects,state,immediate?null:current?.()))
     queued={objects,center:{x:state.x,y:state.y,hour:state.hour,minute:state.minute},revision}
     worker.postMessage(queued)
   }

@@ -132,11 +132,15 @@ function roadGuide(scene) {
 function discard(scene,group) {
   if(!group)return;
   scene.remove(group);
-  group.traverse(o=>{
+  function release(o){
+    // Complete figures own their skeleton, fitted clothing and portrait.
+    if(o.userData.dispose)return o.userData.dispose();
     if(o.isSkinnedMesh)o.skeleton.dispose();
     if(o.isInstancedMesh)o.dispose();
     else o.geometry?.dispose();
-  });
+    for(const child of o.children)release(child);
+  }
+  release(group);
 }
 function targetBox(o,objects,display) {
   const loot=dragonLoot(o);
@@ -458,8 +462,11 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     };
   }
   const replaceBuildings=streamArchitecture(layer(group=>{
+    if(group.userData.resting)for(const figure of group.userData.resting.values()){
+      if(figure.parent!==group)group.add(figure);
+    }
     discard(scene,architecture);architecture=group;scene.add(group);
-  }));
+  }),()=>architecture);
   const replaceGround=layer(group=>{
     discard(scene,ground);ground=group;scene.add(group);
   },false);

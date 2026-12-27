@@ -19,6 +19,7 @@
 #include <vector>
 
 extern unsigned u7_fp_object_handle(Game_object*);
+extern std::string u7_fp_body_appearance(const Game_object*);
 extern int u7_fp_gear_slot(Game_object*);
 extern std::vector<int> u7_fp_swap_slots(Actor*, Game_object*);
 extern Game_object* u7_fp_loot();
@@ -150,6 +151,7 @@ void contents(std::ostringstream& out, Container_game_object* owner, Actor* wear
             << ",\"light\":" << info.is_light_source()
             << ",\"movable\":" << (item->is_dragable() && !item->as_actor()
                 && !item->as_egg() && owner->find_readied(item) != ucont ? "true" : "false");
+        if (info.is_body_shape()) out << u7_fp_body_appearance(item);
         if (const auto* weapon = info.get_weapon_info(); weapon && weapon->get_damage() > 0) {
             out << ",\"damage\":" << weapon->get_damage()
                 << ",\"damageType\":" << weapon->get_damage_type();

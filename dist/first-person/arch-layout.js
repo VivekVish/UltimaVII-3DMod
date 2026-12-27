@@ -6,7 +6,7 @@ import { furnish, coreSconce } from './arch-props.js'
 import {bakingHearth} from './arch-bakery.js'
 import {turnedDown} from './arch-bed.js'
 import {treatmentRoom} from './arch-clinic.js'
-import {animalRemains,animalMarks,animalStain,harpiePlinth,shrineHarpieRest,dragonRemains,dragonPatches,creatureYaw,blankBody} from './arch-remains.js'
+import {animalRemains,humanRemains,animalMarks,animalStain,harpiePlinth,shrineHarpieRest,dragonRemains,dragonPatches,creatureYaw,blankBody} from './arch-remains.js'
 import {destardRemains} from './relics.js'
 import { stablePlacement, stableMark } from './stable-layout.js'
 import { hangingSign, gatehouse, gable, ivy, stall, meetingHall } from './arch-details.js'
@@ -714,7 +714,12 @@ export function planArchitecture(objects, state) {
       }
       figures.push([o,cx,cz])
       const [species,span=2.35]=animalRemains(o)??[]
-      if(dragonRemains(o)){
+      const person=o.liveShape??humanRemains(o)
+      if([471,472,489,864,965].includes(person)){
+        const size=person===864?.85:person===489?1.84:1.68
+        b.origin(cx,o.z*.5,cz,creatureYaw(o))
+        b.shade(0,0,0,size*.56,size)
+      }else if(dragonRemains(o)){
         b.origin(cx,o.z*.5,cz,0)
         for(const {x,z,w,d} of dragonPatches(o))b.shade(x,0,z,w*1.13,d*1.13)
       }else if(species===492){
