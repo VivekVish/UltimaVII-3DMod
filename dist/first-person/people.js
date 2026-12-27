@@ -7,6 +7,7 @@ import {makeHuman} from './people-humans.js';
 import {outfitFor} from './people-wardrobe.js';
 import {gait,balanceLeap} from './people-gait.js';
 import {isProne} from './people-stance.js';
+import {poseHuman,settleHuman,humanFalls} from './people-fallen.js';
 import {createAlligator} from './people-alligator.js';
 import {createSlime} from './people-slime.js';
 import {createHeadless} from './people-headless.js';
@@ -508,7 +509,7 @@ function human(rig, obj) {
   head.scale.setScalar(c.child ? 1.17 : c.mayor ? .96 : 1);
   return {
     scale: [size*width, size, size*(portly?1.18:smith?1.08:c.gharl?.87:1)],
-    padding: winged ? 1.3 : .6, sculpt,
+    padding: winged ? 1.3 : .6, sculpt, human:true,
     get eyeHeight() {
       return (root.rotation.x ? .38 : root.position.y + .711 + .175*head.scale.y) * size;
     },
@@ -551,6 +552,11 @@ function human(rig, obj) {
         if(g.hop)balanceLeap(g,k,shoulder,elbow);
       }
       perform?.(time,walking,speaking,framed,context,f,limbs);
+      if(obj.fallVariant!=null){
+        const sides=limbs.map(({k,shoulder,elbow,hip,knee,foot})=>
+          ({k,upper:shoulder,fore:elbow,thigh:hip,shin:knee,foot}));
+        poseHuman({root,trunk,head,sides,robe:c.skirt,winged},obj.fallVariant);
+      }
     }
   };
 }
@@ -948,7 +954,7 @@ export function createPerson(obj) {
   if (!obj.remains) {
     const outfit=outfitFor(obj);
     const model=outfit && makeHuman(outfit,obj.npc,obj.frame,obj);
-    if (model) return model;
+    if (model) return humanFalls(model,obj,createPerson);
   }
   const rig = makeRig();
   const pose = makePose(rig,obj);
@@ -970,5 +976,6 @@ export function createPerson(obj) {
     actor.geometry.dispose();
   };
   group.userData.animate(0, false, false);
-  return group;
+  if(pose.human&&obj.fallVariant!=null)settleHuman(actor);
+  return pose.human?humanFalls(group,obj,createPerson):group;
 }

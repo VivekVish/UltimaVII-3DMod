@@ -12,7 +12,8 @@ import {erethianFace,erethianCap} from './people-erethian.js';
 import {chucklesFace,motleyDye,jesterCap} from './people-chuckles.js';
 import {britishFace,royalCrown,royalCollar} from './people-british.js';
 import {motion} from './people-motion.js';
-import {smithRig} from './people-smith.js';
+import {poseHuman,settleHuman,droppedSpear} from './people-fallen.js';
+import {smithRig,fallenSmith} from './people-smith.js';
 import {smithNeck,zornFace,smithLayers} from './people-zorn.js';
 import {denFace,denOutfit,denGesture,danagBand,danagDye} from './people-den.js';
 import {watchHeadwear} from './people-watch.js';
@@ -506,7 +507,7 @@ function symmetric(body) {
     const row=[];
     for(let j=0;j<3;j++){
       const a=indices[i+j],b=indices[i+(j+1)%3],x=p.getX(a),y=p.getX(b);
-      if(x<=0)row.push(vertex(a));
+      if(body==='guard'?x>=0:x<=0)row.push(vertex(a));
       if(x*y<0)row.push(vertex(a,b));
     }
     for(let j=2;j<row.length;j++){
@@ -560,14 +561,19 @@ const quiverOffset=(x,y)=>abs(x+.38*y-.124);
 // the unmodified pattern before adding individual mantles and accessories.
 // The pattern count depends on the finite outfits, never on NPC identity.
 const bodyPatterns=new Map();
-function fitBody(type, body, neck, floor, swap, freeHands, hook, companion, oneArm) {
+function fitBody(type, body, neck, floor, swap, freeHands, hook, companion, oneArm, fallen) {
   const cut=oneArm?'one-arm':type==='bard'||type==='king'||type==='peasant'?type:'';
-  const key=[body,cut,!!swap,freeHands,!!hook,companion].join('/');
+  const key=[body,cut,!!swap,freeHands,!!hook,companion,fallen].join('/');
   if(bodyPatterns.has(key))return bodyPatterns.get(key);
-  const both=swap&&!oneArm&&['woman','farmer','innkeeper'].includes(body);
+  const both=!oneArm&&(swap&&['woman','farmer','innkeeper'].includes(body)||
+    fallen&&['guard','farmer','innkeeper'].includes(body));
   const source=both?symmetric(body):figures.get(body).geometry;
   const g=fittedGeometry(source,(x,y,z) => {
     if (y<floor-.002) return false; // Trim display plinths.
+    if(fallen){
+      // Leave the clasped gauntlets, removing the blade and pommel.
+      if(body==='warrior'&&z>.25&&(y<.158||y>.34))return false;
+    }
     if (hook&&x<-.343&&y<.029)return false; // Right hand ends inside the leather cuff.
     // Keep the publican's tankard on the left and end the other sleeve
     // at the shoulder. The folded linen cap closes the cut.
@@ -719,10 +725,11 @@ function dress({geometry,seat},seatDip,depthScale){
 
 // Bind vertices in model space. Blend at the shoulders, knees and elbows.
 // A skirt follows the hips with a much smaller step than a trouser leg.
-function skeleton(geometry, garment, body, swap, companion,hinge,hook) {
+function skeleton(geometry, garment, body, swap, companion,hinge,hook,fallen) {
   const {hips,neck,arm,shoulder,floor,robe,hem,cuff} = garment;
   const knee=(floor+.104+hips)/2, elbow=(shoulder+.01)/2;
-  const hand=body==='archer'?-.15:body==='innkeeper'||body==='farmer'?-.32:-.245;
+  const hand=fallen&&body==='woman'?-.126:fallen&&body!=='innkeeper'?-.195:
+    body==='archer'?-.15:body==='innkeeper'||body==='farmer'?-.32:-.245;
   const bones=[];
   function joint(parent, x, y, z) {
     const bone=new T.Bone();
@@ -766,6 +773,16 @@ function skeleton(geometry, garment, body, swap, companion,hinge,hook) {
     let edge=cuff?cuff+(arm-cuff-.054)*smooth(-.1,.39,y):Infinity;
     // Keep the belt on the torso when a hand crosses the body.
     if(companion)edge=Math.max(edge,shortSleeve?.346-.39*Math.max(0,y):.205-.025*smooth(.14,.34,y));
+    // A long swing needs the whole cuff, including the inside of the palm.
+    // Place the seam in the air gap below the armpit, then blend through
+    // the shoulder. The original small gestures use tighter sleeve weights.
+    if(fallen&&cuff){
+      const seam=body==='guard'?.221:body==='farmer'?.316:body==='monk'?.237:
+        body==='archer'?.204:body==='innkeeper'?.35:.284;
+      edge=seam+(arm-.091-seam)*smooth(.03,shoulder,y);
+      if(body==='guard')edge+=.043*smooth(.02,-.128,y);
+      if(body==='monk')edge+=.057*smooth(.02,-.142,y);
+    }
     let a,b,t;
     // The archer outfit includes a diagonal quiver in the same primitive
     // as the tunic. Its upper half straddles the neck weight boundary.
@@ -773,14 +790,15 @@ function skeleton(geometry, garment, body, swap, companion,hinge,hook) {
     // so a glance cannot fan the triangles apart.
     if (body==='archer'&&y>neck-.056&&z<-.11&&quiverOffset(x,y)<.061) {
       a=b=trunk; t=0;
-    } else if (heldProp(body,x,y,z)) {
+    } else if (!fallen&&heldProp(body,x,y,z)) {
       a=b=fore; t=1;
-    } else if (!highMantle && y>neck-.056 && w<.19) {
+    } else if (!highMantle && y>neck-.056 && (w<.19||fallen&&!swap)) {
       a=trunk; b=head; t=smooth(neck-.056,neck+.078,y);
     } else if ((body==='king'&&(z<-.078||w>.252&&y<-.26&&y>-.878)||body==='warrior'&&z<-.228) && y<.46) {
       a=trunk; b=cape; t=smooth(.45,-.26,y);
     } else if (y>hand && y<shoulder+.1 && w>edge) {
-      const sleeve=smooth(edge,edge+(companion?.025:.049),w)*smooth(shoulder+.1,shoulder-.12,y);
+      const width=fallen?(body==='innkeeper'?.118:body==='monk'?.095:.014)+.168*smooth(.085,shoulder,y):companion?.025:.049;
+      const sleeve=smooth(edge,edge+width,w)*smooth(shoulder+.1,shoulder-.12,y);
       const bend = smooth(elbow+.113,elbow-.088,y);
       indices[4*i]=trunk.index;indices[4*i+1]=upper.index;indices[4*i+2]=fore.index;
       weights[4*i]=1-sleeve;weights[4*i+1]=sleeve*(1-bend);weights[4*i+2]=sleeve*bend;
@@ -1157,14 +1175,15 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
   const seatDip=spec.hips-spec.floor-.595/scale;
   // Tseramed keeps his original prop until he joins. Party changes
   // recreate the model, including its fitted sleeves and hand anchors.
-  const freeHands=!playerStyle&&(id===3||id===10&&obj.party)&&type==='ranger';
+  const fallen=obj.fallVariant!=null;
+  const freeHands=!playerStyle&&(fallen||id===3||id===10&&obj.party)&&type==='ranger';
   const hook=!playerStyle&&id===291&&obj.shape===506&&type==='sailor'?pirateHook():null;
   const companion=!playerStyle&&(id===1&&type==='bard'||id===2&&type==='child'||freeHands);
-  const pattern=fitBody(type,body,spec.neck,spec.floor,face,freeHands,hook,companion,style.oneArm);
+  const pattern=fitBody(type,body,spec.neck,spec.floor,face,freeHands,hook,companion,style.oneArm,fallen);
   // Pivot through the skull base so a sideways glance does not orbit
   // the opening in the mantle.
   const hinge=face&&center!=null?portraitDepth(face,style,body):undefined;
-  const {bones,root,trunk,head,cape,sides}=skeleton(pattern.geometry,spec,body,face,companion,hinge,hook);
+  const {bones,root,trunk,head,cape,sides}=skeleton(pattern.geometry,spec,body,face,companion,hinge,hook,fallen);
   const geometry=dress(pattern,seatDip,scale*bodyDepth);
   if(type==='child')fitChildTunic(geometry,style);
   if(hook){
@@ -1428,6 +1447,16 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
       flight.pose(t,walking,framed,speaking,sleep>.3||context?.actor?.hp<=0,height):height;
   };
   actor.userData.animate(0,false,false);
+  if(fallen){
+    if(body==='smith')extra.push(...fallenSmith(skin,root,trunk,sides,!!face));
+    poseHuman({root,trunk,head,cape,sides,body,robe:spec.robe,rigid:!spec.cuff,winged:!!flight},obj.fallVariant);
+    settleHuman(skin,extra,locks);
+    if(body==='guard'){
+      const spear=droppedSpear(obj.fallVariant);
+      actor.add(spear);
+      extra.push(spear);
+    }
+  }
   actor.userData.dispose=()=>{
     hook?.userData.dispose();
     if(gear)gear.dispose();

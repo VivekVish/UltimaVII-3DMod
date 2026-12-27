@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {gait} from './people-gait.js';
+import {fallenCreature} from './people-fallen-creatures.js';
 
 const {sin,cos,PI}=Math;
 const grey=0xa29e98,light=0xbcb6af,dark=0x75716f,shade=0x514c49,rift=0x2a2929;
@@ -135,6 +136,13 @@ export function createGolem(rig,obj){
   let fallen=obj.remains||obj.hp<=0?1:0,last=0;
   group.userData.eyeHeight=1.94;
   group.userData.animate=(t,walking,speech,frame,framed,context)=>{
+    const variant=(context?.actor??obj).fallVariant;
+    if(variant!=null){
+      fallenCreature(variant,root,spine,head,limbs,.285,{bulky:true});
+      head.rotation.x=[-.62,-.38,-.71][variant>>1];
+      jaw.rotation.x=.06;
+      return;
+    }
     const dt=T.MathUtils.clamp(t-last,0,.12);
     last=t;
     fallen=T.MathUtils.damp(fallen,obj.remains||(context?.actor?.hp??obj.hp)<=0?1:0,8,dt);

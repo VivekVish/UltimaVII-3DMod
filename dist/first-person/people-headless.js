@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {gait} from './people-gait.js';
 import {isProne} from './people-stance.js';
+import {fallenCreature} from './people-fallen-creatures.js';
 
 // Shape 514 has a continuous sloping back between the shoulders. Its
 // hunched silhouette and very long arms are visible even in the small
@@ -116,6 +117,12 @@ export function createHeadless(rig,obj){
   const side=id%2?1:-1;
   let collapse=isProne(obj)?1:0,previous;
   group.userData.animate=(t,walking,speech,frame,framed,context)=>{
+    const variant=(context?.actor??obj).fallVariant;
+    if(variant!=null){
+      fallenCreature(variant,root,back,null,limbs,.198);
+      back.scale.setScalar(1);
+      return;
+    }
     const dt=T.MathUtils.clamp(t-(previous??t),0,.12);
     previous=t;
     collapse=T.MathUtils.damp(collapse,isProne(context?.actor??obj)?1:0,8,dt);

@@ -1026,6 +1026,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       vessel.rotation.y=hull.offset+(vesselHeading-state.ship.dir)*PI/2;
       weather.deck.move(vessel);
     }
+    for(const {entry} of fallen.values())entry.model.userData.falling?.(reduceMotion.matches?1:dt);
     for(const entry of people.values()) {
       const {model,o,destination,pose,advance,prints,contact,anchor,seatOffset}=entry;
       const aboard=hull&&o.aboard;
@@ -1078,6 +1079,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       if(contact)contact.visible=model.visible&&(!prints||!move.surfaces);
       const headTurn=atan2(dx,dz)-model.rotation.y;
       const context={actor:o,hour:state.hour,distance:hypot(dx,dz),watch:atan2(sin(headTurn),cos(headTurn)),move,greeting:0};
+      if(model.userData.collapse&&reduceMotion.matches)context.reduceMotion=true;
       if(state.opening&&o.npc===1&&o.shape===465)context.opening=true;
       if(state.quake&&o.human&&context.distance<14)context.quake=state.quake;
       if(o.shape===337)context.objects=state.objects;
@@ -1123,7 +1125,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       // diffuse light and on GPUs where the sun shadow map is disabled.
       if(prints)for(const {patch,sole} of prints) {
         const size=Math.max(0,1-(sole.y-sole.ground)*7);
-        patch.visible=model.visible&&context.distance<13&&size>.05;
+        patch.visible=model.visible&&!isProne(o)&&context.distance<13&&size>.05;
         if(patch.visible){
           patch.position.set(sole.x,sole.ground+.026,sole.z);
           patch.scale.set(.29*size,1,.52*size);

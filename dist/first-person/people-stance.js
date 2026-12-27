@@ -1,6 +1,6 @@
 // Ground contact for large creatures. Rig coordinates are in tiles here.
 import * as T from 'three'
-import {blankBody,harpiePlinth,shrineHarpieRest} from './arch-remains.js'
+import {blankBody,harpiePlinth,shrineHarpieRest,fallVariant,articulatedRemains} from './arch-remains.js'
 
 const {sin,cos,PI,sqrt,max}=Math
 const {clamp,lerp}=T.MathUtils
@@ -8,6 +8,31 @@ const {clamp,lerp}=T.MathUtils
 // A sleep spell can put a healthy creature down. Use the same resting
 // posture as a knockout, leaving combat eligibility to the engine.
 export const isProne=actor=>actor.hp<=0||!!actor.asleep
+
+// The tailor trims the index. Ignore unused vertices and hidden equipment
+// both when fitting a saved body and when picking one that has just fallen.
+export function fallenBounds(model){
+  model.updateMatrixWorld(true)
+  const box=new T.Box3(),p=new T.Vector3()
+  const measure=mesh=>{
+    if(!mesh.isMesh)return
+    const {index,attributes:{position}}=mesh.geometry
+    const seen=index&&new Uint8Array(position.count)
+    for(let i=0;i<(index?.count??position.count);i++){
+      const j=index?index.getX(i):i
+      if(seen){
+        if(seen[j])continue
+        seen[j]=1
+      }
+      box.expandByPoint(mesh.getVertexPosition(j,p).applyMatrix4(mesh.matrixWorld))
+    }
+  }
+  // The camera can temporarily hide the entire actor on a different
+  // floor. Still measure its visible parts when the engine replaces it.
+  if(model.isMesh)measure(model)
+  for(const child of model.children)child.traverseVisible(measure)
+  return box
+}
 
 // The removal script can leave both objects in the same snapshot. Transfer
 // the settled rig once, keyed by Exult's actor and container handles. Keeping
@@ -20,10 +45,24 @@ export function keepFallenPoses(objects,people,fallen,dispose){
     let pose=fallen.get(id)
     if(!pose){
       const entry=people.get(id)
-      if(!entry?.o.downed||entry.o.aboard||entry.o.z!==o.z)continue
-      const {model}=entry
-      model.updateMatrixWorld(true)
-      const box=new T.Box3().setFromObject(model,true)
+      if(!entry||entry.o.aboard||entry.o.z!==o.z)continue
+      const {model,o:actor}=entry
+      const collapse=model.userData.collapse
+      if(!actor.downed&&!collapse)continue
+      let box
+      if(collapse){
+        box=collapse(fallVariant(o))
+        if(entry.prints)for(const {patch} of entry.prints)patch.visible=false
+        if(entry.contact)entry.contact.visible=true
+      }else{
+        if(articulatedRemains(actor.shape)||actor.shape===805){
+          model.userData.animate(0,false,0,13,false,{actor:{...actor,hp:0,fallVariant:fallVariant(o)}})
+          const floor=fallenBounds(model).min.y
+          model.position.y+=o.z*.5+.012-floor
+        }
+        model.updateMatrixWorld(true)
+        box=new T.Box3().setFromObject(model,true)
+      }
       pose={entry,body:o,box}
       people.delete(id)
       fallen.set(id,pose)

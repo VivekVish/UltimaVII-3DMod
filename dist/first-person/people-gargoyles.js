@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {gait} from './people-gait.js';
 import {motion} from './people-motion.js';
+import {fallenCreature} from './people-fallen-creatures.js';
 import {mouthOpening} from './people-speech.js';
 
 const {sin,cos,abs,sqrt,PI,exp,min,max}=Math;
@@ -1014,6 +1015,29 @@ export function createGargoyle(rig,obj){
   const phase=npc*2.56;
   let previous,emphasis=0,attentive=0;
   group.userData.animate=(time,walking,speech=0,frame=obj.frame,framed=false,context)=>{
+    const variant=(context?.actor??obj).fallVariant;
+    if(variant!=null){
+      fallenCreature(variant,hip,spine,head,arms,.224,{winged:!c.wingless});
+      // Roll past the horns, leaving the cheek against the stone.
+      head.rotation.x=c.wingless?[.17,.16,-.14][variant>>1]:variant<4?.18:.02;
+      spine.scale.y=1;
+      robe.rotation.x=train.rotation.x=0;
+      robe.position.set(0,-.009,.173);
+      robe.scale.y=train.scale.y=1;
+      jaw.rotation.x=.065;
+      for(const {lid} of eyes)lid.scale.y=.001;
+      for(const {digits,thumb,k} of arms){
+        digits.rotation.z=-k*.18;
+        thumb.rotation.x=0;
+      }
+      for(const {arm,wrist,k} of wings){
+        const folded=k===(variant%2?1:-1);
+        arm.rotation.set(.12,-.02*k,(folded?-.16:-.32)*k);
+        wrist.rotation.set(-.39,-.44*k,(folded?-.14:.11)*k);
+      }
+      group.userData.eyeHeight=.24*size;
+      return;
+    }
     const m=drive(time,walking,speech,frame,framed,context);
     const g=steps(time,walking,context?.move);
     const dt=previous==null?1:clamp(time-previous,0,.15);previous=time;

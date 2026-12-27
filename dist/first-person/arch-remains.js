@@ -48,6 +48,18 @@ const humans={
   892:{1:882,2:881,5:884,7:806,8:946,10:394,11:447,19:506}
 }
 export const humanRemains=o=>humans[o.shape]?.[o.frame&31]
+// Choose once from persistent information. Numbered people keep their pose
+// when moved. For anonymous remains use the saved tile and unreflected art,
+// as the live actor and container handles are reassigned on every restore.
+export function fallVariant(o){
+  const npc=o.liveNpc??o.npc
+  if(npc>0)return npc%6
+  const x=o.x??o.fallenActor??o.id??0,y=o.y??0
+  const shape=o.liveShape??humanRemains(o)??animalRemains(o)?.[0]??o.shape??0
+  return Math.abs(Math.floor(x)+3*Math.floor(y)+shape)%6
+}
+// These body sheets use a single baked mesh per species and pose.
+export const articulatedRemains=shape=>[226,274,354,380,382,473,475,479,480,501,513,514,528,533,784,883,1015].includes(shape)
 // The engine can leave the new body on an empty frame during the fall.
 export const blankBody=o=>o.body&&(o.shape===400||creatures[o.shape])&&
   ((o.frame&31)===0||o.shape===762&&(o.frame&31)===3)

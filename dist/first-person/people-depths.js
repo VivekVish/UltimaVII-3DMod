@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {gait} from './people-gait.js'
 import {isProne} from './people-stance.js'
+import {fallenCreature} from './people-fallen-creatures.js'
 
 const {PI,cos,sin,abs}=Math
 const sides=[-1,1],ivory=0xd8be8e,ink=0x201416,hide=0x543422,cord=0xa67947
@@ -40,6 +41,7 @@ finish.onBeforeCompile=s=>{
 // from a wide jaw and a dark crest above a sleeveless ochre hide tunic.
 function troll(r,seed) {
   const {bone,profile,oval,path}=r
+  const eyes=[]
   const dye=seed%3,flesh=[0xa46343,0x99583d,0x92543a][dye]
   const warm=[0xbc7950,0xad6b48,0xad6544][dye],dark=0x71402f
   const coat=[0x896031,0x74512d,0x805331][dye],hair=0x363030
@@ -91,10 +93,12 @@ function troll(r,seed) {
     path(dark,[[k*153,1703,133,13],[k*196,1719,96,27],[k*228,1743,56,2]],9,.52)
     oval(dark,k*81,1712,245,77,49,35,14)
     oval(ink,k*72,1713,269,43,27,22,12)
+    const start=r.count
     oval(0xefa54b,k*72,1715,279,31,19,13,12)
     oval(ink,k*69,1715,291,10,13,5)
     path(dark,[[k*29,1703,283,6],[k*72,1696,281,11],[k*115,1716,254,4]],9)
     oval(0xffe910,k*77,1722,292,4,5,3,6)
+    eyes.push([start,r.count])
     path(flesh,[[k*8,1737,266,34],[k*48,1743,269,37],[k*108,1769,238,43],[k*153,1751,183,21]],11)
     path(hair,[[k*16,1755,291,5],[k*67,1771,272,13],[k*112,1790,246,12],[k*139,1776,217,2]],8)
     oval(flesh,k*109,1668,228,54,42,44,14)
@@ -157,13 +161,14 @@ function troll(r,seed) {
     }
     limbs.push({k,hip,knee,foot,upper,elbow,hand})
   }
-  return {root,back,head,jaw,limbs}
+  return {root,back,head,jaw,limbs,eyes}
 }
 
 // Shape 528 is bare bone in the original frames. Arch each pair of
 // ribs independently so the gaps stay open when lit from behind.
 function skeleton(r,seed){
   const {bone,profile,oval,path}=r
+  const eyes=[]
   const boneWhite=[0xd4c8ad,0xc8bda3,0xd8cdb0][seed%3],joint=0xa59375,shade=0x7b6853
   function shaft(x,y,z,X,Y,Z,w) {
     path(boneWhite,[[x,y,z,w*1.53,.69],[x*.86+X*.14,y*.86+Y*.14,z*.86+Z*.14,w],
@@ -207,8 +212,10 @@ function skeleton(r,seed){
   profile(boneWhite,[[1633,54,41,107],[1684,83,56,101],[1715,103,56,73]],17)
   for(const k of sides){
     oval(0x1b1716,k*59,1750,121,51,48,31,16)
+    const start=r.count
     oval(0x813411,k*57,1744,154,11,12,4)
     oval(0xffed14,k*57,1746,158,4,6,2,7)
+    eyes.push([start,r.count])
     path(boneWhite,[[k*2,1786,146,12],[k*38,1791,148,15],[k*89,1804,121,14],
       [k*114,1783,95,13],[k*121,1733,79,8]],11)
     path(boneWhite,[[k*26,1708,147,12],[k*74,1701,138,14],[k*106,1718,118,24],
@@ -263,13 +270,13 @@ function skeleton(r,seed){
     }
     limbs.push({k,hip,knee,foot,upper,elbow,hand})
   }
-  return {root,back,head,jaw,limbs}
+  return {root,back,head,jaw,limbs,eyes}
 }
 
 export function createDepthsFoe(r,obj){
   const seed=Math.abs(obj.id??7),phase=seed*3.829
   const heavy=obj.shape===533
-  const {root,back,head,jaw,limbs}=heavy?troll(r,seed):skeleton(r,seed)
+  const {root,back,head,jaw,limbs,eyes}=heavy?troll(r,seed):skeleton(r,seed)
   const scale=(heavy?1.243:.974)+.025*cos(phase),group=new T.Group()
   const mesh=r.finish({padding:.82})
   mesh.scale.setScalar(scale)
@@ -280,6 +287,18 @@ export function createDepthsFoe(r,obj){
   let fall=isProne(obj)?1:0,last
   const side=seed%2===0?1:-1
   group.userData.animate=(t,walking,speech=0,frame,framed,ctx)=>{
+    const variant=(ctx?.actor??obj).fallVariant
+    if(variant!=null){
+      fallenCreature(variant,root,back,head,limbs,heavy?.28:.15)
+      if(heavy)head.rotation.x=(variant>>1)===1?-.23:-.56
+      jaw.rotation.x=heavy?.1:.26
+      // Extinguish the pinpricks in the sockets on the final body only.
+      const {color}=mesh.geometry.attributes
+      for(const [start,end] of eyes)for(let i=start;i<end;i++)color.setXYZ(i,.009,.006,.004)
+      color.needsUpdate=true
+      group.userData.eyeHeight=scale*(heavy?.285:.151)
+      return
+    }
     const dt=T.MathUtils.clamp(t-(last??t),0,.1)
     last=t
     fall=T.MathUtils.damp(fall,isProne(ctx?.actor??obj)?1:0,8,dt)

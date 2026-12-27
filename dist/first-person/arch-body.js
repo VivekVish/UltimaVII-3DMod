@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { materials } from './arch-materials.js'
 import {construction,batchGeometry} from './arch-geometry.js'
 import { createPerson } from './people.js'
+import {fallenBounds} from './people-stance.js'
 import { alligatorHide } from './people-alligator.js'
 import { fallenSlime } from './people-slime.js'
 import { fallenStone } from './people-guardian.js'
@@ -9,7 +10,7 @@ import { fallenDragon } from './people-dragon.js'
 import { fallenHydra } from './people-hydra.js'
 import { fallenGolem } from './people-golem.js'
 import { hide } from './people-hide.js'
-import { animalRemains, humanRemains, creatureYaw, dragonYaw } from './arch-remains.js'
+import { animalRemains, humanRemains, creatureYaw, dragonYaw, fallVariant, articulatedRemains } from './arch-remains.js'
 import {isGargoyle} from './people-gargoyles.js'
 import {workshopVictim} from './arch-workshop.js'
 import {fallenScholar} from './arch-alagner.js'
@@ -123,32 +124,14 @@ const proneHeight={
   529:.12,661:.58,706:.41,1015:1
 }
 
-// Frame 13 initializes the resting pose, including closed eyes. Keep the
-// whole figure still so the portrait, hair, clothing and props stay fitted.
-// These models belong to the scenery, never to the live actor list.
+// Frame 13 closes the eyes. Only actual remains get the additional pose,
+// so people asleep in beds still use their usual animation.
 function restingFigure(o,shape,x,z){
   const npc=o.liveNpc??-1
   const model=createPerson({npc,shape,id:npc>0?npc:o.fallenActor??shape,
-    x:o.x,y:o.y,actor:1,frame:13,hp:0})
+    x:o.x,y:o.y,actor:1,frame:13,hp:0,fallVariant:fallVariant(o)})
   model.rotation.y=creatureYaw(o)
-  model.updateMatrixWorld(true)
-  // The tailor removes faces by trimming the index. Unreferenced vertices
-  // and hidden equipment must not lift the figure above the floor.
-  const box=new THREE.Box3(),p=new THREE.Vector3()
-  model.traverseVisible(mesh=>{
-    if(!mesh.isMesh)return
-    const {index,attributes:{position}}=mesh.geometry
-    const seen=index&&new Uint8Array(position.count)
-    for(let i=0;i<(index?.count??position.count);i++){
-      const j=index?index.getX(i):i
-      if(seen){
-        if(seen[j])continue
-        seen[j]=1
-      }
-      box.expandByPoint(mesh.getVertexPosition(j,p).applyMatrix4(mesh.matrixWorld))
-    }
-  })
-  const center=box.getCenter(p)
+  const box=fallenBounds(model),center=box.getCenter(new THREE.Vector3())
   model.position.set(x-center.x,o.z*.5+.012-box.min.y,z-center.z)
   return model
 }
@@ -186,10 +169,12 @@ export function fallenBody(o, x, z, variant) {
   if(source&&(source!==animal||isGargoyle({npc:o.liveNpc,shape:source})||
       [375,382,477,478,479,784].includes(source)))return restingFigure(o,source,x,z)
   const shape=animal||319
-  if (!poses.has(shape)) {
+  const fall=!animal||articulatedRemains(shape)?fallVariant(o):undefined
+  const key=fall==null?shape:shape+'/'+fall
+  if (!poses.has(key)) {
     // Slime frames encode neighbouring colonies. Use an isolated pool.
-    const actor = createPerson(animal?{shape,id:shape,npc:-1,hp:0,remains:true,frame:shape===529?0:13}:
-      {shape,npc:-1,human:1,remains:true,frame:13})
+    const actor = createPerson({shape,id:shape,npc:-1,hp:0,remains:true,
+      frame:shape===529?0:13,fallVariant:fall})
     actor.updateMatrixWorld(true)
     const skin = actor.children[0]
     const geometry = skin.geometry.clone()
@@ -233,13 +218,13 @@ export function fallenBody(o, x, z, variant) {
     geometry.computeBoundingBox()
     geometry.translate(0,.012-geometry.boundingBox.min.y,0)
     geometry.computeBoundingSphere()
-    poses.set(shape,geometry)
+    poses.set(key,geometry)
     actor.userData.dispose()
   }
-  const finish=poses.get(shape).hasAttribute('coatPosition')?hide:
+  const finish=poses.get(key).hasAttribute('coatPosition')?hide:
     animal===492?alligatorHide:animal===529?fallenSlime:
     animal===753?fallenStone():animal===504?fallenDragon():animal===381?fallenHydra():animal===1015?fallenGolem():materials().iron
-  const subject = new THREE.Mesh(poses.get(shape).clone(),finish)
+  const subject = new THREE.Mesh(poses.get(key).clone(),finish)
   subject.castShadow = subject.receiveShadow = true
   subject.position.set(x,variant==='shrine'?0:o.z*.5,z)
   if(animal===504)subject.rotation.y=dragonYaw(o)

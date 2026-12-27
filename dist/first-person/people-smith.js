@@ -114,11 +114,9 @@ function glove(b,k){
   b.ball('iron',leather,-k*.067,.005,-.05,.066,.117,.074,-k*.67);
 }
 
-export function smithRig(skin,root,trunk,zorn=false){
-  const count=separate(skin.geometry,zorn);
-  const group=new T.Group();
-  const cloth=new T.MeshStandardMaterial({vertexColors:true,roughness:.79});
-  skin.add(group);
+const smithCloth=new T.MeshStandardMaterial({vertexColors:true,roughness:.79});
+const shoulderPoint=(v,k)=>v.set(.104+.388*k,.472,-.247);
+function workClothes(root,trunk,zorn,group,cloth=smithCloth){
   function piece(name,draw,parent=group){
     const b=construction();
     draw(b);
@@ -126,7 +124,7 @@ export function smithRig(skin,root,trunk,zorn=false){
     const mesh=new T.Mesh(g,cloth);
     mesh.castShadow=mesh.receiveShadow=true;
     mesh.name=name;
-    parent.add(mesh);
+    parent?.add(mesh);
     return mesh;
   }
   const bib=piece('Work apron',apron,root);
@@ -140,6 +138,42 @@ export function smithRig(skin,root,trunk,zorn=false){
     k,upper:piece('Rolled sleeve',b=>upperArm(b,zorn)),fore:piece('Leather cuff',b=>forearm(b,k)),
     hand:piece('Work glove',b=>glove(b,k))
   }));
+  return {bib,lining,arms,piece};
+}
+
+// A body never needs the original hammer again. Trim its own index so
+// the hidden tool cannot prop up the smith when measuring floor contact.
+export function fallenSmith(skin,root,trunk,sides,zorn){
+  const g=skin.geometry,count=separate(g,zorn);
+  g.setIndex(new T.BufferAttribute(g.index.array.subarray(0,count),1));
+  const {bib,lining,arms}=workClothes(root,trunk,zorn);
+  const pieces=[bib,lining];
+  for(const {k,upper,fore} of sides){
+    const arm=arms[k>0?1:0];
+    shoulderPoint(upper.position,k).sub(trunk.pivot);
+    fore.position.set(0,-.368,0);
+    upper.add(arm.upper);
+    fore.add(arm.fore,arm.hand);
+    arm.upper.scale.y=.368;
+    arm.fore.scale.y=.414;
+    arm.hand.position.y=-.414;
+    arm.hand.rotation.set(.12,k*1.1,0);
+    pieces.push(arm.upper,arm.fore,arm.hand);
+  }
+  // The scan stands behind its origin to leave room for the hammer.
+  // Centre the skin and fittings on the hip, knee and ankle pivots.
+  const offset=.2;
+  g.translate(0,0,offset);
+  bib.position.z+=offset;
+  for(const part of trunk.children)if(part.isMesh||part.children.length)part.position.z+=offset;
+  return pieces;
+}
+
+export function smithRig(skin,root,trunk,zorn=false){
+  const count=separate(skin.geometry,zorn);
+  const group=new T.Group(),cloth=smithCloth.clone();
+  skin.add(group);
+  const {bib,lining,arms,piece}=workClothes(root,trunk,zorn,group,cloth);
   // Keep the handheld models identical to the corresponding world objects.
   // Their painted batches can share a single draw on a moving worker.
   function prop(shape,frame,grip){
@@ -185,7 +219,7 @@ export function smithRig(skin,root,trunk,zorn=false){
   // pole keeps the bent elbow clear of the apron and prevents flips.
   function solve(arm){
     const {k,hand}=arm;
-    shoulder.set(.104+.388*k,.472,-.247).sub(trunk.pivot)
+    shoulderPoint(shoulder,k).sub(trunk.pivot)
       .applyQuaternion(trunk.quaternion).add(trunk.position).add(root.position);
     axis.subVectors(hand.position,shoulder);
     const d=Math.max(.04,axis.length());

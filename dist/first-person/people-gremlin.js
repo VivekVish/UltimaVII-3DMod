@@ -230,7 +230,8 @@ export function createGremlin(r,obj){
     phase=move?.warp ? .246 : (phase+distance/stride)%1
     pace=move?.warp?0:damp(pace,distance>.0001?1:0,19,dt)
     const actor=context?.actor??obj
-    drop=damp(drop,actor.hp<=0||actor.asleep?1:0,10,dt)
+    const variant=actor.fallVariant,side=variant%2?-1:1,style=variant>>1
+    drop=variant!=null?1:damp(drop,actor.hp<=0||actor.asleep?1:0,10,dt)
     const live=1-drop,t=time+seed
     const {wind=0,thrust=0,flinch=0}=context?.battle??{}
     const brace=wind*live,snatch=thrust*live,recoil=flinch*live
@@ -251,10 +252,17 @@ export function createGremlin(r,obj){
     tip.rotation.set(.085*breath-.19*lift-.32*snatch,.067*breath+.45*roll-.6*brace+.54*snatch,
       -.16*roll+.22*recoil+.46*drop)
     tuft.rotation.set(.19*breath+.48*lift+.65*snatch,-.32*roll+.23*breath,-.33*roll)
+    if(variant!=null){
+      hips.position.y=.25
+      hips.rotation.set([-.22,.11,-.06][style],side*[-.51,-.65,-.32][style],side*[1.51,1.39,1.53][style],'ZXY')
+      head.rotation.set(.09,side*[.52,-.48,.24][style],-.03*side)
+      tip.rotation.z=.46*side
+    }
     for(const {s,pinna} of ears){
       const twitch=max(0,sin(t*3.29+s))**17*live
       pinna.rotation.set(.236*twitch,-s*(.39*twitch+.37*brace-.18*snatch),
         s*(.09*breath-.37*brace-.31*recoil-.52*drop))
+      if(variant!=null&&s!==side)pinna.rotation.z=-.8*side
     }
     eye.set(0,.117,.161).applyQuaternion(head.quaternion).add(head.position)
       .applyQuaternion(hips.quaternion).add(hips.position)
@@ -274,6 +282,14 @@ export function createGremlin(r,obj){
       foot.position.z=lerp(foot.position.z,s*.14,drop)
       foot.position.y=.119*arc
       foot.rotation.y=lerp(.26*s,1.24+s*.36,drop)
+      if(variant!=null){
+        // The feet are independent targets for the gremlin's knee solver.
+        const near=s===side
+        arm.rotation.set(near?-.68:-.47,near?0:side*.36,side*(near?-1.92:.42),'ZXY')
+        fore.rotation.set(near?1.27:-.03,side*(near?-.11:.04),near?0:side*1.43)
+        foot.position.set(side*(near?.23:.32),0,(near?.19:-.113)+[.06,-.08,.02][style])
+        foot.rotation.y=side*(near?.77:1.83)
+      }
       sole.x=foot.position.x;sole.y=foot.position.y;sole.z=foot.position.z
       hip.copy(leg.hip).applyQuaternion(hips.quaternion).add(hips.position)
       hip.y=max(.109,hip.y)

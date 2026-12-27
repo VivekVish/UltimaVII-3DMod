@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {gait} from './people-gait.js';
+import {fallenCreature} from './people-fallen-creatures.js';
 
 // The close portraits give the four speakers different coats, face masks
 // and irises. The long, light-tipped tail follows the walking sprites.
@@ -368,6 +369,26 @@ export function createEmp(rig,obj){
   const soles=group.userData.soles=[new T.Vector3(),new T.Vector3()];
   let last,rest=0,sit=0,crouch=0,attention=0,gesture=0,point=0,nerves=0;
   group.userData.animate=(time,walking,speech,frame=obj.frame,framed=false,context)=>{
+    const variant=(context?.actor??obj).fallVariant;
+    if(variant!=null){
+      fallenCreature(variant,hip,spine,neck,limbs,.145);
+      const prone=(variant>>1)===1;
+      neck.rotation.x=prone?-.69:variant<2?.17:-.05;
+      jaw.rotation.x=.05;
+      for(const {upper,lower} of eyes){
+        upper.rotation.x=.8;
+        lower.rotation.x=-.414;
+      }
+      for(const {fingers,k} of limbs)fingers.rotation.z=-k*.18;
+      // Slip the tail out from under the hips, curling off to one side.
+      const side=variant%2?1:-1;
+      tail.forEach((joint,i)=>{
+        if(prone)joint.rotation.set(i===0?2.49:i<6?-.113:.08,side*(i<5?.14:.24),0);
+        else joint.rotation.set(i===0?1.5:0,side*(i===0?.56:.24),0);
+      });
+      group.userData.eyeHeight=.18*size;
+      return;
+    }
     const dt=last==null?1:Math.min(.12,Math.max(0,time-last));last=time;
     const t=time+phase,f=frame&15;
     const g=steps(time,walking,context?.move);
