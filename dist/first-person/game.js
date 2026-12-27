@@ -1,4 +1,5 @@
 import {createView} from './view.js';
+import {installIntro} from './intro-player.js';
 import {sceneSnapshot} from './scene-snapshot.js';
 import {questAppearances} from './people-descriptions.js';
 import {isCurtain} from './curtain.js';
@@ -1712,6 +1713,7 @@ window.addEventListener('keydown',event=>{
   if(event.ctrlKey&&!(player&&state?.combat&&canFight()&&/^Key[WASD]$/.test(code)))return;
   if(code!=='KeyE')pumping=workFocus=null;
   if(!playing) {
+    if($('introMovie').open)return;
     if(code==='F9'&&!$('loadGame').hidden&&!$('help').open&&!adventure.open){event.preventDefault();openSaves();}
     return;
   }
@@ -3256,6 +3258,7 @@ engine.onViewReady=()=>{
   $('loadGame').hidden=!saves.entries().length;
   $('newGame').textContent=engine.resume?'New adventure':'Create character';
   $('newGame').hidden=false;
+  installIntro(engine.FS);
 };
 engine.fpEnding=success=>{
   // Stop polling before Exult tears down the map and actors. Its movie
