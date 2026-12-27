@@ -1,160 +1,264 @@
 import * as T from 'three'
-import {mineral} from './ending-hall.js'
+import {mineral,mesh} from './ending-hall.js'
+import {createSurface} from './ending-surface.js'
 import {rise} from './ending-timeline.js'
 
-// The light falls away inside the Gate. A cool moving edge traces the
-// surface where the outstretched arm and fingers emerge into the hall.
+const V=T.Vector3
+const add=(p,d,s=1)=>p.clone().addScaledVector(d,s)
+const mix=(a,b,t)=>a.clone().lerp(b,t)
+const direction=(a,b)=>b.clone().sub(a).normalize()
+const dot=(a,b)=>a.dot(b)
+const cross=(a,b)=>new V().crossVectors(a,b).normalize()
+
+// Keep the forearm and upper arm near their resting lengths. The original
+// elbow keys guide which way the arm bends while the hand drives the reach.
+function elbowFor(shoulder,wrist,pole,side) {
+  const line=direction(shoulder,wrist)
+  const length=wrist.distanceTo(shoulder)
+  const hint=pole.clone().sub(shoulder)
+  const flex=1-rise(2.5,4.18,length)
+  hint.x+=side*(.57+.53*flex)
+  hint.y-=1.20
+  hint.z+=.66
+  hint.addScaledVector(line,-dot(hint,line))
+  // A small forward bias keeps the point of the elbow clear of the ribs.
+  const bend=Math.min(1.52,Math.sqrt(Math.max(.1,4.08-length*length*.25)))
+  const elbow=add(mix(shoulder,wrist,.51),hint.normalize(),bend)
+  const atGate=1-rise(-.26,.47,elbow.z)
+  elbow.x=T.MathUtils.lerp(elbow.x,T.MathUtils.clamp(elbow.x,-2.56,2.56),atGate)
+  return elbow
+}
+
+export function createBody(parent,skin) {
+  const {geometry,begin,sculpt,finish}=createSurface()
+  const surface=mesh(parent,geometry,skin)
+  surface.name='Guardian'
+  surface.frustumCulled=false
+  const right=new V(),up=new V(),front=new V(),origin=new V()
+  const local=(x,y,z)=>origin.clone().addScaledVector(right,x).addScaledVector(up,y).addScaledVector(front,z)
+  const solid=(p,w,h,d,blend)=>sculpt(p,right.clone().multiplyScalar(w),
+    up.clone().multiplyScalar(h),front.clone().multiplyScalar(d),blend)
+
+  // Stretch a muscle between its attachment points. Its broad and narrow
+  // axes follow the limb as it rolls rather than staying parallel to the hall.
+  function muscle(a,b,width,depth,overhang,k,facing=front){
+    const y=direction(a,b)
+    let x=cross(y,facing)
+    if(x.lengthSq()<.5)x=cross(y,right)
+    const z=cross(x,y)
+    sculpt(mix(a,b,.5),x.multiplyScalar(width),y.multiplyScalar(a.distanceTo(b)*.5+overhang),
+      z.multiplyScalar(depth),k)
+  }
+
+  function ribcage(breath) {
+    solid(local(0,-.15,-.18),1.61,1.21,.89+breath,.23)
+    solid(local(0,.38,-.12),1.66,.59,.76,.20)
+    muscle(local(0,-.54,-.25),local(0,-2.6,-.98),1.01,.81,.83,.39)
+    for(const side of [-1,1]){
+      // External obliques and the ridges on either side of the linea alba.
+      muscle(local(side*.71,-1.93,-.53),local(side*1.21,-.43,-.17),.33,.63,.49,.25)
+      for(let j=0;j<4;j++){
+        solid(local(side*.34,-.76-.44*j,.55-.154*j),.38,.30,.18,.115)
+      }
+    }
+  }
+
+  function throat(head) {
+    const crown=head.position.clone()
+    const back=new V(0,.105,-.85).applyQuaternion(head.quaternion).add(crown)
+    const underEar=new V(0,-.32,-.71).applyQuaternion(head.quaternion).add(crown)
+    const base=local(0,.54,-.09)
+    // The skull, nape, throat and upper back form one continuous arch.
+    solid(back,.755,.846,.55,.19)
+    muscle(base,back,.612,.58,.36,.26)
+    muscle(local(0,.61,.19),underEar,.51,.497,.34,.197)
+    muscle(local(0,.79,.547),mix(base,underEar,.77).addScaledVector(front,.50),.207,.173,.082,.117)
+    for(const side of [-1,1]){
+      const ear=add(underEar,right,side*.47)
+      const tendon=add(add(ear,front,.27),right,side*.037)
+      muscle(local(side*.176,.545,.63),tendon,.146,.148,.123,.157)
+      muscle(local(side*1.41,.57,-.24),mix(ear,local(side*.41,.52,-.28),.40),
+        .237,.36,.19,.209)
+    }
+    return back
+  }
+
+  function arm({side,pole,wrist},breath) {
+    const lift=rise(-.5,1.83,wrist.y-origin.y)
+    const reach=rise(.42,2.76,wrist.z-origin.z)
+    const joint=local(side*(1.64-.09*lift),.19+.28*lift-.128*reach,.02+.29*reach)
+    // The far shoulder can roll back into the Gate as the near arm crosses.
+    const elbow=elbowFor(joint,wrist,pole,side)
+    elbow.lerp(pole,1-rise(-1.3,-.23,origin.z))
+    const pull=rise(-.82,.11,origin.z)*rise(-.21,.3,wrist.z)
+    elbow.z+=pull*Math.max(0,.49+.13*lift-elbow.z)
+    const axis=direction(joint,elbow), lower=direction(elbow,wrist)
+    const bend=cross(axis,lower)
+    const biceps=cross(bend,axis)
+    const radial=cross(bend,lower)
+    const flex=1-rise(2.5,4.1,wrist.distanceTo(joint))
+    // Pectoral fibres taper into the front of the humerus. The collarbone
+    // and the ridge of the trapezius lift as the hand comes up.
+    muscle(local(side*.44,-.05,.69+breath),local(side*1.17,.018+.18*lift,.56+breath),
+      .542,.372,.425,.155)
+    muscle(local(side*.42,.23,.73),add(joint,front,.359),.28,.228,.22,.169)
+    muscle(local(side*.31,-.315,.728),local(side*1.09,-.259+.14*lift,.592),.214,.234,.217,.129)
+    muscle(local(side*.159,.559,.686),add(local(side*1.54,.72+.20*lift,.32),front,.19*reach),
+      .095,.101,.119,.099)
+    muscle(local(side*.23,.76,-.26),joint,.362,.50,.22,.26)
+    // Deltoid wraps over the pivot, merging into triceps and biceps.
+    muscle(add(joint,up,.14),mix(joint,elbow,.30),.688,.652,.431,.129)
+    muscle(joint,elbow,.42,.412,.26,.157,biceps)
+    muscle(add(mix(joint,elbow,.25),biceps,.19),add(mix(joint,elbow,.68),biceps,.21),
+      .362,.335+.117*flex,.24,.092,biceps)
+    muscle(add(mix(joint,elbow,.19),biceps,-.23),add(mix(joint,elbow,.67),biceps,-.22),
+      .381,.325,.26,.118,biceps)
+    // The forearm is fuller near the elbow. A pair of long extensors
+    // continue to the wrist, with no cuff or ball joint at either end.
+    solid(elbow,.349,.355,.35,.171)
+    muscle(elbow,wrist,.245,.24,.118,.155,radial)
+    muscle(mix(elbow,wrist,.055),mix(elbow,wrist,.52),.421,.388,.24,.138,radial)
+    muscle(add(mix(elbow,wrist,.12),radial,.234),add(mix(elbow,wrist,.72),radial,.131),
+      .209,.194,.17,.083,radial)
+    muscle(mix(elbow,wrist,.55),wrist,.233,.211,.147,.080,radial)
+    return {joint,elbow,wrist}
+  }
+
+  return (torso,head,hands,breath)=>{
+    origin.copy(torso.position)
+    torso.matrixWorld.extractBasis(right,up,front)
+    begin()
+    ribcage(breath)
+    const skull=throat(head)
+    const limbs=hands.map(hand=>arm(hand,breath))
+    finish()
+    skin.uniforms.skull.value.copy(skull)
+    skin.uniforms.jaw.value.set(0,-.76,-.17).applyQuaternion(head.quaternion).add(head.position)
+    skin.uniforms.exposure.value=rise(-.32,.32,head.position.z)
+    skin.uniforms.torso.value.copy(torso.matrixWorld).invert()
+    limbs.forEach(({joint,elbow,wrist},i)=>{
+      const bones=skin.uniforms.bones.value
+      bones[i*3].copy(joint)
+      bones[i*3+1].copy(elbow)
+      bones[i*3+2].copy(wrist)
+    })
+    return limbs
+  }
+}
+
+// Shade the entire surface in a common coordinate system. Anchor pores
+// to the sternum, upper arm, forearm and palm instead of projecting a
+// separate texture across every muscle.
 export function createSkin() {
   return new T.ShaderMaterial({
-    uniforms:{grain:{value:mineral(3303)},time:{value:0}},
+    uniforms:{grain:{value:mineral(3303)},time:{value:0},torso:{value:new T.Matrix4()},
+      skull:{value:new V()},jaw:{value:new V()},exposure:{value:0},bones:{value:Array.from({length:6},()=>new V())}},
     vertexShader:`
-      varying vec3 world,N;
-      varying vec2 st;
-      void main() {
-        st=uv;
+      uniform mat4 torso;
+      uniform vec3 bones[6],skull,jaw;
+      uniform float exposure;
+      varying vec3 world,N,stone,upper,lower;
+      varying vec2 weights;
+      varying float shadow,reveal;
+      // Ease the wrist normal towards the plane of the same cross-section
+      // on both the arm and the palm, even at maximum wrist flexion.
+      void wrist(vec3 elbow,vec3 tip){
+        vec3 axis=normalize(tip-elbow);
+        vec3 q=world-tip;
+        vec3 radial=q-dot(q,axis)*axis;
+        float w=(1.-smoothstep(.18,.34,length(q)))*smoothstep(.06,.16,length(radial));
+        N=normalize(mix(N,radial/max(.0001,length(radial)),w*.94));
+      }
+      vec3 anchored(vec3 p,vec3 a,vec3 b,vec3 c) {
+        vec3 axis=normalize(b-a);
+        vec3 tangent=normalize(cross(axis,c));
+        return vec3(dot(tangent,p-a),dot(axis,p-a),dot(cross(tangent,axis),p-a));
+      }
+      void main(){
         world=(modelMatrix*vec4(position,1.)).xyz;
         N=normalize((vec4(normalMatrix*normal,0.)*viewMatrix).xyz);
+        stone=(torso*vec4(world,1.)).xyz;
+        vec3 head=skull-world;
+        vec3 light=normalize(vec3(-.45,1.,.42));
+        vec3 d=head-max(0.,dot(head,light))*light;
+        shadow=1.-.58*exp(-1.44*dot(d,d))*smoothstep(.12,.92,head.y);
+        weights=vec2(0.);
+        upper=lower=vec3(0.);
+        vec3 chin=jaw-world;
+        vec3 projected=chin-max(0.,dot(chin,light))*light;
+        shadow*=1.-.62*exp(-2.92*dot(projected,projected))*smoothstep(-.31,.35,chin.y);
+        reveal=1.;
+        wrist(bones[1],bones[2]);
+        wrist(bones[4],bones[5]);
+        #ifdef HAND
+          stone=position*1.36;
+        #else
+          for(int i=0;i<6;i+=3) {
+            vec3 a=bones[i],b=bones[i+1],c=bones[i+2];
+            vec3 bend=normalize(cross(b-a,c-b));
+            float u=clamp(dot(world-a,b-a)/dot(b-a,b-a),0.,1.);
+            float v=clamp(dot(world-b,c-b)/dot(c-b,c-b),0.,1.);
+            float r=length(world-mix(a,b,u)),s=length(world-mix(b,c,v));
+            float f=smoothstep(-.45,.45,v+u-1.);
+            float influence=(1.-smoothstep(.57,.91,min(r,s)))*smoothstep(-.08,.57,u+v);
+            if(influence>weights.x){
+              upper=anchored(world,a,b,bend);
+              lower=anchored(world,b,c,bend);
+              weights=vec2(influence,f);
+            }
+          }
+          reveal=mix(exposure,1.,weights.x);
+        #endif
         gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
       }`,
     fragmentShader:`
       uniform sampler2D grain;
       uniform float time;
-      varying vec3 world,N;
-      varying vec2 st;
+      varying vec3 world,N,stone,upper,lower;
+      varying vec2 weights;
+      varying float shadow,reveal;
       float sat(float x){return clamp(x,0.,1.);}
+      float rock(vec3 p){
+        return .48*texture2D(grain,p.xy+.23*p.z).r
+          +.31*texture2D(grain,p.yz-.48*p.x).r+.21*texture2D(grain,p.zx+.38*p.y).r;
+      }
+      // Cross-fade the grain itself across joints. Interpolating the
+      // coordinates would stretch the pores into rings as the elbow bends.
+      vec3 pores(vec3 p){
+        float r=rock(p*.64);
+        float fleck=rock(p*1.92);
+        float crack=exp(-112.*abs(rock(p*.18+r*.026)-.568));
+        return vec3(r,fleck,crack);
+      }
       void main() {
         vec3 V=normalize(cameraPosition-world);
         vec3 nv=normalize(N);
-        vec2 uv=st*vec2(2.,1.);
-        float r=texture2D(grain,uv).r;
-        float fleck=texture2D(grain,uv*3.1).r;
-        float vein=exp(-48.*abs(r-.49));
-        float detail=.015*r+.005*fleck-.0027*vein;
+        vec3 layers=mix(pores(stone),mix(pores(upper),pores(lower),weights.y),weights.x);
+        float r=layers.x, fleck=layers.y, crack=layers.z;
+        float detail=.022*r+.006*fleck-.004*crack;
         vec3 p=world+nv*detail;
-        vec3 normal=normalize(cross(dFdx(p),dFdy(p)));
-        vec3 n=normalize(nv+.45*(normal-nv));
-        vec3 key=normalize(vec3(-.68+.14*sin(time*.61),.84,.32));
-        float sun=sat(dot(n,key)*.86+.14);
-        float shine=pow(sat(dot(n,normalize(V+key))),24.);
+        vec3 rough=normalize(cross(dFdx(p),dFdy(p)));
+        vec3 n=normalize(nv+.53*(rough-nv));
+        vec3 key=normalize(vec3(-.68+.14*sin(time*.61),.84,.45));
+        float sun=sat(dot(n,key)*.81+.19);
+        float shine=pow(sat(dot(n,normalize(V+key))),22.);
         float edge=pow(1.-sat(dot(n,V)),3.);
         float moon=sat(dot(n,normalize(vec3(.86,.70,-.5))));
         float flame=pow(sat(dot(n,normalize(vec3(.93,.42,.26)))),4.);
-        float stone=.24+.95*r+.16*(fleck-.55)-.19*vein;
-        vec3 c=vec3(.74,.051,.022)*(.12+sun*.86)*stone;
-        c+=vec3(.74,.16,.061)*(.33*shine+.18*flame)*stone;
-        c+=vec3(.22,.25,.68)*(.73*pow(moon,2.2)+.37*edge)*stone;
+        float pigment=clamp(.82+1.41*(r-.68)+.58*(fleck-.65)-.35*crack,.17,1.16);
+        vec3 c=vec3(.81,.042,.018)*(.14+sun*.83)*pigment;
+        c+=vec3(.74,.21,.115)*(.43*shine+.19*flame)*pigment;
+        c*=shadow;
+        float rim=pow(sat(dot(n,normalize(vec3(-.92,.26,-.47)))),1.85);
+        c+=vec3(.22,.29,.89)*(.86*pow(moon,1.8)+.48*edge)*pigment;
+        c+=vec3(.21,.48,.92)*rim*pigment;
+        c+=vec3(.82,.044,.01)*crack*pow(sat(r-.15),5.);
         float border=world.z-.117+.15*(r-.68);
         float exposed=smoothstep(-.07,.57,border);
-        c=mix(vec3(.019,.017,.054),c,exposed);
+        c=mix(vec3(.019,.017,.054),c,exposed*(.10+.90*reveal));
         c+=vec3(.086,.121,.39)*exp(-14.*abs(border))*(.39+fleck);
+        if(world.z<.117)discard;
         gl_FragColor=vec4(c,1.);
       }`
   })
-}
-
-// A grid with a circular cross section. Vertices are shared across the
-// elbow and shoulder, so moving the wrist doesn't split the silhouette.
-function rings(n,m) {
-  const geometry=new T.BufferGeometry()
-  const uv=[],indices=[]
-  for(let y=0;y<=m;y++)for(let x=0;x<=n;x++){
-    uv.push(x/n,y/m)
-    const a=y*(n+1)+x, b=a+n+1
-    if(y<m&&x<n)indices.push(a,a+1,b,b,a+1,b+1)
-  }
-  geometry.setIndex(indices)
-  geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
-  geometry.setAttribute('position',new T.BufferAttribute(new Float32Array((n+1)*(m+1)*3),3))
-  return geometry
-}
-
-const bell=x=>Math.exp(-x*x)
-export function trunkGeometry() {
-  // Height, rib cage width, depth and curvature of the spine.
-  const profile=[
-    [-3.47,.04,.05,-.94],[-3.12,.75,.72,-.83],[-2.13,1.01,.79,-.64],
-    [-1.44,1.04,.83,-.42],[-1.01,1.21,.89,-.29],[-.57,1.44,.96,-.19],
-    [-.18,1.59,.95,-.15],[.29,1.84,.89,-.12],[.6,1.79,.73,-.15],
-    [.81,1.37,.56,-.15],[.97,.79,.48,-.15],[1.01,.5,.42,-.15],[1.04,.02,.02,-.15]
-  ]
-  const curve=new T.CatmullRomCurve3(profile.map(([y,x,z])=>new T.Vector3(x,y,z)))
-  const n=192,m=164,g=rings(n,m),p=g.attributes.position
-  for(let j=0;j<=m;j++){
-    const u=j/m,k=u*(profile.length-1),i=Math.min(Math.floor(k),profile.length-2)
-    const {x:w,y,z:d}=curve.getPoint(u)
-    const spine=T.MathUtils.lerp(profile[i][3],profile[i+1][3],k-i)
-    for(let a=0;a<=n;a++){
-      const angle=(a/n-.5)*2*Math.PI,front=Math.cos(angle)
-      const x=w*Math.sin(angle), r=Math.abs(x)
-      const chest=y-.13*r+.12
-      const mass=Math.exp(-(((r-.75)/.87)**4)-((chest/.58)**4))
-      const channel=bell(r/.086)
-      const pec=mass*(.32-.15*channel)-.074*bell((chest+.56)/.07)*bell((r-.71)/.78)
-      const collar=.094*bell((y-.58-.14*r)/.10)*bell((r-.72)/.59)
-      let abs=0
-      for(let b=0;b<4;b++)abs+=.14*bell((r-.38)/.36)*bell((y+.8+b*.44-.08*r)/.24)
-      const ribs=.053*bell((r-.94)/.26)*bell((y+.95)/.62)*Math.cos(y*16-10*r)
-      const z=spine+d*front+(pec+abs+collar+ribs)*rise(.02,.68,front)
-      p.setXYZ(j*(n+1)+a,x,y,z)
-    }
-  }
-  g.computeVertexNormals()
-  return g
-}
-
-// Broaden the neck into the shoulders and pull two tendons down from
-// under the jaw to the collarbones.
-export function neckGeometry(){
-  const n=72,m=48,g=rings(n,m),p=g.attributes.position
-  for(let j=0;j<=m;j++){
-    const y=j/m
-    const k=1+.89*bell(y/.26)+.11*bell((y-.9)/.3)
-    for(let i=0;i<=n;i++){
-      const a=(i/n-.5)*Math.PI*2
-      const tendon=bell((Math.abs(a)-.12-y*1.36)/.16)
-      const z=(.91+.36*bell(y/.26)+.085*tendon)*Math.cos(a)
-      p.setXYZ(j*(n+1)+i,k*Math.sin(a),2*y-1,z)
-    }
-  }
-  g.computeVertexNormals()
-  return g
-}
-
-export function armGeometry(){
-  const n=44,m=80,g=rings(n,m),p=g.attributes.position
-  p.setUsage(T.DynamicDrawUsage)
-  const axis=new T.Vector3(),across=new T.Vector3(),out=new T.Vector3()
-  const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3()
-  function update(shoulder,elbow,wrist){
-    const upper=a.subVectors(elbow,shoulder).normalize()
-    const lower=b.subVectors(wrist,elbow).normalize()
-    out.crossVectors(upper,lower)
-    if(out.lengthSq()<.00001)out.set(1,0,0)
-    out.normalize()
-    for(let j=0;j<=m;j++){
-      const u=j/m
-      const blend=rise(.38,.62,u)
-      axis.lerpVectors(upper,lower,blend).normalize()
-      across.crossVectors(axis,out).normalize()
-      // Round the inside of the bend over a short quadratic arc.
-      const bend=Math.min(1,Math.max(0,(u-.38)/.24))
-      c.copy(elbow).lerp(shoulder,Math.max(1-2*u,0))
-      if(u>.5)c.lerpVectors(elbow,wrist,2*u-1)
-      if(u>.38&&u<.62)c.copy(elbow).multiplyScalar(1-.24*((1-bend)**2+bend*bend))
-        .addScaledVector(shoulder,.24*(1-bend)**2).addScaledVector(wrist,.24*bend*bend)
-      const radius=.34+.196*bell((u-.14)/.136)+.16*bell((u-.29)/.12)
-        +.127*bell((u-.645)/.133)-.116*rise(.67,.97,u)
-      for(let i=0;i<=n;i++){
-        const theta=i/n*2*Math.PI
-        const r=radius*(.52+.48*rise(0,.13,u))+.077*bell((u-.27)/.18)*Math.cos(3*theta+u*3)
-          +.039*bell((u-.73)/.22)*Math.cos(5*theta-u*5)
-        const x=Math.sin(theta)*r,z=Math.cos(theta)*r
-        p.setXYZ(j*(n+1)+i,c.x+across.x*x+out.x*z,c.y+across.y*x+out.y*z,c.z+across.z*x+out.z*z)
-      }
-    }
-    p.needsUpdate=true
-    g.computeVertexNormals()
-    g.computeBoundingSphere()
-  }
-  return {geometry:g,update}
 }

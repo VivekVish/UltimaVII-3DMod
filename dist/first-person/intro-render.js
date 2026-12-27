@@ -105,7 +105,8 @@ void main() {
 
 const geometry = `
 #ifdef GATE
-uniform mat4 modelViewMatrix, projectionMatrix;
+uniform mat4 modelViewMatrix, projectionMatrix, modelMatrix;
+out float clearance;
 #endif
 out vec3 world;
 out vec3 local;
@@ -178,7 +179,9 @@ void main(){
   pos.x+=1.5*sin(t*.67);
   world=pos;
   #ifdef GATE
-  gl_Position=projectionMatrix*modelViewMatrix*vec4(pos*vec3(1.065,-1.,1.)/80.,1.);
+  vec4 vertex=vec4(pos*vec3(1.065,-1.,1.)/80.,1.);
+  clearance=(modelMatrix*vertex).z-.117;
+  gl_Position=projectionMatrix*modelViewMatrix*vertex;
   #else
   gl_Position=vec4(vec2(pos.x*1.065/1.77778,-pos.y)*zoom/94.,-pos.z/150.,1.);
   #endif
@@ -189,6 +192,9 @@ in vec3 world;
 in vec3 local;
 in vec2 surface;
 in float baked;
+#ifdef GATE
+in float clearance;
+#endif
 out vec4 color;
 
 // Broken mineral grain, with fine, branching fissures along cell edges.
@@ -335,6 +341,12 @@ void main(){
   float ghost=.21*emerge*(1.-face)*(.64+.36*mist(uv*.08+vec2(t*.23,0.)));
   float alpha=max(ghost,smoothstep(.20,.58,reveal)*smoothstep(0.,.62,emerge));
   c*=.86+.14*face;
+  #ifdef GATE
+  // The same light falls across the brow and the body as the Guardian
+  // pushes through the plane of the Gate.
+  c=mix(vec3(.019,.017,.054),c,smoothstep(.0,.46,clearance));
+  c+=vec3(.086,.121,.39)*exp(-14.*abs(clearance));
+  #endif
   color=vec4(c,alpha);
 }`
 

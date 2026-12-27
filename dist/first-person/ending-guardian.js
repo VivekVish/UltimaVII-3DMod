@@ -1,7 +1,8 @@
 import * as T from 'three'
 import {guardianShaders,guardianIndices,guardianGrain} from './intro-render.js'
 import {mesh} from './ending-hall.js'
-import {createSkin,trunkGeometry,neckGeometry,armGeometry} from './ending-anatomy.js'
+import {createSkin,createBody} from './ending-anatomy.js'
+import {createHand} from './ending-hand.js'
 import {rise,clamp,windowed} from './ending-timeline.js'
 
 // The opening's displaced face, now projected in the same space as the
@@ -65,11 +66,12 @@ const headPath=[
   [177,156,62,1.58,-.09],[181,153,64,1.32,-.19],[186,144,62,.58,-.5],[190,141,63,-1.5,-.71]
 ]
 const chestPath=[
-  [29,157,118,-2,0],[40,157,118,.11,-.08],[49,157,118,.16,-.14],
-  [59,158,118,-2,0],[85,162,112,-2,0],[95,158,109,.32,-.07],
+  [26,157,118,-2,0],[34,157,118,-.19,-.04],[40,157,118,.16,-.08],
+  [49,157,118,.18,-.14],[54,158,118,-.13,-.08],
+  [60,158,118,-2,0],[83,162,112,-2,0],[91,158,109,-.08,-.07],[96,158,109,.32,-.07],
   [110,152,106,.48,-.06],[120,145,97,.11,.05],[127,141,94,-2,.08],
-  [149,174,95,-2,.25],[157,163,98,.41,.27],[177,161,98,.73,.23],
-  [182,158,99,.43,.14],[190,167,94,-2,.48]
+  [145,174,95,-2,.25],[151,168,97,-.22,.20],[157,163,98,.56,.27],[177,161,98,.73,.23],
+  [182,158,99,.43,.14],[187,159,98,.08,.12],[192,167,94,-2,.36]
 ]
 // Palm x,y,z, wrist roll and amount of finger curl, then elbow x,y,z.
 const nearPath=[
@@ -80,40 +82,24 @@ const nearPath=[
   [104,142,158,2.66,4.02,.32,128,121,1.44],[108,187,155,2.75,4.33,.36,144,122,2.51],
   [111,208,146,2.65,4.72,.55,148,122,2.78],[116,210,128,2.26,4.93,.85,142,117,2.5],
   [121,196,112,1.3,4.88,.95,136,108,1.78],[127,175,95,-.91,4.94,.72,146,96,-1.42],
-  [145,132,85,-1,.4,.68,138,89,-2],[154,124,79,.68,1.48,.33,128,102,-.59],
-  [165,112,69,.72,1.38,.55,123,101,-.34],[177,111,69,.82,1.41,.53,119,99,-.28],
-  [183,118,76,1.14,.66,.32,130,98,.45],[190,133,71,.63,-1.21,.09,130,91,-.66],
+  [145,132,85,-1,.4,.68,138,89,-2],[154,124,79,.68,.94,.33,128,102,-.59],
+  [165,112,69,1.21,.62,.45,123,101,-.34],[177,111,69,1.24,.77,.51,119,99,-.28],
+  [183,118,76,1.14,.50,.32,130,98,.45],[190,133,71,.63,-1.21,.09,130,91,-.66],
   [198,143,63,-1,-1.15,.73,132,89,-1.9]
 ]
 const farPath=[
-  [26,188,92,-1,.25,.09,185,120,-2],[36,189,104,.45,.13,.01,192,123,-1.28],
-  [53,189,104,.48,.1,.03,193,124,-.91],[62,189,106,-.82,.12,.43,187,120,-2],
-  [78,181,70,-.93,-.73,.48,184,89,-2],[91,198,60,.54,-1.23,.37,189,87,-.51],
-  [121,200,60,.59,-1.32,.49,195,83,-.41],[133,198,65,.54,-1.61,.38,198,87,-.8],
-  [150,194,111,.61,-1.93,.3,193,105,-1],[160,197,130,.86,-2.02,.4,200,108,.52],
-  [180,198,131,.83,-2.19,.56,199,109,.58],[187,185,79,1.15,.73,.14,190,100,.52],
+  [26,188,92,-1,.25,.09,185,120,-2],[36,197,96,1.17,.13,.01,194,123,-.46],
+  [53,198,97,1.23,.18,.03,195,124,-.36],[62,189,106,-.82,.12,.43,187,120,-2],
+  [78,181,70,-.93,-.73,.48,184,89,-2],[91,198,60,.84,-.73,.37,189,87,-.51],
+  [121,200,60,.91,-.79,.49,195,83,-.41],[133,198,65,.74,-1.08,.38,198,87,-.8],
+  [150,194,111,.61,-2.27,.3,193,105,-1],[160,197,130,.86,-2.75,.4,200,108,.52],
+  [180,198,131,.83,-2.77,.56,199,109,.58],[184,195,105,1.41,-1.52,.34,191,118,.82],[187,185,79,1.15,.73,.14,190,100,.52],
   [193,184,55,.58,1.25,.18,191,93,-1.2],[199,182,53,-.98,1.1,.68,189,91,-2]
 ]
 const at=(x,y,z)=>new T.Vector3((x-159.5)*.063,(165-y)*.064,z)
-const up=new T.Vector3(0,1,0)
-function span(object,a,b,radius) {
-  const bone=b.clone().sub(a)
-  object.position.lerpVectors(a,b,.5)
-  object.scale.set(radius,bone.length()*.5,radius*.96)
-  object.quaternion.setFromUnitVectors(up,bone.normalize())
-}
 
-function arm(parent,skin,claw,side,orb) {
-  const limb=armGeometry()
-  mesh(parent,limb.geometry,skin)
-  // The palm can rotate almost perpendicular to the forearm when it
-  // catches the floor. Keep the joint closed through that whole bend.
-  const carpus=mesh(parent,orb,skin)
-  carpus.scale.setScalar(.219)
-  const palm=new T.Group()
-  parent.add(palm)
-  mesh(palm,orb,skin).scale.set(.49,.53,.185)
-  mesh(palm,orb,skin,-side*.24,-.09,.10).scale.set(.23,.34,.11)
+function handPose(parent,skin,claw,side){
+  const draw=createHand(parent,skin,claw,side)
   const shadow=mesh(parent,new T.PlaneGeometry(2.9,1.9),new T.ShaderMaterial({
     transparent:true,depthWrite:false,uniforms:{density:{value:0}},
     vertexShader:`varying vec2 st;
@@ -123,58 +109,35 @@ function arm(parent,skin,claw,side,orb) {
   }))
   shadow.rotation.x=-Math.PI/2
   shadow.renderOrder=1
-  const fingers=[]
-  for(let i=0;i<5;i++){
-    const thumb=i===0
-    const root=new T.Group()
-    root.position.set(side*(thumb?-.35:(i-2.5)*.235),thumb?-.08:.33-.035*Math.abs(i-2),.04)
-    palm.add(root)
-    const joints=[]
-    let parentJoint=root
-    for(let j=0;j<3;j++){
-      const finger=new T.Group()
-      parentJoint.add(finger)
-      const len=[.87,1,1.1,.99,.81][i]*[.42,.29,.22][j]
-      const r=(.119-j*.017)*(thumb?1.18:1)
-      mesh(finger,orb,skin,0,len*.48,0).scale.set(r,len*.69,r*.92)
-      mesh(finger,orb,skin).scale.setScalar(r*.97)
-      if(j===2){
-        const nail=mesh(finger,orb,claw,0,len*.78,-.055)
-        nail.scale.set(r*.78,.126,.046)
-      }
-      parentJoint=new T.Group()
-      parentJoint.position.y=len
-      finger.add(parentJoint)
-      joints.push(finger)
-    }
-    fingers.push({root,joints,thumb,tip:parentJoint})
-  }
-  return (f,shoulder,depth)=>{
+  return f=>{
     const [x,y,z,roll,curl,ex,ey,ez]=path(side<0?nearPath:farPath,f)
-    palm.position.copy(at(x,y,z))
-    palm.rotation.set(-.11,-side*(.35+curl*.83),roll,'ZXY')
-    fingers.forEach(({root,joints,thumb},i)=>{
-      root.rotation.z=side*(thumb?1.12:(2.38-i)*(.27-.15*curl))
-      root.rotation.y=thumb?-side*.78:0
-      joints.forEach((j,k)=>j.rotation.x=(thumb?.24:.05)+curl*(k===0?.75:1.15))
-    })
-    // Keep the curled fingertips just above the engraved stone when
-    // the open hand sweeps across the entire width of the dais.
-    shadow.visible=palm.position.y<2.2
+    const position=at(x,y,z),pole=at(ex,ey,ez)
+    const angles=new T.Euler(-.11,-side*(.35+curl*.83),roll,'ZXY')
+    const turn=new T.Quaternion().setFromEuler(angles)
+    // Only the low sweep needs an extra pose to measure the fingertips.
+    shadow.visible=position.y<2.2
     if(shadow.visible){
-      palm.updateMatrixWorld()
-      const floor=Math.min(...fingers.map(({tip})=>tip.matrixWorld.elements[13]))
-      palm.position.y+=Math.max(0,.115-floor)
-      shadow.position.set(palm.position.x,.018,palm.position.z)
-      shadow.material.uniforms.density.value=.90*(1-rise(.1,1.5,floor))*(1-rise(1.45,2.2,palm.position.y))
+      const {tipY}=draw(position,turn,curl,pole,true)
+      position.y+=Math.max(0,.036-tipY)
+      shadow.position.set(position.x,.018,position.z)
+      shadow.material.uniforms.density.value=.86*(1-rise(.1,1.5,tipY))*(1-rise(1.45,2.2,position.y))
     }
-    const elbow=at(ex,ey,ez)
-    const wrist=new T.Vector3(0,-.33,0).applyQuaternion(palm.quaternion).add(palm.position)
-    // Pull the elbow through with the chest once the shoulder clears the slab.
-    shoulder.z=Math.max(shoulder.z,depth-.09)
-    elbow.z=Math.max(elbow.z,Math.min(shoulder.z+.52,z+.04))
-    carpus.position.copy(wrist)
-    limb.update(shoulder,elbow,wrist)
+    const wrist=new T.Vector3(0,-.33,0).applyQuaternion(turn).add(position)
+    function place(elbow){
+      // Pivot about the wrist, letting the palm follow the forearm
+      // before the roll would bend it sharply backwards.
+      const aim=position.clone().sub(wrist).normalize()
+      const arm=wrist.clone().sub(elbow).normalize()
+      const angle=aim.angleTo(arm)
+      if(angle>.70){
+        const limit=.70+.31*Math.tanh((angle-.70)/.31)
+        const q=new T.Quaternion().setFromUnitVectors(aim,arm)
+        turn.premultiply(new T.Quaternion().slerp(q,1-limit/angle))
+        position.set(0,.33,0).applyQuaternion(turn).add(wrist)
+      }
+      draw(position,turn,curl,elbow)
+    }
+    return {side,wrist,pole,place}
   }
 }
 
@@ -182,22 +145,13 @@ export function createGuardian(scene,art,film,voice) {
   const body=new T.Group()
   scene.add(body)
   const skin=createSkin()
+  const palm=new T.ShaderMaterial({uniforms:skin.uniforms,defines:{HAND:1},
+    vertexShader:skin.vertexShader,fragmentShader:skin.fragmentShader})
   const claw=new T.MeshStandardMaterial({color:0x3d110f,roughness:.43})
-  const orb=new T.SphereGeometry(1,32,22)
-  const torso=new T.Group()
-  body.add(torso)
-  mesh(torso,trunkGeometry(),skin)
-  const shoulders=[]
-  for(const side of [-1,1]){
-    const deltoid=mesh(torso,orb,skin,side*1.53,.20,-.07)
-    deltoid.scale.set(.61,.63,.65)
-    shoulders.push(deltoid)
-  }
-  const neck=mesh(body,neckGeometry(),skin)
-  const left=arm(body,skin,claw,-1,orb), right=arm(body,skin,claw,1,orb)
+  const torso=new T.Object3D()
+  const sculpt=createBody(body,skin)
+  const hands=[-1,1].map(side=>handPose(body,palm,claw,side))
   const {face,uniforms}=portrait(body,art)
-  // The back of the skull becomes visible when he turns to reach out.
-  const skull=mesh(body,orb,skin)
   const gaze=gazeTrack(film)
   const red=new T.PointLight(0xff3515,0,7,1.5)
   scene.add(red)
@@ -219,20 +173,19 @@ export function createGuardian(scene,art,film,voice) {
     const gazeX=hot?clamp((gx-x+4)/8)-.5:0
     const gazeY=hot?clamp((gy-y+9)/8)-.5:0
     skin.uniforms.time.value=t
-    torso.position.copy(at(cx,cy-Math.max(0,cy-y-31)*.77,cz))
-    torso.rotation.set(.18,Math.sin(yaw)*.68,lean)
+    const sweep=windowed(96,110,115,127,f)
+    const speaking=windowed(149,157,182,190,f)
+    const breath=.021*Math.sin(3.7*t)+.015*Math.cos(2.6*t)
+    torso.position.copy(at(cx+10.4*sweep,cy-Math.max(0,cy-y-31)*.82+.38*speaking,cz+.44*sweep))
+    torso.position.y+=breath
+    torso.rotation.set(.17+.12*sweep,Math.sin(yaw)*.60+.62*sweep,lean*.71+.065*sweep)
     torso.updateMatrixWorld()
-    left(f,shoulders[0].getWorldPosition(new T.Vector3()),cz)
-    right(f,shoulders[1].getWorldPosition(new T.Vector3()),cz)
     face.position.copy(at(x+gazeX*1.6,y+gazeY*1.6,z+.3))
     face.rotation.set(.12*Math.sin(f*.15)+.10*windowed(144,153,184,191,f)+.18*windowed(92,105,113,123,f),yaw,lean*.33)
     face.scale.setScalar(1.22)
-    skull.position.set(0,.11,-.79).applyQuaternion(face.quaternion).add(face.position)
-    skull.scale.set(.79,.91,.59)
-    const base=torso.position.clone().add(new T.Vector3(0,.24,-.1))
-    const nape=skull.position.clone()
-    nape.z=Math.max(nape.z,z-.09)
-    span(neck,base,nape,.61)
+    const poses=hands.map(pose=>pose(f))
+    const limbs=sculpt(torso,face,poses,breath)
+    poses.forEach((pose,i)=>pose.place(limbs[i].elbow))
     const voiceTime=t-first
     const power=.6*energy(voiceTime)+.22*energy(voiceTime-.066)+.18*energy(voiceTime+.066)
     const anger=rise(150,158,f)
