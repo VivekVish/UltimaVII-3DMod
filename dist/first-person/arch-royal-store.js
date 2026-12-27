@@ -19,12 +19,12 @@ function crown(b,x,y,z,r){
   b.block('brass',gold,x,y-r*.327,z,r*1.686,.106*r,.023)
 }
 
-// Shape 258 is a horizontal cask with a tap, not an upright barrel.
-// Face the head south at the bucket, leaving the entire tap in its
-// three by four tile solid footprint.
-let staves,hoop
-function tun(b){
-  const axis=1.297,n=26
+// The tall keg faces south towards its bucket. The lower east-facing
+// storage cask has a bung in place of the tap. Both rest on trestles.
+let staves,hoop,distantTun,distantHoop
+export function storeCask(b,o,royal=false){
+  const sealed=o.shape===434,r=sealed?.8:1,axis=sealed?1.085:1.297,n=26
+  b.origin(...b.point(0,0,0),o.w>o.d?half:0)
   const curve=z=>.895+.185*cos(z*.937)
   if(!staves){
     const profile=Array.from({length:13},(_,i)=>{
@@ -33,41 +33,52 @@ function tun(b){
     })
     staves=Array.from({length:n},(_,i)=>new LatheGeometry(profile,2,i*2*PI/n,2*PI/n-.004))
     hoop=turn([[.476,-.5],[.494,-.5],[.5,-.426],[.5,.426],[.494,.5],[.476,.5]],36)
+    distantTun=new LatheGeometry(profile.filter((_,i)=>i%3===0),16)
+    distantHoop=turn([[.5,-.5],[.5,.5]],16)
   }
   b.shade(0,0,0,3.756,5.494)
-  b.cylinder('wood',walnut,0,axis,0,1.794,3.001,1.794,0,half)
-  for(let i=0;i<n;i++)
+  b.cylinder('wood',walnut,0,axis,0,1.794*r,3.001,1.794*r,0,half)
+  if(!b.near)b.primitive(distantTun)('wood',oak,0,axis,0,r,1,r,0,half)
+  else for(let i=0;i<n;i++)
     b.primitive(staves[i])('wood',[0xa96937,0xab6a38,0xd08b43,0xc4864b,0x996036][i%5],
-      0,axis,0,1,1,1,0,half)
+      0,axis,0,r,1,r,0,half)
+  const band=b.primitive(b.near?hoop:distantHoop)
   for(const s of sides){
     // Timber trestle, sloped chocks and pinned feet.
     const z=.891*s
     b.box('wood',timber,0,.141,z,2.547,.272,.381)
     b.box('wood',walnut,1.104*s,.107,0,.327,.21,2.491)
     for(const t of sides){
-      b.box('wood',oak,.758*t,.491,z,1.074,.314,.36,t*.789)
+      b.box('wood',oak,.758*t*r,.491,z,1.074*r,.314,.36,t*.789)
       b.block('forged',iron,1.137*t,.272,z,.155,.308,.439)
       b.tower('brass',gold,1.137*t,.258,z+.231,.059,.04,.059,0,half)
     }
     for(const h of [.592,1.422]){
-      const d=2*curve(h)+.063
-      b.primitive(hoop)('forged',steel,0,axis,h*s,d,.147,d,0,half)
+      const d=2*curve(h)*r+.063
+      band('forged',steel,0,axis,h*s,d,.147,d,0,half)
       if(b.near)for(let i=0;i<12;i++){
         const a=i*PI/6
         b.ball('forged',iron,cos(a)*d/2,axis+sin(a)*d/2,h*s,.058,.058,.058)
       }
     }
-    b.cylinder('wood',walnut,0,axis,s*1.505,1.818,.044,1.818,0,half)
+    b.cylinder('wood',walnut,0,axis,s*1.505,1.818*r,.044,1.818*r,0,half)
     for(let j=-6;j<=6;j++){
       const x=j*.127
-      b.block('wood',j%3?oak:0xbf824a,x,axis,1.531*s,.123,2*sqrt(.855**2-x*x),.024)
+      b.block('wood',j%3?oak:0xbf824a,x*r,axis,1.531*s,.123*r,2*r*sqrt(.855**2-x*x),.024)
     }
-    b.primitive(hoop)('wood',timber,0,axis,1.503*s,1.883,.133,1.883,0,half)
-    b.primitive(hoop)('forged',steel,0,axis,1.557*s,1.778,.061,1.778,0,half)
+    band('wood',timber,0,axis,1.503*s,1.883*r,.133,1.883*r,0,half)
+    band('forged',steel,0,axis,1.557*s,1.778*r,.061,1.778*r,0,half)
   }
-  // A branded head and brass spigot. The original keg alone is usable.
-  b.cylinder('iron',walnut,0,axis+.169,1.544,.556,.016,.556,0,half)
-  crown(b,0,axis+.116,1.563,.224)
+  if(sealed){
+    b.tower('forged',iron,0,axis-.233,1.555,.27,.058,.27,0,half)
+    b.tower('wood',tan,0,axis-.233,1.619,.165,.128,.165,0,half)
+    b.block('wood',walnut,0,axis-.233,1.685,.119,.015,.01,.34)
+    return
+  }
+  if(royal){
+    b.cylinder('iron',walnut,0,axis+.169,1.544,.556,.016,.556,0,half)
+    crown(b,0,axis+.116,1.563,.224)
+  }
   b.cylinder('brass',brass,0,.839,1.578,.297,.076,.297,0,half)
   b.cylinder('brass',gold,0,.839,1.732,.098,.336,.098,0,half)
   b.cylinder('brass',brass,0,.842,1.868,.114,.366,.114)
@@ -317,8 +328,7 @@ export function royalStore(b,o,lights,signs,lantern){
     b.origin(x,2.5,y-1.5,-half)
   }
   if(s===258&&x===884&&y===1125&&z===5&&o.w===3&&o.d===4){
-    b.origin(883,2.5,1123.5)
-    tun(b)
+    storeCask(b,o,true)
   }else if(s===609&&f===0&&o.w===2&&o.d===2){
     b.origin(x-.5,z*.5,y-.5,-.243)
     kite(b)

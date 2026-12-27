@@ -10,8 +10,8 @@ import {animalRemains,humanRemains,animalMarks,animalStain,harpiePlinth,shrineHa
 import {destardRemains} from './relics.js'
 import { stablePlacement, stableMark } from './stable-layout.js'
 import { hangingSign, gatehouse, gable, ivy, stall, meetingHall } from './arch-details.js'
-import { roofs, roofPlans, townRoof } from './arch-roofs.js'
-import { facade, windowCasement, shopSign, shutters, rampart } from './arch-frontage.js'
+import { roofs, roofPlans, townRoof, fallenRoof, chimneySection } from './arch-roofs.js'
+import { facade, windowCasement, shopSign, shutters, rampart, crossbeam, post } from './arch-frontage.js'
 import { townProp, showcasePlacements } from './arch-town.js'
 import {curtain} from './curtain.js'
 import { ladderTiles, ladder, nest } from './arch-nest.js'
@@ -54,6 +54,7 @@ import {museumProp} from './arch-museum.js'
 import {fellowshipProp} from './arch-fellowship.js'
 import {prisonProp,prisonPaving} from './arch-prison.js'
 import {abbeyProp,abbeyRoof} from './arch-abbey.js'
+import {gardenTrellis} from './arch-abbey-vines.js'
 import {lodgeDetail,lodgeDoor} from './arch-woodcutter.js'
 import {sageHouse,sagePortal} from './arch-sage-house.js'
 import {alagnerHome} from './arch-alagner-home.js'
@@ -72,6 +73,7 @@ import {sphereProp} from './arch-sphere.js'
 import {cubeProp} from './arch-cube.js'
 import {blackGateProp} from './arch-black-gate.js'
 import {abyssProp} from './arch-abyss.js'
+import {chasmProp} from './arch-chasm.js'
 import {tetraProp} from './arch-tetrahedron.js'
 import {storedWorkshopProp,workshopVictim,workshopMark,workshopBucket,bloodPail} from './arch-workshop.js'
 
@@ -542,6 +544,7 @@ export function planArchitecture(objects, state) {
     const display=displays?.get(o)
     if (display) b.origin(display.x,display.y,display.z,display.yaw)
     else b.origin(cx,z*.5,cz,o.d>o.w ? -half : 0)
+    if(chasmProp(b,o,objects))continue
     if((s===831||s===846)&&bakingHearth(b,o,objects))continue
     if(o.liveLeaf){
       // The leaf is drawn independently. The fixed lantern, ivy and
@@ -574,6 +577,7 @@ export function planArchitecture(objects, state) {
     if (!state?.map&&denFellowship(b,o,lights)) continue
     if (!state?.map&&prisonProp(b,o,lights,daylight)) continue
     if (!state?.map&&abbeyProp(b,o,skylight,objects)) continue
+    if (gardenTrellis(b,o,objects)) continue
     if (!state?.map&&lodgeDetail(b,o,lights)) continue
     if (!state?.map&&sageHouse(b,o,lights,signs)) continue
     if (!state?.map&&alagnerHome(b,o,lights,objects)) continue
@@ -598,7 +602,7 @@ export function planArchitecture(objects, state) {
       coreSconce(b,o,lights)
       continue
     }
-    if (!trinsic(x,y) && [435,481,535,293,849,268,848].includes(s)) {
+    if (s===293 || s===849 || !trinsic(x,y) && [435,481,535,268,848].includes(s)) {
       // Wall hangings share the host's tile in the original orthographic
       // art. Bring them out of the masonry, facing into the room.
       const m = mounts.get(Math.round(cz)*4096+Math.round(cx))
@@ -628,7 +632,8 @@ export function planArchitecture(objects, state) {
     else if (s===816) nest(b,o,access)
     else if (s===756) floorScatter(b,o)
     else if (roofs.has(s)) {
-      if (z<4) b.block('shake',0x817468,0,h/2,0,w,h,d)
+      if (s===223 && z<4) fallenRoof(b,o)
+      else if (z<4) b.block('shake',0x817468,0,h/2,0,w,h,d)
     }
     else if (s===833 || s===841) glassPartition(b,w,h,f)
     else if (s===876 || s===303) ironShutter(b,w,h,f)
@@ -682,17 +687,12 @@ export function planArchitecture(objects, state) {
       for (let i=.18;i<w;i+=.37) b.box('iron',iron,i-w*.5,h*.5,0,.09,h,.09)
       for (const t of [.14,.48,.86]) b.box('iron',iron,0,h*t,0,w,.095,.12)
     } else if (s===935 || s===936) continue
-    else if (!trinsic(x,y) && [290,291,322,372].includes(s)) shutters(b,o,w,h)
-    else if (s===290 || s===291) b.box('wood',oak,0,h*.5,0,w-.95,h-.17,.45)
-    else if (s===322 || s===372) {
-      for (const t of sides) b.box('wood',oak,t*w*.44,h*.5,0,w*.18,h-.16,1.025)
-    } else if (s===420 || s===421 || s===422 || s===378 || s===538) fence(b,w,h)
+    else if (s===290 || s===291 || s===322 || s===372) shutters(b,o,w,h)
+    else if (s===420 || s===421 || s===422 || s===378 || s===538) fence(b,w,h)
     else if (isStair(o)) stairs(b,w,h)
     else if (s===889 || s===526) lightPost(b,s===526)
-    else if (s===713) {
-      b.box('wood',ash,0,h/2,0,.19,h,.19)
-      b.cone('iron',iron,0,h,0,.32,.19,.32)
-    } else if (o.sign) {
+    else if (s===713) post(b,o,h)
+    else if (o.sign) {
       if (o.sign.stable) hangingSign(b)
       shopSign(b,o.sign)
       if (o.sign.text) signs.push(o.sign)
@@ -701,10 +701,9 @@ export function planArchitecture(objects, state) {
       const stone = !trinsic(x,y) && (s===1014 || s===1016 || s===193)
       const deck = trinsic(x,y) ? b.box : b.block
       deck(stone?'masonry':'wood',stone?0xb2a797:0x946445,0,h/2-.006,0,w,h || .025,d)
-    } else if (s===276 || s===277) b.box('wood',ash,0,h*.5,0,w,h,.48)
+    } else if (s===276 || s===277) crossbeam(b,w,h)
     else if (s===439 || s===982) {
-      b.box('stone',rock,0,h,0,w,h*2,d)
-      b.box('stone',trim,0,h*2,0,w+.2,.22,d+.2)
+      chimneySection(b,o,w,h,d)
       chimneys.push(b.point(0,h*2+.11,0))
     } else if (!state?.map&&destardRemains(o)) {
       // Destard's clothed skeleton is a loaded container in U7IREG57,

@@ -100,6 +100,40 @@ function workShelf(b) {
   }
 }
 
+// The portcullis travels independently beneath this six-tile lintel.
+export function crossbeam(b,w,h) {
+  b.box('wood',oak,0,h/2,0,w,h-.048,.437)
+  for (const s of sides) {
+    b.block('wood',walnut,0,h*.35,.218*s,w-.028,.028,.017)
+    for (const x of [(w*.5-.317)*s,1.28*s]) {
+      b.box('forged',iron,x,h/2,0,.236,h,.496)
+      if (b.near) for (const t of sides) {
+        for (const y of [.134,h-.134])
+          b.tower('brass',brass,x,y,t*.251,.069,.034,.069,0,Math.PI/2)
+        b.block('forged',0x333035,x+t*.106,h/2,0,.021,h,.505)
+      }
+    }
+  }
+}
+
+// Posts can carry signs at several lifts or form a stacked flagstaff.
+// Keep collars and fastenings tight against the shaft, clear of the text.
+export function post(b,o,h) {
+  const pale=o.frame===5||o.frame===3,paint=pale?0xd5c5ab:oak
+  b.box('wood',paint,0,h/2,0,.19,h,.19)
+  if(o.frame===6)return // pennant() supplies the masthead
+  b.box('wood',pale?trim:walnut,0,.182,0,.262,.364,.262)
+  for (const y of [.088,.358,h-.114]) {
+    b.block('forged',iron,0,y,0,.278,.073,.278)
+    if(b.near)for(const s of sides){
+      b.tower('brass',brass,.14*s,y,0,.043,.024,.043,Math.PI/2)
+      b.tower('brass',brass,0,y,.14*s,.043,.024,.043,0,Math.PI/2)
+    }
+  }
+  b.block('wood',paint,0,h-.043,0,.226,.085,.226)
+  if(o.frame<2)b.cone('iron',iron,0,h+.081,0,.292,.167,.292)
+}
+
 export function shutters(b,o,w,h) {
   const open=o.shape===372 || o.shape===322
   const width=open?w*.172:(w-.89)*.5

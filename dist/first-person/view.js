@@ -84,7 +84,8 @@ const center=o=>new T.Vector3(o.x-(o.w-1)/2,o.z*.5,o.y-(o.d-1)/2);
 // Animated pieces have their own draw calls. A change of pose alone
 // should not resubmit every building and tree to the scenery builders.
 const staticFrame=o=>intactMirror(o)||workshopPart(o)||bridgePart(o)||gamePiece(o)||o.shape===990||
-  o.shape===231||o.shape===179||isMoongate(o)||timeBarrier(o)||fieldKind(o)?0:o.frame;
+  o.shape===231||o.shape===179||isMoongate(o)||timeBarrier(o)||fieldKind(o)?0:
+    o.shape===825?Math.sign(o.frame&31):o.frame; // Only the cold ring changes the static mesh.
 function sameScenery(before,after){
   if(before.length!==after.length)return false;
   for(let i=0;i<after.length;i++){
@@ -297,7 +298,7 @@ function targets(objects,fallen) {
   const result=[];
   const displays=showcasePlacements(objects);
   for(const o of objects) {
-    if(blankBody(o)||lilyPads(o))continue;
+    if(blankBody(o)||lilyPads(o)||o.shape===688&&!o.actor)continue;
     if(o.fallPose){
       result.push({o,active:true,box:fallen.get(o.fallenActor).box});
       continue;

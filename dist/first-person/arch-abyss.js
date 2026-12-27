@@ -103,10 +103,8 @@ function stoneDoor(b){
   }
 }
 
-// The three selected winches share one physical design. 0817 briefly
-// advances only the selected drum to frame one before returning to rest.
-// 0816 also drives it through frame two when the central lever engages.
-function winch(b,{frame,engaged},lights){
+// The same mechanism also works the Trinsic gate, without the signal.
+export function windlass(b,frame){
   const a=frame*Math.PI*2/3,y=.574
   b.shade(0,0,0,3.83,2.16)
   b.beam('wood',oak,0,.093,0,2.49,.174,.353)
@@ -142,6 +140,12 @@ function winch(b,{frame,engaged},lights){
   const c=cos(a),s=sin(a)
   b.beam('forged',steel,1.31,y+.166*c,.166*s,.079,.403,.088,0,a)
   b.cylinder('brass',brass,1.39,y+.342*c,.342*s,.099,.204,.099,half)
+}
+
+// 0817 briefly advances only the selected drum. 0816 also drives it
+// through frame two when the central lever engages.
+function winch(b,{frame,engaged},lights){
+  windlass(b,frame)
   // A signal mounted above the spindle stays visible from the lever
   // platforms, even with the centre plinth between the viewer and gear.
   const selected=engaged===1,lit=frame||selected,h=1.931

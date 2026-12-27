@@ -38,6 +38,40 @@ const shake = [0x9e714b,0x9c8462,0xa0785a,0x977257]
 const thatch = [0xc39b69,0xc9a270,0xbaa06d,0xc69359]
 const wood = 0x674634, trim = 0xc9b69a, iron = 0x534743
 
+// A collapsed section lies amid debris at ground level. The exposed
+// rafters, broken battens and overlapping clay pans share one lift.
+export function fallenRoof(b,o) {
+  const tile=[0xa44228,0xc3653a,0x91422a,0xa85432,0xbd502b]
+  b.shade(0,0,0,5.2,5.2)
+  for(const x of [-1.49,0,1.49]){
+    const length=x>0?3.42:3.83
+    b.box('wood',wood,x,.104,length/2-1.94,.23,.208,length)
+    if(b.near)for(const s of sides)
+      b.block('wood',0x975c34,x+s*.061,.108,length-1.94,.066,.149,.196,.063,0,.11*s)
+  }
+  // Ragged edges leave the ends of the battens visible. Each row
+  // overlaps the last, with a raised rib down one side of each pan.
+  const rows=[[-1,2],[-2,3],[-3,3],[-3,1],[-2,1],[-3,-1]]
+  for(let i=0;i<rows.length;i++){
+    const z=(i-2.5)*.6,[left,right]=rows[i],a=Math.sin(i*4.1+(o.frame&31))
+    const end=i===5?.38:1.78+.12*a
+    b.block('boards',i%2?wood:0x805134,end/2-.92,.268,z,end+1.84,.124,.392)
+    for(const x of [-1.49,0,1.49])if(x<end&&b.near)
+      b.tower('forged',iron,x,.332,z,.065,.017,.065)
+    for(let j=left;j<=right;j++){
+      const x=.5*j,tint=tile[(i*3+j+3)%tile.length]
+      b.block('plaster',tint,x,.374,z,.493,.046,.664,0,-.086)
+      b.tower('plaster',tint,x+.212,.421,z,.109,.653,.102,0,half-.086)
+    }
+  }
+  // Loose fragments of the missing corner spill down between the joists.
+  for(const [x,y,z,a] of [[1.12,.356,.25,.34],[1.28,.354,.967,-.57],[.393,.365,1.52,.213],
+    [.83,.057,1.58,-.647],[1.16,.057,1.664,.397],[1.652,.057,1.752,.816],[-1.224,.349,-1.44,-.461]]){
+    b.block('plaster',0x9f442a,x,y,z,.408,.063,.27,.084,.062,a)
+    if(b.near)b.rock('plaster',0xda8351,x+.159,y+.043,z+.054,.193,.085,.167,.104,.13,a)
+  }
+}
+
 export function roofPlans(modules) {
   const remaining = new Map()
   for (const o of modules) remaining.set(key(o.x,o.y,o.z),o)
@@ -91,6 +125,33 @@ function hip(b,w,d,rise,color,recessed=false,thatched=false) {
         .105,.1,Math.hypot(len,rise)+.11,0,Math.atan2(rise,len),Math.atan2(s*inset,t*z))
     }
   }
+}
+
+// The bakery has separate hearth piers and a broad rooftop stack.
+// Preserve the original smoke outlet at the top of each assembly.
+export function chimneySection(b,o,w,h,d) {
+  if(o.shape===439){
+    const rise=(2*h-.24)/6
+    b.block('masonry',0x615149,0,h,0,w-.087,2*h,d-.087)
+    for(let i=0;i<6;i++){
+      const width=w-(i%2?.056:.039)
+      b.box('stone',i%2?0x998370:0xb2997c,0,.121+rise*(i+.5),0,width,rise-.008,width)
+    }
+    b.box('stone',trim,0,.059,0,w,.118,d)
+    b.box('masonry',0x867460,0,2*h-.105,0,w+.036,.121,d+.036)
+    b.box('stone',trim,0,2*h+.029,0,w+.116,.162,d+.116)
+    return
+  }
+  // Corbel the shoulders inwards from the five-tile opening, then
+  // continue into the same paired clay pots as the neighbouring roofs.
+  const rise=.234
+  for(let i=0;i<6;i++){
+    const width=w-.69*i,depth=d-.19*i
+    b.box('masonry',i%2?0x997c66:0xb79273,0,(i+.5)*rise,0,width,rise,depth)
+    if(b.near)for(const s of sides)
+      b.block('stone',0xc3a386,s*(width/2-.125),(i+.5)*rise,0,.24,rise-.014,depth+.021)
+  }
+  chimney(b,0,0,h*2-.57,rise*6)
 }
 
 function chimney(b,x,z,height,base) {

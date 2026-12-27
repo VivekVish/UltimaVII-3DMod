@@ -1,6 +1,7 @@
 // The firepit, cooking ranges and their separate flues occupy different
 // native footprints. X follows the long side just as it does in arch-layout.
 import * as T from './lib/three.module.min.js'
+import {campfire} from './arch-campfire.js'
 
 const {cos,sin,sqrt,PI}=Math
 const half=PI/2,tau=2*PI,sides=[-1,1]
@@ -16,6 +17,7 @@ const front=o=>(o.shape===664?-1:1)*(o.frame&32?-1:1)
 export function hearthFire(o){
   switch(o.shape){
     case 739:return {x:0,y:.89,z:0,width:1.74,depth:1.74,height:.86,heat:heatSteps[o.frame&3]}
+    case 825:return {x:0,y:.158,z:0,width:.75,depth:.36,height:.84,heat:(o.frame&31)?1:0}
     case 831:return {x:0,y:.548,z:-.326,width:2.82,depth:.123,height:.421,heat:.62}
     case 664:case 872:return {x:0,y:.302,z:.842*front(o),width:.925,depth:.19,height:.46,heat:(o.frame&1) ? .75 : 0}
     case 442:return {x:0,y:.216,z:.162,width:.56,depth:.4,height:.58,heat:.67}
@@ -175,6 +177,7 @@ function range(b,o,fire){
 export function hearth(b,o){
   const fire=hearthFire(o)
   switch(o.shape){
+    case 825:return campfire(b,o)
     case 739:pit(b,o,fire);break
     case 712:case 986:flue(b);break
     case 664:case 872:range(b,o,fire);break

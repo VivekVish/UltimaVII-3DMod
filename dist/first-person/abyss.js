@@ -1,17 +1,39 @@
 import * as T from 'three';
 import {materials} from './arch-materials.js';
 import {tileKey as key} from './roadbed.js';
+import {chasmMarker} from './arch-chasm.js';
 
 // The same ethereal-void tile occurs under mountains and in other dungeons.
 // Only the gallery of suspended causeways has exposed masonry on its sides.
 const west=2816,east=2848,north=2560,south=2605;
 const directions=[[0,1],[1,0],[0,-1],[-1,0]];
-export function abyssPlan({map,dungeon,x,y,radius:r,terrain},tiles){
+
+// The drawbridge cavern uses two shapes along the brink. Their 4x4
+// sprites include walkable floor, and leave gaps over the dark centre.
+// Fill connected void from those markers, confined to the pictured area.
+function caveHoles(terrain,tiles,markers){
+  if(!markers.length)return [];
+  const cells=new Map(),holes=[];
+  for(const t of terrain)if(t.shape===48&&t.x>=2080&&t.x<=2127&&t.y>=1524&&t.y<=1563
+    &&tiles.get(key(t.x,t.y))==='void')cells.set(key(t.x,t.y),t);
+  function open(x,y){
+    const k=key(x,y),t=cells.get(k);
+    if(t){holes.push(t);cells.delete(k);}
+  }
+  for(const o of markers)for(let i=0;i<4;i++)for(let j=0;j<4;j++)open(o.x-i,o.y-j);
+  for(const {x,y} of holes)for(const [dx,dy] of directions)open(x+dx,y+dy);
+  return holes;
+}
+
+export function abyssPlan({map,dungeon,x,y,radius:r,terrain,objects},tiles){
   // Dungeon fog ends at 28 tiles. Allow another ground update interval
   // and enough room for the chase camera when leaving the gallery.
   const reach=Math.min(r,42);
-  if(map!==0||!dungeon||x+reach<west||y+reach<north||x-reach>east||y-reach>south)return;
-  const holes=terrain.filter(t=>t.shape===48&&t.x>=west&&t.x<=east&&t.y>=north&&t.y<=south
+  if(map!==0||!dungeon)return;
+  const cave=x+reach>=2080&&x-reach<=2127&&y+reach>=1524&&y-reach<=1563;
+  if(!cave&&(x+reach<west||y+reach<north||x-reach>east||y-reach>south))return;
+  const holes=cave?caveHoles(terrain,tiles,objects?.filter(chasmMarker)??[]):
+    terrain.filter(t=>t.shape===48&&t.x>=west&&t.x<=east&&t.y>=north&&t.y<=south
     &&tiles.get(key(t.x,t.y))==='void');
   if(!holes.length)return;
   const open=new Set(holes.map(t=>key(t.x,t.y))),edges=[];
@@ -43,7 +65,7 @@ export function abyssPlan({map,dungeon,x,y,radius:r,terrain},tiles){
   const bed=new T.BufferGeometry();
   bed.setAttribute('position',new T.Float32BufferAttribute(pos,3));
   bed.setIndex(indices);bed.computeVertexNormals();
-  return {open,holes,edges,bed};
+  return {open,holes,edges,bed,cave};
 }
 
 // A shared clock and the existing wall and rock scans. The shaft falls
@@ -171,6 +193,51 @@ function hash(x,y){
   return ((n^n>>>15)>>>0)/4294967296;
 }
 
+let shale,rind;
+function rockShaft({edges,holes,open},group,clock,compact){
+  if(!shale){
+    shale=shadowed(materials().basalt.clone(),clock,true);
+    rind=shadowed(materials().basalt.clone(),clock);
+    for(const m of [shale,rind])m.color.setRGB(1.51,1.07,.81);
+  }
+  const wall=stonework(),rim=stonework(),cuts=compact?2:4;
+  // Horizontal bands of harder rock project over the softer strata.
+  // Keep a continuous profile across tile seams, pinning only the
+  // corners to the grid. All displacement is into the opening.
+  const layers=[[0,0,1],[.024,.092,1.22],[-.067,.163,1.05],[-.18,.075,.66],
+    [-.25,.024,.38],[-.39,.112,.95],[-.78,.178,1.1],[-1.13,.086,.56],
+    [-1.26,.162,1.07],[-2.37,.227,.94],[-3.61,.171,.72],[-10,0,.37]];
+  for(const {x,z,dx,dz} of edges){
+    const a=x+.5*dx,b=z+.5*dz;
+    let previous;
+    for(let i=0;i<=cuts;i++){
+      const f=i/cuts-.5,u=a+dz*f,v=b-dx*f;
+      const sx=x+2*f*dz,sz=z-2*f*dx;
+      const turn=(i===0||i===cuts)&&(open.has(key(sx,sz))||!open.has(key(sx+dx,sz+dz)));
+      const wave=Math.sin(.74*u+.51*v)+.62*Math.cos(1.58*u-2.14*v);
+      const rough=turn?0:.61+.51*hash(u*4,v*4)+.16*wave;
+      const column=layers.map(([h,reach],j)=>{
+        const grain=hash(u*4+j*29,v*4-j*13)-.5;
+        const d=rough*reach*(1+.53*grain);
+        const y=h*(h<0&&reach?1+.18*wave:1)+d*grain*(j===1?.16:.43);
+        return [u+dx*d,y,v+dz*d,(dz*u-dx*v)*.42,y*.42];
+      });
+      if(previous)for(let j=1;j<column.length;j++){
+        const tint=layers[j][2]*(.78+.36*hash(u*4-j,v*4+j));
+        const strip=j<=4?rim:wall;
+        strip.quad(previous[j-1],previous[j],column[j],column[j-1],tint);
+      }
+      previous=column;
+    }
+  }
+  for(const {x,y:z} of holes){
+    wall.quad([x-.5,-10,z-.5,0,0],[x-.5,-10,z+.5,0,1],
+      [x+.5,-10,z+.5,1,1],[x+.5,-10,z-.5,1,0],0);
+  }
+  wall.add(group,'Drawbridge chasm',shale);
+  rim.add(group,'Fractured rock ledges',rind);
+}
+
 function sparks(holes,group,clock,compact){
   const pos=[];
   for(const {x,y:z} of holes){
@@ -219,6 +286,10 @@ function sparks(holes,group,clock,compact){
 export function buildAbyss(group,state,tiles,clock,compact){
   const plan=abyssPlan(state,tiles);
   if(!plan)return;
+  if(plan.cave){
+    rockShaft(plan,group,clock,compact);
+    return plan;
+  }
   walls??=shadowed(materials().stone.clone(),clock,true);
   if(!coping){
     coping=shadowed(materials().plaster.clone(),clock);

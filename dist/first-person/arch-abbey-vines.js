@@ -104,16 +104,23 @@ const leaf=vineLeaf()
 // posts. Fruit remains a separate portable object, including after harvest.
 function trellis(b,o,objects){
   const draw=b.primitive(leaf)
+  const frame=o.frame&31,rail=frame&1?0xe1d8c9:oak,trim=frame&1?0xb5a799:dark
   if(o.shape===713){
     b.shade(0,0,0,.942,.942)
-    b.box('wood',oak,0,1.25,0,.19,2.5,.19)
-    b.block('wood',dark,0,2.315,0,.224,.126,.224)
+    b.box('wood',rail,0,1.25,0,.19,2.5,.19)
+    b.block('wood',trim,0,2.315,0,.224,.126,.224)
+    if(frame!==2){
+      b.box('wood',rail,0,2.414,0,.32,.085,.32)
+      b.box('wood',trim,0,.164,0,.258,.328,.258)
+      b.block('wood',rail,0,.348,0,.29,.055,.29)
+    }
+    if(frame>=4)return
     if(b.near){
       const a=(o.x+o.y)*1.31
       for(let i=0;i<5;i++){
         const t=a+i*1.4
         b.block('wood',dark,.114*Math.sin(t),.25+i*.5,.114*Math.cos(t),
-          .067,.549,.064,-.354,0,t)
+          .067,i===0&&frame===3?.508:.549,.064,-.354,0,t)
         draw('plaster',i%2?0x697e37:0x546933,.156*Math.sin(t),.89+.32*i,.156*Math.cos(t),
           .398,.481,.48,.21*i,.52,t)
       }
@@ -123,11 +130,14 @@ function trellis(b,o,objects){
   // The native post lands half a tile in from the south-east corner.
   for(let i=0;i<=4;i++){
     const w=i%4?.079:.124
-    if(i!==4||!objects.some(p=>p.shape===684&&p.x===o.x&&p.y===o.y-4))
-      b.block('wood',oak,-.5,0,1.5-i,4,.117,w)
-    if(i!==4||!objects.some(p=>p.shape===684&&p.x===o.x-4&&p.y===o.y))
-      b.block('wood',dark,1.5-i,.094,-.5,w,.096,4)
+    if(i!==4||!objects.some(p=>p.shape===684&&p.z===o.z&&p.x===o.x&&p.y===o.y-4))
+      b.block('wood',rail,-.5,0,1.5-i,4,.117,w)
+    if(i!==4||!objects.some(p=>p.shape===684&&p.z===o.z&&p.x===o.x-4&&p.y===o.y))
+      b.block('wood',trim,1.5-i,.094,-.5,w,.096,4)
   }
+  if(frame!==2&&b.near)for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)
+    b.block('wood',trim,i-.5,-.061,j-.5,.054,.026,.054)
+  if(frame<2)return
   // Train the vines along the laths in irregular runs. Keep the leaves
   // close to the stems so no isolated sprays hover below the canopy.
   for(let i=0;i<(b.near?36:16);i++){
@@ -138,6 +148,29 @@ function trellis(b,o,objects){
     draw('plaster',i%3?0x58702a:0x919737,x,.043+.148*Math.sin(a),z,
       size,size,size,a,half+.88*Math.sin(i),a*3)
   }
+  if(frame===3&&b.near)for(let i=0;i<5;i++){
+    const x=i%3-1.5,z=(i*2%3)-1.5+(i>2?1:0),y=-.23-.07*Math.sin(i+o.x)
+    b.block('wood',dark,x,y/2,z,.03,-y,.03)
+    for(let j=0;j<5;j++){
+      const a=j*Math.PI*.4
+      b.foliage('plaster',j%2?0xff9d94:0xe56772,x+.077*Math.sin(a),y,z+.077*Math.cos(a),
+        .123,.087,.16,0,-.28,a)
+    }
+    b.rock('plaster',0xffd778,x,y-.034,z,.097,.063,.097)
+  }
+}
+
+// The garden alternates bare and flowering whitewashed panels alongside
+// a plain oak walk. Match the separate supports only under real panels,
+// since the same post frames also mark traps elsewhere.
+export function gardenTrellis(b,o,objects){
+  if(o.shape!==684){
+    if(o.shape!==713||o.frame<2||o.frame>5)return false
+    if(!objects.some(p=>p.shape===684&&p.z===o.z+5&&
+      p.x>=o.x&&p.x<=o.x+4&&p.y>=o.y&&p.y<=o.y+4))return false
+  }
+  trellis(b,o,objects)
+  return true
 }
 
 // The loose bunches hang three lifts up. Some are over missing lattice

@@ -5,6 +5,8 @@ import {clothProp} from './portable-cloth.js'
 import {curio} from './portable-curios.js'
 import {furnitureProp} from './portable-furniture.js'
 import {townProp} from './arch-town.js'
+import {storeCask} from './arch-royal-store.js'
+import {windlass} from './arch-abyss.js'
 import {floorScatter} from './arch-deceit.js'
 import {portableGear} from './portable-gear.js'
 import {portableArmour} from './portable-armour.js'
@@ -222,12 +224,38 @@ export function modelItem(o) {
   return o.frame>=32&&o.frame<64&&reflected.has(o.shape)?{...o,frame:o.frame-32}:o
 }
 
+// A placed paralyze bolt has its own stationary frame. The sixteen
+// directional frames start at eight, clockwise from north.
+function paralyze(b,frame) {
+  const f=frame&31
+  if (f && (f<8 || f>23)) return
+  const yaw=(f ? 8-f : 0)*Math.PI/8
+  b.origin(...b.point(0,0,0),frame&32 ? -half-yaw : yaw)
+  const lilac=0x7c43f7,ice=0xc59aff,violet=0x4517b8
+  b.foliage('flame',ice,0,.264,-.176,.154,.159,.501)
+  b.spire('flame',lilac,0,.264,.156,.106,.559,.106,0,half)
+  for (let i=0;i<3;i++) {
+    const z=.028+.088*i,size=.309-i*.067
+    b.ring('flame',i?lilac:violet,0,.264,z,size,size,.086,0,.132*i)
+  }
+  if (!b.near) return
+  for (let i=0;i<12;i++) {
+    const a=i*2.4,r=.074+.094*Math.cos(i*2.71)**2
+    b.foliage('flame',i%3?lilac:ice,r*Math.cos(a),.264+r*Math.sin(a),i*.051-.192,.024,.025,.074)
+  }
+}
+
 export function furnish(b, o, name, w, h, d, state, objects) {
   o=modelItem(o)
   const stone=objects&&!state?.map&&dragonLoot(o)
   if(stone)b=restLoot(b,stone)
   const {box, cylinder, shade, ball, rock, ring} = b
   const {shape:s,frame:f} = o
+  if (s===688) return // All 32 frames of the kitchen marker are empty.
+  if (s===408) return paralyze(b,f)
+  if (s===258 || s===434) return storeCask(b,o)
+  if (s===949) return windlass(b,f&31)
+  if (s===293 || s===849 || s===483) return townProp(b,o,s===483?'rug':'tapestry',w,h,d,objects)
   if (moveableLight(b,o)) return
   if (isBedroll(o)) return bed(b,o,name,w,h,d)
   if (containerProp(b,o)||wildProp(b,o)||dungeonProp(b,o)||wallDisplay(b,o,objects)) return
@@ -451,7 +479,7 @@ export function furnish(b, o, name, w, h, d, state, objects) {
     box('iron',iron,0,h*.5,0,w*.69,h*.69,d+.04)
     box('iron',0x6f6359,0,h-.05,0,w+.05,.1,d+.09)
     if (s!==986) box('flame',0xe97b38,0,h*.29,0,w*.5,.105,d+.071)
-  } else if (s===949 || s===950) {
+  } else if (s===950) {
     for (const t of sides) box('wood',wood,t*w*.32,.44,0,.21,.88,.72)
     cylinder('iron',iron,0,.7,0,.16,w,.16,half)
     cylinder('wood',wood,0,.7,0,.62,w*.54,.62,half)
