@@ -445,8 +445,8 @@ function destination(){
   if(rug&&lastScene&&Math.max(Math.abs(state.x-rug.x),Math.abs(state.y-rug.y))<=6&&
       boardingTile(state,lastScene.objects))return {...rug,x:state.x,y:state.y};
   const mark=rug??atlas.destination;
-  const shrine=journal.shrineApproach;
-  if(shrine&&!state.ship&&mark?.name===shrine.name&&mark.x===shrine.x&&mark.y===shrine.y)return shrine;
+  const approach=journal.doorApproach;
+  if(approach&&!state.ship&&mark?.name===approach.name&&mark.x===approach.x&&mark.y===approach.y)return approach;
   // Approach along the four open lanes. Face into the passage even
   // when the path's last step was diagonal across the hillside.
   if((mark?.name==='Retreat Cave'||mark?.name==='Ambrosia Caverns')&&!state.ship)return {...mark,range:0,turn:0};
@@ -550,7 +550,7 @@ async function followRoute(findGround=false,speakTo=null,resumeFast=false){
   if(state.combat)return notice('Leave combat to follow a route.');
   if(!dest&&findGround!==true)return notice('Choose a destination with M or track a quest with N.');
   if(routeDoor!=null)notice('');
-  if(!state.ship&&walker.arrived(state,dest)&&(state.dungeon||!journal.contact||dest.channel)){
+  if(!state.ship&&!(dest?.focus?.id&&journal.routeQuest)&&walker.arrived(state,dest)&&(state.dungeon||!journal.contact||dest.channel)){
     // The next quest pin can already be in reach. Clear the last leg's
     // movement even when no new path needs to be planned.
     release();
@@ -3100,8 +3100,8 @@ function sample(now) {
   }
   state=light;
   if(!light.locked&&!light.dialog&&!light.gump&&!opening&&!waiting)
-    journal.update(now,light,!!(stepped&&walker?.running&&!light.dungeon&&journal.routeQuest&&
-      (journal.castleRoute||route(light,atlas.destination)?.arrived)));
+    journal.update(now,light,!!(walker?.running&&!light.dungeon&&journal.routeQuest&&
+      (routeStep?.opening&&lastWorld===now||stepped&&(journal.castleRoute||route(light,atlas.destination)?.arrived))));
   questAppearances(light.objects,engine,dialogue);
   if(dialogue.active&&(dialogue.face===142||dialogue.face===144))light.reunited=!!engine._u7_fp_flag(0x1a6);
   if(cagePending){
@@ -3318,7 +3318,8 @@ $('start').onclick=()=>{
     view.resolution($('resolution').value);
     $('difficulty').onchange();
     walker=walkingRoute(createRoads(surface,engine.FS),(x,y,z)=>engine._u7_fp_footing(x,y,z),
-      (from,to)=>view.canApproach(from,to,state?.dungeon||to.toward?null:journal.contact),view.clearTo,journal.caves);
+      (from,to)=>view.canApproach(from,to,state?.dungeon||to.toward?null:journal.contact),view.clearTo,journal.caves,
+      id=>engine._u7_fp_use(id));
     view.setFov(Number($('fov').value));
     view.setFixedCamera($('thirdCamera').value==='fixed');
     atlas=createAtlas(engine.FS,signs,journal.manualMark,walker,followRoute,noRoute,journal.caves,journal.carpet,carpetCrossing,planSailing,journal.vehicles);

@@ -147,6 +147,8 @@ function penumbraArrival(step,{x,y,objects=[]}){
   }
   if(Math.abs(x-2728)>6||y<1391||y>1401)return;
   const door=objects.find(o=>o.door&&o.x===2729&&o.y===1391&&o.z===0);
+  if(door?.shape===270&&(!door.locked||door.matchingKey))
+    step.approach={...step.point,z:0,range:0,focus:{id:door.id,x:2727.5,y:1391,height:1.4}};
   if(door&&!door.locked)step.localHint=door.shape===376?'Enter Penumbra’s house.':'Open the door with E.';
   else if(step.key)step.localHint='Use E on the door. Your party has the key.';
   else if(objects.some(penumbraPlaque))step.localHint='Read the plaque with E. Press R to choose an item from the party’s packs, or use Place in inventory (I).';
@@ -171,6 +173,8 @@ function palaceArrival(step,{x,y,z,objects=[]}){
     return;
   }
   const door=objects.find(o=>o.door&&o.x===1833&&o.y===2538&&o.z===0);
+  if(door?.shape===270&&(!door.locked||door.matchingKey))
+    step.approach={...step.point,z:0,focus:{id:door.id,x:1831.5,y:2538,height:1.4}};
   if(door&&!door.locked)step.localHint='Enter the vault through the north door.';
   else if(step.key)step.localHint='Use E on the vault door. Your party has the key.';
   else if(objects.some(o=>o.body&&o.shape===762&&(o.frame&31)===20&&Math.abs(o.y-y)<14)){

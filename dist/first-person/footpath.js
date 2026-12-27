@@ -2,7 +2,7 @@ import {caveTerrain,caveHazard} from './atlas-caves.js';
 import {passage} from './passage.js';
 import {closedCrossings,crossingStop} from './bridge-control.js';
 import {keeperTarget,studyTarget} from './fire-isle.js';
-import {doorFrame,hinged} from './door-motion.js';
+import {doorFrame,doorOpen,hinged} from './door-motion.js';
 import {marshEdgeCost} from './roads.js';
 
 // World routes know the permanent landscape. Only the engine can say
@@ -50,7 +50,7 @@ function pop(q){
 }
 
 // A short bounded search also handles stairs and bridges. Closed usable
-// doors are possible waypoints, but following always stops before one.
+// doors are possible waypoints. Only the live walker may open them.
 // Negative checks include locked gates, solid scenery and unloaded chunks.
 export function localPath(start,end,footing,cost,avoid=new Set(),range=1,span=45,visible,limit=3650){
   const nodes=new Map(),examined=new Map(),queue=[];
@@ -165,7 +165,7 @@ function caveHeading(s,steps){
   return atan2(dx,-dy);
 }
 
-export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,caves){
+export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,caves,useDoor){
   // A person on the other side of a wall may be just one tile away.
   // Use the same check for the map, the compass and the last few steps.
   const arrived=(from,to)=>from.dungeon&&caves?
@@ -176,6 +176,9 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
   let gates=[],cages=[],magicDoors=[],sliders=[],bridges=[],waitingAt;
   const fenceTops=new Set();
   const hingeTiles=new Set();
+  const doorTiles=new Map();
+  let scene=[],opening;
+  const usable=o=>o?.id&&hinged(o)&&!o.hidden&&!o.invisible&&!o.magicLock&&(!o.locked||o.matchingKey);
   const panels=new Set();
   let openPanel;
   function threshold(from,to){
@@ -225,13 +228,23 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
     }
     // Exult reports every tile across a shut door as usable. The hinge
     // remains solid after opening, so approach on the handle side.
-    hingeTiles.clear();
+    scene=objects;
+    hingeTiles.clear();doorTiles.clear();
     for(const o of objects)if(hinged(o)){
-      const {pivotX,pivotZ}=doorFrame(o);
+      const {pivotX,pivotZ,open}=doorFrame(o,objects);
       hingeTiles.add(key(pivotX,pivotZ,o.z));
+      if(!useDoor||open||!usable(o))continue;
+      for(let i=0;i<o.w;i++)for(let j=0;j<o.d;j++){
+        if(o.x-i!==pivotX||o.y-j!==pivotZ)doorTiles.set(key(o.x-i,o.y-j,o.z),o);
+      }
     }
-    if(segment.some(p=>p.door&&(p.magic?!magicAt(p.x,p.y,p.z):
-        !panels.has(key(p.x,p.y,p.z))&&checkTile(p.x,p.y,p.z)!==-2)))segment=[];
+    // A passerby can open a door or close it on a previously clear path.
+    if(segment.some(p=>{
+      const tile=key(p.x,p.y,p.z);
+      if(!p.door)return doorTiles.has(tile);
+      if(p.magic)return !magicAt(p.x,p.y,p.z);
+      return !panels.has(tile)&&!doorTiles.has(tile)&&checkTile(p.x,p.y,p.z)!==-2;
+    }))segment=[];
     if(planned?.cave||(gates.length||cages.length||fenceTops.size)&&segment.some(p=>avoidStep(p.x,p.y,p.z)))segment=[];
   }
   // A magical lock stays impassable in the route search. Only explain
@@ -267,7 +280,9 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
       // the beds. Stay in the side aisles for ground-floor approaches.
       if(start.z<3&&(to.z??0)<3&&lift>=3&&x>=164&&x<=170&&y>=1370&&y<=1374)return -1;
       if(traceLocks&&lift===-1&&magicAt(x,y,z))lift=-2;
-      if(lift===-1&&panels.has(key(x,y,z)))lift=-2;
+      // Native footing reports a locked leaf as solid even when the
+      // party can open it. Never give a key the power to bypass magic.
+      if(lift===-1&&(panels.has(key(x,y,z))||doorTiles.get(key(x,y,z))?.locked))lift=-2;
       if(lift===-2&&hingeTiles.has(key(x,y,z)))return -1;
       if(lift===-1&&followers?.some(p=>p.x===x&&p.y===y&&p.z===z))lift=z;
       return lift>=0&&avoidStep(x,y,lift,escape,bed)?-1:lift;
@@ -321,7 +336,7 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
     segment=[];index=0;approach=null;
   }
   function stop(){
-    waitingAt=null;
+    waitingAt=opening=null;
     active=false;sampled=last=approach=null;history=[];segment=[];avoid.clear();
     stuck=0;progress=0;
   }
@@ -403,7 +418,7 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
   }
   function passagePath(s,plan){
     return plan.turn?cavePath(caves,s,plan.turn,avoid,true):
-      passage(caves,s,plan.yaw,avoid,plan.sideBudget);
+      passage(caves,s,plan.yaw,avoid,plan.sideBudget,p=>doorTiles.has(key(p.x,p.y,p.z)));
   }
   function explore(s,yaw,time,turn){
     if(!caves||!s.dungeon||s.map||s.wizardEye||s.vision||s.ship||s.combat||s.locked||s.jump||s.loot)return false;
@@ -434,7 +449,10 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
         o.actor&&o.party&&o.schedule===31&&o.hp>0&&!o.asleep&&!o.paralyzed&&!o.charmed&&
         o.w===1&&o.d===1&&o.x===x&&o.y===y&&o.z===a.z))
         return {x,y,z:a.z};
-      if(z===-2||z===-1&&kind==='door')return {x,y,z:a.z,door:true,locked:z===-1};
+      if(z===-2||z===-1&&kind==='door'){
+        if(hingeTiles.has(key(x,y,a.z)))return {x,y,blocked:true};
+        return {x,y,z:a.z,door:true,locked:z===-1};
+      }
       if(!Number.isInteger(z)||z<0||abs(z-a.z)>1)return {x,y,blocked:true};
       return {x,y,z};
     };
@@ -443,6 +461,20 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
         if(side.door||side.blocked)return {...side,blocked:true};
     }
     return probe(b.x,b.y);
+  }
+  // Use the exact leaf in the next path tile (or an explicit quest
+  // approach). The native E action checks reach and runs the key script.
+  // Acceptance only queues it, so hold position until the leaf turns.
+  function openDoor(s,id,time,remaining){
+    if(!useDoor||!id)return;
+    const o=s.objects?.find(o=>o.id===id);
+    if(!usable(o)||o.z!==s.z||doorOpen(o,scene))return;
+    const dx=o.x-(o.w-1)/2-s.x,dy=o.y-(o.d-1)/2-s.y;
+    if(hypot(dx,dy)>5||!useDoor(id))return;
+    const wait={dx:0,dy:0,remaining,steps:[],bearing:atan2(dx,-dy),opening:true};
+    opening={id,time,wait};
+    segment=[];
+    return wait;
   }
   function followCave(s,to,time,finish){
     // Only advance on the exact next step. Another strand of the same
@@ -512,6 +544,8 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
     const door=next.door?next:segment[1]?.door&&segment[1].x===s.x+2*dx&&
       segment[1].y===s.y+2*dy?segment[1]:null;
     if(door){
+      const wait=openDoor(s,doorTiles.get(key(door.x,door.y,door.z))?.id,time,Math.round(distances[index]));
+      if(wait)return wait;
       const magic=magicDoors.some(o=>nearGate(o,door.x,door.y,door.z,0));
       const message=magic?'Magically locked · Cast Unlock Magic on the door':
         door.locked?'Locked door ahead · Check the cave map':'Door ahead · Open it with E, then press P';
@@ -531,10 +565,15 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
       return {message,turn};
     };
     let replan=false;
+    const opened=opening&&s.objects?.some(o=>o.id===opening.id&&hinged(o)&&doorOpen(o,scene));
+    // When the last pin is the door itself, keep facing the opening
+    // after the journal removes its focus on the swinging leaf.
+    const doorTurn=opened?opening.wait.bearing:undefined;
     if(planned?.cave){
       if(planned.explore?!!to:!sameMarker(planned.to,to)||!sameMarker(caves.waypoint,to))return finish('Destination changed');
       if(s.vision||s.revision!==planned.revision)return finish('Route paused');
     }else{
+      if(opened&&!to)return finish('Door open',doorTurn);
       if(!planned||!to||planned.quest!==quest)return finish('Destination changed');
       const onward=planned.to.toward;
       const resume=onward&&!to.passage&&onward.name===to.name&&distance(onward,to)<=48;
@@ -565,6 +604,14 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
     // tiles behind before it wears off. Ordinary stragglers can catch up.
     const stranded=s.companions?.find(p=>p.id&&(p.hp<=0||p.paralyzed||p.asleep||p.charmed));
     if(stranded)return finish(stranded.name+' cannot follow · Route paused · K for party');
+    if(opening){
+      if(!opened){
+        if(time-opening.time>2)return {...finish('Door still closed · Try E',opening.wait.bearing),door:true};
+        return opening.wait;
+      }
+      opening=null;
+      updated=time;sampled=null;segment=[];
+    }
     if(planned.cave)return followCave(s,to,time,finish);
     // Continue across a guided bend only after the ordinary safety and
     // party checks. A manual map mark still cancels the current walk.
@@ -584,8 +631,10 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
     }
     waitingAt=null;
     if(!pad&&arrived(s,to)){
+      const wait=quest&&openDoor(s,to.focus?.id,time,0);
+      if(wait)return wait;
       const target=keeperTarget(to)??studyTarget(to)??to,range=length(s,target);
-      return {...finish('Arrived · '+to.name,to.turn??(range?atan2(target.x-s.x,s.y-target.y):undefined)),range};
+      return {...finish('Arrived · '+to.name,to.turn??doorTurn??(range?atan2(target.x-s.x,s.y-target.y):undefined)),range};
     }
     const moved=!last||distance(last,s)>0||last.z!==s.z;
     if(moved) {
@@ -634,6 +683,10 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
     // Leave room to see a wide door from over the shoulder. Do not
     // stop early around a corner, where the wall hides the door.
     const door=next.door?next:segment[1]?.door&&segment[1].x===s.x+2*dx&&segment[1].y===s.y+2*dy?segment[1]:null;
+    if(door&&!door.magic&&!panels.has(key(door.x,door.y,door.z))){
+      const wait=openDoor(s,doorTiles.get(key(door.x,door.y,door.z))?.id,time,left);
+      if(wait)return wait;
+    }
     if(door)return {...finish(panels.has(key(door.x,door.y,door.z))?'Wall ahead · Push with E, then press P':
       door.magic?'Magically locked · Cast Unlock Magic on the door':
       'Door ahead · Open it with E, then press P',atan2(dx,-dy)),
@@ -645,5 +698,5 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
     return {dx:sign(dx),dy:sign(dy),bearing:atan2(look.x-s.x,s.y-look.y),
       remaining:Math.round(remaining),steps:segment};
   }
-  return {plan,begin,explore,update,stop,survey,arrived,reset(){stop();clear();gates=[];cages=[];magicDoors=[];bridges=[];hingeTiles.clear();fenceTops.clear();panels.clear();openPanel=undefined;},get running(){return active;}};
+  return {plan,begin,explore,update,stop,survey,arrived,reset(){stop();clear();gates=[];cages=[];magicDoors=[];bridges=[];scene=[];doorTiles.clear();hingeTiles.clear();fenceTops.clear();panels.clear();openPanel=undefined;},get running(){return active;}};
 }

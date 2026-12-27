@@ -58,8 +58,12 @@ export function royalArrival(step,at){
     // Keep each leg within the local pathfinder's 39-tile reach.
     if(y>1194)return mark('South battlement',890,1191,'Follow the wall north past the prison tower.');
     if(y>1163)return mark('North battlement',890,1160,'Stay on the wall and continue north.');
-    if(y>=1132&&objects.some(o=>o.door&&o.z===5&&o.x===890&&o.y===1132&&o.shape===270))
-      return mark('Royal storeroom',888,1133,'Press E at the storeroom door. The key works from your pack.');
+    const door=objects.find(o=>o.door&&o.z===5&&o.x===890&&o.y===1132&&o.shape===270);
+    if(y>=1132&&door){
+      mark('Royal storeroom',888,1133,'The key in your pack opens the storeroom door.');
+      step.approach={...step.point,z:5,passage:true,focus:{id:door.id,x:888.5,y:1132,height:3.9}};
+      return;
+    }
     if(y<=1142&&objects.some(o=>o.shape===761&&o.x===885&&o.y===1127&&o.z===5))
       return mark('Castle spellbook',885,1127,'Look for the spellbook beside the shield. Press R to pick it up.');
     if(y<1132)return mark('Royal storeroom',888,1127,'Search the storeroom for magic supplies.');
