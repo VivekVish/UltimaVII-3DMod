@@ -65,17 +65,17 @@ export function awayLocation({dx,dy,dz}){
   return 'Away · '+distance+' '+(distance===1?'tile':'tiles')+' '+direction;
 }
 
-export function conditions(p,outsideCube=false) {
+export function conditions(p,outsideCube=false,bearings=true) {
   return [
     p.hp <= 0 ? 'Down' : p.asleep && 'Asleep', p.poisoned && 'Poisoned',
     p.paralyzed && 'Paralyzed', p.charmed && 'Charmed', hunger(p.food),
-    !p.near && (outsideCube?'Outside the Cube':awayLocation(p))
+    !p.near && (outsideCube?'Outside the Cube':bearings?awayLocation(p):'Away')
   ].filter(Boolean);
 }
 
-export function partyRows(members, targeting, waiting=false, outsideCube=false) {
+export function partyRows(members, targeting, waiting=false, outsideCube=false, bearings=true) {
   return members.flatMap((p,i) => {
-    const status = conditions(p,outsideCube);
+    const status = conditions(p,outsideCube,bearings);
     const critical = p.hp <= p.maxHp * .35;
     if(waiting&&!targeting&&!p.near&&status.length===1&&!critical)return [];
     // Only the Avatar already has a separate health bar.

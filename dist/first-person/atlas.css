@@ -139,3 +139,7 @@
   #chart button.east[aria-pressed=true]{padding-left:12px}
   #chart button.west[aria-pressed=true]{padding-right:12px}
 }
+@media(max-width:570px){
+  #keys button{font-size:0}
+  #keys kbd{font-size:12px}
+}

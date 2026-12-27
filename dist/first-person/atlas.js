@@ -131,6 +131,19 @@ export function caveDestination(from,point){
   return point;
 }
 
+// Cave navigation uses the party's recorded footsteps. Surface guidance
+// needs a sextant, even if a waypoint was saved in an earlier adventure.
+export const canNavigate=at=>!at.map&&!!(at.dungeon||at.sextant);
+export const sextantHint='Carry a sextant to see your position and follow routes.';
+
+export function localCenter(at){
+  if(canNavigate(at))return at;
+  // Show a fixed neighbourhood sheet without giving away the Avatar's
+  // tile by centering it in the viewport. Each sheet spans 96 tiles.
+  const middle=v=>Math.floor(v/64)*64+32;
+  return {x:middle(at.x),y:middle(at.y)};
+}
+
 export function route(from,to) {
   if(!to||!!from.dungeon!==!!to.dungeon||from.map)return null;
   const dx=to.x-from.x,dy=to.y-from.y;
@@ -231,7 +244,7 @@ export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute
     top=.5-(state.y+entrance.y)*.5/size*zoom;
     mark(entrance);
   };
-  const target=()=>underground()?marks.surface:carpet?.detour??marks.selected;
+  const target=()=>!state.sextant?marks.manual:underground()?marks.surface:carpet?.detour??marks.selected;
   function returnToCarpet(on){
     carpet.select(on);
     const point=target();
@@ -242,6 +255,7 @@ export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute
   let state,zoom=1,left=0,top=0,drag=null,path,request=0;
   const underground=()=>!!(caves&&state.dungeon&&!state.map);
   const cavePage=()=>underground()&&zoom>8;
+  const located=()=>cavePage()||!state.dungeon&&canNavigate(state);
   function drawPath(){
     trail.hidden=!path;
     if(!path)return;
@@ -261,6 +275,10 @@ export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute
     path=null;drawPath();
     description.textContent='';
     follow.hidden=true;
+    if(!located()){
+      if(!state.dungeon&&!state.map)description.textContent=sextantHint;
+      return;
+    }
     if(below&&!to){
       description.textContent='Dotted trail · Your footsteps';
       return;
@@ -335,7 +353,7 @@ export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute
     const occupied=[[width*.865,0,width,width*.14],[0,width-43,unit*distance+width*.05,width]];
     const seen=new Set(),nodes=[];
     const project=o=>[(o.x-cx)*unit+width/2,(o.y-cy)*unit+width/2];
-    for(const o of [state,target(),carpet?.location])if(o) {
+    for(const o of [located()&&state,target(),state.sextant&&carpet?.location])if(o) {
       const [x,y]=project(o);
       occupied.push([x-20,y-20,x+20,y+20]);
     }
@@ -407,7 +425,7 @@ export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute
       position(el,towns[i].x,towns[i].y);
       el.setAttribute('aria-pressed',String(towns[i]===selected));
     });
-    const landing=!state.map&&!state.dungeon&&!state.ship&&carpet?.location;
+    const landing=located()&&!state.dungeon&&!state.ship&&carpet?.location;
     const returning=!!landing&&!!carpet.detour;
     exit.hidden=!below||!entrance||selected?.x===entrance.x&&selected.y===entrance.y;
     retrieve.hidden=rug.hidden=!landing||returning;
@@ -421,14 +439,17 @@ export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute
     }
     $('clearPin').textContent=returning?(marks.selected?'Resume route':'Stop tracking carpet'):'Clear marker';
     dialog.classList.toggle('local',isLocal);
+    dialog.querySelector('form kbd').textContent=isLocal?'J':'M';
     toggle.textContent=isLocal?'World map':underground()?'Cave map':'Local map';
     dialog.querySelector('h2').textContent=below?'Underground':'Britannia';
+    dialog.setAttribute('aria-label',below?'Cave map':isLocal?'Local map':'World atlas');
     local.setAttribute('aria-label',below?'Explored passages and footsteps':'Nearby buildings, streets and entrances');
     hint.textContent=below&&insideCube(state)?'Blue bridges can vanish. Red marks fire grates. Dots show your steps. Click a path and press P to follow it.':
       below?'Gold marks doors, blue marks gates and red marks hazards. Click an explored passage and press P to follow it.':
       isLocal?'Gold bars mark doorways. Choose a sign or click the map to set a waypoint.':intro;
-    cursor.hidden=(!below&&!!state.dungeon)||!!state.map;
-    position(cursor,state.x,state.y);
+    cursor.hidden=!located();
+    if(!cursor.hidden)position(cursor,state.x,state.y);
+    $('currentPlace').textContent=located()?localPlace(state):state.dungeon?'Underground':'Unknown';
     pin.hidden=!selected;
     if(selected){
       const dx=left+selected.x/size*zoom-.5,dy=top+selected.y/size*zoom-.5;
@@ -437,12 +458,12 @@ export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute
       pin.style.left=(.5+dx/ratio)*100+'%';pin.style.top=(.5+dy/ratio)*100+'%';
       pin.style.setProperty('--bearing',Math.atan2(dx,-dy)+'rad');
     }
-    const info=route(state,selected);
+    const info=located()&&route(state,selected);
     $('destination').textContent=selected?selected.name+(info?' · '+info.distance+' tiles':''):below?'No cave marker':'No waypoint';
     showFloors(selected);
     $('clearPin').disabled=!selected;
     $('closer').disabled=zoom>=maxZoom();$('farther').disabled=zoom<=minZoom();
-    $('locate').disabled=!!state.map||!!state.dungeon&&!below;
+    $('locate').disabled=!located();
   }
   function mark(t) {
     if(cavePage()){
@@ -452,7 +473,7 @@ export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute
       }
       layout();preview();return;
     }
-    if(carpet?.detour&&!t){returnToCarpet(false);return;}
+    if(state.sextant&&carpet?.detour&&!t){returnToCarpet(false);return;}
     markSurface(t);
     layout();preview();
   }
@@ -475,11 +496,17 @@ export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute
   $('clearPin').onclick=()=>mark(null);
   $('closer').onclick=()=>magnify(2);
   $('farther').onclick=()=>magnify(.5);
-  function center(level) {
-    zoom=level;left=.5-state.x/size*zoom;top=.5-state.y/size*zoom;layout();
+  function center(level,point=state) {
+    zoom=level;left=.5-point.x/size*zoom;top=.5-point.y/size*zoom;layout();
+  }
+  function showPage(nearby){
+    drag=null;
+    if(nearby&&!toggle.disabled)center(underground()?64:32,localCenter(state));
+    else center(1);
+    preview();
   }
   $('locate').onclick=()=>center(zoom>8?zoom:4);
-  toggle.onclick=()=>{center(zoom>8?1:underground()?64:32);preview();};
+  toggle.onclick=()=>showPage(zoom<=8);
   new ResizeObserver(()=>{if(dialog.open)layout();}).observe(map);
   map.onwheel=e=>{e.preventDefault();magnify(e.deltaY<0?1.35:1/1.35,...point(e));};
   map.onpointerdown=e=>{
@@ -498,7 +525,7 @@ export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute
   function markAt(e){
     const [x,y]=point(e),tile=f=>Math.min(size-1,Math.max(0,Math.round(f*size/zoom)));
     const tx=tile(x-left),ty=tile(y-top);
-    mark(zoom>8&&!state.dungeon&&!state.map?details.waypoint(tx,ty,state.z):
+    mark(zoom>8&&!state.dungeon&&!state.map?details.waypoint(tx,ty,located()?state.z:0):
       {name:'Waypoint',x:tx,y:ty});
   }
   map.onpointerup=e=>{
@@ -508,19 +535,20 @@ export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute
   };
   return {
     get destination(){return marks.selected;},
+    get manual(){return marks.manual;},
+    showPage,
     plate:surface.plate,
     markSurface,
     pin(p,local){marks.pin(p,local);if(dialog.open){layout();preview();}},
     survey(s){details.survey(s);caves?.survey(s);},
     resetSurvey:details.reset,
-    open(s,yaw) {
+    open(s,yaw,nearby) {
       surface.plate();
       state=s;zoom=1;left=top=0;
       entrance=underground()?caveDestination(s,caves.entrance(s)):undefined;
       cursor.style.transform='translate(-50%,-50%) rotate('+yaw+'rad)';
-      $('currentPlace').textContent=localPlace(s);
       toggle.disabled=!!s.map||!!s.dungeon&&!underground();
-      dialog.showModal();center(underground()?64:1);preview();
+      dialog.showModal();showPage(nearby);
     }
   };
 }

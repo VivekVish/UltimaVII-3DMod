@@ -30,8 +30,8 @@ For a desktop shortcut, right-click the executable and select **Show more option
 | Choose a reply or revisit a topic | Click, press its shortcut, or use the arrows and Enter |
 | Switch first and third person | V |
 | Inventory, spellbook | I, B |
-| Journal, atlas | N, J |
-| Follow a waypoint or tracked quest on foot, by ship or by flying carpet | P to start or stop |
+| Journal, world atlas, local or cave map | N, M, J |
+| Follow a waypoint or tracked quest on foot, by ship or by flying carpet | P to start or stop. Surface routes require a sextant |
 | Pass time during a route or while cruising with Q | T to switch between faster and normal time |
 | Disembark near a pier or shore | L to start or stop |
 | Share food automatically | H → Settings → Auto-eat when hungry |
@@ -40,6 +40,10 @@ For a desktop shortcut, right-click the executable and select **Show more option
 | Toggle fullscreen | F11 or Alt + Enter |
 
 Third person keeps a fixed distance by default. Walls, trees and other scenery fade where they block your view of the Avatar. For a camera that moves in near walls, press **H** and choose **Settings → Third person → Move closer**.
+
+Press **M** for the world atlas and **J** for nearby streets or explored cave passages. Press the current map key again to close it. You can always place pins. Choose **Use** on the cloth map in inventory to unfold it.
+
+On the surface, anyone in the party can carry a **sextant** to reveal your position, compass bearings, distances and routes. Gargan sells them for 80 gold at the Trinsic shipyard. Cave navigation works without one.
 
 Travel stops on arrival, danger or a blocked route. When following a pin with **P**, the ship tries to sail around new obstacles, moving sideways or astern in tight spots. It waits briefly for traffic to clear if it can’t find a detour. For a pin on land it heads for nearby open water. When **L Disembark** appears, press **L** to line up with a nearby pier or a clear stretch of shore, lower the gangplank and walk ashore. Use **E** to furl the sails manually or to land the carpet.
 

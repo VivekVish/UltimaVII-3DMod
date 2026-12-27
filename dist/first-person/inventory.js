@@ -307,7 +307,7 @@ const markup = `
     <span class="fit-message" role="status" hidden></span>
   </div>`;
 
-export function openInventory({snapshot, action, close, targeting = false, member = 0, initialItem, signedContract=false, companions = [], shortcuts, partyPanel, advised = false}) {
+export function openInventory({snapshot, action, close, targeting = false, member = 0, initialItem, signedContract=false, companions = [], bearings, shortcuts, partyPanel, advised = false}) {
   const dialog = el('dialog', 'inventory');
   dialog.setAttribute('aria-labelledby', 'inventory-heading');
   dialog.innerHTML = markup;
@@ -363,7 +363,7 @@ export function openInventory({snapshot, action, close, targeting = false, membe
         button.title = p.name + ' · ' + weight(p.weight) + ' / ' + p.capacity + ' stones';
         const stats = companions.find(c=>c.id===p.id);
         if (stats) {
-          const status = conditions(stats);
+          const status = conditions(stats,false,bearings);
           button.title += ' · Health ' + stats.hp + '/' + stats.maxHp + (status.length ? ' · ' + status.join(' · ') : '');
           if (stats.hp <= stats.maxHp / 2 || status.length) {
             button.classList.add('inv-injured');

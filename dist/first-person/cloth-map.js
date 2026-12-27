@@ -72,7 +72,7 @@ export function createClothMap(finish,rustle){
       </div>
       <div class="cloth-mark" aria-live="polite">
         <small>Destination</small><strong></strong><p></p>
-        <button type="button" data-act="atlas">View in atlas <kbd>J</kbd></button>
+        <button type="button" data-act="atlas">View in atlas <kbd>M</kbd></button>
         <button type="button" data-act="mark"></button>
       </div>
       <div class="cloth-scale">
@@ -91,6 +91,7 @@ export function createClothMap(finish,rustle){
   const course=get('.cloth-course line');
   const you=get('.cloth-fix'),controls=get('.cloth-mark'),view=chartView();
   let sent=false,drag,selected,here,atlas,base,painted=false,stitched=false;
+  const destination=()=>here?atlas.destination:atlas.manual;
   const labels=towns.map(t=>{
     const button=document.createElement('button');
     button.type='button';
@@ -119,7 +120,7 @@ export function createClothMap(finish,rustle){
       for(const [key,value] of Object.entries({x1:from.x,y1:from.y,x2:to.x,y2:to.y}))
         course.setAttribute(key,value*1000);
     }
-    marker.classList.toggle('set',same(atlas.destination,selected));
+    marker.classList.toggle('set',same(destination(),selected));
     labels.forEach((el,i)=>{
       const town=towns[i];
       place(el,town,.12+town.name.length*.011);
@@ -131,10 +132,10 @@ export function createClothMap(finish,rustle){
   }
   function choose(point){
     selected=point;
-    const marked=same(atlas.destination,point);
+    const marked=same(destination(),point);
     controls.querySelector('strong').textContent=point?.name??'No marker';
     controls.querySelector('p').textContent=courseReading(here,point)||
-      (!point?'Choose a town or a point on the map.':marked?'Marked on your compass.':'Mark this point on your compass.');
+      (!point?'Choose a town or a point on the map.':marked?'Marked on the map.':'Mark this point on the map.');
     button('atlas').hidden=!marked;
     button('mark').hidden=!point;
     button('mark').textContent=marked?'Clear marker':'Set waypoint';
@@ -142,7 +143,7 @@ export function createClothMap(finish,rustle){
   }
   button('mark').onclick=()=>{
     if(!selected)return;
-    const next=same(atlas.destination,selected)?null:selected;
+    const next=same(destination(),selected)?null:selected;
     atlas.markSurface(next);
     choose(next);
   };
@@ -201,8 +202,9 @@ export function createClothMap(finish,rustle){
       else if(['Minus','NumpadSubtract'].includes(e.code))zoom(1/1.6);
       else if(e.code==='Home')button('fit').click();
       else if(e.code==='F5')done('save');
-      else if(e.code==='KeyJ')done('atlas');
-      else if(['Space','Escape','Enter','KeyE','KeyM'].includes(e.code))done();
+      else if(e.code==='KeyM')done('atlas');
+      else if(e.code==='KeyJ')done('local');
+      else if(['Space','Escape','Enter','KeyE'].includes(e.code))done();
     }
   },true);
   function paint(){
@@ -225,7 +227,7 @@ export function createClothMap(finish,rustle){
       if(base.hasAttribute('aria-busy'))base.addEventListener('charted',paint,{once:true});
       else paint();
       view.magnify(1/view.zoom);
-      choose(atlas.destination);
+      choose(destination());
       dialog.showModal();rustle();
     },
     dismiss(){drop();dialog.close();}

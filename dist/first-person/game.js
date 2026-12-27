@@ -47,7 +47,7 @@ import {openPlaque,placeBeside} from './plaque.js';
 import {characterPreview} from './fitting.js';
 import {openLoot} from './loot.js';
 import {mouseLook} from './mouse-look.js';
-import {createAtlas,placeAt,localPlace,route,terrainReader,caveDestination,atSpirituality,inDeceit} from './atlas.js';
+import {createAtlas,placeAt,localPlace,route,terrainReader,caveDestination,atSpirituality,inDeceit,canNavigate,sextantHint} from './atlas.js';
 import {createCaveDial} from './cave-dial.js';
 import {timeBarrier} from './arch-shrine.js';
 import {createAmbience} from './ambience.js';
@@ -99,7 +99,12 @@ if(player){
 }
 const {PI,round,sin,cos}=Math;
 const input=new Set(), dialogue={active:false,face:-1,line:'',lineId:0,bark:false};
-const stateFromEngine=detail=>JSON.parse(engine.ccall('u7_fp_state','string',['number'],[detail]));
+function stateFromEngine(detail){
+  const live=JSON.parse(engine.ccall('u7_fp_state','string',['number'],[detail]));
+  // Match the cloth map's party-wide search, including nested bags.
+  if(live.ready)live.sextant=!!engine._u7_fp_party_has(650,-1,-1);
+  return live;
+}
 const key=(code,ctrl=false)=>engine._u7_fp_key(code,Number(ctrl));
 let view,playing=false,paused=false,classic=false,native=false,waiting=false;
 let state,lastScene,hover,take,refresh=0,barkTimer,noticeTimer,ready=false;
@@ -188,7 +193,7 @@ const tablet=inscriptionReader(()=>{
 let atlasAfterMap=false;
 const cloth=createClothMap(action=>{
   if(action==='save')saveWhenReady=true;
-  atlasAfterMap=action==='atlas';
+  atlasAfterMap=action==='atlas'||action==='local'?action:false;
   engine._u7_fp_continue();
 },()=>sound.paper(true,Number($('volume').value)));
 const reading=()=>reader.open||tablet.open||cloth.open;
@@ -398,7 +403,7 @@ const orbAim=()=>orbBearing(view.groundTarget(state),heardMessage());
 const orbCompass=createOrbCompass($('orbCompass'),aimOrb,turnOrb);
 let pickedOrb=null,lastTurn=-Infinity;
 function markGate(dest){
-  if(state.map||state.dungeon&&(dest||!journal.shrine))return;
+  if(!canNavigate(state)||state.dungeon&&(dest||!journal.shrine))return;
   if(dest&&journal.carpet.detour){
     const gate=forestCarpetGate(placeAt(state),state,journal.carpet.detour);
     if(gate)return gate;
@@ -433,6 +438,7 @@ function turnOrb(event){
 // across the room by then. Follow the latest visible position on foot.
 function destination(){
   if(state.dungeon)return caveDestination(state,journal.caves.waypoint);
+  if(!canNavigate(state))return;
   const rug=journal.carpet.detour;
   // A follower or seat can occupy the centre of the rug. Reaching
   // any of its boarding panels is enough, even on a corner tile.
@@ -479,7 +485,7 @@ function noRoute(dest){
   if(gate&&!engine._u7_fp_flag(4)&&carriedOrb())
     return 'No walking route · O for Orb · Aim '+gate.bearing+' for '+gate.name;
   if(place!==placeAt(state)&&['Terfin','Spektran','Serpent’s Hold','New Magincia','Jhelom','Moonglow','Meditation Retreat','Buccaneer’s Den'].includes(place))
-    return !journal.carpet.detour&&journal.carpet.location?'No walking route · J to find your flying carpet':'No walking route · Try a ship or flying carpet';
+    return !journal.carpet.detour&&journal.carpet.location?'No walking route · M to find your flying carpet':'No walking route · Try a ship or flying carpet';
   return 'No walking route found · Try a closer waypoint';
 }
 function disembark(){
@@ -498,6 +504,8 @@ async function followRoute(findGround=false,speakTo=null,resumeFast=false){
   if(walker?.running||planning||vehicleRoute){release();return;}
   if(!state?.ready||state.locked||state.boarding||state.wizardEye||paused||native||jumping||
     dialogue.active||placing||waiting||opening||targeting)return;
+  if(state.map)return notice('Return to the surface to follow a route.');
+  if(findGround!==true&&!canNavigate(state))return notice(sextantHint);
   // An immediate P after a jump or a crossing must plan from this side,
   // even when the regular journal refresh is still a few frames away.
   if(state.dungeon&&!state.combat&&!destination())journal.update(performance.now(),state,true);
@@ -512,7 +520,6 @@ async function followRoute(findGround=false,speakTo=null,resumeFast=false){
     journal.routeToCarpet(state);
   }
   const dest=findGround===true?null:destination()??(state.dungeon?journal.caveLeg:null);
-  if(state.map)return notice('Return to the surface to follow a route.');
   if(state.dungeon&&!dest&&!state.combat&&!state.ship){
     const turn=journal.caveTurn;
     const sprint=['ShiftLeft','ShiftRight'].find(code=>input.has(code));
@@ -541,7 +548,7 @@ async function followRoute(findGround=false,speakTo=null,resumeFast=false){
     }
   }
   if(state.combat)return notice('Leave combat to follow a route.');
-  if(!dest&&findGround!==true)return notice('Choose a destination with J or track a quest with N.');
+  if(!dest&&findGround!==true)return notice('Choose a destination with M or track a quest with N.');
   if(routeDoor!=null)notice('');
   if(!state.ship&&walker.arrived(state,dest)&&(state.dungeon||!journal.contact||dest.channel)){
     if(dest.instruction||dest.turn!=null){
@@ -728,16 +735,17 @@ function returnToWorld(){
   if(playing)engine.canvas.focus({preventScroll:true});
 }
 $('atlas').onclose=$('help').onclose=returnToWorld;
-function openAtlas() {
+function openAtlas(nearby=false) {
   if(paused||native||!state?.ready||state.locked||state.recovery||waiting||opening||jumping)return;
   cancelPlacement();
   menuCursor();
   try {
-    atlas.open(state,view.yaw);
+    atlas.open(state,view.yaw,nearby);
     engine._u7_web_pause(1);paused=true;
   } catch(error){console.error(error);notice('The world atlas could not be opened.');}
 }
-$('mapKey').onclick=openAtlas;
+$('mapKey').onclick=()=>openAtlas();
+$('localKey').onclick=()=>openAtlas(true);
 function openJournal(){
   if(paused||native||!canSave())return;
   cancelPlacement();menuCursor();
@@ -1320,7 +1328,7 @@ function openPack(member=0,initialItem,plaque=null) {
     }
     const open=state.loot&&!targeting?openLoot:openInventory;
     inventory=open({
-      targeting,member,initialItem,signedContract:!!engine._u7_fp_flag(0x12b),companions:state.companions,shortcuts,
+      targeting,member,initialItem,signedContract:!!engine._u7_fp_flag(0x12b),companions:state.companions,bearings:canNavigate(state),shortcuts,
       advised:!!engine._u7_fp_flag(0x338)&&!engine._u7_fp_flag(0x330),
       partyPanel:()=>{if(!inventoryAction&&canSave()){closePack();openParty();}},
       snapshot:packOf,
@@ -1766,8 +1774,15 @@ function gameKeyDown(event) {
       }
       // close events arrive on a later frame. Resume on the keypress so
       // the next input (often C or a guard) reaches the game immediately.
-      if(!event.repeat&&(code==='KeyH'&&$('help').open||code==='KeyJ'&&$('atlas').open)){
-        $(code==='KeyH'?'help':'atlas').close();
+      if(!event.repeat&&code==='KeyH'&&$('help').open){
+        $('help').close();
+        returnToWorld();
+      }
+      if(!event.repeat&&$('atlas').open&&(code==='KeyJ'||code==='KeyM'&&!event.shiftKey)){
+        const nearby=code==='KeyJ';
+        if(nearby!==$('atlas').classList.contains('local')&&!$('localMap').disabled)
+          return atlas.showPage(nearby);
+        $('atlas').close();
         returnToWorld();
       }
       if(code==='KeyP'&&$('atlas').open&&!event.repeat&&!$('followRoute').hidden)$('followRoute').click();
@@ -1801,6 +1816,7 @@ function gameKeyDown(event) {
     if(code==='Escape')engine._u7_fp_cancel_target();
     else if(usingOrb&&/^Digit[1-8]$/.test(code))aimOrb(Number(code.slice(-1))-1);
     else if(usingOrb&&code==='KeyP'){
+      if(!canNavigate(state))return notice(sextantHint);
       const route=markGate(destination());
       if(route)aimOrb(route.index);
       else notice('No direct gate for this route.');
@@ -1852,7 +1868,7 @@ function gameKeyDown(event) {
   if(placing) {
     if(code==='Escape'||code==='KeyG')return cancelPlacement();
     if(code==='KeyE'||code==='Enter')return confirmPlacement();
-    if(!/^(Key[WASDZFIJHN]|Arrow|Shift|F5$)/.test(code))return;
+    if(!/^(Key[WASDZFIJMHN]|Arrow|Shift|F5$)/.test(code))return;
   }
   if(code==='Escape'&&(readingSign||inspecting)){readingSign=inspecting=0;return;}
   if(opening&&!dialogue.active&&['Space','Enter','KeyE'].includes(code))return advanceOpening();
@@ -1981,7 +1997,7 @@ function gameKeyDown(event) {
   if(canFight()&&code==='KeyX'){fight.begin(code,state,hover);return;}
   if(canFight()&&code==='KeyT'&&state.combat){fight.raise(code,view.yaw);return;}
   if(code==='Space'&&!waiting&&!opening)return jump();
-  if(code==='KeyJ')return openAtlas();
+  if(code==='KeyJ'||code==='KeyM')return openAtlas(code==='KeyJ');
   if(code==='KeyK')return openParty();
   if(code==='KeyN')return openJournal();
   if(code==='KeyP')return followRoute();
@@ -2033,7 +2049,7 @@ function gameKeyDown(event) {
     else key(99);
     return;
   }
-  const bindings={KeyM:109,KeyB:98,Escape:27};
+  const bindings={KeyB:98,Escape:27};
   if(bindings[code]) {release();key(bindings[code]);return;}
   input.add(code);
 }
@@ -2176,6 +2192,10 @@ function control(dt) {
   view.look(axis('ArrowRight','ArrowLeft')*turnTime*1.9,axis('ArrowDown','ArrowUp')*turnTime*1.25);
   if(state.vision)return;
   if(targeting||jumping)return;
+  if(!canNavigate(state)&&(planning||walker.running||vehicleRoute&&!vehicleRoute.local&&!vehicleRoute.docking)){
+    release();
+    return notice(sextantHint);
+  }
   if(walker.running||vehicleRoute){
     if([...input].some(code=>code.startsWith('Arrow')||code==='KeyZ'))manualLook=elapsed+2.3;
     const next=vehicleRoute?vehicleRoute.update(state,elapsed,vehicleRoute.docking?lastScene:lastScene?.objects):
@@ -3160,8 +3180,9 @@ function sample(now) {
   // Wait for the map script to release its click loop before pausing the
   // simulation for the atlas. A click must never reach both charts.
   if(atlasAfterMap&&!waiting&&!light.locked){
+    const nearby=atlasAfterMap==='local';
     atlasAfterMap=false;
-    if(!light.gump&&!light.loot&&!light.spellbook)openAtlas();
+    if(!light.gump&&!light.loot&&!light.spellbook)openAtlas(nearby);
   }
   if(light.loot&&!inventory)openPack();
   if(light.spellbook&&!paused&&!native&&!waiting&&!inventory)showSpells(light.spellbook);

@@ -1,5 +1,6 @@
 import {el, icon, possessions, sprite} from './inventory.js';
 import {insideCube} from './cube.js';
+import {canNavigate} from './atlas.js';
 import {blockers, canEat, canTreat, clockAt, conditions, foodValue, hunger, partyRows, treatments} from './party-state.js';
 
 function meter(amount, max) {
@@ -184,7 +185,7 @@ export function createParty({open, finish, snapshot, feed, wait, status, treat, 
       }
       const row=el('button'), title=el('span');
       title.append(el('kbd','',i+1),p.name);
-      const status=conditions(p,insideCube(state));
+      const status=conditions(p,insideCube(state),canNavigate(state));
       if(p.hp>0 && p.hp<=p.maxHp*.35)status.unshift('Critical');
       if(status.length)title.append(el('small','',status.join(' · ')));
       row.append(title,gauge('Health',p.hp,p.maxHp,'heart'),p.food==null?el('span','','—'):gauge('Food',p.food,31,'wheat'));
@@ -229,7 +230,7 @@ export function createParty({open, finish, snapshot, feed, wait, status, treat, 
     return true;
   }
   function update(s, targeting,waiting) {
-    const rows=partyRows(s.companions||[],targeting,waiting,insideCube(s));
+    const rows=partyRows(s.companions||[],targeting,waiting,insideCube(s),canNavigate(s));
     const id=JSON.stringify([targeting,rows]);
     if(signature===id)return;
     signature=id;

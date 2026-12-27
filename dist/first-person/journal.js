@@ -156,7 +156,7 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
     }
     return entries;
   }
-  function update(now,{combat,loot},stepped=false){
+  function update(now,{combat,loot,sextant},stepped=false){
     if(!tracker)return;
     // A sprint can cover a whole bend between the usual half-second
     // polls. Update its next destination before walk arrival is tested.
@@ -178,7 +178,7 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
     cue.hidden=loot||(!message&&!step);
     if(cue.hidden)return;
     let goal=step?.localHint||step?.text;
-    if(!message&&(step?.cube||step?.denVoyage||step?.blackGate)&&history.carpet.parked){
+    if(!message&&sextant&&(step?.cube||step?.denVoyage||step?.blackGate)&&history.carpet.parked){
       const at=location();
       if(at&&carpetTrip(at,step,history.carpet.parked)){
         const trip=step.blackGate?(step.workshop?'Fly to Cove. ':'Fly to the Isle of the Avatar. '):
@@ -324,8 +324,7 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
         renderIndex();
         text.scrollTop=top;
         text.querySelector('.supply-marks').children[index].focus({preventScroll:true});
-        status.textContent=selected?'Marker cleared.':(point.npc?'Following '+point.name+'.':'Compass set.')+
-          ' Use Track quest to return to the lead.';
+        status.textContent=selected?'Marker cleared.':markerStatus()+' Use Track quest to return to the lead.';
       };
       links.append(link);
     }
@@ -364,17 +363,20 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
     dialog.classList.toggle('writing',active);
     if(!active)editor=null;
   }
+  function markerStatus(){
+    return clock.sextant?'Marked on the compass and atlas.':'Destination saved. Carry a sextant for directions.';
+  }
   function pin(item,point,{label,cmd='pin',primary=true}={}){
     const selected=!history.track&&samePoint(history.point,point);
     const caption=point.npc?(selected?'Stop following':'Find '+point.name):
-      label?(selected?'Clear ':'Mark ')+label:selected?'Remove marker':'Mark on compass';
+      label?(selected?'Clear ':'Mark ')+label:selected?'Remove marker':clock.sextant?'Mark on compass':'Set destination';
     button(cmd,caption,()=>{
       const top=text.scrollTop;
       tracker.togglePlace(point);
       select(item);
       text.scrollTop=top;
       cmds.querySelector('[data-cmd="'+cmd+'"]').focus({preventScroll:true});
-      status.textContent=selected?'Journal marker cleared.':'Marked on the compass and atlas.';
+      status.textContent=selected?'Journal marker cleared.':markerStatus();
     },primary?'primary':'');
   }
   function removeNote(item){
@@ -436,7 +438,7 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
           // Secret waypoints exist only while their quest is tracked.
           tracker.update(performance.now(),true);
           renderIndex();
-          status.textContent=selected?'Tracking stopped.':active.point?'Marked on the compass and atlas.':'Objective pinned to your view.';
+          status.textContent=selected?'Tracking stopped.':active.point?markerStatus():'Objective pinned to your view.';
         },'primary');
       }else if(record.complete)cmds.append(el('em','','✧  Quest complete  ✧'));
       // Long journeys fill the page. Open on the current objective or
