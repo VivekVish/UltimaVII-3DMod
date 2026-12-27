@@ -949,6 +949,12 @@ engine.fpLine=(face,str)=>{
   dialogue.line=exchange?.line??line;
   dialogue.captionOnly=exchange?.captionOnly;
 };
+// Exult releases the input wait between pages and after each reply. Keep
+// the HUD and cursor in dialogue mode until the exchange ends, but let
+// another prompt (such as targeting) use its own controls.
+function inConversation(){
+  return dialogue.active||!waiting&&!!journal.speaking;
+}
 engine.fpWaiting=(active,conversation,x,y,w,h,selecting=false)=>{
   if(active&&travel.active)release();
   // Direct spells and items can submit a target to this prompt only.
@@ -2068,7 +2074,7 @@ const mouse=mouseLook(canvas,{
 });
 // Check once per frame, after any follow-up panel has had time to open.
 function updateMouse(){
-  if(ready)mouse.update(state?.ready&&!opening&&!dialogue.active&&!numbers.open&&!state.recovery&&
+  if(ready)mouse.update(state?.ready&&!opening&&!inConversation()&&!numbers.open&&!state.recovery&&
     (targeting||state.wizardEye||!openingItem&&!waiting&&!state.locked&&!state.gump&&!state.dialog));
 }
 // Pointer lock delivers ordinary mouse events even when no pointer events
@@ -2233,19 +2239,30 @@ const marks=Array.from({length:72},(_,i)=>{
   if(label)el.textContent=['N','NE','E','SE','S','SW','W','NW'][i/9];
   $('scale').append(el);return el;
 });
+// The title fades to transparent, but until it is hidden it still
+// suppresses tracked objectives. The opening uses this same banner.
+function showPlace(name) {
+  const panel=$('place');
+  panel.querySelector('strong').textContent=name;
+  panel.hidden=false;
+  for(const animation of panel.getAnimations()){animation.cancel();animation.play();}
+  clearTimeout(arrivalTimer);
+  arrivalTimer=setTimeout(()=>panel.hidden=true,5000);
+}
 let seanceSurvey,boardingHint,lockSurvey,lockId,lockPrompt;
 function hud() {
-  showRecovery($('recovery'),waiting||dialogue.active||targeting?null:state.recovery,hasRecovery&&canLoad(),state);
+  const conversing=inConversation();
+  showRecovery($('recovery'),waiting||conversing||targeting?null:state.recovery,hasRecovery&&canLoad(),state);
   // Casting briefly locks the actor during the incantation. Keep the
   // combat display steady while the spell plays, including at low FPS.
   const casting=castId>=0&&!waiting&&!state.gump;
   const locked=state.locked&&!casting;
-  caveDial(state,view.yaw,showCaveMap&&!locked&&!intro&&!opening&&!targeting&&!dialogue.active&&
+  caveDial(state,view.yaw,showCaveMap&&!locked&&!intro&&!opening&&!targeting&&!conversing&&
     !placing&&!waiting&&!state.loot&&!state.spellbook&&!company.advancing);
-  shortcuts.update(elapsed,!locked&&!targeting&&!placing&&!opening&&!dialogue.active&&
+  shortcuts.update(elapsed,!locked&&!targeting&&!placing&&!opening&&!conversing&&
     !state.ship&&!state.wizardEye&&!company.advancing&&!state.loot&&!state.spellbook,state.combat);
-  $('next').hidden=!opening||dialogue.active||skipping;
-  $('hud').classList.toggle('cinematic',!!intro||!!quake?.opening||dialogue.active||!!locked&&!targeting&&!state.wizardEye);
+  $('next').hidden=!opening||conversing||skipping;
+  $('hud').classList.toggle('cinematic',!!intro||!!quake?.opening||conversing||!!locked&&!targeting&&!state.wizardEye);
   $('hud').classList.toggle('wizard-eye',!!state.wizardEye);
   $('hud').classList.toggle('crystal-vision',!!state.vision);
   const degrees=(view.yaw*180/PI%360+360)%360;
@@ -2258,14 +2275,7 @@ function hud() {
   compassHeading=degrees;
   const town=placeAt(state),name=localPlace(state,town);
   if(!state.vision&&region!==name) {
-    if(region&&!state.locked&&name!=='Britannia'&&name!=='Underground'){
-      const panel=$('place');
-      panel.querySelector('strong').textContent=name;
-      panel.hidden=false;
-      for(const animation of panel.getAnimations()){animation.cancel();animation.play();}
-      clearTimeout(arrivalTimer);
-      arrivalTimer=setTimeout(()=>panel.hidden=true,5000);
-    }
+    if(region&&!state.locked&&name!=='Britannia'&&name!=='Underground')showPlace(name);
     region=name;
   }
   const dest=destination(),info=route(state,dest);
@@ -3014,7 +3024,8 @@ function sample(now) {
     intro=!!light.locked&&light.x===1079&&light.y===2214&&light.day===0;
     opening=intro&&!engine.fpAnswers.length;
     $('skip').hidden=!opening;
-    $('place').hidden=!intro;
+    if(intro)showPlace('Trinsic');
+    else $('place').hidden=true;
     if(opening)menuCursor();
   }
   if(!ready){
