@@ -11,7 +11,7 @@ const descriptions={
   // Companions and Trinsic
   2:[489,{grime:.39}], // Spark, freshly orphaned
   3:[487,{age:.54}],   // Shamino has finally reached middle age
-  4:[488,{face:'villager',age:.57,hair:0x824727,whiskers:'moustache'}],
+  4:[488,{face:'villager',dupre:true,age:.57,jaw:1.066,hair:0x824727,whiskers:'chevron'}],
   5:[490,{age:.48,headwear:['hood',0x78202a,0xa83632]}],
   7:[462,{width:.882,depth:.91,dye:0x353957,accent:0x88292e}], // Sentri
   9:[452,{age:.49}],

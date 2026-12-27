@@ -43,7 +43,24 @@ function childFeatures(style,id){
   ]
 }
 
+// Face 4 has a broad, level chin below the angled jaw, high cheekbones
+// and a strong brow. Keep the eyes and the speech seam on the fitted scan.
+const dupreFeatures=[
+  // Tuck the scan's swept forelock under the fringe.
+  [.76,1.02,.69,.46,-.063,0,-.105,0],
+  [.76,-1.29,.68,.78,.123,-.043,.037,0],
+  [.32,-1.61,.65,.52,.162,-.061,.075,0],
+  [.78,-.37,.54,.5,.046,0,.064,0],
+  [.76,-.81,.44,.41,-.032,0,-.048,0],
+  [.47,.245,.555,.292,0,-.034,.091,0],
+  [.51,0,.46,.235,-.024,0,-.039,-.072],
+  [0,-.22,.35,.6,.105,0,.095,0],
+  [0,-.55,.394,.342,.058,-.016,.021,0],
+  [0,-1,.73,.347,-.122,-.016,-.012,-.11]
+]
+
 function features(id,name,style){
+  if(style.dupre)return dupreFeatures
   // Give the large planes a common structure. A longer midface tends to
   // be narrower, and a full cheek softens the hollow below the bone.
   // Keep the chin, jaw angle and nose profile independent of one another.

@@ -99,6 +99,7 @@ const irisTones=[
 // below the lip (0 bare, 1 goatee). Full beards use their own meshes.
 const whiskerCuts={
   moustache:[1.18, .057,.111,0],
+  chevron:  [1.35, .114,.135,0],
   horseshoe:[1.26, .324,.122,0],
   goatee:   [1.31, .105,.11,1]
 };
@@ -559,7 +560,7 @@ export function skinDetail(portrait,name,spec,style,id,obj,source,crop,fit){
   const aperture=style.wideEyes?1.18:style.narrowEyes?.78:1+.077*trait(1.297);
   const uniforms={
     castFace:{value:new Vector4(spec.eye,1/(spec.eye-spec.lips),mouth.width/(spec.eye-spec.lips),+(name==='elder'))},
-    castFeatures:{value:new Vector4((spec.eye-spec.lips)/(spec.eye-mouth.lips),trait(2.19),trait(1.86),trait(.989))},
+    castFeatures:{value:new Vector4((spec.eye-spec.lips)/(spec.eye-mouth.lips),style.dupre?.76:trait(2.19),trait(1.86),trait(.989))},
     castTraits:{value:new Vector4(seed*.853%1,age,stubble,+beard)},
     castLid:{value:new Vector4(scan[2]*aperture,scan[3]*aperture,freckles,beard?.76:.29)},
     castIris:{value:iris},
