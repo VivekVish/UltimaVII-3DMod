@@ -1,4 +1,5 @@
 import {createCaveMap} from './atlas-caves.js';
+import {fellowshipChest,inDestard} from './journal-destard.js';
 import {beeMouth} from './bee-cave.js';
 import {carpetMarker} from './carpet-marker.js';
 import {boardingAnkh,sailedBefore} from './journal-ankh.js';
@@ -198,6 +199,7 @@ export function createChronicle(engine,clean){
       engine.fpRoyalGift=record.talks.some(t=>t.lines.some(royalGrant));
       if(Array.isArray(saved.documents))record.documents=saved.documents.filter(validDocument);
       if(typeof saved.workshop==='boolean')record.workshop=saved.workshop;
+      if(saved.destardSearched===true)record.destardSearched=true;
       if(typeof saved.sailedAnkh==='boolean')record.sailedAnkh=saved.sailedAnkh;
       if(Array.isArray(saved.visits))record.visits=[220,226,240].filter(id=>saved.visits.includes(id));
       if(Array.isArray(saved.sawmill))
@@ -251,10 +253,15 @@ export function createChronicle(engine,clean){
     caves,carpet,
     // Watch the handover before the next movement or deferred quicksave.
     // A journal refresh can come too late to recognize the original berth.
-    observeTravel(at){
+    observeTravel(at,objects){
       carpet.observe(at);
       if(!record.sailedAnkh&&boardingAnkh(at))record.sailedAnkh=true;
+      // The visit flag fires in the tunnel. Only remember an actual
+      // search of the marked chest, never the scene-specific handle.
+      if(at.loot&&inDestard(at)&&objects?.some(o=>o.id===at.loot&&fellowshipChest(o)))
+        record.destardSearched=true;
     },
+    get destardSearched(){return !!record.destardSearched;},
     get sailedAnkh(){return record.sailedAnkh??=sailedBefore(engine.FS);},
     read,
     // The engine records a whole statement before showing its wrapped

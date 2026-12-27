@@ -517,7 +517,8 @@ async function followRoute(findGround=false,speakTo=null,resumeFast=false){
     const sprint=['ShiftLeft','ShiftRight'].find(code=>input.has(code));
     release();
     if(turn?.pause){
-      if(turn.face!=null)pointCamera(turn.face,0,{range:0});
+      if(turn.focus)focusExhibit(turn);
+      else if(turn.face!=null)pointCamera(turn.face,0,{range:0});
       return notice(turn.pause);
     }
     if(!walker.explore(state,view.yaw,elapsed,turn))return notice('No clear passage ahead · J for cave map');
@@ -2894,7 +2895,7 @@ function sample(now) {
     }
     revision=light.revision;
   }
-  journal.observeTravel(light);
+  journal.observeTravel(light,lastScene?.objects);
   jumping=!!light.jump;
   const passage=!light.recovery&&!state?.recovery&&(caveCrossing(state,light)||storeCrossing(state,light));
   if(passage){
