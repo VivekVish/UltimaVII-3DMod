@@ -81,7 +81,7 @@ engine.fpMusic=createMusic(()=>engine.SDL2?.audioContext);
 const player=window.ultimaPlayer&&window.chrome?.webview;
 if(player){
   $('neutralAttack').textContent='Ctrl + click';
-  $('lookHelp').textContent='Move the mouse or use the arrow keys to look around. Esc frees the cursor. Click the scene or close a menu to resume mouse look. Drag to look during conversations.';
+  $('lookHelp').textContent='Move the mouse or use the arrow keys to look around. Mouse look resumes when you close the menu. Drag to look during conversations.';
   const quit=document.createElement('button');
   quit.type='button';
   quit.textContent='Exit game';
@@ -601,13 +601,11 @@ async function followRoute(findGround=false,speakTo=null,resumeFast=false){
 }
 function menuCursor() {
   openingItem=false;
-  release();
-  mouse.openMenu();
+  freeMouse();
 }
-function freeMouse(manual=false) {
+function freeMouse() {
   release();
-  if(manual)mouse.stop();
-  else mouse.suspend();
+  mouse.suspend();
 }
 function snapshot() {
   const {day,hour,minute}=state,location=localPlace(state);
@@ -1704,7 +1702,7 @@ function interact(pickup=false,held=false) {
   }
   refresh=performance.now()+200;
 }
-window.addEventListener('keydown',event=>{
+function gameKeyDown(event) {
   if(confirmSpell&&shortcutIndex(event.code)!==confirmSpell.index)confirmSpell=null;
   const code=event.code;
   if(engine.u7Exited||event.metaKey||event.altKey)return;
@@ -1749,6 +1747,7 @@ window.addEventListener('keydown',event=>{
   if(paused){
     if($('help').open||$('atlas').open) {
       event.stopImmediatePropagation();
+      if(code==='Escape'&&event.repeat)event.preventDefault();
       if(code==='F9'&&$('help').open&&!$('manageSaves').hidden&&!event.repeat){
         event.preventDefault();savesFromHelp();return;
       }
@@ -1778,6 +1777,8 @@ window.addEventListener('keydown',event=>{
   if(native&&code!=='Tab')return;
   event.stopImmediatePropagation();event.preventDefault();
   if(event.repeat)return;
+  // If the browser also drops pointer lock, handle this press only once.
+  if(code==='Escape'&&document.pointerLockElement===canvas)mouse.suspend();
   if(/^Key[WASD]$/.test(code))mouse.request();
   if(state?.wizardEye) {
     if(state.vision){
@@ -1830,7 +1831,7 @@ window.addEventListener('keydown',event=>{
       showTravel();
       return;
     }
-    if(quickPending?.verb==='autoEat'&&(/^(Key[WASD]|KeyP|KeyQ|Escape)$/.test(code))){
+    if(quickPending?.verb==='autoEat'&&(/^(Key[WASD]|KeyP|KeyQ)$/.test(code))){
       release();
       if(/^Key[WASD]$/.test(code))input.add(code);
       return;
@@ -1838,10 +1839,9 @@ window.addEventListener('keydown',event=>{
   }
   // A second use can replace the native transfer result before the next
   // frame reads it. Leave movement, camera control and queued saves live.
-  if(quickPending&&!dialogue.active){
+  if(quickPending&&!dialogue.active&&code!=='Escape'){
     if(code==='F5')saveWhenReady=true;
     else if(/^(Key[WASDZ]|Arrow|Shift)/.test(code))input.add(code);
-    else if(code==='Escape')freeMouse(true);
     return;
   }
   if(code==='Tab'){if(!jumping&&!placementPending){cancelPlacement();toggleClassic();}return;}
@@ -1855,7 +1855,6 @@ window.addEventListener('keydown',event=>{
     if(!/^(Key[WASDZFIJHN]|Arrow|Shift|F5$)/.test(code))return;
   }
   if(code==='Escape'&&(readingSign||inspecting)){readingSign=inspecting=0;return;}
-  if(code==='Escape'&&(mouse.active||autoWalk||planning||walker?.running||vehicleRoute)){freeMouse(mouse.active);return;}
   if(opening&&!dialogue.active&&['Space','Enter','KeyE'].includes(code))return advanceOpening();
   if(code==='KeyF'&&!dialogue.active){
     if(player)return player.postMessage('fullscreen');
@@ -2037,7 +2036,8 @@ window.addEventListener('keydown',event=>{
   const bindings={KeyM:109,KeyB:98,Escape:27};
   if(bindings[code]) {release();key(bindings[code]);return;}
   input.add(code);
-},true);
+}
+window.addEventListener('keydown',gameKeyDown,true);
 window.addEventListener('keyup',event=>{
   if(event.code==='KeyE')pumping=null;
   input.delete(event.code);
@@ -2050,6 +2050,8 @@ window.addEventListener('keyup',event=>{
 let combatClick=false;
 const mouse=mouseLook(canvas,{
   desktop:window.ultimaRelativeMouse?player:undefined,
+  // Some browsers consume Esc to unlock the pointer before it reaches the game.
+  escape:()=>gameKeyDown(new KeyboardEvent('keydown',{code:'Escape',key:'Escape'})),
   dragStart(button){if(button===0)fight.cancelPress('left');},
   enabled:()=>playing&&ready&&!inventory&&!paused&&!native&&!reading()&&!engine.u7Exited&&!skipping&&!company.advancing&&$('failure').hidden,
   turn(dx,dy) {
@@ -2073,7 +2075,7 @@ const mouse=mouseLook(canvas,{
     if(opening)return advanceOpening();
     if(mouse.active||placing||targeting&&usingOrb)return interact();
     mouse.start(event);
-    notice('Mouse look on · Esc to release');
+    notice('Mouse look on · Esc for menu');
   },
   release
 });

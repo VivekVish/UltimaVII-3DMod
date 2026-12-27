@@ -1,11 +1,10 @@
 // A desktop browser can lock the pointer for unlimited turns. Embedded
 // browsers may refuse the request, or never report a result. Keep ordinary
 // pointer movement working until an actual lock takes over.
-export function mouseLook(canvas,{enabled,turn,click,release,dragStart,desktop}) {
+export function mouseLook(canvas,{enabled,turn,click,release,escape,dragStart,desktop}) {
   const doc=canvas.ownerDocument;
   // Browser players can keep drag-only controls by never enabling mouse look.
-  // Esc in the world frees the cursor so a HUD button can be reached.
-  let mode='drag',aiming=false,locked=false,drag=null,last=null,moved=false;
+  let armed=false,aiming=false,locked=false,drag=null,last=null,moved=false;
   // Windows checks the foreground window itself. WebView2 can still report
   // a blurred document after a modal closes inside the focused player.
   const focused=()=>!doc.hidden&&(desktop||doc.hasFocus());
@@ -28,15 +27,8 @@ export function mouseLook(canvas,{enabled,turn,click,release,dragStart,desktop})
     capture(false);
     if(doc.pointerLockElement===canvas)doc.exitPointerLock();
   }
-  function openMenu() {
-    // Esc may have freed the cursor to reach a HUD button. Arm look on
-    // entry so a chain of panels can close in any order. Keep drag-only
-    // browser players opted out until they first click the scene.
-    if(mode==='cursor')mode='look';
-    suspend();
-  }
   function stop() {
-    if(mode==='look')mode='cursor';
+    armed=false;
     suspend();
   }
   function request() {
@@ -47,7 +39,7 @@ export function mouseLook(canvas,{enabled,turn,click,release,dragStart,desktop})
     } catch { /* Continue with viewport coordinates. */ }
   }
   function start(event) {
-    mode='look';
+    armed=true;
     if(desktop&&(!enabled()||!focused()))return;
     aiming=true;
     last=event?{x:event.clientX,y:event.clientY}:null;
@@ -57,7 +49,7 @@ export function mouseLook(canvas,{enabled,turn,click,release,dragStart,desktop})
   function update(inWorld) {
     if(!inWorld||!enabled()||!focused()){
       if(aiming)suspend();
-    }else if(mode==='look'&&!aiming&&!locked&&!doc.pointerLockElement&&!drag)start();
+    }else if(armed&&!aiming&&!locked&&!doc.pointerLockElement&&!drag)start();
   }
   doc.addEventListener('pointerlockchange',()=>{
     if(desktop)return;
@@ -67,9 +59,11 @@ export function mouseLook(canvas,{enabled,turn,click,release,dragStart,desktop})
       last=drag=null;
       if(!aiming)suspend(); // Permission arrived while a panel was open.
     }else if(wasLocked&&aiming){
-      if(focused()&&enabled())stop();
-      else suspend();
-      release();
+      // Our own unlocks clear locked before exitPointerLock. Only a
+      // focused, external unlock should act like an Escape keypress.
+      suspend();
+      if(focused()&&enabled())escape();
+      else release();
     }
   });
   doc.addEventListener('mousemove',event=>{
@@ -115,5 +109,5 @@ export function mouseLook(canvas,{enabled,turn,click,release,dragStart,desktop})
     request(); // Retry on a user gesture if automatic capture was denied.
     click(event);
   });
-  return {start,stop,suspend,openMenu,update,request,get active(){return aiming;}};
+  return {start,stop,suspend,update,request,get active(){return aiming;}};
 }

@@ -35,6 +35,7 @@ For a desktop shortcut, right-click the executable and select **Show more option
 | Pass time during a route or while cruising with Q | T to switch between faster and normal time |
 | Disembark near a pier or shore | L to start or stop |
 | Share food automatically | H → Settings → Auto-eat when hungry |
+| Pause and open the game menu | Esc or H. Press Esc again to resume mouse look |
 | Quicksave, load menu | F5, F9 |
 | Toggle fullscreen | F11 or Alt + Enter |
 
