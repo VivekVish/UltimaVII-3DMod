@@ -551,6 +551,9 @@ async function followRoute(findGround=false,speakTo=null,resumeFast=false){
   if(!dest&&findGround!==true)return notice('Choose a destination with M or track a quest with N.');
   if(routeDoor!=null)notice('');
   if(!state.ship&&walker.arrived(state,dest)&&(state.dungeon||!journal.contact||dest.channel)){
+    // The next quest pin can already be in reach. Clear the last leg's
+    // movement even when no new path needs to be planned.
+    release();
     if(dest.instruction||dest.turn!=null){
       pointCamera(dest.turn,0,{range:0});
       return;
@@ -599,7 +602,7 @@ async function followRoute(findGround=false,speakTo=null,resumeFast=false){
   const line=await walker.plan(state,dest).catch(()=>null);
   if(id!==journey)return;
   planning=false;
-  if(!line||!walker.begin(state,destination(),elapsed)){
+  if(!line||!walker.begin(state,destination(),elapsed,journal.routeQuest)){
     release();notice(noRoute(dest));
     return;
   }
@@ -2199,7 +2202,7 @@ function control(dt) {
   if(walker.running||vehicleRoute){
     if([...input].some(code=>code.startsWith('Arrow')||code==='KeyZ'))manualLook=elapsed+2.3;
     const next=vehicleRoute?vehicleRoute.update(state,elapsed,vehicleRoute.docking?lastScene:lastScene?.objects):
-      walker.update(state,destination(),elapsed);
+      walker.update(state,destination(),elapsed,journal.routeQuest);
     if(next?.replan){followRoute(false,talkOnArrival,travel.active);return;}
     if(!next||next.message){
       const requested=talkOnArrival,contact=state.dungeon||destination()?.channel?null:journal.contact;
@@ -3097,7 +3100,8 @@ function sample(now) {
   }
   state=light;
   if(!light.locked&&!light.dialog&&!light.gump&&!opening&&!waiting)
-    journal.update(now,light,!!(stepped&&walker?.running&&journal.castleRoute));
+    journal.update(now,light,!!(stepped&&walker?.running&&!light.dungeon&&journal.routeQuest&&
+      (journal.castleRoute||route(light,atlas.destination)?.arrived)));
   questAppearances(light.objects,engine,dialogue);
   if(dialogue.active&&(dialogue.face===142||dialogue.face===144))light.reunited=!!engine._u7_fp_flag(0x1a6);
   if(cagePending){

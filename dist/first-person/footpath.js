@@ -393,8 +393,10 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
     for(let i=points.length-2;i>=0;i--)
       distances[i]=distances[i+1]+length(points[i],points[i+1]);
   }
-  function begin(s,to,time){
+  function begin(s,to,time,quest){
     if(!matches(s,to)||!points)return false;
+    // The atlas may have previewed this path before tracking started.
+    planned.quest=quest;
     measure();
     stop();active=true;index=0;progress=Infinity;updated=time;health=s.hp;
     return true;
@@ -522,18 +524,26 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
       p.door||p.z!==s.z||p.x!==s.x+(i+2)*dx||p.y!==s.y+(i+2)*dy);
     return {dx,dy,slow,bearing:caveHeading(s,segment),remaining:Math.round(distances[index]),steps:segment};
   }
-  function update(s,to,time){
+  function update(s,to,time,quest){
     if(!active)return;
     const finish=(message,turn)=>{
       stop();
       return {message,turn};
     };
-    const resume=planned?.to.toward&&to&&!to.passage&&planned.to.toward.name===to.name&&
-      distance(planned.to.toward,to)<=48;
+    let replan=false;
     if(planned?.cave){
       if(planned.explore?!!to:!sameMarker(planned.to,to)||!sameMarker(caves.waypoint,to))return finish('Destination changed');
       if(s.vision||s.revision!==planned.revision)return finish('Route paused');
-    }else if(!planned||!to||!resume&&!to.passage&&(to.name!==planned.name||distance(to,planned.to)>48))return finish('Destination changed');
+    }else{
+      if(!planned||!to||planned.quest!==quest)return finish('Destination changed');
+      const onward=planned.to.toward;
+      const resume=onward&&!to.passage&&onward.name===to.name&&distance(onward,to)<=48;
+      // A quest can replace a regional pin with a room, then an item.
+      // Keep following nearby moving speakers without restarting each step.
+      const changed=to.name!==planned.name||distance(to,planned.to)>48;
+      if(changed&&!quest&&!to.passage&&!resume)return finish('Destination changed');
+      replan=resume||changed;
+    }
     if(s.map||!!s.dungeon!==!!planned.cave||s.ship||s.locked||s.jump||s.wizardEye||s.loot||last&&distance(last,s)>4)
       return finish('Route paused');
     // Exult restricts running for a while after a battle, even when
@@ -558,7 +568,7 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
     if(planned.cave)return followCave(s,to,time,finish);
     // Continue across a guided bend only after the ordinary safety and
     // party checks. A manual map mark still cancels the current walk.
-    if(resume||to.passage&&to.name!==planned.name){
+    if(replan){
       stop();
       return {replan:true};
     }

@@ -618,6 +618,7 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
         history.carpet.select(true);
     },
     get knowsPedestals(){return history.talks.some(t=>t.lines.some(l=>!l.reply&&l.face===150&&l.text.includes(pedestalDirections)));},
+    get routeQuest(){return history.point&&!history.carpet.detour?tracker.tracked?.id:undefined;},
     get formulaRoute(){return !history.carpet.detour&&!!activeStep(tracker.tracked)?.formula;},
     get shrine(){return !!activeStep(tracker.tracked)?.shrine;},
     get prisonRoute(){return !history.carpet.detour&&tracker.tracked?.id==='weston'&&!!activeStep(tracker.tracked)?.localHint;},
