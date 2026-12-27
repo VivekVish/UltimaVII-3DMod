@@ -186,6 +186,7 @@ struct Action {
     int bookmark = -1;
     bool shortcut = false;
     unsigned loot_id = 0;
+    unsigned gate_guard = 0;
 };
 Action pending;
 int take_result = 0, transfer_result = 0, take_excess = 0;
@@ -2160,8 +2161,10 @@ EMSCRIPTEN_KEEPALIVE void u7_fp_guard(int held, int facing) {
     }
 }
 
-EMSCRIPTEN_KEEPALIVE int u7_fp_use(unsigned id) {
-    return queue_action(id, 0, true);
+EMSCRIPTEN_KEEPALIVE int u7_fp_use(unsigned id, unsigned gate_guard = 0) {
+    if (!queue_action(id, 0, true)) return 0;
+    pending.gate_guard = gate_guard;
+    return 1;
 }
 
 // Smithy must pass npc_nearby when the final reel or runner stops.
@@ -2981,6 +2984,20 @@ void u7_fp_tick() {
             take_excess = avatar->get_weight() + target->get_weight() - avatar->get_max_weight() * 10;
         take_result = static_cast<int>(action.id) * (transfer_result > 0 ? 1 : -1);
         return;
+    }
+    // At Trinsic the player reaches the bars, but the guard can be another
+    // nine tiles inside. Recheck both ends before delivering the normal
+    // double-click to the speaker. Never extend ordinary speech range.
+    if (action.gate_guard) {
+        const auto speaker = resolve(action.gate_guard);
+        auto* guard = speaker ? speaker->as_actor() : nullptr;
+        const int shape = target->get_shapenum();
+        if (classic || window->in_combat() || Game::get_game_type() != BLACK_GATE
+            || avatar->get_map_num() || target->get_lift() || (shape != 271 && shape != 272)
+            || !guard || !guard->get_chunk() || guard->get_map() != target->get_map()
+            || guard->get_lift() || !guard->can_act() || enemy(guard, avatar)
+            || !visible(guard, avatar) || target->distance(guard) > 10) return;
+        target = speaker;
     }
     if (!classic && window->in_combat() && combat_object(target.get())) {
         u7_fp_attack(action.id, 0, !target->as_actor());

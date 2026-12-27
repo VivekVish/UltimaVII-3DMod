@@ -10864,7 +10864,7 @@ function assignWasmExports(wasmExports) {
   Module['_u7_fp_difficulty'] = _u7_fp_difficulty = createExportWrapper('u7_fp_difficulty', 1);
   Module['_u7_fp_attack'] = _u7_fp_attack = createExportWrapper('u7_fp_attack', 5);
   Module['_u7_fp_guard'] = _u7_fp_guard = createExportWrapper('u7_fp_guard', 2);
-  Module['_u7_fp_use'] = _u7_fp_use = createExportWrapper('u7_fp_use', 1);
+  Module['_u7_fp_use'] = _u7_fp_use = createExportWrapper('u7_fp_use', 2);
   Module['_u7_fp_attendant'] = _u7_fp_attendant = createExportWrapper('u7_fp_attendant', 1);
   Module['_u7_fp_pick_count'] = _u7_fp_pick_count = createExportWrapper('u7_fp_pick_count', 0);
   Module['_u7_fp_pick_lock'] = _u7_fp_pick_lock = createExportWrapper('u7_fp_pick_lock', 1);

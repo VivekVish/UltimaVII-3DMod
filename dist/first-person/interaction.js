@@ -155,6 +155,21 @@ export function wispToCall(s,hover,contact){
     Math.hypot(o.x-s.x,o.y-s.y)<=24);
 }
 
+// Only the three closed Trinsic portcullises have a guard on the other
+// side. At the docks Johnson and Gilberto take turns on the same watch.
+export function trinsicGate(s,gate){
+  if(!gate||gate.z!==0||s.map!==0||s.combat||s.ship||s.targeting||s.wizardEye)return;
+  let watch;
+  if(gate.shape===272&&gate.x===1017&&gate.y===2097)watch=[257];
+  else if(gate.shape===272&&gate.x===1017&&gate.y===2334)watch=[258];
+  else if(gate.shape===271&&gate.x===1102&&gate.y===2217)watch=[13,14];
+  else return;
+  const guard=s.objects.find(o=>o.actor&&watch.includes(o.npc)&&
+    o.z===0&&o.hp>0&&!o.hostile&&!o.asleep&&
+    Math.max(Math.abs(o.x-gate.x),Math.abs(o.y-gate.y))<=10);
+  return {guard};
+}
+
 // 33c/34d only respond to touch at quality zero. The numbered panels
 // belong to lever puzzles. Leave them indistinguishable from ordinary walls.
 export const touchPanel=o=>(o.shape===828||o.shape===845)&&o.quality===0;
@@ -287,5 +302,5 @@ export function interactionVerb(o,combat,guarded=false,objects) {
   if(o.shape===431&&!o.actor&&!combat)return 'Pump';
   if(isCurtain(o))return o.frame&1?'Open':'Close';
   return o.actor?'Talk to':o.body?'Search':o.container?'Open':
-    o.door?(doorOpen(o,objects)?'Close':'Open'):guarded?'Inspect':o.shape===761?'Open':[642,715,797].includes(o.shape)?'Read':'Use';
+    o.door?(doorOpen(o,objects)?'Close':'Open'):guarded?'Talk to':o.shape===761?'Open':[642,715,797].includes(o.shape)?'Read':'Use';
 }

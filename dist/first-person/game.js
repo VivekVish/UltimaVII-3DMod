@@ -11,7 +11,7 @@ import {correctSpelling} from './spelling.js';
 import {readInscriptions,penumbraPlaque,inscription,inscriptionReader} from './signs.js';
 import {installUsecodeFixes} from './usecode-fixes.js';
 import {terfinStatement} from './journal-terfin.js';
-import {interactionVerb,takeOnUse,pedestalRing,hearthStatus,stationeryDetail,wispToCall,doorwayAim,winchSelected,canGreet,greetingAnimal,textileRecipe,textileOutput,bakingRecipe,craftPrompt,bakeryTarget} from './interaction.js';
+import {interactionVerb,takeOnUse,pedestalRing,hearthStatus,stationeryDetail,wispToCall,trinsicGate,doorwayAim,winchSelected,canGreet,greetingAnimal,textileRecipe,textileOutput,bakingRecipe,craftPrompt,bakeryTarget} from './interaction.js';
 import {inspect} from './inspection.js';
 import {bridgeAction,deckHint} from './bridge-control.js';
 import {shrineFigure,keeperTarget,studyTarget,golemName,nameTrialDragon,castleMirror,mirrorAction,fireVision,
@@ -1388,13 +1388,6 @@ function chooseTarget(self=false) {
   if(!engine._u7_fp_target(self?0:hover?.id||0,ground?.dx||0,ground?.dy||0))
     notice('That target is out of reach.');
 }
-// These are operated by the gate guards' dialogue. Other portcullises can
-// have their own scripts, including levers and puzzles.
-function guardedGate(o) {
-  return state.map===0&&o.z===0&&(
-    (o.shape===271&&o.x===1102&&o.y===2217)||
-    (o.shape===272&&o.x===1017&&(o.y===2097||o.y===2334)));
-}
 function offeringAtTarget(){
   if(state.combat||state.map)return;
   const stand=penumbraStand(hover,lastScene.objects);
@@ -1694,9 +1687,10 @@ function interact(pickup=false,held=false) {
   if(pickup||takeOnUse(hover)&&!state.combat) {
     if(engine._u7_fp_take(hover.id))take=hover;
   } else {
-    if(!state.combat&&guardedGate(hover))notice('Speak to the guard to open the gate.');
-    dialogue.targetId=hover.actor?hover.id:null;
-    const used=engine._u7_fp_use(hover.id);
+    const post=trinsicGate(state,hover),guardId=post?.guard?.id;
+    if(post&&!guardId)return notice('No guard is at the gate.');
+    dialogue.targetId=guardId??(hover.actor?hover.id:null);
+    const used=engine._u7_fp_use(hover.id,guardId??0);
     // This fixed picture has no inventory. Offer the nearby crystal
     // after sending the original use event to the game.
     if(used&&!state.combat&&workshopVictim(hover))inspecting=hover.id;
@@ -2409,6 +2403,7 @@ function hud() {
   const listening=!targeting&&!placing&&wispToCall(state,hover,who);
   const hive=!targeting&&!placing&&hiveTarget(state,hover,view.focused)&&engine._u7_fp_party_has(769,-1,-1);
   const cell=targeting||placing?null:atCell(state,lastScene?.objects,hover,view);
+  const post=targeting||placing?null:trinsicGate(state,hover);
   const audience=!targeting&&!placing&&dragonAudience(state,hover,engine);
   const lab=!targeting&&!placing&&labAtTarget();
   const tower=!targeting&&!placing&&towerPrompt();
@@ -2439,7 +2434,7 @@ function hud() {
     }
   }else boardingHint='';
   const spirit=hover?.name==='ghost'&&isContact(hover,who)&&dest?.name;
-  const label=[cell?.prisoner.id,hover?.id,hover?.name,spirit,winch,(hover?.door||isCurtain(hover)||courageLever(hover))&&hover.frame,hover?.quality,hover?.schedule,hover?.asleep,hover?.z,hover?.theft,hover?.locked,hover?.magicLock,keyReady,hover?.pickable,hover?.party,hover?.hostile,state.combat,targeting,readingSign,view.focused,view.screened,hover?.obstructed,tooFar,
+  const label=[post?.guard?.id,cell?.prisoner.id,hover?.id,hover?.name,spirit,winch,(hover?.door||isCurtain(hover)||courageLever(hover))&&hover.frame,hover?.quality,hover?.schedule,hover?.asleep,hover?.z,hover?.theft,hover?.locked,hover?.magicLock,keyReady,hover?.pickable,hover?.party,hover?.hostile,state.combat,targeting,readingSign,view.focused,view.screened,hover?.obstructed,tooFar,
     inspection,deck,hop,animalInReach,socket?.filled,socket?.occupied?.id,socket?.hint,carried,gateway,hasWand,usingWand,lab?.count,lab?.wrong,rite?.label,rite?.hint,audience,listening?.id,hive,hover?.fleeing,hover?.downed,hover?.incapacitated,placing?.item.id,hover?.result,view.support?.id,view.blocker?.id,hover?.x,hover?.y,boardingHint,lockPrompt?.hint,
     spikes,pouring,awaken,rite?.result?.id,tower?.label,tower?.hint,state.ship?.id,state.ship?.blocked,state.ship?.landable,state.boarding,carpetDanger,view.deckView,autoWalk,!!vehicleRoute,vehicleRoute?.local,!!dest,state.wizardEye,aimedSpell,view.gateAhead,orb,gate?.bearing,gateRoute?.index,orb&&state.hp<=3,greeting?.follow].join();
   const prompt=label+ground+(play?.label||'')+landing+!!vehicleRoute?.docking;
@@ -2715,7 +2710,11 @@ function hud() {
     offer();
     return;
   }
-  const action=interactionVerb(hover,state.combat,guardedGate(hover),lastScene?.objects);
+  if(post&&!post.guard){
+    box.textContent='No guard is at the gate.';
+    return;
+  }
+  const action=interactionVerb(hover,state.combat,!!post,lastScene?.objects);
   if(action==='Greet'&&!animalInReach){
     box.textContent=relicName(hover)+' · Move closer';
     return;
@@ -2797,7 +2796,7 @@ function hud() {
     }
     return;
   }
-  const targetName=gateThrone(hover)?'throne':
+  const targetName=post?'guard':gateThrone(hover)?'throne':
     spirit||golemName(hover.golemFace,engine)||relicName(hover)||'object';
   if(inspection)box.append(targetName+' · '+inspection,document.createElement('br'),badge,' Close');
   else if(!state.combat&&hover.shape===798&&hover.quality===1)box.append(badge,' Break seal on Batlin’s package');
