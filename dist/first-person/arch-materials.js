@@ -497,6 +497,9 @@ export function materials() {
     brass: new THREE.MeshStandardMaterial({vertexColors:true,roughness:.35,metalness:.48}),
     caseGlass: new THREE.MeshStandardMaterial({vertexColors:true,roughness:.12,metalness:.12,
       opacity:.22,transparent:true,depthWrite:false}),
+    // Several panes can overlap between the aisle and the back row.
+    counterGlass: new THREE.MeshStandardMaterial({vertexColors:true,roughness:.28,
+      opacity:.085,transparent:true,depthWrite:false}),
     polished: new THREE.MeshStandardMaterial({vertexColors:true,roughness:.42,metalness:.05,envMapIntensity:.21}),
     glass: glow(surface(lattice, 28, 512)),
     linen: new THREE.MeshStandardMaterial({map:surface(linen,20),vertexColors:true,roughness:.97}),

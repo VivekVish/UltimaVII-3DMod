@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {buildArchitecture,streamArchitecture,addGeometry} from './architecture.js';
 import {lilyPads} from './arch-layout.js';
+import {showcasePlacements} from './arch-town.js';
 import {buildFerryman} from './ferryman.js';
 import {createDoors} from './door-view.js';
 import {mechanism,storePanels} from './store-panels.js';
@@ -137,7 +138,7 @@ function discard(scene,group) {
     else o.geometry?.dispose();
   });
 }
-function targetBox(o,objects) {
+function targetBox(o,objects,display) {
   const loot=dragonLoot(o);
   if(loot)return new T.Box3().setFromCenterAndSize(
     new T.Vector3(loot.x,loot.height/2,loot.z),new T.Vector3(loot.width,loot.height+.05,loot.depth));
@@ -164,6 +165,7 @@ function targetBox(o,objects) {
       new T.Vector3(vertical?.32:width,height+(stable?1.1:0),vertical?width:.32));
   }
   const pos=center(o),small=o.movable && !o.container;
+  if(display)pos.set(display.x,display.y,display.z);
   if(honorFlag(o))return new T.Box3().setFromCenterAndSize(
     pos.add(new T.Vector3(0,1.23,0)),new T.Vector3(2.38,2.46,.4));
   if(bettingMarker(o))return new T.Box3().setFromCenterAndSize(
@@ -288,6 +290,7 @@ function targetBox(o,objects) {
 }
 function targets(objects,fallen) {
   const result=[];
+  const displays=showcasePlacements(objects);
   for(const o of objects) {
     if(blankBody(o)||lilyPads(o))continue;
     if(o.fallPose){
@@ -375,7 +378,7 @@ function targets(objects,fallen) {
       for(const box of meteorBounds(o))result.push({o,active,box});
       continue;
     }
-    if(active || o.solid && o.h>1) result.push({o,active,box:targetBox(o,objects),origin:o.actor?center(o):null});
+    if(active || o.solid && o.h>1) result.push({o,active,box:targetBox(o,objects,displays?.get(o)),origin:o.actor?center(o):null});
   }
   return result;
 }

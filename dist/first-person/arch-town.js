@@ -9,9 +9,39 @@ const sides=[-1,1], half=Math.PI/2
 const iron=0x4b4745, brass=0xc69448, oak=0x946443, dark=0x5b3d30, chalk=0xd3bd97
 const cloth=[0x953c3a,0x44657a,0x48594a,0xa1723b,0x653841,0x395052]
 
-function showcase(b,w,d,h) {
+const lining=.12
+
+// Britain's shop stock is drawn one lift inside the counter. Its anchor
+// identifies the glass section even when the sprite spans several tiles.
+export function showcasePlacements(objects) {
+  const cases=objects.filter(o=>o.shape===518 && o.z===2)
+  if (!cases.length) return
+  const tables=objects.filter(o=>(o.shape===847 || o.shape===333) && o.z===0 && o.h===2)
+  const stock=objects.filter(o=>o.z===1 && o.h===1 && o.movable && !o.actor)
+  const placements=new Map()
+  for (const glass of cases) {
+    const {x,y,w,d}=glass
+    if (!tables.some(t=>x<=t.x && x-w>=t.x-t.w && y<=t.y && y-d>=t.y-t.d)) continue
+    const items=stock.filter(o=>o.x<=x && o.x>x-w && o.y<=y && o.y>y-d)
+    // Face the armour towards the aisle. The south row uses the same
+    // glass frames as the north row. Crossbows share a section with bolts.
+    const yaw=y===1469?Math.PI:[4,6,8].includes(glass.frame)?half:0
+    for (const o of items) placements.set(o,{
+      x:items.length>1?o.x:x-(w-1)/2, y:glass.z*.5+lining, z:y-(d-1)/2, yaw
+    })
+  }
+  return placements
+}
+
+function showcase(b,w,d,h,raised) {
   const {block}=b
-  block('caseGlass',0xaedbcf,0,h/2,0,w-.02,h-.086,d-.02)
+  block(raised?'counterGlass':'caseGlass',0xaedbcf,0,h/2,0,w-.02,h-.086,d-.02)
+  if (raised) {
+    // Lift even the smallest pieces clear of the bottom rail.
+    block('wood',dark,0,.042,0,w-.16,.084,d-.16)
+    block('brass',brass,0,.09,0,w-.18,.012,d-.18)
+    block('linen',0x802c35,0,lining-.012,0,w-.22,.024,d-.22)
+  }
   for(const s of sides) {
     for (const y of [.04,h-.04]) {
       block('wood',dark,s*(w/2-.046),y,0,.083,.081,d)
@@ -119,7 +149,7 @@ export function townProp(b,o,name,w,h,d,objects=[]) {
   const {shape:s,frame:f}=o
   const {box,block,shade}=b
   if (s===289 && f<2) stageFlat(b,f,w,h)
-  else if (s===518) showcase(b,w,d,h)
+  else if (s===518) showcase(b,w,d,h,o.z===2)
   else if (s===671 || s===960 || s===993) {
     const count = s===671 ? 5 : 2
     for(let i=0;i<count;i++) {

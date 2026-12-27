@@ -12,7 +12,7 @@ import { stablePlacement, stableMark } from './stable-layout.js'
 import { hangingSign, gatehouse, gable, ivy, stall, meetingHall } from './arch-details.js'
 import { roofs, roofPlans, townRoof } from './arch-roofs.js'
 import { facade, windowCasement, shopSign, shutters, rampart } from './arch-frontage.js'
-import { townProp } from './arch-town.js'
+import { townProp, showcasePlacements } from './arch-town.js'
 import {curtain} from './curtain.js'
 import { ladderTiles, ladder, nest } from './arch-nest.js'
 import {empHouses} from './arch-emp.js'
@@ -435,6 +435,7 @@ export const lilyPads=o=>o.shape===611&&!o.actor&&!o.h
 export function planArchitecture(objects, state) {
   const b = construction(state), tiles = [], figures = [], stains = [], chimneys = [], lights = [], mills = [], signs = [], crops = []
   const carpets = buildCarpets(b,objects)
+  const displays = showcasePlacements(objects)
   const hangings = gateHangings(b,objects,walls)
   const ferry = mistyFerry(objects)
   // Roof cover distinguishes actual dwellings from thousands of independent
@@ -536,7 +537,9 @@ export function planArchitecture(objects, state) {
       townProp(b,o,'painting',w,h,d)
       continue
     }
-    b.origin(cx,z*.5,cz,o.d>o.w ? -half : 0)
+    const display=displays?.get(o)
+    if (display) b.origin(display.x,display.y,display.z,display.yaw)
+    else b.origin(cx,z*.5,cz,o.d>o.w ? -half : 0)
     if((s===831||s===846)&&bakingHearth(b,o,objects))continue
     if(o.liveLeaf){
       // The leaf is drawn independently. The fixed lantern, ivy and
