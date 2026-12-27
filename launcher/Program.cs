@@ -50,7 +50,7 @@ internal static class Program
 
     private static string MissingModFile()
     {
-        foreach (string relative in new[] { "dist/3d.html", "dist/first-person/game.js",
+        foreach (string relative in new[] { "dist/3d.html", "dist/first-person/startup.js", "dist/first-person/game.js",
             "dist/engine-3d/exult.wasm", "dist/engine-3d/exult.js", "dist/engine-3d/exult.base",
             "dist/engine-3d/static.tsv", "Microsoft.Web.WebView2.Core.dll",
             "Microsoft.Web.WebView2.WinForms.dll", "WebView2Loader.dll" })

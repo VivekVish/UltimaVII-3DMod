@@ -77,6 +77,7 @@ import {sawmillVictim,sawmillDetail} from './sawmill.js';
 import {fieldWarning,spikeJump} from './field-effects.js';
 
 const $=id=>document.getElementById(id), canvas=$('world'), engine=window.Module;
+const startup=window.ultimaStartup;
 engine.fpMusic=createMusic(()=>engine.SDL2?.audioContext);
 const player=window.ultimaPlayer&&window.chrome?.webview;
 if(player){
@@ -3215,7 +3216,7 @@ function frame(now) {
     lastTick=now;
     if(!paused&&!reading()) {
       elapsed+=dt;
-      const entering=!ready;
+      const entering=!canvas.dataset.view;
       // Resolve moving steps more precisely than the idle survey. At 85 Hz
       // a 35 ms poll otherwise lands on alternating third and fourth frames.
       if(travel.active||jumping||now-lastRead>(state?.moving?16:35)||!state){lastRead=now;sample(now);}
@@ -3242,11 +3243,13 @@ function frame(now) {
         state.checkGround=!!state.ship?.carpet&&!state.boarding&&!state.locked&&input.has('Space');
         state.flightOffset=vehicleRoute?routeStep?.offset:undefined;
         state.sailingBearing=vehicleRoute?routeStep?.sailingBearing:undefined;
+        if(entering)startup.step('Drawing the first frame');
         hover=view.render(targeting?{...state,locked:false,targeting:true}:state,elapsed,dt,dialogue,intro?Math.max(.001,elapsed-firstTime):0,input.has('KeyZ'),fight.charge,routeStep?.steps,journal.caveLeg);
         if(entering)engine.fpMusic.ready();
         const mode=view.shoulder?'third':view.thirdPerson?'close':'first';
         if(canvas.dataset.view!==mode)canvas.dataset.view=mode;
         hud();
+        if(entering)startup.done(canvas);
         if(travel.active){
           if(state.deathBolt!=null||state.wallArrows!=null||state.incomingFire!=null){
             release();notice('Incoming attack · Route paused');
@@ -3280,12 +3283,14 @@ function frame(now) {
   }
 }
 engine.onViewReady=()=>{
-  $('loading').hidden=true;$('start').disabled=false;
+  if(startup.failed)return;
   $('start').textContent=engine.resume?'Continue adventure':'Enter Britannia';
   $('loadGame').hidden=!saves.entries().length;
   $('newGame').textContent=engine.resume?'New adventure':'Create character';
   $('newGame').hidden=false;
   installMovies(engine);
+  $('loading').hidden=true;$('start').disabled=false;
+  startup.ready();
 };
 engine.fpEnding=success=>{
   // Stop polling before Exult tears down the map and actors. Its movie
@@ -3302,9 +3307,13 @@ engine.fpEnding=success=>{
   engine.canvas.setAttribute('aria-label',success?'Victory sequence':'Departure sequence');
   engine.canvas.focus({preventScroll:true});
 };
+startup.loaded('interface');
 if(engine.play)engine.onViewReady();
 $('start').onclick=()=>{
-  if(!engine.play||playing)return;
+  if(!engine.play||playing||startup.failed)return;
+  $('start').disabled=true;$('start').textContent='Entering Britannia…';
+  $('loading').hidden=false;$('progress').hidden=true;
+  startup.step('Preparing the world');
   // Arm desktop look here. Older players need the title click for browser lock.
   if(player)mouse.start();
   try {
@@ -3314,7 +3323,9 @@ $('start').onclick=()=>{
     spellWords=incantations(scripts);
     const surface=terrainReader(engine.FS);
     planSailing=(from,to)=>shipRoute(from,to,elapsed,surface,engine.FS,lastScene?.objects);
+    startup.step('Starting WebGL 2');
     view=createView(canvas,surface,signs,doorSwing,engine.FS);
+    startup.step('Preparing maps and sound');
     view.resolution($('resolution').value);
     $('difficulty').onchange();
     walker=walkingRoute(createRoads(surface,engine.FS),(x,y,z)=>engine._u7_fp_footing(x,y,z),
@@ -3327,9 +3338,18 @@ $('start').onclick=()=>{
     sound=createAmbience();
     dialogue.voice=sound.voice;
   }
-  catch(error){mouse.stop();engine.fail('The 3D view needs WebGL 2. Enable graphics acceleration and reload. '+error.message);return;}
-  $('start').disabled=true;$('start').textContent='Entering Britannia…';
+  catch(error){
+    mouse.stop();
+    const reason=error.message||String(error);
+    engine.fail((/webgl/i.test(reason)
+      ? 'The 3D view needs WebGL 2. Check graphics acceleration and your display driver. '
+      : 'Could not prepare the 3D world. ')+reason);
+    return;
+  }
   playing=true;
+  startup.step('Starting the game engine');
   engine.play();
+  if(startup.failed)return;
+  startup.step('Waiting for the first view of Britannia');
   lastTick=performance.now();requestAnimationFrame(frame);
 };

@@ -55,6 +55,8 @@ Auto-eat is off by default. It shares carried rations with nearby hungry travell
 
 ## Installation help
 
+- **Stuck at the title screen** — If the button says **Enter Britannia** or **Continue adventure**, click it to begin. During loading, the player shows the current step. After 30 seconds without progress, a warning offers **Copy report**. You can keep waiting. If the page itself freezes, the Windows player can show the last step after 60 seconds.
+- **Reporting a startup problem** — Paste the copied report into your bug report, or press **Win + R**, enter `%LOCALAPPDATA%\UltimaVII-3DMod`, and attach only `startup.log`. Copy it **before launching again**. The Windows player replaces it on each new session after verifying the installation. Include a screenshot if possible and say whether you clicked **Enter Britannia**. The log records startup steps, timings, Windows and WebView2 versions, graphics details when available, and errors. Nothing is sent automatically. Keep the `Player` folder private. It contains your saves.
 - **Wrong folder or missing file** — Select the installed Black Gate files. A GOG installer download, Serpent Isle directory, DOSBox folder, and saved games are insufficient. Hold **Shift** while launching to choose another location.
 - **File does not match** — The launcher checks all 193 required files for the supported release. Use an unmodified installation and verify or repair the original files in GOG if needed. Other releases, translations, and edited data can fail the check.
 - **Player does not open** — Confirm the ZIP finished extracting and the three WebView2 DLLs are beside the executable. Install the [Microsoft Edge WebView2 Evergreen Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download) if missing. The renderer needs WebGL 2 and a working graphics driver. Start the executable directly. Opening `dist/3d.html` in a browser cannot supply the game data.
@@ -72,10 +74,10 @@ The included Windows player is ready to run. To rebuild just the player, use Win
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launcher\build.ps1
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launcher\test.ps1 -GamePath "C:\Program Files\GOG Galaxy\Games\Ultima 7" -Launch
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launcher\test.ps1 -GamePath "C:\Program Files\GOG Galaxy\Games\Ultima 7" -Launch -StartupFailures
 ```
 
-The tests check complete, missing, and altered files in a temporary copy. The optional `-Launch` test starts the actual 3D scene with a temporary profile. See [rebuilding the engine](scripts/REBUILD.md) for the C++ and WebAssembly build.
+The tests check complete, missing, and altered files in a temporary copy. The optional `-Launch` test starts the actual 3D scene with a temporary profile. `-StartupFailures` checks the on-screen message and log for a missing interface script, a failed data request, and disabled WebGL. See [rebuilding the engine](scripts/REBUILD.md) for the C++ and WebAssembly build.
 
 ## Credits
 

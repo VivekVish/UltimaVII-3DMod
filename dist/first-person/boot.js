@@ -21,27 +21,28 @@ var Module = (() => {
       for (const gain of gains.values()) gain.gain.value = Number($('volume').value) / 100;
     };
   }
-  function fail(text) {
-    $('failure').hidden = false;
-    $('failure').textContent = text;
-    $('start').disabled = true;
-    document.exitPointerLock?.();
-  }
+  const startup = window.ultimaStartup;
+  const fail = startup.fail;
   const flush = createSaveSyncQueue(() => new Promise((resolve, reject) =>
     Module.FS.syncfs(false, error => error ? reject(error) : resolve())));
   const automatic = createAutomaticSaveSync(flush, () => fail('Could not write the 3D save. Keep the player open and check available disk space.'));
   let owned = false;
   function mount() {
+    startup.info('Opening save storage');
     const fs = Module.FS;
     fs.mkdir(root);
     const queue = IDBFS.queuePersist;
     IDBFS.queuePersist = volume => volume.mountpoint === root ? automatic.modified() : queue(volume);
     fs.mount(IDBFS, {autoPersist: true}, root);
     fs.syncfs(true, error => {
-      if (error) return fail('Cannot open the 3D save data. Check the player profile and restart the game.');
+      if (error) {
+        startup.info('Save storage error — ' + (error.name || error.message || 'unknown'));
+        return fail('Cannot open the 3D save data. Check the player profile and restart the game.');
+      }
       fs.mkdirTree(root + '/blackgate/gamedat');
       owned = true;
       automatic.populated();
+      startup.loaded('save storage');
       removeRunDependency('3d-storage');
     });
   }
@@ -53,20 +54,26 @@ var Module = (() => {
     printErr: (...args) => console.debug('[Exult]', ...args),
     fail, flush, fpAnswers: [], fpLine() {}, fpWaiting() {}, fpBark() {},
     setStatus(text) {
+      if (text === 'Downloading data...') startup.info('Reading the game data package');
       const amount = text.match(/\(([\d.]+)\/(\d+)\)/);
-      if (amount) $('progress').value = Number(amount[1]) / Number(amount[2]);
+      if (amount) {
+        $('progress').value = Number(amount[1]) / Number(amount[2]);
+        if ($('progress').value === 1) startup.loaded('game data');
+      }
     },
     preRun: [() => {
+      startup.loaded('engine');
       addRunDependency('3d-storage');
       if (!navigator.locks) return mount();
       navigator.locks.request('u7-first-person-saves', {ifAvailable: true}, lock => {
         if (!lock) return fail('The 3D game is already open. Close the other window and restart the game to protect your saves.');
         mount();
         return new Promise(() => {});
-      }).catch(error => fail(error.message));
+      }).catch(error => fail('Could not open save storage. ' + error.message));
     }],
     onRuntimeInitialized() {
       if (!owned) return;
+      startup.info('Engine initialized');
       const fs = Module.FS;
       const config = root + '/exult.cfg';
       if (!fs.analyzePath(config).exists) {

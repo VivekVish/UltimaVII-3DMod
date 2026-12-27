@@ -391,7 +391,10 @@ function targets(objects,fallen) {
 export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
   const gl=renderer.getContext(),gpu=gl.getExtension('WEBGL_debug_renderer_info');
-  const compact=gpu&&/swiftshader|software|llvmpipe/i.test(gl.getParameter(gpu.UNMASKED_RENDERER_WEBGL));
+  const device=gpu&&gl.getParameter(gpu.UNMASKED_RENDERER_WEBGL);
+  window.ultimaStartup?.info('WebGL 2 renderer — '+(device||'unavailable'));
+  window.ultimaStartup?.step('Building the 3D scene');
+  const compact=device&&/swiftshader|software|llvmpipe/i.test(device);
   renderer.shadowMap.enabled=!compact;
   renderer.shadowMap.type=T.PCFSoftShadowMap;
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(65,1,.045,135);

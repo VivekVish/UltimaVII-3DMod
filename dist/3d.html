@@ -274,10 +274,20 @@
     <button type="button" id="manageSaves" hidden>Saved games</button>
   </div>
 </dialog>
-<div id="failure" hidden role="alert"></div>
+<aside id="startupNotice" hidden>
+  <div id="failure" hidden role="alert"></div>
+  <div id="startupSlow" hidden role="status"></div>
+  <div id="startupTools" hidden>
+    <p id="startupPath"></p>
+    <button id="copyStartup" type="button">Copy report</button>
+    <textarea id="startupText" hidden readonly aria-label="Startup report"></textarea>
+  </div>
+</aside>
+<script src="first-person/startup.js" data-repair="Extract the complete mod ZIP into a new folder and start the player there."
+  onerror="document.getElementById('startupNotice').hidden=false; document.getElementById('failure').hidden=false; document.getElementById('failure').textContent='Could not load startup.js. '+this.dataset.repair"></script>
 <script src="save-sync.js"></script>
 <script src="first-person/boot.js"></script>
 <script type="module" src="first-person/game.js"></script>
-<script src="engine-3d/exult.js" async onerror="Module.fail('The mod engine is missing. Extract the complete mod archive again.')"></script>
+<script src="engine-3d/exult.js" async></script>
 </body>
 </html>
