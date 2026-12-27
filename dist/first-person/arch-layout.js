@@ -432,6 +432,8 @@ function stableContact(b,o,placement) {
 // height. Leave the water exposed and keep it out of the pick list.
 export const lilyPads=o=>o.shape===611&&!o.actor&&!o.h
 
+export const intactMirror=o=>(o.shape===268||o.shape===848)&&(o.frame===0||o.frame===1)&&!o.actor
+
 export function planArchitecture(objects, state) {
   const b = construction(state), tiles = [], figures = [], stains = [], chimneys = [], lights = [], mills = [], signs = [], crops = []
   const carpets = buildCarpets(b,objects)
@@ -442,7 +444,7 @@ export function planArchitecture(objects, state) {
   // dungeon walls using identical shapes. It also supplies the local palette.
   const cover = new Map(), mounts = new Map(), access = ladderTiles(objects)
   const houses = empHouses(b,objects,state,access,lights)
-  const daylight = [], shuttered = new Set()
+  const daylight = [], mirrors = [], shuttered = new Set()
   function entrance(o) {
     if (o.customDoor || trinsic(o.x,o.y)) return
     if (!state?.map&&observatoryPortal(b,o,lights)) return
@@ -560,9 +562,15 @@ export function planArchitecture(objects, state) {
     if (mirrorProp(b,o,lights)) continue
     if (westernStudyProp(b,o,objects,lights)) continue
     if (!state?.map&&museumProp(b,o,lights)) continue
-    if (!state?.map&&fellowshipProp(b,o,lights)) continue
+    if (!state?.map&&fellowshipProp(b,o,lights,mirrors)) continue
     // The Museum and Fellowship have their own gathered fabric when open.
     if (curtain(b,o)) continue
+    // These are freestanding. The two occupancy frames share one pane.
+    if (intactMirror(o)) {
+      b.origin(cx,z*.5,cz,s===268?half:0)
+      townProp(b,o,'mirror',w,h,d,objects,mirrors)
+      continue
+    }
     if (!state?.map&&denFellowship(b,o,lights)) continue
     if (!state?.map&&prisonProp(b,o,lights,daylight)) continue
     if (!state?.map&&abbeyProp(b,o,skylight,objects)) continue
@@ -740,5 +748,5 @@ export function planArchitecture(objects, state) {
   if(!state?.map)arrowGallery(b,mounts,lights)
   const stable=buildRoofs(b,tiles,chimneys,objects,lights,state?.map)
   if(stable)for(const s of sides)lights.push([1069.5+s*2.54,1.82,2208.45])
-  return {batches:b.finish(),figures,lights,daylight,stains,chimneys,mills,signs,crops}
+  return {batches:b.finish(),figures,lights,daylight,stains,chimneys,mills,signs,crops,mirrors}
 }

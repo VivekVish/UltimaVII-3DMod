@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {buildArchitecture,streamArchitecture,addGeometry} from './architecture.js';
-import {lilyPads} from './arch-layout.js';
+import {lilyPads,intactMirror} from './arch-layout.js';
 import {showcasePlacements} from './arch-town.js';
 import {buildFerryman} from './ferryman.js';
 import {createDoors} from './door-view.js';
@@ -48,6 +48,7 @@ import {timeBarrier} from './arch-shrine.js';
 import {createChase,arrivalBearing,applyCameraCutaway} from './chase.js';
 import {drawCompanions,fadeScenery,updateSceneryFade} from './scenery-fade.js';
 import {shakeLens} from './earthquake.js';
+import {visibleMirrors,reflectMirrors} from './mirrors.js';
 import {createAvatar} from './avatar.js';
 import {createArms} from './arms.js';
 import {aimHeight,closeOpponent,focusOpponent,pickOpponent} from './fight.js';
@@ -82,7 +83,7 @@ const turn=(a,b,k)=>a+atan2(sin(b-a),cos(b-a))*k;
 const center=o=>new T.Vector3(o.x-(o.w-1)/2,o.z*.5,o.y-(o.d-1)/2);
 // Animated pieces have their own draw calls. A change of pose alone
 // should not resubmit every building and tree to the scenery builders.
-const staticFrame=o=>workshopPart(o)||bridgePart(o)||gamePiece(o)||o.shape===990||
+const staticFrame=o=>intactMirror(o)||workshopPart(o)||bridgePart(o)||gamePiece(o)||o.shape===990||
   o.shape===231||o.shape===179||isMoongate(o)||timeBarrier(o)||fieldKind(o)?0:o.frame;
 function sameScenery(before,after){
   if(before.length!==after.length)return false;
@@ -1354,7 +1355,6 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     let lensPitch=pitch;
     if(!behind)eye.y-=1.23*dip;
     if(behind){
-      if(!hero){hero=createAvatar(state.hero,compact);scene.add(hero.model);}
       // Sweep the shoulder against the same leaf angle we draw this frame.
       doors.animate(dt,camera.position,yaw,reduceMotion.matches);
       const followPitch=mix(pitch,-.41,dip);
@@ -1362,7 +1362,12 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
         state.combat&&!state.recovery,focused?eye.distanceTo(candidate):0,fixedCamera);
       camera.position.copy(p);offset=p.distance;
       if(offset)lensPitch=(p.pitch??followPitch)-dip*Math.atan2(1.34,Math.max(1.85,p.distance));
-      hero.model.visible=p.visible;
+      poseHero(p.visible);
+    } else if(first||changed||cut||eyeChanged||hull||seatShift||camera.position.distanceTo(eye)>7)camera.position.copy(eye);
+    else camera.position.lerp(eye,1-Math.exp(-dt*(stage?6:intro?13:32)));
+    function poseHero(visible){
+      if(!hero){hero=createAvatar(state.hero,compact);scene.add(hero.model);}
+      hero.model.visible=visible;
       if(seatShift||chair){
         // Animate relative to the moving deck so the Avatar stays seated.
         if(seatShift){candidate.copy(foot);candidate.x-=boat.x;}
@@ -1370,10 +1375,17 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
         hero.pose(state,seatShift?candidate:foot,PI-facing,time,dt,treads,charge);
         hero.model.position.copy(foot);
         hero.model.rotation.y=facing;
-      }else hero.pose(state,foot,yaw,time,dt,treads,charge,arrival,
-        !state.recovery&&!charge&&!state.guard&&!state.attackMs&&!state.jump&&magic.gesture(time),fall);
-    } else if(first||changed||cut||eyeChanged||hull||seatShift||camera.position.distanceTo(eye)>7)camera.position.copy(eye);
-    else camera.position.lerp(eye,1-Math.exp(-dt*(stage?6:intro?13:32)));
+      }else{
+        hero.pose(state,foot,yaw,time,dt,treads,charge,arrival,
+          !state.recovery&&!charge&&!state.guard&&!state.attackMs&&!state.jump&&magic.gesture(time),fall);
+        if(!behind){
+          // At eye level turning the camera also turns the player.
+          hero.model.rotation.y=PI-yaw;
+          const head=hero.model.userData.rig?.head;
+          if(head)head.rotation.x-=T.MathUtils.clamp(pitch,-.6,.6);
+        }
+      }
+    }
     // Look underneath the rug without changing the stored seat, aim,
     // course or field-of-view preference. Keep the projected footprint
     // centred while the normal hull interpolation carries us forward.
@@ -1396,7 +1408,6 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     }
     camera.rotation.set(lensPitch,-yaw,offset?0:.19*dip,'YXZ');
     camera.updateMatrixWorld();
-    updateSceneryFade(camera,behind&&fixedCamera?foot:null);
     workshop.update(camera,state,time,dt,spiritLights);
     beams.update(state,time,spiritLights);
     // The shoulder tracks the rendered feet. Clear the rest of the
@@ -1463,6 +1474,32 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     if(forging.draw(dialogue,time,camera.aspect,reduceMotion.matches,workshop.sound))return null;
     const shake=state.quake&&!reduceMotion.matches&&state.quake.age<state.quake.seconds;
     if(shake)shakeLens(camera,state.quake);
+    const mirrors=architecture.userData.mirrors;
+    if(mirrors){
+      const panes=visibleMirrors(mirrors,camera,behind&&fixedCamera?null:solids);
+      if(panes.length){
+        // Keep the shoulder cutaway and first-person arms out of the glass.
+        updateSceneryFade(camera,null);
+        const shown=!!hero?.model.visible;
+        const lamp=weather.lantern.position;
+        const original=lamp.clone();
+        try{
+          if(behind)hero.model.visible=true;
+          else if(state.hero&&!close){
+            poseHero(true);
+            // A light at the first-person eye sits inside the reflected
+            // head. Give the face light from just above the shoulder.
+            if(lamp.distanceToSquared(camera.position)<.5)
+              lamp.set(-.61,.54,-.96).applyQuaternion(camera.quaternion).add(original);
+          }
+          reflectMirrors(renderer,scene,panes,people,compact);
+        }finally{
+          lamp.copy(original);
+          if(hero)hero.model.visible=shown;
+        }
+      }
+    }
+    updateSceneryFade(camera,behind&&fixedCamera?foot:null);
     const drawWorld=()=>draw((stone||bond) ? .46 : portraitDepth,dt,people,state.jump?null:hero?.model);
     if(behind)drawCompanions(people,camera,hero.model.visible?foot:null,itemDepth,drawWorld);
     else drawWorld();

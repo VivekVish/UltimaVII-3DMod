@@ -4,6 +4,7 @@ import { carpetSilk } from './arch-carpet.js'
 import { retreatSilk } from './arch-retreat.js'
 import { addOrrery } from './arch-orrery.js'
 import { fallenBody } from './arch-body.js'
+import { addMirrors } from './mirrors.js'
 import { planArchitecture } from './arch-layout.js'
 import { batchGeometry, construction } from './arch-geometry.js'
 import { millPaddles } from './arch-town.js'
@@ -144,7 +145,7 @@ function unicornStatue(o){
   return figure
 }
 
-function assemble({batches,figures,lights,daylight,stains,chimneys,mills,signs,crops},objects,state,previous) {
+function assemble({batches,figures,lights,daylight,stains,chimneys,mills,signs,crops,mirrors},objects,state,previous) {
   const group = new THREE.Group()
   group.name = 'Exult buildings and furnishings'
   group.userData.lights=lights.map(([x,y,z,power])=>{
@@ -168,6 +169,7 @@ function assemble({batches,figures,lights,daylight,stains,chimneys,mills,signs,c
     return wheel
   })
   addGeometry(group,batches)
+  if(mirrors.length)addMirrors(group,mirrors)
   for(const o of objects) {
     addSphereFields(group,o)
     addCubeFields(group,o)

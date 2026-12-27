@@ -1,3 +1,4 @@
+import {TorusGeometry,CylinderGeometry} from './lib/three.module.min.js'
 import {chair,hanging,icon,lectern,pendant,pillar} from './arch-retreat.js'
 import {galleryCurtain} from './arch-museum.js'
 
@@ -177,9 +178,12 @@ function staff(b){
   b.tower('brass',bronze,-1.824,.066,0,.132,.127,.132,half)
 }
 
-// Shape 848/0 has two brass pivots and a tilted oval of silvered
-// glass. Keep the normal broken / enchanted frame handling elsewhere.
-function lookingGlass(b){
+// The study mirror pivots back slightly between two brass trunnions.
+let bezel,backing
+function lookingGlass(b,mirrors){
+  const pitch=-.107
+  const rim=b.primitive(bezel??=new TorusGeometry(.466,.034,8,64))
+  const plate=b.primitive(backing??=new CylinderGeometry(.5,.5,1,64))
   b.shade(0,0,0,2.619,1.471)
   b.box('wood',walnut,0,.093,0,1.979,.186,.745)
   b.box('wood',oak,0,.196,0,1.892,.085,.656)
@@ -189,13 +193,13 @@ function lookingGlass(b){
     b.ball('brass',gold,s*.887,1.472,0,.135,.142,.135)
     for(const y of [.262,.441,1.203,1.373])b.tower('brass',bronze,s*.89,y,0,.16,.053,.16)
   }
-  b.ring('wood',oak,0,1.318,0,1.564,2.312,.927,0,-.107)
-  b.ring('brass',gold,0,1.318,.041,1.455,2.174,.638,0,-.107)
-  b.cylinder('polished',0xadc9e9,0,1.318,.015,1.279,.067,1.878,0,half-.107)
-  b.ball('clearGlass',0xe4eeff,0,1.318,.048,1.219,1.818,.085,0,-.107)
+  rim('wood',walnut,0,1.318,0,1.624,2.298,2.5,0,pitch)
+  rim('brass',gold,0,1.318,.062,1.53,2.16,1.26,0,pitch)
+  plate('polished',0x546472,0,1.318,.015,1.53,.067,2.16,0,half+pitch)
+  mirrors.push({center:b.point(0,1.318,.054),pitch,width:1.44,height:2.02,oval:true})
   if(b.near)for(let i=0;i<24;i++){
     const a=i*half/6
-    b.rock('brass',bronze,.614*Math.sin(a),1.318+.912*Math.cos(a),.097-.098*Math.cos(a),.044,.054,.026)
+    b.rock('brass',bronze,.714*Math.sin(a),1.318+Math.cos(pitch)*Math.cos(a),.104+Math.sin(pitch)*Math.cos(a),.044,.054,.026)
   }
 }
 
@@ -251,7 +255,7 @@ function table(b,w,d,end=0){
   }
 }
 
-export function fellowshipProp(b,o,lights){
+export function fellowshipProp(b,o,lights,mirrors){
   const {shape:s,frame:f,x,y,z}=o
   if(x<800||x>847||y<1312||y>1343)return false
   if(z===5&&(s===156||s===908)){
@@ -284,7 +288,7 @@ export function fellowshipProp(b,o,lights){
   else if(s===697&&f===2&&x===824&&y===1318)lectern(b,824,1317.5)
   else if(s===724&&f===0&&x===813&&y===1319)icon(b)
   else if(s===964&&x===809&&(f===1&&y===1333||!f&&y===1338))table(b,5,5,f?-1:1)
-  else if(s===848&&!f&&x===837&&y===1325)lookingGlass(b)
+  else if(s===848&&(f===0||f===1)&&x===837&&y===1325)lookingGlass(b,mirrors)
   else if(s===633&&f===4&&x===844&&y===1330)writingTable(b)
   else if(s===633&&!f&&y===1340&&(x===818||x===830)||
     s===890&&!f&&x===844&&y===1341)table(b,o.w,o.d)

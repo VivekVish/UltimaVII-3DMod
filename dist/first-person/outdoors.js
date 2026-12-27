@@ -300,6 +300,7 @@ export function atmosphere(scene,compact,readTerrain,towns) {
       lantern.intensity+=strength*(cold*(7+.18*Math.sin(t*2.4))+warm*(4+.34*Math.sin(t*9)+.25*Math.sin(t*19)));
     }
   }
+  update.lantern=lantern;
   update.deck=particles.deck;
   update.survey=(state,structures)=>{
     particles.survey(state,structures);

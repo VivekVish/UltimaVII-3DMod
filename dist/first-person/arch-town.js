@@ -144,7 +144,7 @@ function supportedDust(o,objects) {
   return true
 }
 
-export function townProp(b,o,name,w,h,d,objects=[]) {
+export function townProp(b,o,name,w,h,d,objects=[],mirrors) {
   if (prismwork(b,o)) return true
   const {shape:s,frame:f}=o
   const {box,block,shade}=b
@@ -215,7 +215,10 @@ export function townProp(b,o,name,w,h,d,objects=[]) {
         const size=width/18
         block('plaster',cloth[(f>>1)%6],size*(j-8.5),h*.483,Math.sin(j*1.83)*.047,size*1.26,h*.948,.064,0,0,j%2?.46:-.46)
       }
-    } else if (mirror) block('polished',0x66808b,0,h*.5,0,width-.146,h*.897,.175)
+    } else if (mirror) {
+      block('polished',0x66808b,0,h*.5,0,width-.146,h*.897,.175)
+      mirrors?.push({center:b.point(0,h*.5,.09),yaw:s===268?half:0,width:width-.146,height:h*.897})
+    }
     else for(const t of sides) b.panel(painting?'painting':'tapestry',0xffffff,0,h*.498,t*(painting?.085:.012),
       width-.148,h*.894,1,0,0,t>0?0:Math.PI)
   } else if (s===675 && ![1,6,13,15].includes(f&31) && /quill|document/.test(name)) {
