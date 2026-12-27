@@ -2799,9 +2799,23 @@ int Usecode_internal::run() {
 			case UC_CALLIS: {    // CALLIS.
 				offset = little_endian::Read2(frame->ip);
 				sval   = *(frame->ip)++;    // # of parameters.
+#ifdef U7_FIRST_PERSON
+				// The original Orb of the Moons script treats a cancelled
+				// click_on_item as coordinates and starts the gate music.
+				extern bool u7_fp_classic_mode();
+				const bool orb_target = offset == 0x33 && frame->function->id == 0x311
+					&& !frame->function->orig && GAME_BG && !u7_fp_classic_mode();
+#endif
 				const Usecode_value ival = call_intrinsic(offset, sval);
-				push(ival);
 				frame_changed = true;
+#ifdef U7_FIRST_PERSON
+				if (orb_target && ival.is_int() && ival.is_false()) {
+					show_pending_text();
+					return_from_procedure();
+					break;
+				}
+#endif
+				push(ival);
 				break;
 			}
 			case UC_CALLI:    // CALLI.
