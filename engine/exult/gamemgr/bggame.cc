@@ -1724,6 +1724,84 @@ std::vector<unsigned int> BG_Game::get_congratulations_messages() {
 			congrats + 6, congrats + 7, congrats + 8};
 }
 
+#ifdef U7_FIRST_PERSON
+// Only the picture changes. Exult owns the clock, skip events and sound,
+// then resumes the usual congratulations, credits and save handling.
+static bool play_web_ending(bool success, bool speech, bool subtitles) {
+	const int started = EM_ASM_INT({
+		if (!Module.fpFilmStart || !Module.fpFilmTick || !Module.fpFilmClose) return 0;
+		try {
+			return Module.fpFilmStart(!!$0, !!$1) === true ? 1 : -1;
+		} catch (error) {
+			console.warn("Ending setup failed", error);
+			return -1;
+		}
+	}, success, subtitles);
+	if (!started) {
+		return false;
+	}
+	// Also release a partially created renderer or one interrupted by Esc.
+	struct FilmGuard {
+		~FilmGuard() {
+			EM_ASM({
+				try { Module.fpFilmClose(); }
+				catch (error) { console.warn("Ending cleanup failed", error); }
+			});
+		}
+	} guard;
+	if (started < 0) {
+		return false;
+	}
+
+	Audio* audio = Audio::get_ptr();
+	if (success) {
+		audio->start_music(ENDSCORE_XMI, 1, false);
+	}
+	const Uint32 start = SDL_GetTicks();
+	int          last  = 0;
+	while (true) {
+		const Uint32 now = SDL_GetTicks();
+		const int cue = EM_ASM_INT({
+			try {
+				const stage = Module.fpFilmTick($0 / 1000);
+				return Number.isInteger(stage) && stage >= 0 && stage <= 4 ? stage : -1;
+			} catch (error) {
+				console.warn("Ending playback failed", error);
+				return -1;
+			}
+		}, now - start);
+		if (cue == 4) {
+			return true;
+		}
+		if (cue < 0) {
+			// The original film restarts from the beginning.
+			if (success) {
+				audio->stop_speech();
+				audio->stop_music();
+			}
+			return false;
+		}
+		if (success && cue > last) {
+			if (last < 2 && cue >= 2) {
+				audio->start_music(ENDSCORE_XMI, 2, false);
+			}
+			if (speech) {
+				ExVoiceBuffer(ENDGAME, PATCH_ENDGAME, 6 + cue).play_it();
+			}
+			last = cue;
+		}
+		const Uint32 spent = SDL_GetTicks() - now;
+		if (wait_delay(spent < 17 ? 17 - spent : 1)) {
+			if (success) {
+				audio->stop_speech();
+				throw UserSkipException();
+			}
+			return true;
+		}
+	}
+}
+#endif
+
 void BG_Game::end_game(bool success, bool within_game) {
 #ifdef U7_WEB_QA
 	EM_ASM({ Module.u7QaEnding = {}; Module.u7QaEnding.success = !!$0; Module.u7QaEnding.started = true; Module.u7QaEnding.stage = 'started'; Module.u7QaEnding.skipped = false; }, success);
@@ -1737,9 +1815,17 @@ void BG_Game::end_game(bool success, bool within_game) {
 		EM_ASM({ if (Module.fpEnding) Module.fpEnding(!!$0); }, success);
 	}
 #endif
-	std::shared_ptr<Font> font = fontManager.get_font("MENU_FONT");
-
+	Audio* audio = Audio::get_ptr();
+	const bool speech = audio->is_audio_enabled() && audio->is_speech_enabled();
+	const bool subtitles = !speech || audio->is_speech_with_subs();
 	if (!success) {
+#ifdef U7_FIRST_PERSON
+		if (within_game && play_web_ending(false, speech, subtitles)) {
+			gwin->clear_screen(true);
+			return;
+		}
+#endif
+		std::shared_ptr<Font> font = fontManager.get_font("MENU_FONT");
 		TextScroller text(MAINSHP_FLX, 0x15, font, nullptr);
 		gwin->clear_screen();
 		pal->load(INTROPAL_DAT, PATCH_INTROPAL, 0);
@@ -1771,16 +1857,11 @@ void BG_Game::end_game(bool success, bool within_game) {
 		return;
 	}
 
-	Audio* audio = Audio::get_ptr();
 	audio->stop_music();
 	MyMidiPlayer* midi = audio->get_midi();
 	if (midi) {
 		midi->set_timbre_lib(MyMidiPlayer::TIMBRE_LIB_ENDGAME);
 	}
-
-	const bool speech = Audio::get_ptr()->is_audio_enabled()
-						&& Audio::get_ptr()->is_speech_enabled();
-	const bool subtitles = !speech || Audio::get_ptr()->is_speech_with_subs();
 
 	// Clear screen
 	gwin->clear_screen(true);
@@ -1803,12 +1884,9 @@ void BG_Game::end_game(bool success, bool within_game) {
 	playfli fli2(ENDGAME, PATCH_ENDGAME, 1);
 	playfli fli3(ENDGAME, PATCH_ENDGAME, 2);
 
-	fli1.play(win, 0, 0, 0);
-
-	// Start endgame music.
-	Audio::get_ptr()->start_music(ENDSCORE_XMI, 1, false);
-
-	try {
+	auto play_original = [&]() {
+		fli1.play(win, 0, 0, 0);
+		audio->start_music(ENDSCORE_XMI, 1, false);
 		unsigned int next = 0;
 		for (unsigned int i = 0; i < 240; i++) {
 			next = fli1.play(win, 0, 1, next);
@@ -2143,6 +2221,17 @@ void BG_Game::end_game(bool success, bool within_game) {
 
 		// Fade out for 1 sec (50 cycles)
 		pal->fade_out(50);
+	};
+
+	try {
+#ifdef U7_FIRST_PERSON
+		if (within_game && play_web_ending(true, speech, subtitles)) {
+			fli2.get_palette()->set_brightness(80);
+		} else
+#endif
+		{
+			play_original();
+		}
 
 		// Congratulations screen
 		// show only when finishing a game and not when viewed from menu
@@ -2150,7 +2239,7 @@ void BG_Game::end_game(bool success, bool within_game) {
 #ifdef U7_WEB_QA
 			EM_ASM({ Module.u7QaEnding.stage = 'congratulations'; });
 #endif
-			show_congratulations(pal);
+			show_congratulations(fli2.get_palette());
 		}
 	} catch (const UserSkipException& /*x*/) {
 #ifdef U7_WEB_QA

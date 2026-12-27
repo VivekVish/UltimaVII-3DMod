@@ -1,5 +1,5 @@
 import {createView} from './view.js';
-import {installIntro} from './intro-player.js';
+import {installMovies} from './intro-player.js';
 import {sceneSnapshot} from './scene-snapshot.js';
 import {questAppearances} from './people-descriptions.js';
 import {isCurtain} from './curtain.js';
@@ -3258,7 +3258,7 @@ engine.onViewReady=()=>{
   $('loadGame').hidden=!saves.entries().length;
   $('newGame').textContent=engine.resume?'New adventure':'Create character';
   $('newGame').hidden=false;
-  installIntro(engine.FS);
+  installMovies(engine);
 };
 engine.fpEnding=success=>{
   // Stop polling before Exult tears down the map and actors. Its movie

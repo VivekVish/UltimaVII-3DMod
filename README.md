@@ -14,6 +14,8 @@ Play **The Black Gate** and **Forge of Virtue** in first or third person, with v
 
 Choose **Watch intro** on the title screen to see the Guardian in 3D at up to 4K. The scene uses the facial poses, voice and captions from your installed game. Press **Space** to pause or resume, **←** or **→** to jump five seconds, and **Esc** to return to the title screen. Select **Captions** to show the dialogue.
 
+Both endings play in 3D at up to 4K. Victory uses the three original Guardian recordings and unlocks **Replay ending** on the title screen. The replay has the same controls as the intro and leaves your saves untouched. During play, **Esc** skips the film. The original ending plays automatically if the 3D renderer is unavailable.
+
 The installation check replaces the cloth-map and printed-book quizzes. You still need to investigate the murders, report to Finnigan, and give the gate guard the password. Batlin’s personality questions and Fellowship missions remain. If you failed the book quiz in an older save, speak to Batlin again to finish the ceremony.
 
 For a desktop shortcut, right-click the executable and select **Show more options → Send to → Desktop (create shortcut)**. Leave the actual executable with its files.

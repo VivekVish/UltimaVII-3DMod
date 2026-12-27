@@ -19,7 +19,7 @@ function effect(bytes){
 }
 
 // Windowed sinc interpolation suppresses the high-frequency copies that
-// repeating or linearly interpolating the 10,752 Hz speech would introduce.
+// repeating or linearly interpolating the low-rate speech would introduce.
 function kernel(fraction){
   const weights=new Float32Array(2*radius)
   for(let i=0;i<weights.length;i++){
@@ -30,17 +30,18 @@ function kernel(fraction){
   return weights
 }
 
-export function mixIntroAudio(resources,voice,times){
-  const samples=new Float32Array(Math.ceil(times.duration*sampleRate))
+export function mixMovieAudio(cues,duration){
+  const samples=new Float32Array(Math.ceil(duration*sampleRate))
   const phases=new Array(sampleRate)
-  function add({samples:input,sampleRate:rate},time,gain){
+  for(const {clip:{samples:input,sampleRate:rate},time,gain=1} of cues){
+    if(!Number.isFinite(time)||time<0)throw new Error('Invalid movie sound cue')
     const start=Math.round(time*sampleRate)
     const length=Math.min(samples.length-start,Math.ceil(input.length*sampleRate/rate))
     const padded=new Float32Array(input.length+2*radius)
     padded.set(input,radius-1)
     for(let i=0;i<length;i++){
       const index=Math.floor(i*rate/sampleRate)
-      // Exact integer phases repeat every 525 output samples for speech.
+      // Cache each exact phase across clips, including those at different rates.
       const phase=i*rate%sampleRate
       const weights=phases[phase]??=kernel(phase/sampleRate)
       let value=0
@@ -49,17 +50,20 @@ export function mixIntroAudio(resources,voice,times){
     }
   }
 
-  // The first nine entries in bg/introsfx_mt.in accompany the Guardian.
-  // Leave static low and bring the four quieter impacts closer to the voice.
-  const effects=flexEntry(resources,14)
-  const cues=[0,.4,.8,times.first,times.second,times.rise,times.retreat,times.staticOut,times.cut]
-  cues.forEach((time,i)=>add(effect(flexEntry(effects,i)),time,i>=3&&i<=6?2.25:1))
-  add(voice,times.speech,1)
-
   // Reconstructing the peaks between original samples can exceed full scale.
   // Attenuate the entire mix equally to preserve dynamics.
   let peak=0
   for(let i=0;i<samples.length;i++)peak=Math.max(peak,Math.abs(samples[i]))
   if(peak>.98)for(let i=0;i<samples.length;i++)samples[i]*=.98/peak
   return {samples,sampleRate,start:0}
+}
+
+export function mixIntroAudio(resources,voice,times){
+  // The first nine entries in bg/introsfx_mt.in accompany the Guardian.
+  // Leave static low and bring the four quieter impacts closer to the voice.
+  const effects=flexEntry(resources,14)
+  const starts=[0,.4,.8,times.first,times.second,times.rise,times.retreat,times.staticOut,times.cut]
+  const cues=starts.map((time,i)=>({clip:effect(flexEntry(effects,i)),time,gain:i>=3&&i<=6?2.25:1}))
+  cues.push({clip:voice,time:times.speech})
+  return mixMovieAudio(cues,times.duration)
 }

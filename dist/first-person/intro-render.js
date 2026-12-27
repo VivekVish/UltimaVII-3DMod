@@ -1,8 +1,7 @@
 // WebGL 2. An orthographic portrait built on the original scan-line profile.
 // The two passes share the same lighting clock and seeded noise, so a seek
 // reconstructs the same picture, including the interference and particles.
-const common = `#version 300 es
-precision highp float;
+const common = `precision highp float;
 uniform float t, zoom, emerge, face, layer, off, emphasis;
 uniform bool snow;
 uniform vec3 eyes;
@@ -105,6 +104,9 @@ void main() {
 }`
 
 const geometry = `
+#ifdef GATE
+uniform mat4 modelViewMatrix, projectionMatrix;
+#endif
 out vec3 world;
 out vec3 local;
 out vec2 surface;
@@ -175,7 +177,11 @@ void main(){
   pos.y+=1.24*sin(t*1.37)+1.05*cos(t*.58)-5.-2.85*emphasis;
   pos.x+=1.5*sin(t*.67);
   world=pos;
+  #ifdef GATE
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(pos*vec3(1.065,-1.,1.)/80.,1.);
+  #else
   gl_Position=vec4(vec2(pos.x*1.065/1.77778,-pos.y)*zoom/94.,-pos.z/150.,1.);
+  #endif
 }`
 
 const material = `
@@ -332,6 +338,30 @@ void main(){
   color=vec4(c,alpha);
 }`
 
+// Use the same moving surface and materials when the Guardian leans
+// through the Gate. Only the camera and projection differ.
+export const guardianShaders = {common, geometry, material}
+
+export function guardianIndices() {
+  const indices = new Uint32Array(320*420*6)
+  for (let y = 0, k = 0; y < 420; ++y) for (let x = 0; x < 320; ++x) {
+    const i = y*321+x
+    indices.set([i,i+321,i+1,i+1,i+321,i+322],k)
+    k+=6
+  }
+  return indices
+}
+
+export function guardianGrain() {
+  let seed = 59137
+  const noise = new Uint8Array(256*256*4)
+  for (let i = 0; i < noise.length; ++i) {
+    seed = (Math.imul(seed,1664525)+1013904223) >>> 0
+    noise[i] = seed >>> 24
+  }
+  return noise
+}
+
 export function createRenderer(canvas, portrait) {
   const gl = canvas.getContext('webgl2', {alpha:false, antialias:true, depth:true})
   if (!gl) throw new Error('WebGL 2 is required for the introduction')
@@ -342,7 +372,7 @@ export function createRenderer(canvas, portrait) {
   }
   function compile(type, text) {
     const shader = gl.createShader(type)
-    gl.shaderSource(shader, common + text)
+    gl.shaderSource(shader, '#version 300 es\n' + common + text)
     gl.compileShader(shader)
     if (!gl.getShaderParameter(shader,gl.COMPILE_STATUS)) {
       const log = gl.getShaderInfoLog(shader)
@@ -392,12 +422,7 @@ export function createRenderer(canvas, portrait) {
     const background = program('out vec2 uv;\n'+screen,sky)
     const head = program(geometry,material)
     const {width,height,layers,profile} = portrait
-    let seed = 59137
-    const noise = new Uint8Array(256*256*4)
-    for (let i = 0; i < noise.length; ++i) {
-      seed = (Math.imul(seed,1664525)+1013904223) >>> 0
-      noise[i] = seed >>> 24
-    }
+    const noise = guardianGrain()
     texture(0,gl.TEXTURE_2D,gl.REPEAT)
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,256,256,0,gl.RGBA,gl.UNSIGNED_BYTE,noise)
     texture(1,gl.TEXTURE_2D,gl.CLAMP_TO_EDGE)
@@ -407,12 +432,7 @@ export function createRenderer(canvas, portrait) {
     gl.texStorage3D(atlas,1,gl.R8,width,height,layers.length)
     layers.forEach((pixels,i) => gl.texSubImage3D(atlas,0,0,0,i,width,height,1,gl.RED,gl.UNSIGNED_BYTE,pixels))
 
-    const indices = new Uint32Array(320*420*6)
-    for (let y = 0, k = 0; y < 420; ++y) for (let x = 0; x < 320; ++x) {
-      const i = y*321+x
-      indices.set([i,i+321,i+1,i+1,i+321,i+322],k)
-      k+=6
-    }
+    const indices = guardianIndices()
     const index = gl.createBuffer()
     cleanup.push(() => gl.deleteBuffer(index))
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,index)
