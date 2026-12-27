@@ -152,9 +152,17 @@ function recordings(ctx){
       return hit;
     }
     const url=new URL('./sounds/'+file,import.meta.url);
-    const response=await fetch(url,{signal});
-    if(!response.ok)throw Error('Unavailable dialogue');
-    const buffer=await ctx.decodeAudioData(await response.arrayBuffer());
+    async function decode(cache){
+      const response=await fetch(url,{signal,cache});
+      if(!response.ok)throw Error('Unavailable dialogue');
+      return ctx.decodeAudioData(await response.arrayBuffer());
+    }
+    // A transient read or decode error would otherwise silence every page
+    // of this statement. Retry only the failed clip, before scheduling it.
+    const buffer=await decode('default').catch(error=>{
+      if(signal.aborted)throw error;
+      return decode('reload');
+    });
     const levels=envelope(buffer);
     const pcm=buffer.getChannelData(0);
     const duration=pcm.length/buffer.sampleRate;
@@ -313,7 +321,7 @@ export function dialogueVoice(ctx){
     stop();
     if(!page||kind==='bark'&&face<0&&shape<0)return;
     // A first page can be just a stage direction. The complete statement
-    // determines the reading. Never start midway after a skip or blur.
+    // determines the reading. Never start midway after a skip.
     if(full&&!full.startsWith(page)&&full.includes(page))return;
     const text=full.startsWith(page)?full:page;
     const take=current={lineId,face,frame:portraitFrame,text,kind,shape,remaining:text.slice(page.length).trimStart(),
@@ -395,5 +403,5 @@ export function dialogueVoice(ctx){
     const t=(now-part.start+part.offset)*40,i=Math.floor(t),a=part.levels;
     return (a[i]||0)*(1-t+i)+(a[i+1]||0)*(t-i);
   }
-  return {play,advance,stop,level,pageRead};
+  return {play,advance,stop,level,pageRead,get reading(){return current?.kind==='speech';}};
 }

@@ -955,6 +955,15 @@ engine.fpLine=(face,str)=>{
 function inConversation(){
   return dialogue.active||!waiting&&!!journal.speaking;
 }
+function playPage(){
+  if(skipping||classic)dialogue.voice?.stop();
+  else if(!document.hidden)dialogue.voice?.play(dialogue,clean(engine.fpQuestion));
+}
+// An answer can arrive while the tab is hidden. Only the current page
+// can start on return. The voice player ignores an already started line.
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden&&dialogue.active&&!dialogue.choosing&&submitted!==dialogSerial)playPage();
+});
 engine.fpWaiting=(active,conversation,x,y,w,h,selecting=false)=>{
   if(active&&travel.active)release();
   // Direct spells and items can submit a target to this prompt only.
@@ -1011,8 +1020,7 @@ engine.fpWaiting=(active,conversation,x,y,w,h,selecting=false)=>{
     dialogue.choosing=engine.fpAnswers.length>0;
     $('bark').textContent='';
     showChoices();
-    if(!skipping&&!classic&&!document.hidden)dialogue.voice?.play(dialogue,clean(engine.fpQuestion));
-    else dialogue.voice?.stop();
+    playPage();
     if(skipping) {
       const serial=dialogSerial;
       setTimeout(()=>{if(skipping&&dialogSerial===serial)continuePage();},0);

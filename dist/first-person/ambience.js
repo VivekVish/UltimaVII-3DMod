@@ -193,20 +193,35 @@ function soundscape(ctx) {
   const bridge=cubeSound(ctx,once);
   const voice=dialogueVoice(ctx);
   let room=0,shield=false;
-  let focused=document.hasFocus(),previousScene,land;
+  let focused=document.hasFocus(),pausedForSpeech=false,previousScene,land;
   let x,y,map,dungeon,beat=-1,side=1,chirpAt=0;
   const mute=()=>{
     fade(master,0,.006);
     previousScene=land=null;
   };
   const resume=()=>{
-    if(ctx.state==='suspended'||ctx.state==='interrupted')ctx.resume()?.catch(silent);
+    // Focus can return before the asynchronous suspend has settled.
+    if(pausedForSpeech||ctx.state==='suspended'||ctx.state==='interrupted')ctx.resume()?.catch(silent);
+    pausedForSpeech=false;
   };
-  const onBlur=()=>{focused=false;mute();voice.stop();rumble(0);};
+  const onBlur=()=>{
+    focused=false;mute();rumble(0);
+    // Keep a reading's audio clock, page boundaries and any pending load
+    // together. Passing barks should still be discarded when leaving.
+    if(!voice.reading)voice.stop();
+    else if(!pausedForSpeech){
+      pausedForSpeech=true;
+      ctx.suspend().catch(silent);
+    }
+  };
   const onFocus=()=>{focused=document.hasFocus();if(focused&&!document.hidden)resume();};
   window.addEventListener('blur',onBlur);
   window.addEventListener('focus',onFocus);
   document.addEventListener('visibilitychange',()=>document.hidden?onBlur():onFocus());
+  // WebView2 can miss a focus transition after closing a modal.
+  const wake=()=>{if(!document.hidden&&(pausedForSpeech||ctx.state!=='running'))resume();};
+  window.addEventListener('keydown',wake,true);
+  window.addEventListener('pointerdown',wake,true);
   resume();
   function update(state,scene,level=1,fire,yaw,span) {
     // Keep equipment and room acoustics even with outdoor ambience off.
