@@ -3317,7 +3317,7 @@ $('start').onclick=()=>{
       (from,to)=>view.canApproach(from,to,state?.dungeon||to.toward?null:journal.contact),view.clearTo,journal.caves);
     view.setFov(Number($('fov').value));
     view.setFixedCamera($('thirdCamera').value==='fixed');
-    atlas=createAtlas(engine.FS,signs,journal.manualMark,walker,followRoute,noRoute,journal.caves,journal.carpet,carpetCrossing,planSailing);
+    atlas=createAtlas(engine.FS,signs,journal.manualMark,walker,followRoute,noRoute,journal.caves,journal.carpet,carpetCrossing,planSailing,journal.vehicles);
     journal.connect(atlas);
     sound=createAmbience();
     dialogue.voice=sound.voice;

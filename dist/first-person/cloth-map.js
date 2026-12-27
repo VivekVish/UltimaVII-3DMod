@@ -1,3 +1,4 @@
+import {vehiclePins} from './vehicle-pins.js';
 import {route,towns} from './atlas.js';
 import {edging,settlement,sextantInk} from './cloth-ink.js';
 
@@ -90,6 +91,7 @@ export function createClothMap(finish,rustle){
   const field=get('.cloth-field'),canvas=get('.cloth-terrain'),marker=get('.cloth-pin');
   const course=get('.cloth-course line');
   const you=get('.cloth-fix'),controls=get('.cloth-mark'),view=chartView();
+  const transport=vehiclePins(field,choose);
   let sent=false,drag,selected,here,atlas,base,painted=false,stitched=false;
   const destination=()=>here?atlas.destination:atlas.manual;
   const labels=towns.map(t=>{
@@ -129,7 +131,9 @@ export function createClothMap(finish,rustle){
     button('fit').textContent=Math.round(view.zoom*100)+'%';
     button('out').disabled=view.zoom<=1;
     button('in').disabled=view.zoom>=8;
+    transport.layout(view.project,[you,marker,...labels],selected);
   }
+  new ResizeObserver(()=>{if(dialog.open)layout();}).observe(field);
   function choose(point){
     selected=point;
     const marked=same(destination(),point);
@@ -227,6 +231,7 @@ export function createClothMap(finish,rustle){
       if(base.hasAttribute('aria-busy'))base.addEventListener('charted',paint,{once:true});
       else paint();
       view.magnify(1/view.zoom);
+      transport.refresh(atlas.vehiclePoints());
       choose(destination());
       dialog.showModal();rustle();
     },

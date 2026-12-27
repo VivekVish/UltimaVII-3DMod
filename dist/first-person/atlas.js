@@ -1,4 +1,5 @@
 import {createSurvey,drawLocal} from './atlas-local.js';
+import {vehiclePins} from './vehicle-pins.js';
 import {firePlace,castleGroundStop} from './fire-isle.js';
 import {inDestard,inUnicornCave} from './journal-destard.js';
 import {prepareChart} from './surface-chart.js';
@@ -194,7 +195,7 @@ export function destinations(storage) {
   };
 }
 
-export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute,caves,carpet,carpetCrossing,planSailing) {
+export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute,caves,carpet,carpetCrossing,planSailing,vehicles) {
   const $=id=>document.getElementById(id);
   const dialog=$('atlas'),map=$('chart'),canvas=$('geography'),cursor=$('you'),pin=$('pin');
   const surface=prepareChart(canvas,fs),read=surface.read;
@@ -226,11 +227,20 @@ export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute
     if(!floor.hidden&&p&&p===marks.manual&&details.levels(p.x,p.y).includes(z))
       mark({...p,z});
   };
-  const rug=document.createElement('button'),retrieve=document.createElement('button');
-  rug.type=retrieve.type='button';
-  rug.id='rugMarker';rug.title='Flying carpet';rug.setAttribute('aria-label','Parked flying carpet');
+  function vehiclePoints(){
+    const points=vehicles?.owned()??[];
+    const landing=carpet?.location;
+    if(landing)points.push({...landing,kind:'carpet'});
+    return points;
+  }
+  let parked=[];
+  const transport=vehiclePins(map,point=>{
+    if(point.kind==='carpet'&&!cursor.hidden)returnToCarpet(true);
+    else mark(point);
+  });
+  const retrieve=document.createElement('button');
+  retrieve.type='button';
   retrieve.id='findCarpet';retrieve.textContent='Find flying carpet';
-  map.append(rug);
   $('clearPin').before(retrieve);
   let entrance;
   const exit=document.createElement('button');
@@ -251,7 +261,7 @@ export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute
     if(point&&zoom>1){left=.5-point.x/size*zoom;top=.5-point.y/size*zoom;}
     layout();preview();
   }
-  retrieve.onclick=rug.onclick=()=>returnToCarpet(true);
+  retrieve.onclick=()=>returnToCarpet(true);
   let state,zoom=1,left=0,top=0,drag=null,path,request=0;
   const underground=()=>!!(caves&&state.dungeon&&!state.map);
   const cavePage=()=>underground()&&zoom>8;
@@ -353,7 +363,7 @@ export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute
     const occupied=[[width*.865,0,width,width*.14],[0,width-43,unit*distance+width*.05,width]];
     const seen=new Set(),nodes=[];
     const project=o=>[(o.x-cx)*unit+width/2,(o.y-cy)*unit+width/2];
-    for(const o of [located()&&state,target(),state.sextant&&carpet?.location])if(o) {
+    for(const o of [located()&&state,target(),...parked])if(o) {
       const [x,y]=project(o);
       occupied.push([x-20,y-20,x+20,y+20]);
     }
@@ -425,18 +435,11 @@ export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute
       position(el,towns[i].x,towns[i].y);
       el.setAttribute('aria-pressed',String(towns[i]===selected));
     });
-    const landing=located()&&!state.dungeon&&!state.ship&&carpet?.location;
+    const landing=located()&&!state.dungeon&&carpet?.location;
     const returning=!!landing&&!!carpet.detour;
     exit.hidden=!below||!entrance||selected?.x===entrance.x&&selected.y===entrance.y;
-    retrieve.hidden=rug.hidden=!landing||returning;
-    if(landing){
-      position(rug,landing.x,landing.y);
-      const pixels=map.clientWidth*zoom/size;
-      const crowded=[state,selected,...(isLocal?[]:towns)].some(p=>p&&
-        Math.hypot(p.x-landing.x,p.y-landing.y)*pixels<22);
-      rug.classList.toggle('crowded',crowded);
-      retrieve.title='Last landing · '+localPlace(landing);
-    }
+    retrieve.hidden=!landing||returning;
+    if(landing)retrieve.title='Last landing · '+localPlace(landing);
     $('clearPin').textContent=returning?(marks.selected?'Resume route':'Stop tracking carpet'):'Clear marker';
     dialog.classList.toggle('local',isLocal);
     dialog.querySelector('form kbd').textContent=isLocal?'J':'M';
@@ -460,6 +463,7 @@ export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute
     }
     const info=located()&&route(state,selected);
     $('destination').textContent=selected?selected.name+(info?' · '+info.distance+' tiles':''):below?'No cave marker':'No waypoint';
+    transport.layout(p=>({x:left+p.x/size*zoom,y:top+p.y/size*zoom}),[cursor,pin,...labels],selected,below);
     showFloors(selected);
     $('clearPin').disabled=!selected;
     $('closer').disabled=zoom>=maxZoom();$('farther').disabled=zoom<=minZoom();
@@ -535,6 +539,7 @@ export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute
   };
   return {
     get destination(){return marks.selected;},
+    vehiclePoints,
     get manual(){return marks.manual;},
     showPage,
     plate:surface.plate,
@@ -545,6 +550,8 @@ export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute
     open(s,yaw,nearby) {
       surface.plate();
       state=s;zoom=1;left=top=0;
+      parked=s.map?[]:vehiclePoints();
+      transport.refresh(parked);
       entrance=underground()?caveDestination(s,caves.entrance(s)):undefined;
       cursor.style.transform='translate(-50%,-50%) rotate('+yaw+'rad)';
       toggle.disabled=!!s.map||!!s.dungeon&&!underground();

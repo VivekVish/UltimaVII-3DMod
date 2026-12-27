@@ -2,6 +2,7 @@ import {createCaveMap} from './atlas-caves.js';
 import {fellowshipChest,inDestard} from './journal-destard.js';
 import {beeMouth} from './bee-cave.js';
 import {carpetMarker} from './carpet-marker.js';
+import {vehicleMarkers} from './vehicle-markers.js';
 import {boardingAnkh,sailedBefore} from './journal-ankh.js';
 import {gatePortrait,portraitName} from './conversation-motion.js';
 import {terfinStatement} from './journal-terfin.js';
@@ -157,7 +158,7 @@ function returningSpeaker(lines,face,index){
 }
 
 export function createChronicle(engine,clean){
-  const caves=createCaveMap(),carpet=carpetMarker(engine);
+  const caves=createCaveMap(),carpet=carpetMarker(engine),vehicles=vehicleMarkers(engine);
   let record=empty(),active=null,speaking,restored=true;
   // The engine calls this only after a successful drop, placement or
   // transfer into a world container. Keep coordinates, never object IDs.
@@ -183,6 +184,7 @@ export function createChronicle(engine,clean){
     record=empty();
     caves.load();
     carpet.load();
+    vehicles.reset();
     engine.fpRoyalGift=false;
     if(!encoded)return;
     try{
@@ -250,11 +252,12 @@ export function createChronicle(engine,clean){
   const read=(shape,frame=-1,quality=-1)=>record.documents.some(([s,f,q])=>
     shape===s&&(frame===-1||frame===f)&&(quality===-1||quality===q));
   return {
-    caves,carpet,
+    caves,carpet,vehicles,
     // Watch the handover before the next movement or deferred quicksave.
     // A journal refresh can come too late to recognize the original berth.
     observeTravel(at,objects){
       carpet.observe(at);
+      vehicles.observe(at);
       if(!record.sailedAnkh&&boardingAnkh(at))record.sailedAnkh=true;
       // The visit flag fires in the tunnel. Only remember an actual
       // search of the marked chest, never the scene-specific handle.
@@ -262,7 +265,7 @@ export function createChronicle(engine,clean){
         record.destardSearched=true;
     },
     get destardSearched(){return !!record.destardSearched;},
-    get sailedAnkh(){return record.sailedAnkh??=sailedBefore(engine.FS);},
+    get sailedAnkh(){return record.sailedAnkh??=sailedBefore(engine.FS,vehicles.saved);},
     read,
     // The engine records a whole statement before showing its wrapped
     // pages. Keep its identity through page waits and accepted replies.

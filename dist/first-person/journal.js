@@ -582,7 +582,7 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
   const visible=()=>dialog.open;
   window.addEventListener('resize',paint);
   return {
-    caves:history.caves,carpet:history.carpet,observeTravel:history.observeTravel,
+    caves:history.caves,carpet:history.carpet,vehicles:history.vehicles,observeTravel:history.observeTravel,
     openedDocument:history.openedDocument,
     get speaking(){return history.speaking;},
     inquiry,

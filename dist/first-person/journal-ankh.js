@@ -1,3 +1,5 @@
+import {savedVehicles} from './vehicle-markers.js';
+
 // The clear lane on Vesper’s southern pier, west of the extended plank.
 export const goldenAnkh={x:2181,y:1306,name:'Golden Ankh'};
 
@@ -44,33 +46,9 @@ export function boardingAnkh(at){
     ship.x===2192&&ship.y===1316;
 }
 
-// Older saves have no boarding history. Look for both halves of the
-// same sail, either unfurled or moved from their original position.
-// The halves can be saved in different superchunks.
-export function sailedBefore(fs){
-  const path='/first-person/blackgate/gamedat/',sails=[];
-  if(!fs)return false;
-  try{
-    for(const file of fs.readdir(path)){
-      if(!/^u7ireg[0-9a-f]{2}$/i.test(file))continue;
-      const region=parseInt(file.slice(-2),16);
-      if(region>=144)continue;
-      const bytes=fs.readFile(path+file);
-      for(let i=0;i+6<bytes.length;i++){
-        // Shape 251 at lift 5. Both halves carry Lord British’s deed quality.
-        if(bytes[i+3]!==251||bytes[i+4]&3||bytes[i+5]>>4!==5||bytes[i+6]!==44)continue;
-        const len=bytes[i],frame=bytes[i+4]>>2;
-        if(len!==6&&len!==10||i+len>=bytes.length||frame&24)continue;
-        const x=region%12*256+bytes[i+1],y=Math.floor(region/12)*256+bytes[i+2];
-        sails.push({x,y,frame});
-      }
-    }
-  }catch{return false;}
-  if(sails.length!==2)return false;
-  const [a,b]=sails.sort((a,b)=>a.frame-b.frame);
-  if((a.frame^b.frame)!==3)return false;
-  const sideways=a.frame&32;
-  if(b.x-a.x!==(sideways?0:2)||b.y-a.y!==(sideways?2:0))return false;
-  // Initially furled and facing south, frames 4 and 7.
-  return a.frame!==4||a.x!==2189||a.y!==1307;
+// Older saves have no boarding history. The Ankh starts furled,
+// facing south at Vesper. Use the saved position, before live travel.
+export function sailedBefore(fs,vehicles=savedVehicles(fs)){
+  const ankh=vehicles.get(44);
+  return !!ankh&&(ankh.frame!==4||ankh.x!==2189||ankh.y!==1305);
 }

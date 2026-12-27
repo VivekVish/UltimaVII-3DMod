@@ -709,8 +709,9 @@ void append_object(Game_object* obj, int x, int y, bool aboard, bool bulk = fals
     const int shape = obj->get_shapenum();
     const bool building = info.get_shape_class() == Shape_info::building;
     const bool movable = !actor && !obj->as_egg() && obj->is_dragable();
-    // Quality distinguishes inscriptions, documents and linked winches.
-    const bool quality = shape == 379 || shape == 820 || shape == 797 || shape == 642
+    // Sail and draft horse qualities identify the matching party deed.
+    const bool quality = shape == 251 || shape == 796
+        || shape == 379 || shape == 820 || shape == 797 || shape == 642
         || shape == 295 || shape == 715 || shape == 798 || shape == 799 || shape == 828
         || shape == 845 || shape == 950 || shape == 515 || shape == 870;
     if (bulk && !actor && !aboard && !movable && !quality && !info.is_door()
@@ -957,7 +958,8 @@ void append_objects(Game_map* map, Actor* avatar, const Tile_coord& pos, bool de
                 const int shape = obj->get_shapenum();
                 // A winch turns while the player is under script control.
                 // Observe the paired spans through the entire movement.
-                if (shape != 950 && shape != 515 && shape != 870
+                // Keep chart positions current through the last step before disembarking.
+                if (shape != 251 && shape != 796 && shape != 950 && shape != 515 && shape != 870
                     && shape != 651 && shape != 261 && shape != 820
                     && shape != 431 && shape != 668 && shape != 719 && shape != 739
                     && shape != 741 && shape != 991 && shape != 995 && !obj->get_info().is_door()) continue;

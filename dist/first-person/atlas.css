@@ -43,12 +43,17 @@
 .zoom{display:flex;gap:6px;margin:1vh 0}
 .zoom button{border:1px solid #987843;padding:.35em .7em}
 #clearPin{padding:.6em;color:var(--gold)}
-#chart #rugMarker{z-index:2;width:26px;height:26px;transform:translate(-50%,-50%);padding:0;background:none}
-#chart #rugMarker:before,#findCarpet:before{content:"";width:17px;height:11px;background:radial-gradient(ellipse,#ffde8a 14%,#253968 19% 43%,#6882ac 47% 56%,#1c3556 63%);border:1px solid #ffe0a0;border-inline:3px double #ffe0a0;box-shadow:0 1px 4px #000;transform:rotate(-24deg)}
-#chart #rugMarker:before{top:7px;left:4px}
-#chart #rugMarker.crowded{margin-top:-24px}
-#chart #rugMarker.crowded:after{content:"";position:absolute;left:50%;top:21px;height:13px;width:1px;background:#ffdd91;box-shadow:0 0 2px #1a1108}
-#chart #rugMarker:is(:hover,:focus-visible):before{filter:brightness(1.5);box-shadow:0 0 8px #ffc559}
+#chart button.vehicle,#clothMap button.vehicle{
+  position:absolute;z-index:3;width:26px;height:26px;transform:translate(-50%,-50%);padding:0;
+  border:0;border-radius:50%;background:none;color:#ffe6a5;cursor:pointer;
+}
+#chart button.vehicle:before{content:none}
+button.vehicle:after{content:"";position:absolute;z-index:-1;left:50%;top:50%;width:var(--length);height:1.5px;background:#ffdf92;box-shadow:0 0 2px #241309;transform-origin:left;transform:rotate(var(--angle));pointer-events:none}
+button.vehicle svg{display:block;width:100%;height:100%;box-sizing:border-box;border:1.5px solid currentColor;border-radius:50%;background:#123b44;box-shadow:0 1px 4px #160c04;fill:currentColor;stroke:currentColor;stroke-linejoin:round;stroke-width:1.3}
+button.vehicle.cart svg{background:#61361b}
+button.vehicle.carpet svg{background:#253968;fill:none;stroke-width:1.6}
+button.vehicle:is(:hover,:focus-visible,[aria-pressed=true]) svg{filter:brightness(1.28);box-shadow:0 0 0 2px #59301c,0 0 9px #ffc559}
+#findCarpet:before{content:"";width:17px;height:11px;background:radial-gradient(ellipse,#ffde8a 14%,#253968 19% 43%,#6882ac 47% 56%,#1c3556 63%);border:1px solid #ffe0a0;border-inline:3px double #ffe0a0;box-shadow:0 1px 4px #000;transform:rotate(-24deg)}
 #findCarpet,#caveExit{padding:.46em .25em;color:#ffe3a6;white-space:nowrap;font-size:clamp(13px,1.05vw,17px)}
 #findCarpet:before{display:inline-block;margin-right:9px;vertical-align:middle}
 #atlas:has(:is(#findCarpet,#caveExit):not([hidden])) p{display:none}
