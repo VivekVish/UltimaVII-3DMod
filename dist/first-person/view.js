@@ -395,6 +395,10 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
   renderer.shadowMap.enabled=!compact;
   renderer.shadowMap.type=T.PCFSoftShadowMap;
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(65,1,.045,135);
+  // Use the chart's water flags even at the edge of the live survey so
+  // a headland keeps its shape as the ship approaches.
+  const flags=fs?.readFile('/blackgate/static/tfa.dat');
+  const waterAt=flags&&((x,y)=>flags[3*readTerrain((x+3072)%3072,(y+3072)%3072)]&16);
   const towns=!compact&&fs&&townSurvey(fs,readTerrain);
   const weather=atmosphere(scene,compact,readTerrain,towns);
   const workshop=createWorkshop(scene,compact);
@@ -601,7 +605,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
         lamps.push(light);
       }
       const cliffs=state.dungeon?rocks.filter(o=>o.z===0||lintel(o)):rocks;
-      if(cliffs.length)trees.add(buildCrags(cliffs,compact,structures,state));
+      if(cliffs.length)trees.add(buildCrags(cliffs,compact,structures,state,waterAt));
       const replaced=new Set(cliffs);
       const buildings=structures.filter(o=>!workshopPart(o)&&!bridgePart(o)&&(state.map||!gamePiece(o)&&!wagerGold(o))&&!isMoongate(o)&&!fieldKind(o)&&!replaced.has(o)&&!hollow?.replaced.has(o)&&
         (!separatePanels||!mechanism(o)));

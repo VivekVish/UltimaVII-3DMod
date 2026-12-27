@@ -15,30 +15,39 @@ const charts=new WeakMap();
 async function channels(read,fs,w,d){
   const tfa=fs.readFile('/blackgate/static/tfa.dat'),visit=fixedChunks(fs);
   const blocked=new Uint8Array(size*size),height=new Uint16Array(size),rows=[],across=[],spans=[];
+  function block(i,j,z,packed){
+    const shape=packed&1023,flags=tfa[shape*3];
+    if(z>=shipHeight||!(flags&8)||!(flags>>5))return;
+    const dims=tfa[shape*3+2],a=dims&7,b=dims>>3&7;
+    const width=(packed&0x8000?b:a)+1,depth=(packed&0x8000?a:b)+1;
+    let margin=0;
+    if(z===bridgeLift){
+      const span={x:i,y:j,z,w:width,d:depth,h:flags>>5,solid:true,shape};
+      spans.push(span);
+      margin=bridgeMargin(span);
+    }
+    const left=Math.max(0,i-width+1-margin),right=Math.min(size,i+1+margin);
+    for(let k=Math.max(0,j-depth+1-margin);k<=j+margin&&k<size;k++)
+      blocked.fill(1,k*size+left,k*size+right);
+  }
+  // A terrain rock can cover water north and west of its map tile.
+  // Mark it alongside fixed scenery before counting open hull positions.
+  const terrain=read.packed??read;
   let deadline=performance.now()+6;
-  for(let y=0;y<size;y+=16){
-    for(let x=0;x<size;x+=16)visit(x,y,(i,j,z,packed)=>{
-      const shape=packed&1023,flags=tfa[shape*3];
-      if(z>=shipHeight||!(flags&8)||!(flags>>5))return;
-      const dims=tfa[shape*3+2],a=dims&7,b=dims>>3&7;
-      const width=(packed&0x8000?b:a)+1,depth=(packed&0x8000?a:b)+1;
-      let margin=0;
-      if(z===bridgeLift){
-        const span={x:i,y:j,z,w:width,d:depth,h:flags>>5,solid:true,shape};
-        spans.push(span);
-        margin=bridgeMargin(span);
-      }
-      const left=Math.max(0,i-width+1-margin),right=Math.min(size,i+1+margin);
-      for(let k=Math.max(0,j-depth+1-margin);k<=j+margin&&k<size;k++)
-        blocked.fill(1,k*size+left,k*size+right);
-    });
-    if(performance.now()>deadline){await pause();deadline=performance.now()+6;}
+  for(let y=0;y<size;y++){
+    if(!(y&15))for(let x=0;x<size;x+=16)visit(x,y,block);
+    for(let x=0;x<size;x++){
+      const packed=terrain(x,y),flags=tfa[(packed&1023)*3];
+      if(!(flags&16))blocked[y*size+x]=1;
+      if(flags>>5)block(x,y,0,packed);
+    }
+    if(!(y&15)&&performance.now()>deadline){await pause();deadline=performance.now()+6;}
   }
   for(let y=0;y<size;y++){
     const row=rows[y]=[],turned=across[y]=[];
     let run=0,side=0;
     for(let x=0;x<size;x++){
-      height[x]=!blocked[y*size+x]&&(tfa[read(x,y)*3]&16)?height[x]+1:0;
+      height[x]=blocked[y*size+x]?0:height[x]+1;
       run=height[x]>=d?run+1:0;
       if(run===w)row.push({l:x,r:x,y});
       else if(run>w)row[row.length-1].r=x;

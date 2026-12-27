@@ -32,6 +32,34 @@ function wallBounds(o,walls){
   }
   return {west,east,north,south};
 }
+
+// Start at the solid footprint and let the outcrops overlap dry neighbours.
+// Grow a rectangle one strip at a time so even the triangles between two
+// dry vertices stay clear of water at a diagonal corner.
+function shoreBounds(o,bounds,water){
+  let left=o.x-o.w+1,right=o.x,top=o.y-o.d+1,bottom=o.y;
+  function dryColumn(x){
+    for(let y=top;y<=bottom;y++)if(water(x,y))return false;
+    return true;
+  }
+  function dryRow(y){
+    for(let x=left;x<=right;x++)if(water(x,y))return false;
+    return true;
+  }
+  // Include the furthest leaning crest or loose boulder and the taper.
+  const reach=o.z>=5?8:5;
+  for(let i=0;i<reach;i++){
+    if(dryColumn(left-1))left--;
+    if(dryColumn(right+1))right++;
+    if(dryRow(top-1))top--;
+    if(dryRow(bottom+1))bottom++;
+  }
+  bounds.west=Math.max(bounds.west,left-.5);
+  bounds.east=Math.min(bounds.east,right+.5);
+  bounds.north=Math.max(bounds.north,top-.5);
+  bounds.south=Math.min(bounds.south,bottom+.5);
+}
+
 // Compress the last stretch of rock so the face keeps its relief.
 function taper(t,lo,hi){
   if(t<lo+1)return lo+1/(2+lo-t);
@@ -65,8 +93,9 @@ function clearance(o,bounds,openings){
 
 // Stone outcrops follow the original impassable footprints. Their large
 // upper shapes share one ridge line. Smaller broken strata hide the seams.
-export function buildCrags(rocks,compact,structures=[],state){
+export function buildCrags(rocks,compact,structures=[],state,water){
   const basin=hasImpact(structures);
+  const coast=water&&!state?.map&&!state?.dungeon;
   const walls=structures.filter(o=>o.name==='wall'&&o.h>=3);
   const openings=rocks.filter(lintel).map(entrance);
   const isle=state?.map===0&&(openings.some(westPortal)||!state.dungeon&&rocks.some(onIsle));
@@ -78,6 +107,9 @@ export function buildCrags(rocks,compact,structures=[],state){
   for(const {east,x,z} of openings){
     const random=seed(x*2,z*2);
     const vestibule=isle&&westPortal({east,x,z});
+    // At a flooded entrance the sea starts just beyond the four-tile
+    // jambs. Pull the projecting lip back without narrowing the tunnel.
+    const flooded=coast&&[-1.5,-.5,.5,1.5].some(i=>east?water(x+4,z+i):water(x+i,z+4));
     const profile=[[-2.1,-.4],[-2.22,.6],[-2.09,1.6],[-1.94,2.28],[-1.41,2.7],
       [-.78,2.91],[.12,2.97],[.92,2.78],[1.66,2.59],[2.03,2.04],[2.21,1.22],[2.07,.35],[2.18,-.4]];
     const rings=[[-4.65,1.1,.13],[-4,0,.13],[-2,0,.16],[0,0,.23],[1.1,0,.28],[2.2,0,.34],
@@ -88,7 +120,8 @@ export function buildCrags(rocks,compact,structures=[],state){
       for(let i=0;i<profile.length;i++){
         const [a,b]=profile[i],r=flare+random()*.26;
         const splay=vestibule?Math.min(1,Math.max(0,-depth-.58)):0;
-        const across=a*(1+r*.43+splay*1.12),h=b*(1+r*.36),forward=depth+(random()-.5)*(.45+flare*.35);
+        const across=a*(1+r*.43+splay*1.12),h=b*(1+r*.36),lip=depth+(random()-.5)*(.45+flare*.35);
+        const forward=flooded?taper(lip,-Infinity,3.5):lip;
         const k=verts.length/3;
         verts.push(x+(east?forward:across),h,z+(east?across:forward));
         if(i)u+=Math.hypot(a-profile[i-1][0],b-profile[i-1][1]);
@@ -157,6 +190,7 @@ export function buildCrags(rocks,compact,structures=[],state){
     const h=high?(11+ridge*1.3+random()*7)*(volcanic?.84:1):4.2+ridge*.7+random()*3.8;
     const r=high?.86:.65;
     const bounds=wallBounds(o,walls);
+    if(coast)shoreBounds(o,bounds,water);
     const gallery=high&&o.z===5&&o.h===1&&o.w===8&&o.d===8&&
       (o.y===2775||o.y===2783)&&(o.x===2599&&o.shape===182||
         (o.x===2583||o.x===2591)&&o.shape===969);

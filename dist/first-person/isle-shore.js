@@ -46,7 +46,7 @@ export function isleShore(rocks,compact,seed,buffers,state){
         let px=x+u+t*leanX-pivot*v,pz=z+v+t*leanZ+pivot*u;
         if(limit){
           const [u0,u1,v0,v1]=limit;
-          const offset=.035+.037*sin(3*dx+5*t+z);
+          const offset=.037+.037*sin(3*dx+5*t+z);
           px=min(u1-offset,max(u0+offset,px));pz=min(v1-offset,max(v0+offset,pz));
         }
         verts.push(px,y,pz);
@@ -124,7 +124,7 @@ export function isleShore(rocks,compact,seed,buffers,state){
       }
     }else if(!o.z&&o.w===4){
       const h=5.1+lift*1.62+rnd()*2.5;
-      const limit=[x-2.04,x+2.04,z-2.04,z+2.04];
+      const limit=[x-2,x+2,z-2,z+2];
       // Staggered seams, with occasional broken columns below the
       // main crest. Never give the broken toes an extra solid tile.
       const n=compact?4:7;

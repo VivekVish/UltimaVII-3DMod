@@ -866,6 +866,21 @@ export function* groundSections(state,compact,readTerrain) {
   const out=new T.Group(), groups=new Map(), tiles=new Map();
   const blades=[],sites=[],litter=[],beds=[];
   for(const t of state.terrain)if(t.shape<=150)tiles.set(key(t.x,t.y),surface(t));
+  // When a cliff recedes to its hitbox, the blank map squares under its
+  // irregular foot can show through. Extend the water surface one tile
+  // under the rock without changing the survey or flooding the next row.
+  if(!state.map&&!state.dungeon){
+    const shallows=[];
+    for(const o of state.objects||[])if(o.name==='mountain'&&!o.z&&o.solid){
+      for(let y=o.y-o.d+1;y<=o.y;y++)for(let x=o.x-o.w+1;x<=o.x;x++){
+        const k=key(x,y);
+        if(tiles.get(k)!=='void'&&tiles.has(k))continue;
+        if(tiles.get(key(x-1,y))==='water'||tiles.get(key(x+1,y))==='water'||
+           tiles.get(key(x,y-1))==='water'||tiles.get(key(x,y+1))==='water')shallows.push(k);
+      }
+    }
+    for(const k of shallows)tiles.set(k,'water');
+  }
   // The original black margins sit under projecting rock at both
   // jambs. Carry the floor a tile under the arch to hide the cutoff.
   for(const o of state.objects||[])if(o.z===5&&(o.shape===931||o.shape===959)){

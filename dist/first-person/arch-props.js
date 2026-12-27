@@ -308,6 +308,13 @@ export function furnish(b, o, name, w, h, d, state, objects) {
       rock('plaster',0x635c56,Math.sin(f*11+i*3.4)*w*.28,.077,Math.cos(f*16+i*2)*d*.29,
         w*.43,.28,d*.39,0,0,i*.45)
     }
+  } else if (s===341 || s===342 || s===343 || s===389) {
+    // Fixed rocks and boulders also form reefs. Keep both stones inside
+    // the long and short axes of the footprint, including mirrored frames.
+    const turn=.08*Math.sin(f*2.4)
+    rock('plaster',f%2?0x776e62:0x95897c,0,h*.32,0,w,h*1.42,d,0,0,turn)
+    rock('plaster',0x726d62,-w*.24,h*.18,d*.07,w*.49,h,d*.81,0,0,-turn)
+    shade(0,0,0,w,d)
   } else if (s===203 || /rock|mountain|boulder|cavern/.test(name)) {
     const mountain = name==='mountain', height = mountain ? Math.max(h,3.6) : Math.max(.23,h)
     const size = o.movable || s===203 ? .45 : 1.1
