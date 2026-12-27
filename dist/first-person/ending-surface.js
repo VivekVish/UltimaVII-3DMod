@@ -27,7 +27,9 @@ export function createSurface(step=.07) {
   // distance along a scan line is a quadratic, so only the interval that
   // can influence the skin needs to be visited.
   const inverse=new T.Matrix4()
-  function sculpt(center,x,y,z,softness){
+  function sculpt(center,x,y,z,softness,carve=false){
+    // A smooth difference recesses the eye sockets and mouth in the same skin.
+    const sign=carve?-1:1
     const unit=.5*Math.min(x.length(),y.length(),z.length())
     if(!(unit>0&&softness>0))throw new Error('Invalid Guardian muscle volume')
     const reach=1+(softness+.16)/unit, pad=Math.sqrt(reach)
@@ -54,9 +56,9 @@ export function createSurface(step=.07) {
         last[row]=Math.max(last[row],hi)
         const base=row*nx, a=A*unit, b=(min-1)*unit
         for(let i=lo;i<=hi;i++){
-          const d=i-mid, q=a*d*d+b, old=field[base+i]
+          const d=i-mid, q=a*d*d+b, old=sign*field[base+i]
           const h=Math.max(0,softness-Math.abs(old-q))
-          field[base+i]=Math.min(old,q)-h*h/(4*softness)
+          field[base+i]=sign*(Math.min(old,q)-h*h/(4*softness))
         }
       }
     }
@@ -73,6 +75,14 @@ export function createSurface(step=.07) {
     }
     return list
   })
+  // Four crossings on the same square would pinch two folds of skin
+  // together along one edge. The far corner is the only sample not yet
+  // used by a previous cell. Nudge it just across the surface in that case.
+  const saddle=crossings.map((_,mask)=>{
+    const opposite=corner=>((mask>>corner)^(mask>>7))&1
+    const x=opposite(6),y=opposite(5),z=opposite(3)
+    return (x&&y&&!opposite(4)) || (x&&z&&!opposite(2)) || (y&&z&&!opposite(1))
+  })
   let count=0
   function quad(a,b,c,d) {
     indices[count++]=a;indices[count++]=b;indices[count++]=c
@@ -88,9 +98,13 @@ export function createSurface(step=.07) {
       const hi=Math.min(nx-3,Math.max(last[row],last[row+1],last[row+ny],last[row+ny+1]))
       for(let i=lo;i<=hi;i++){
         const p=base+i,r=p+slice
-        const mask=(f[p]<0) | (f[p+1]<0)<<1 | (f[p+nx]<0)<<2 | (f[p+nx+1]<0)<<3 |
+        let mask=(f[p]<0) | (f[p+1]<0)<<1 | (f[p+nx]<0)<<2 | (f[p+nx+1]<0)<<3 |
           (f[r]<0)<<4 | (f[r+1]<0)<<5 | (f[r+nx]<0)<<6 | (f[r+nx+1]<0)<<7
         if(!mask||mask===255)continue
+        if(saddle[mask]){
+          mask^=128
+          f[r+nx+1]=mask&128?-1e-5:1e-5
+        }
         const list=crossings[mask]
         let x=0,y=0,z=0,dx=0,dy=0,dz=0
         for(let e=0;e<list.length;e+=2){

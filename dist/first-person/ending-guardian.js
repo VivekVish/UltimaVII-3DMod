@@ -1,36 +1,8 @@
 import * as T from 'three'
-import {guardianShaders,guardianIndices,guardianGrain} from './intro-render.js'
 import {mesh} from './ending-hall.js'
 import {createSkin,createBody} from './ending-anatomy.js'
 import {createHand} from './ending-hand.js'
 import {rise,clamp,windowed} from './ending-timeline.js'
-
-// The opening's displaced face, now projected in the same space as the
-// torso, the moving hands and the plane they are pushing through.
-function portrait(parent,art) {
-  const {geometry,material,common}=guardianShaders
-  const g=new T.BufferGeometry()
-  g.setIndex(new T.BufferAttribute(guardianIndices(),1))
-  const profile=new T.DataTexture(art.profile,art.profile.length,1,T.RedFormat)
-  const grain=new T.DataTexture(guardianGrain(),256,256)
-  const shade=new T.DataArrayTexture(art.layers[0],art.width,art.height,1)
-  shade.format=T.RedFormat
-  grain.wrapT=grain.wrapS=T.RepeatWrapping
-  for(const tex of [profile,shade,grain]){
-    tex.magFilter=tex.minFilter=T.LinearFilter
-    tex.needsUpdate=true
-  }
-  const uniforms={
-    t:{value:0},eyes:{value:new T.Vector3()},mouth:{value:new T.Vector4()},emphasis:{value:0},
-    face:{value:1},emerge:{value:1},profile:{value:profile},grain:{value:grain},art:{value:shade}
-  }
-  const face=mesh(parent,g,new T.RawShaderMaterial({
-    uniforms,glslVersion:T.GLSL3,defines:{GATE:1},side:T.DoubleSide,
-    vertexShader:common+geometry,fragmentShader:common+material
-  }))
-  face.frustumCulled=false
-  return {face,uniforms}
-}
 
 // Read the centers of the two hot eye cores, including their small tilts,
 // from the actual film. Fade the control out on profile and occluded frames.
@@ -144,14 +116,15 @@ function handPose(parent,skin,claw,side){
 export function createGuardian(scene,art,film,voice) {
   const body=new T.Group()
   scene.add(body)
-  const skin=createSkin()
+  const skin=createSkin(art)
   const palm=new T.ShaderMaterial({uniforms:skin.uniforms,defines:{HAND:1},
     vertexShader:skin.vertexShader,fragmentShader:skin.fragmentShader})
   const claw=new T.MeshStandardMaterial({color:0x3d110f,roughness:.43})
   const torso=new T.Object3D()
-  const sculpt=createBody(body,skin)
+  const sculpt=createBody(body,skin,art)
   const hands=[-1,1].map(side=>handPose(body,palm,claw,side))
-  const {face,uniforms}=portrait(body,art)
+  const head=new T.Object3D()
+  const {uniforms}=skin
   const gaze=gazeTrack(film)
   const red=new T.PointLight(0xff3515,0,7,1.5)
   scene.add(red)
@@ -172,7 +145,7 @@ export function createGuardian(scene,art,film,voice) {
     const [gx,gy,hot]=gaze[i].map((p,k)=>T.MathUtils.lerp(p,gaze[i+1][k],f-i))
     const gazeX=hot?clamp((gx-x+4)/8)-.5:0
     const gazeY=hot?clamp((gy-y+9)/8)-.5:0
-    skin.uniforms.time.value=t
+    uniforms.t.value=t
     const sweep=windowed(96,110,115,127,f)
     const speaking=windowed(149,157,182,190,f)
     const breath=.021*Math.sin(3.7*t)+.015*Math.cos(2.6*t)
@@ -180,21 +153,23 @@ export function createGuardian(scene,art,film,voice) {
     torso.position.y+=breath
     torso.rotation.set(.17+.12*sweep,Math.sin(yaw)*.60+.62*sweep,lean*.71+.065*sweep)
     torso.updateMatrixWorld()
-    face.position.copy(at(x+gazeX*1.6,y+gazeY*1.6,z+.3))
-    face.rotation.set(.12*Math.sin(f*.15)+.10*windowed(144,153,184,191,f)+.18*windowed(92,105,113,123,f),yaw,lean*.33)
-    face.scale.setScalar(1.22)
-    const poses=hands.map(pose=>pose(f))
-    const limbs=sculpt(torso,face,poses,breath)
-    poses.forEach((pose,i)=>pose.place(limbs[i].elbow))
     const voiceTime=t-first
     const power=.6*energy(voiceTime)+.22*energy(voiceTime-.066)+.18*energy(voiceTime+.066)
     const anger=rise(150,158,f)
     const closed=windowed(179,182,182,184,f)
-    uniforms.t.value=t
-    uniforms.emphasis.value=power
     uniforms.eyes.value.set((1-closed)*(.73+.27*hot),-.77-.22*anger,0)
     uniforms.mouth.value.set(21*power,1.02*power,19+15*power,9*power)
-    red.position.copy(face.position)
+    // Rotate about the skull base. The jaw, scalp and gaze share this
+    // transform so the expression never slides across the cranium.
+    head.rotation.set(.12*Math.sin(f*.15)+.10*windowed(144,153,184,191,f)
+      +.18*windowed(92,105,113,123,f)+.04*power,yaw,lean*.33)
+    head.position.copy(at(x+gazeX*1.6,y+gazeY*1.6,z-.24))
+    head.position.add(new T.Vector3(0,0,.54).applyQuaternion(head.quaternion))
+    head.updateMatrixWorld()
+    const poses=hands.map(pose=>pose(f))
+    const limbs=sculpt(torso,head,poses,breath)
+    poses.forEach((pose,i)=>pose.place(limbs[i].elbow))
+    red.position.copy(head.position)
     red.position.z+=2.9
     red.intensity=(5+power*4)*rise(-.3,.85,z)
   }

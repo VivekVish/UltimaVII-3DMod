@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {mineral,mesh} from './ending-hall.js'
 import {createSurface} from './ending-surface.js'
+import {sculptHead,headUniforms,expression} from './ending-head.js'
 import {rise} from './ending-timeline.js'
 
 const V=T.Vector3
@@ -29,7 +30,7 @@ function elbowFor(shoulder,wrist,pole,side) {
   return elbow
 }
 
-export function createBody(parent,skin) {
+export function createBody(parent,skin,art) {
   const {geometry,begin,sculpt,finish}=createSurface()
   const surface=mesh(parent,geometry,skin)
   surface.name='Guardian'
@@ -63,24 +64,19 @@ export function createBody(parent,skin) {
     }
   }
 
-  function throat(head) {
-    const crown=head.position.clone()
-    const back=new V(0,.105,-.85).applyQuaternion(head.quaternion).add(crown)
-    const underEar=new V(0,-.32,-.71).applyQuaternion(head.quaternion).add(crown)
+  function throat(head,back,underEar) {
     const base=local(0,.54,-.09)
-    // The skull, nape, throat and upper back form one continuous arch.
-    solid(back,.755,.846,.55,.19)
+    const temple=new V(1,0,0).applyQuaternion(head.quaternion)
     muscle(base,back,.612,.58,.36,.26)
     muscle(local(0,.61,.19),underEar,.51,.497,.34,.197)
     muscle(local(0,.79,.547),mix(base,underEar,.77).addScaledVector(front,.50),.207,.173,.082,.117)
     for(const side of [-1,1]){
-      const ear=add(underEar,right,side*.47)
+      const ear=add(underEar,temple,side*.47)
       const tendon=add(add(ear,front,.27),right,side*.037)
       muscle(local(side*.176,.545,.63),tendon,.146,.148,.123,.157)
       muscle(local(side*1.41,.57,-.24),mix(ear,local(side*.41,.52,-.28),.40),
         .237,.36,.19,.209)
     }
-    return back
   }
 
   function arm({side,pole,wrist},breath) {
@@ -128,12 +124,11 @@ export function createBody(parent,skin) {
     origin.copy(torso.position)
     torso.matrixWorld.extractBasis(right,up,front)
     begin()
+    const {skull,underEar}=sculptHead(sculpt,head,art,skin.uniforms)
     ribcage(breath)
-    const skull=throat(head)
+    throat(head,skull,underEar)
     const limbs=hands.map(hand=>arm(hand,breath))
     finish()
-    skin.uniforms.skull.value.copy(skull)
-    skin.uniforms.jaw.value.set(0,-.76,-.17).applyQuaternion(head.quaternion).add(head.position)
     skin.uniforms.exposure.value=rise(-.32,.32,head.position.z)
     skin.uniforms.torso.value.copy(torso.matrixWorld).invert()
     limbs.forEach(({joint,elbow,wrist},i)=>{
@@ -149,17 +144,18 @@ export function createBody(parent,skin) {
 // Shade the entire surface in a common coordinate system. Anchor pores
 // to the sternum, upper arm, forearm and palm instead of projecting a
 // separate texture across every muscle.
-export function createSkin() {
+export function createSkin(art) {
   return new T.ShaderMaterial({
-    uniforms:{grain:{value:mineral(3303)},time:{value:0},torso:{value:new T.Matrix4()},
+    uniforms:{...headUniforms(art),mineralMap:{value:mineral(3303)},t:{value:0},torso:{value:new T.Matrix4()},
       skull:{value:new V()},jaw:{value:new V()},exposure:{value:0},bones:{value:Array.from({length:6},()=>new V())}},
     vertexShader:`
-      uniform mat4 torso;
+      uniform mat4 torso,headSpace;
+      varying vec3 cranial;
       uniform vec3 bones[6],skull,jaw;
       uniform float exposure;
       varying vec3 world,N,stone,upper,lower;
       varying vec2 weights;
-      varying float shadow,reveal;
+      varying float shadow,reveal,scalp;
       // Ease the wrist normal towards the plane of the same cross-section
       // on both the arm and the palm, even at maximum wrist flexion.
       void wrist(vec3 elbow,vec3 tip){
@@ -178,6 +174,7 @@ export function createSkin() {
         world=(modelMatrix*vec4(position,1.)).xyz;
         N=normalize((vec4(normalMatrix*normal,0.)*viewMatrix).xyz);
         stone=(torso*vec4(world,1.)).xyz;
+        cranial=(headSpace*vec4(world,1.)).xyz;
         vec3 head=skull-world;
         vec3 light=normalize(vec3(-.45,1.,.42));
         vec3 d=head-max(0.,dot(head,light))*light;
@@ -191,6 +188,7 @@ export function createSkin() {
         wrist(bones[1],bones[2]);
         wrist(bones[4],bones[5]);
         #ifdef HAND
+          scalp=0.;
           stone=position*1.36;
         #else
           for(int i=0;i<6;i+=3) {
@@ -207,20 +205,24 @@ export function createSkin() {
               weights=vec2(influence,f);
             }
           }
-          reveal=mix(exposure,1.,weights.x);
+          scalp=(1.-smoothstep(1.14,1.37,length(cranial-vec3(0.,.18,-.71))))*
+            smoothstep(-1.14,-.73,cranial.y)*(1.-weights.x);
+          shadow=mix(shadow,1.,scalp);
+          reveal=mix(exposure,1.,max(weights.x,scalp));
         #endif
         gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
       }`,
     fragmentShader:`
-      uniform sampler2D grain;
-      uniform float time;
+      uniform sampler2D mineralMap;
+      uniform mat4 headSpace;
+      varying vec3 cranial;
+      ${expression}
       varying vec3 world,N,stone,upper,lower;
       varying vec2 weights;
-      varying float shadow,reveal;
-      float sat(float x){return clamp(x,0.,1.);}
+      varying float shadow,reveal,scalp;
       float rock(vec3 p){
-        return .48*texture2D(grain,p.xy+.23*p.z).r
-          +.31*texture2D(grain,p.yz-.48*p.x).r+.21*texture2D(grain,p.zx+.38*p.y).r;
+        return .48*texture2D(mineralMap,p.xy+.23*p.z).r
+          +.31*texture2D(mineralMap,p.yz-.48*p.x).r+.21*texture2D(mineralMap,p.zx+.38*p.y).r;
       }
       // Cross-fade the grain itself across joints. Interpolating the
       // coordinates would stretch the pores into rings as the elbow bends.
@@ -234,18 +236,36 @@ export function createSkin() {
         vec3 V=normalize(cameraPosition-world);
         vec3 nv=normalize(N);
         vec3 layers=mix(pores(stone),mix(pores(upper),pores(lower),weights.y),weights.x);
+        #ifndef HAND
+        if(scalp>0.)layers=mix(layers,pores(cranial),scalp);
+        float features=smoothstep(-.32,-.073,cranial.z)*(1.-smoothstep(.63,.79,cranial.z))*
+          (1.-smoothstep(.52,.74,abs(cranial.x)))*
+          smoothstep(-1.,-.77,cranial.y)*(1.-smoothstep(.72,1.04,cranial.y))*(1.-weights.x);
+        vec2 facePoint=cranial.xy*vec2(62.5,-68.49);
+        #endif
         float r=layers.x, fleck=layers.y, crack=layers.z;
         float detail=.022*r+.006*fleck-.004*crack;
-        vec3 p=world+nv*detail;
-        vec3 rough=normalize(cross(dFdx(p),dFdy(p)));
-        vec3 n=normalize(nv+.53*(rough-nv));
-        vec3 key=normalize(vec3(-.68+.14*sin(time*.61),.84,.45));
+        float tint=1.;
+        #ifndef HAND
+        if(features>0.){
+          float red;
+          detail+=features*headDetail(facePoint,red);
+          tint=mix(1.,red,features);
+        }
+        #endif
+        // Resolve the height gradient in the smooth tangent plane so small
+        // features catch light without revealing the underlying triangles.
+        vec3 dx=dFdx(world),dy=dFdy(world);
+        vec3 u=cross(dy,nv),v=cross(nv,dx);
+        vec3 slope=(u*dFdx(detail)+v*dFdy(detail))/max(dot(dx,u),1e-8);
+        vec3 n=normalize(nv-.53*slope);
+        vec3 key=normalize(vec3(-.68+.14*sin(t*.61),.84,.45));
         float sun=sat(dot(n,key)*.81+.19);
         float shine=pow(sat(dot(n,normalize(V+key))),22.);
         float edge=pow(1.-sat(dot(n,V)),3.);
         float moon=sat(dot(n,normalize(vec3(.86,.70,-.5))));
         float flame=pow(sat(dot(n,normalize(vec3(.93,.42,.26)))),4.);
-        float pigment=clamp(.82+1.41*(r-.68)+.58*(fleck-.65)-.35*crack,.17,1.16);
+        float pigment=clamp(.82+1.41*(r-.68)+.58*(fleck-.65)-.35*crack,.17,1.16)*tint;
         vec3 c=vec3(.81,.042,.018)*(.14+sun*.83)*pigment;
         c+=vec3(.74,.21,.115)*(.43*shine+.19*flame)*pigment;
         c*=shadow;
@@ -253,6 +273,10 @@ export function createSkin() {
         c+=vec3(.22,.29,.89)*(.86*pow(moon,1.8)+.48*edge)*pigment;
         c+=vec3(.21,.48,.92)*rim*pigment;
         c+=vec3(.82,.044,.01)*crack*pow(sat(r-.15),5.);
+        #ifndef HAND
+        vec3 headNormal=mat3(headSpace)*n;
+        c=animateFeatures(c,headNormal*vec3(1.,-1.,1.),facePoint,features);
+        #endif
         float border=world.z-.117+.15*(r-.68);
         float exposed=smoothstep(-.07,.57,border);
         c=mix(vec3(.019,.017,.054),c,exposed*(.10+.90*reveal));
