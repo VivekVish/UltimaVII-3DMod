@@ -1431,7 +1431,7 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
     if(!playerStyle){
       const o=context?.actor;
       const helmet=!!((o?.party||context?.opening)&&supportsWear(o?.outfit?.[0]??o?.headgear,0));
-      if(locks)locks.visible=!hats&&!helmet&&(style.dupre||!(context?.distance>13));
+      if(locks)locks.visible=!hats&&!helmet&&!(context?.distance>13);
       if(hats)for(const hat of hats)hat.visible=!helmet;
       if(hood)hood.visible=!helmet;
       if(band)band.visible=hood.visible;

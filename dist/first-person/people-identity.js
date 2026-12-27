@@ -46,8 +46,6 @@ function childFeatures(style,id){
 // Face 4 has a broad, level chin below the angled jaw, high cheekbones
 // and a strong brow. Keep the eyes and the speech seam on the fitted scan.
 const dupreFeatures=[
-  // Tuck the scan's swept forelock under the fringe.
-  [.76,1.02,.69,.46,-.063,0,-.105,0],
   [.76,-1.29,.68,.78,.123,-.043,.037,0],
   [.32,-1.61,.65,.52,.162,-.061,.075,0],
   [.78,-.37,.54,.5,.046,0,.064,0],

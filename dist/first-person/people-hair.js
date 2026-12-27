@@ -36,7 +36,7 @@ const temples=[
 
 // Sample the part, fan over the brow, and sweep the ends back above
 // the ears. The three busts share a cut but have different hairlines.
-function shortStyle(name){return name==='beard'||name==='villager'||name==='young'||name==='batlin'||name==='dupre'}
+function shortStyle(name){return name==='beard'||name==='villager'||name==='young'||name==='batlin'}
 
 function shortCut(name,random,card){
   const child=name==='young',high=name==='beard'
@@ -115,65 +115,6 @@ function shortCut(name,random,card){
           y+93*u-45+15*sin(phase+j*.84),z+8*cos(phase+1.11*j)))
       card(new T.CatmullRomCurve3(points),i<6?39:i<12?20:2,i<6?0:i<12?1:2,15)
     }
-  }
-}
-
-// Dupre's portrait has a broken fringe and loose waves over both ears.
-// Follow the part from the forehead to the crown, then fan the locks
-// round the head. Turn the lower ends in under the angle of the jaw.
-const dupreGuides=[
-  [[0,943,265],[154,929,294],[343,773,381],[425,601,350],[436,441,345],[419,289,306],[449,152,256],[466,35,170],[400,-130,145],[411,-303,78]],
-  [[0,970,182],[196,959,229],[382,817,268],[492,631,248],[524,431,190],[576,238,189],[551,80,128],[473,-91,100],[505,-261,64],[412,-406,-29]],
-  [[0,985,53],[196,971,80],[421,820,75],[519,622,55],[552,430,2],[600,248,-31],[599,52,-28],[527,-145,-86],[561,-303,-113],[466,-460,-150]],
-  [[0,977,-94],[204,962,-132],[402,821,-161],[508,643,-183],[544,432,-205],[550,211,-220],[525,24,-220],[495,-175,-295],[547,-347,-318],[435,-490,-368]],
-  [[0,935,-242],[177,921,-319],[333,791,-386],[424,617,-421],[446,416,-427],[447,205,-419],[425,4,-422],[408,-206,-454],[392,-394,-452],[348,-544,-410]],
-  [[0,851,-316],[96,846,-450],[190,727,-559],[232,569,-616],[246,391,-626],[239,173,-605],[228,-24,-568],[221,-222,-585],[216,-412,-579],[179,-575,-522]],
-  [[0,816,-362],[0,811,-490],[0,694,-589],[0,535,-663],[0,347,-675],[0,157,-660],[0,-52,-616],[0,-239,-614],[0,-434,-625],[0,-579,-571]]
-]
-function dupreCut(random,card,fit){
-  for(const k of [-1,1])for(const [kind,count] of [[0,35],[1,31],[2,23]]){
-    for(let i=0;i<count;i++){
-      const u=6*(i+random())/count,j=Math.floor(u)
-      const phase=2*PI*random(),wave=4.9*u+k
-      const lift=(kind===0?-5:kind===1?16:31)+11*random()
-      const end=57*sin(wave)+142*(random()-.5)
-      const points=dupreGuides[j].map((row,n)=>{
-        const p=new V(...row).lerp(new V(...dupreGuides[j+1][n]),u-j)
-        const out=new V(p.x,max(0,p.y-390),p.z).normalize()
-        p.addScaledVector(out,(lift+33*sin(n*1.58+wave)+16*cos(phase+n))*smoothstep(n,0,3))
-        p.x=k*(p.x-33*(1-smoothstep(n,0,1.7)))+31*(1-smoothstep(n,0,4))+9*sin(phase+n)
-        p.y+=end*smoothstep(n,6,9)+11*cos(phase+1.2*n)-21*(1-smoothstep(n,1,3))
-        p.z+=32*sin(wave+1.43*n)+13*sin(phase+1.1*n)-44*sin(n*1.4)*sin(u*PI/6)
-        return p
-      })
-      card(new T.CatmullRomCurve3(points),kind===0?87+random()*31:kind===1?24+random()*25:2,kind,21)
-    }
-  }
-  // Split the fringe into overlapping tufts, leaving the eyebrows clear.
-  for(const [kind,count] of [[0,33],[1,26],[2,20]])for(let i=0;i<count;i++){
-    const u=2*(i+random())/count-1,phase=random()*2*PI
-    const tip=363+47*sin(7*u)+25*cos(14*u)+68*(random()-.5)
-    const points=[]
-    for(let j=0;j<=8;j++){
-      const t=j/8
-      const x=65+u*(99+347*sin(t*1.61))-61*t+47*sin(6*u+3*t)+22*sin(phase+5*t)
-      const p=new V(x,lerp(956,tip,t*t)-u*u*155*sin(PI*t),178+449*sin(t*1.94)-251*u*u*t)
-      fit(p,66*sin(t*2.95)-27*(1-t)**3+10*sin(phase+3*t)+16*sin(u*16))
-      points.push(p)
-    }
-    card(new T.CatmullRomCurve3(points),kind===0?63:kind===1?21:2,kind,15)
-  }
-  // Sweep the outer edge of the fringe back over the temples.
-  for(const k of [-1,1])for(let i=0;i<24;i++){
-    const u=(i%8+random())/8,phase=random()*2*PI
-    const points=[[94,932,244],[233,886,368],[343,767,441],[386,596,447],
-      [406,455,399],[434,336,343],[451,205,266],[482,76,198],
-      [452,-56,163],[426,-195,93]].map(([x,y,z],n)=>{
-        const f=sin(PI*n/9),turn=u*f
-        return new V(k*(x+64*turn+13*sin(phase+n)),y-127*u*smoothstep(n,5,9)+21*cos(phase+n),
-          z-112*turn+14*sin(phase+n*.9))
-      })
-    card(new T.CatmullRomCurve3(points),i<8?55:i<16?26:2,Math.floor(i/8),18)
   }
 }
 
@@ -267,7 +208,6 @@ function pigment(name,hair,cut){
       else surface.color.multiplyScalar(.46).addScalar(.051).multiply(new T.Color(0xffe2c2))
     }
     if(shortStyle(name)||name==='cropped')surface.depthWrite=false
-    if(name==='dupre')surface.color.multiplyScalar(.84)
     if(name==='batlin'){
       surface.color.setHex(0x644938)
       surface.side=T.FrontSide
@@ -381,21 +321,20 @@ function crownFit(scan,short){
 
 function layers(name,scan,cut){
   if(name==='coils')return coils(scan)
-  const dupre=name==='dupre',short=shortStyle(name)||name==='cropped',slick=name==='batlin'
+  const short=shortStyle(name)||name==='cropped',slick=name==='batlin'
   const fit=crownFit(scan,short)
   let seed=159197
   function random(){
     seed=Math.imul(seed,1664525)+1013904223|0
     return (seed>>>0)/4294967296
   }
-  const position=[],normal=[],uv=[],color=[],fibre=[],index=[],distant=[]
+  const position=[],normal=[],uv=[],color=[],fibre=[],index=[]
   const side=new V(),out=new V(),axis=new V(),previous=new V()
   function card(path,width,kind,rows,lift){
     const start=position.length/3
-    const fly=kind===2,dense=dupre&&kind===0
-    const cols=slick&&!fly||dense||kind===0&&!short?2:1
-    const lane=fly||dense?0:kind===1&&!dupre?6+(random()>.5):1+Math.floor(5*random())
-    const tint=dupre?.38+1.07*random():.71+.62*random(),phase=random()*PI*2
+    const fly=kind===2,cols=slick&&!fly||kind===0&&!short?2:1
+    const lane=fly?0:kind===1?6+(random()>.5):1+Math.floor(5*random())
+    const tint=.71+.62*random(),phase=random()*PI*2
     const silver=slick&&tint>1.16&&(fly||kind===1)
     if(lift!=null){
       // Smooth the fitted path before sampling tangents for the ribbon.
@@ -425,7 +364,7 @@ function layers(name,scan,cut){
       out.crossVectors(side,t).normalize()
       const front=out.dot(axis)<0?-1:1
       const root=smoothstep(v,0,slick?.105:.21)
-      const taper=1-smoothstep(v,dupre?.8:.68,1)
+      const taper=1-smoothstep(v,.68,1)
       const span=width*(.09+.91*root)*taper*(1-.18*smoothstep(p.y,624,851))
       const light=tint*(.55+.45*root)*(.9+.1*sin(14*v+phase))*(silver?2.15:1)
       for(let j=0;j<=cols;j++){
@@ -437,19 +376,13 @@ function layers(name,scan,cut){
           .001*(p.z+side.z*s*span+out.z*rise))
         normal.push(out.x+side.x*s*front*.2,out.y+side.y*s*front*.2,out.z+side.z*s*front*.2)
         fibre.push(t.x,t.y,t.z)
-        const strength=fly?.49:slick?.98-.93*s*s:dense?.9-.65*s*s:kind===1?.8:cut?.83:short?.47:.77-.67*s*s
-        const fade=dupre||cut?smoothstep(1-v,0,dupre?.17:.27):slick?smoothstep(1-v,.06,.32):short?.75:1
+        const strength=fly?.49:slick?.98-.93*s*s:kind===1?.8:cut?.83:short?.47:.77-.67*s*s
+        const fade=cut?smoothstep(1-v,0,.27):slick?smoothstep(1-v,.06,.32):short?.75:1
         color.push(light,light*(silver?1.32:1),light*(silver?2:1),strength*root*fade)
         uv.push((lane+.5+s*(fly?.04:.488))/8,v)
         if(j&&i){
           const d=start+i*(cols+1)+j,a=d-cols-2
           index.push(a,a+1,d-1,a+1,d,d-1)
-          // The scanned head underneath has short hair. Keep the main
-          // locks at a distance, sampling every third row of each strip.
-          if(dense&&i%3===0){
-            const b=d-3*(cols+1)-1
-            distant.push(b,b+1,d-1,b+1,d,d-1)
-          }
         }
       }
     }
@@ -457,8 +390,6 @@ function layers(name,scan,cut){
 
   if(slick){
     batlinCut(random,card,fit)
-  }else if(dupre){
-    dupreCut(random,card,fit)
   }else if(cut){
     childLocks(cut,random,card,fit)
   }else if(short){
@@ -571,18 +502,12 @@ function layers(name,scan,cut){
   for(const [key,data,size] of [['position',position,3],['normal',normal,3],['fibre',fibre,3],['color',color,4],['uv',uv,2]])
     g.setAttribute(key,new T.Float32BufferAttribute(data,size))
   g.normalizeNormals()
-  if(dupre){
-    const silhouette=new T.BufferGeometry().setIndex(distant)
-    for(const [key,attribute] of Object.entries(g.attributes))silhouette.setAttribute(key,attribute)
-    geometries.set('dupre-far',silhouette)
-  }
   return g
 }
 
 export function portraitHair(portrait,name,style,id,obj){
   if(id===0||id===236||obj?.name==='Ellen'||style.hat||style.hood||style.veil||style.seer||style.penumbra)return
   if(style.batlin)name='batlin'
-  if(style.dupre)name='dupre'
   if(shortStyle(name)){
     if(style.type==='jester'||style.chuckles||style.danag||style.alagner||style.sultan||style.zorn)return
   }else if(!['waves','pinned','coils'].includes(name)&&!(name==='cropped'&&style.cut))return
@@ -594,7 +519,7 @@ export function portraitHair(portrait,name,style,id,obj){
   const group=new T.LOD()
   group.name='Portrait strands'
   group.addLevel(strands,0)
-  group.addLevel(style.dupre?new T.Mesh(geometries.get('dupre-far'),strands.material):new T.Group(),13)
+  group.addLevel(new T.Group(),13)
   portrait.add(group)
   return group
 }
