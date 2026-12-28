@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {construction} from './arch-geometry.js';
 import {ferryman} from './arch-ferry.js';
+import {mouthCurve} from './people-mouth.js';
 
 const {sin,cos,abs,exp,PI}=Math;
 const ivory=0xb8a483,aged=0x89745d,brass=0xb38648;
@@ -136,9 +137,14 @@ export function buildFerryman(guide,addGeometry){
   addGeometry(root,body.finish());
   const neck=[0,1.68,.097],hood=joint(root,head,'Hood',neck);
   const chin=joint(hood,jaw,'Jaw',[0,1.805,.346],neck);
+  // The two rows of teeth are in separate hinged meshes under the hood.
+  const teeth=[];
+  hood.traverse(m=>{
+    if(m.name==='Architecture iron')teeth.push(mouthCurve(m,1.774,.056,.418));
+  });
   const palm=joint(root,arm,'Toll hand',[-.462,1.092,.153]);
   let page=-1,started=0,turn=0,offer=0;
-  function update(t,dt,dialogue,dx,dz,reduced){
+  function update(t,dt,dialogue,dx,dz,reduced,delivery){
     const speaking=dialogue.active&&dialogue.face===285;
     if(speaking&&page!==dialogue.lineId){page=dialogue.lineId;started=t;}
     const line=speaking?dialogue.line||'':'',age=t-started;
@@ -148,12 +154,15 @@ export function buildFerryman(guide,addGeometry){
     const ease=1-exp(-Math.min(dt,.15)*6);
     turn+=((speaking?.073:Math.atan2(dx,Math.max(.2,dz))*.29)*amount-turn)*ease;
     offer+=(amount*(pay?1:point?.93:speaking?.62:.17)-offer)*ease;
-    hood.rotation.y=turn+(dismiss?.17*sin(age*8)*exp(-age):0)*amount;
-    hood.rotation.x=amount*(.036+.022*sin(t*1.5)+.083*offer);
+    const shake=delivery?.shake,sigh=delivery?.sigh||0,smile=delivery?.smile||0;
+    for(const curve of teeth)curve(smile*amount);
+    hood.rotation.y=turn+(shake!=null?.24*shake:dismiss?.17*sin(age*8)*exp(-age):0)*amount;
+    hood.rotation.x=amount*(.036+.022*sin(t*1.5)+.083*offer+.25*(delivery?.pitch||0)+.084*sigh);
+    hood.rotation.z=amount*(.105*smile+.16*(delivery?.tilt||0));
     palm.rotation.x=.21-.64*offer;
     palm.rotation.y=point?-.43*offer:.065*offer;
-    const voice=age<Math.min(4,line.length*.054)&&/["“]/.test(line);
-    chin.rotation.x=voice?amount*(.049+.027*sin(age*22)+.021*sin(age*37)):0;
+    const voice=delivery?.speech??(age<Math.min(4,line.length*.054)&&/["“]/.test(line));
+    chin.rotation.x=amount*(voice*(.049+.027*sin(age*22)+.021*sin(age*37))+.064*sigh+.042*Math.max(0,smile));
   }
   return {root,update};
 }

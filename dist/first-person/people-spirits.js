@@ -9,6 +9,7 @@ const skinVertex=`
   varying float part;
   varying vec3 dye,rest,N,toEye;
   #include <skinning_pars_vertex>
+  #include <morphtarget_pars_vertex>
   #include <fog_pars_vertex>
   void main(){
     dye=color;
@@ -18,6 +19,7 @@ const skinVertex=`
     #include <beginnormal_vertex>
     #include <skinnormal_vertex>
     #include <begin_vertex>
+    #include <morphtarget_vertex>
     #include <skinning_vertex>
     float drift=1.-smoothstep(.09,.94,rest.y);
     transformed.x+=.009*drift*sin(time*2.1+rest.y*8.);

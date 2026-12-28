@@ -1014,7 +1014,8 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     const spiritLights=[];
     workshop.stroke(dt);
     if(boat){
-      ferry.boatman.update(time,dt,dialogue,state.x-boat.x,state.y-(boat.z-2),reduceMotion.matches);
+      ferry.boatman.update(time,dt,dialogue,state.x-boat.x,state.y-(boat.z-2),reduceMotion.matches,
+        shot===285?delivery:undefined);
       const x=boat.x+.5-ferry.base,shift=x-ferry.model.position.x;
       ferry.model.position.x=x;
       if(shift)for(const {box,o} of ferry.boxes){
@@ -1125,6 +1126,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       if(o===stage?.caster&&o.shape===528&&(o.frame&15)===12)context.actor={...o,hp:0};
       if(o===forge)context.casting={raise:forgeSpell,point:0};
       if(speaker===o&&!stage)context.delivery=delivery;
+      else if(!stage&&delivery.reactions?.[o.npc])context.delivery=delivery.reactions[o.npc];
       if(o===dragon&&conceding){
         context.conceding=true;
         context.offering=dialogue.active&&dialogue.choosing;
@@ -1462,7 +1464,8 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     materials().glass.color.setRGB(1.48-.19*daylight,.79+.68*daylight,.28+1.66*daylight);
     architecture.userData.tickClocks?.(state.hour,state.minute);
     if(architecture.userData.team)for(const horse of architecture.userData.team)horse.userData.animate(time,false,0);
-    lord?.userData.animate?.(time,camera.position,shot===284&&speech>0);
+    lord?.userData.animate?.(time,camera.position,shot===284&&speech>0,shot===284?delivery:undefined);
+    architecture.userData.arcadion?.(shot===290?delivery:undefined);
     for(const wheel of architecture.userData.wheels){
       wheel.rotation.x=time*.428;
       wheel.userData.spray(time);
@@ -1534,7 +1537,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     keepsakes.draw(dialogue,time,camera.aspect,reduceMotion.matches);
     jewel.draw(stone,state,camera.aspect,time,speech,reduceMotion.matches);
     bonded.draw(bond,state,camera.aspect,time,speech,reduceMotion.matches,dialogue);
-    counsel.update(remoteCounsel(shot,dialogue,captive),camera.aspect,time,speech>0);
+    counsel.update(remoteCounsel(shot,dialogue,captive),camera.aspect,time,speech>0,delivery);
     // Back off fill rate on integrated graphics without changing UI resolution.
     if(++samples>10)total+=dt;
     if(automatic && samples===50 && total>2.25 && quality>.65) {

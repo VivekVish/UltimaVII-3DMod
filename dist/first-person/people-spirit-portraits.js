@@ -1,4 +1,5 @@
 import {Color,Float32BufferAttribute,MathUtils} from 'three';
+import {mouthCurve} from './people-mouth.js';
 
 const {abs,cos,sin,PI,exp}=Math;
 const {smoothstep,lerp,clamp,damp}=MathUtils;
@@ -243,9 +244,10 @@ export function spiritPortrait(rig,c,trunk){
   area(4,()=>coiffure(rig,c,head,face,width));
   bind(trunk);
   regalia(rig,c);
-  let last,talk=0,focus=0,turn=0;
+  let last,talk=0,focus=0,turn=0,expression;
   return {head,eye,lip,
     sculpt(actor){
+      expression=mouthCurve(actor,1.66,mouthWidth*.001,.116,head,lip);
       const {skinIndex,skinWeight,position}=actor.geometry.attributes;
       for(const [i,joint,w] of mixWeights){
         skinIndex.setXY(i,head.userData.index,joint.userData.index);
@@ -263,30 +265,36 @@ export function spiritPortrait(rig,c,trunk){
       talk=damp(talk,asleep?0:speaking||0,14,dt);
       focus=damp(focus,framed&&!asleep?1:0,6,dt);
       turn=damp(turn,framed||walking||asleep?0:clamp(context?.watch||0,-1,1)*.32,6,dt);
-      const beat=sin(t*4.2+sin(t*1.84)),cue=context?.delivery;
-      const blink=asleep?1:1-smoothstep(abs((t+.23*sin(t))%4.13-2),.036,.126);
-      const voice=talk*(.48+.24*sin(t*23+beat)+.21*cos(t*33));
+      const beat=sin(t*4.2+sin(t*1.84)),cue=asleep?null:context?.delivery;
+      const smile=cue?.smile||0,wink=cue?.wink||0,raise=cue?.brow||0;
+      const laugh=cue?.laugh||0,sob=cue?.sob||0,sigh=cue?.sigh||0,bow=cue?.bow||0;
+      const blink=asleep?1:Math.max(cue?.blink||0,
+        (1-wink)*(1-smoothstep(abs((t+.23*sin(t))%4.13-2),.036,.126)));
+      expression(smile);
+      const voice=Math.max(talk*(.48+.24*sin(t*23+beat)+.21*cos(t*33)),
+        .72*laugh,.83*(cue?.gasp||0),.38*sob,.26*sigh);
       const gaze=(asleep?0:.0024)*Math.tanh(4*sin(t*1.87+.5*cos(t*2.3)));
       eye.scale.y=1;
-      eye.position.x=gaze+.004*turn;
+      eye.position.x=gaze+.004*turn+.007*(cue?.glance||0);
       eye.position.z=.138-.009*blink;
       lip.position.y=.059-.017*voice;
       lip.position.z=.145+.002*voice;
       jaw.position.y=.065-.009*voice;
       for(let i=0;i<2;i++){
-        const closure=Math.max(blink,asleep?0:i===1?cue?.wink||0:0);
-        const squint=focus*(mordra?.16:caine?.091:.036)+talk*.054*(1+beat);
+        const closure=Math.max(blink,i===1?wink:0);
+        const squint=focus*(mordra?.16:caine?.091:.036)+talk*.054*(1+beat)+.24*smile-.31*raise;
         lids[i].position.y=.175-.02*closure-.007*squint*(1-closure);
         lids[i].position.z=.119+.011*closure;
-        brow[i].position.y=.209+.0043*talk*(beat+.35*sides[i])+.003*focus*(mordra?sides[i]:caine?1:0);
-        brow[i].rotation.z=sides[i]*(.046*talk*beat+(caine?-.103:mordra?.064:0)*focus);
+        brow[i].position.y=.209+.0043*talk*(beat+.35*sides[i])+.003*focus*(mordra?sides[i]:caine?1:0)+.011*raise;
+        brow[i].rotation.z=sides[i]*(.046*talk*beat+(caine?-.103:mordra?.064:0)*focus-.103*raise-.084*smile);
       }
       if(asleep)return;
       const breath=sin(t*(caine?2.64:1.75));
-      trunk.rotation.x+=.011*breath+(caine?.073:mordra?.034:0)*focus;
-      head.rotation.x+=.013*breath+.032*talk*beat+.14*(cue?.nod||0)-(caine?.061:.025)*focus;
-      head.rotation.y+=turn-.036*talk*sin(2.47*t);
-      head.rotation.z+=focus*((mordra?-.088:caine?.054:.015)+.023*sin(t*1.69));
+      trunk.rotation.x+=.011*breath+(caine?.073:mordra?.034:0)*focus+.32*bow+.048*sigh+.068*sob;
+      head.rotation.x+=.013*breath+.032*talk*beat+.14*(cue?.nod||0)-(caine?.061:.025)*focus
+        +.194*(cue?.pitch||0)+.16*bow-.074*laugh+.093*sob;
+      head.rotation.y+=turn-.036*talk*sin(2.47*t)+.255*(cue?.shake||0)+.18*(cue?.glance||0);
+      head.rotation.z+=focus*((mordra?-.088:caine?.054:.015)+.023*sin(t*1.69))+.133*(cue?.tilt||0);
       if(context?.reunion){
         const side=id===144?1:-1,close=context.reunion.close;
         head.rotation.y+=side*(.44-.65*close)-turn;

@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {gait} from './people-gait.js';
 import {fallenCreature} from './people-fallen-creatures.js';
+import {mouthCurve} from './people-mouth.js';
 
 const {sin,cos,PI}=Math;
 const grey=0xa29e98,light=0xbcb6af,dark=0x75716f,shade=0x514c49,rift=0x2a2929;
@@ -132,12 +133,14 @@ export function createGolem(rig,obj){
     c.setXYZ(i,c.getX(i)*v,c.getY(i)*v,c.getZ(i)*v);
   }
   mesh.geometry.computeVertexNormals();
+  const expression=obj.remains?null:mouthCurve(mesh,1.838,.128,.259,head,jaw);
   const step=gait(id,1,.439,.428,{center:.07,length:.205,narrow:.028,width:1});
   let fallen=obj.remains||obj.hp<=0?1:0,last=0;
   group.userData.eyeHeight=1.94;
   group.userData.animate=(t,walking,speech,frame,framed,context)=>{
     const variant=(context?.actor??obj).fallVariant;
     if(variant!=null){
+      expression?.(0);
       fallenCreature(variant,root,spine,head,limbs,.285,{bulky:true});
       head.rotation.x=[-.62,-.38,-.71][variant>>1];
       jaw.rotation.x=.06;
@@ -151,8 +154,11 @@ export function createGolem(rig,obj){
     root.rotation.x=-PI*.5*fallen;
     root.position.set(g.shift*rise,(.987-g.dip)*rise+.284*fallen,0);
     spine.rotation.set((.074+.013*sway+.12*thrust-.16*flinch)*rise,.13*g.swing,.046*g.swing);
-    head.rotation.set((.215+.023*sway-(framed?.08:0))*rise,.054*sway*rise,.055);
-    jaw.rotation.x=(speech||0)*(.13+.035*sin(t*17))*rise;
+    const cue=context?.delivery,sigh=cue?.sigh||0;
+    expression?.(rise*(cue?.smile||0));
+    head.rotation.set((.215+.023*sway-(framed?.08:0)+.24*(cue?.pitch||0)+.066*sigh)*rise,
+      (.054*sway+.27*(cue?.shake||0))*rise,.055+.15*(cue?.tilt||0)*rise);
+    jaw.rotation.x=((speech||0)*(.13+.035*sin(t*17))+.091*sigh)*rise;
     for(const {k,hip,knee,foot,shoulder,elbow,hand} of limbs){
       const leg=g.legs[k>0?1:0],strike=k>0?.22:1;
       hip.rotation.x=leg.thigh*rise-.25*fallen;

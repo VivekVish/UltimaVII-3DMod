@@ -301,19 +301,21 @@ export function createHooved(obj){
     neck.position.z=nz*.001+(cow?.423:.081)*graze;
     const nibble=sin(t*7.74);
     const nod=.048*pace*sin(cycle*2)+.024*breath-.119*greeting;
-    const glance=watch+.145*sin(t*.87)*(1-graze)*(1-greeting);
+    const cue=lasher?context.delivery:null,laugh=cue?.laugh||0;
+    const glance=watch+.145*sin(t*.87)*(1-graze)*(1-greeting)+.32*(cue?.shake||0);
     neck.rotation.set((bend+nod-.24*wind+.27*thrust-.21*flinch)*live+.69*down,.39*glance*live,0,'YXZ');
     head.rotation.set((-bend+(deer?.95:cow?.77:.53)*graze-.65*nod+.035*nibble*graze+
-      .028*breath+.045*sin(t*4)*Number(!!speaking))*live-.41*down,
+      .028*breath+.045*sin(t*4)*Number(!!speaking)+.17*(cue?.pitch||0)-.105*laugh)*live-.41*down,
       .61*glance*live-.12*down,.04*sin(t*1.37)*live+.14*down,'YXZ');
-    jaw.rotation.x=live*((.018+.021*nibble)*(.3+graze)+(speaking?.066*(1+sin(time*19)):0));
+    jaw.rotation.x=live*((.018+.021*nibble)*(.3+graze)+(speaking?.066*(1+sin(time*19)):0)+
+      max(.2*laugh,.24*(cue?.gasp||0)));
     jaw.position.x=.009*cos(t*7.74)*graze*live;
     toss?.(t,live,pace,sway,graze,speaking);
     for(let i=0;i<2;i++){
       const flick=max(0,sin(t*2.34+i*1.46))**24;
       ears[i].rotation.set(.12*breath+.33*flick*live+.24*greeting,
         -sides[i]*(.25*flick+.14+greeting*.25),sides[i]*(.29*flick+.19*graze-.14*greeting)*live);
-      eyes[i].scale.y=.027+.973*smoothstep(abs(t%4.91-2.22),0,.093)*live;
+      eyes[i].scale.y=.027+.973*smoothstep(abs(t%4.91-2.22),0,.093)*live*(1-(cue?.blink||0));
     }
     tail.rotation.set(.068*pace*live+.027*breath-.11*down,.12*sway,
       (.078*sin(t*2)+.48*sin(t*5.66)*max(0,sin(t*1.1))**4)*live);

@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {gait} from './people-gait.js';
 import {fallenCreature} from './people-fallen-creatures.js';
+import {mouthCurve} from './people-mouth.js';
 
 // The close portraits give the four speakers different coats, face masks
 // and irises. The long, light-tipped tail follows the walking sprites.
@@ -360,6 +361,7 @@ export function createEmp(rig,obj){
     mesh.geometry.attributes.color.setXYZ(i,hair.r,hair.g,hair.b);
   }
   const layer=Uint8Array.from({length:idx.count},(_,i)=>zones[idx.getX(i)]);
+  const expression=obj.remains?null:mouthCurve(mesh,.878,.069,.189,facial,jaw);
   mesh.geometry.setAttribute('surface',new T.BufferAttribute(layer,1));
   mesh.material=skin;
   mesh.scale.setScalar(size);
@@ -375,6 +377,7 @@ export function createEmp(rig,obj){
       const prone=(variant>>1)===1;
       neck.rotation.x=prone?-.69:variant<2?.17:-.05;
       jaw.rotation.x=.05;
+      expression?.(0);
       for(const {upper,lower} of eyes){
         upper.rotation.x=.8;
         lower.rotation.x=-.414;
@@ -393,7 +396,9 @@ export function createEmp(rig,obj){
     const t=time+phase,f=frame&15;
     const g=steps(time,walking,context?.move);
     const fade=1-Math.exp(-dt*14);
-    const cue=context?.delivery;
+    const cue=!walking&&(f===13||context?.actor?.hp<=0)?null:context?.delivery;
+    const smile=cue?.smile||0,shrug=cue?.shrug||0,sigh=cue?.sigh||0,arch=cue?.brow||0;
+    expression?.(smile);
     rest+=((!walking&&(f===13||context?.actor?.hp<=0)?1:0)-rest)*fade;
     sit+=((!walking&&f===10?1:0)-sit)*fade;
     crouch+=((!walking&&f===12?1:0)-crouch)*fade;
@@ -410,28 +415,28 @@ export function createEmp(rig,obj){
     point+=(raise-point)*blend;
     nerves+=(shy-nerves)*blend;
     gesture+=(talk*(1-g.weight)-gesture)*blend;
-    const glance=(alert?.093:.035)*Math.tanh(5*sin(t*1.51+cos(t)));
+    const glance=(alert?.093:.035)*Math.tanh(5*sin(t*1.51+cos(t)))+.29*(cue?.glance||0);
     hip.position.set(g.shift,.448-g.dip-.286*rest-.168*crouch+.039*sit,0);
     hip.rotation.x=-PI*.5*rest;
     spine.rotation.set((elder?.11:.065)+.145*g.weight+.16*thrust-.11*flinch+.015*pulse+
-        .063*sniff-.074*nerves+.044*regard,
+        .063*sniff-.074*nerves+.044*regard+.041*sigh,
       .105*g.swing+.029*sin(t*1.7)+.21*nerves-.10*point,
       .018*sin(t)+.08*flinch-.025*g.swing);
     const watch=framed?0:T.MathUtils.clamp(context?.watch||0,-1,1)*.22*(1-g.weight);
     neck.rotation.set((elder?-.106:-.052)-.109*g.weight+.028*cos(t*1.81)+.162*(cue?.nod||0)-
-      attention*.215+talk*.036*sin(t*7.3)+sniff*(.114+.046*sin(age*21))+.112*point-.076*regard,
-      watch+.048*sin(t*1.64)+.58*glance*(1-g.weight)-.178*nerves+.062*point,
-      .045*sin(t*.94)+.031*talk+.12*nerves-.092*regard);
-    jaw.rotation.x=.21*talk*(.55+.27*sin(t*24)+.18*sin(t*37+cos(t*6)));
-    const blink=Math.max(rest,smooth(cos(t*1.74+.42*sin(t)),.978,.9988));
+      attention*.215+talk*.036*sin(t*7.3)+sniff*(.114+.046*sin(age*21))+.112*point-.076*regard+.2*(cue?.pitch||0),
+      watch+.048*sin(t*1.64)+.58*glance*(1-g.weight)-.178*nerves+.062*point+.26*(cue?.shake||0),
+      .045*sin(t*.94)+.031*talk+.12*nerves-.092*regard+.23*(cue?.tilt||0));
+    jaw.rotation.x=Math.max(.21*talk*(.55+.27*sin(t*24)+.18*sin(t*37+cos(t*6))),.086*smile,.073*sigh);
+    const blink=Math.max(rest,cue?.blink||0,smooth(cos(t*1.74+.42*sin(t)),.978,.9988));
     for(const {eye,upper,lower,brow,ear,k} of eyes){
       const close=Math.max(blink,k>0?cue?.wink||0:0);
-      const squint=.14*regard+.08*sniff+.069*(cue?.smile||0)+(elder?.042:0);
+      const squint=.14*regard+.08*sniff+.069*smile+(elder?.042:0)-.109*arch;
       upper.rotation.x=.8*close+squint*(1-close);
       lower.rotation.x=-.414*close-squint*.47*(1-close);
       eye.rotation.set(-.055*attention+.079*point+.012*sin(t*3.42),-k*.042+glance+.32*watch,0);
-      brow.position.y=.11+.004*talk*sin(t*6+k)+.002*sin(t*1.6+k*.8)+.005*nerves-.004*regard;
-      brow.rotation.z=k*(.041*sin(t*1.88+k)-.11*nerves+.075*regard);
+      brow.position.y=.11+.004*talk*sin(t*6+k)+.002*sin(t*1.6+k*.8)+.005*nerves-.004*regard+.011*arch;
+      brow.rotation.z=k*(.041*sin(t*1.88+k)-.11*nerves+.075*regard-.115*arch-.098*smile);
       const flick=smooth(sin(2.1*t+k),.952,1)*(1-rest);
       ear.rotation.y=k*(.047*pulse+.153*flick+.21*nerves-.105*sniff);
     }
@@ -452,9 +457,9 @@ export function createEmp(rig,obj){
       const cradle=nerves*(k===1?.78:.95);
       arm.rotation.set(.095+.49*motion-.25*sit-.40*handTalk-1.50*signal-.34*cradle-
           reach*(wind+1.35*thrust)+.032*sin(t*1.24+k),
-        k*(.046-.37*signal-.58*cradle),k*(.059+.025*pulse+.17*handTalk+.24*rest-.105*cradle));
+        k*(.046-.37*signal-.58*cradle),k*(.059+.025*pulse+.17*handTalk+.24*rest-.105*cradle+.4*shrug));
       fore.rotation.set(-.48-.17*g.run-.92*handTalk-.59*sit-.47*wind+.24*thrust-
-        1.02*cradle-.40*signal-.039*sin(t*1.5+k),0,-k*(.16*handTalk+.22*cradle));
+        1.02*cradle-.40*signal-.039*sin(t*1.5+k)-.77*shrug,0,-k*(.16*handTalk+.22*cradle));
       hand.rotation.set(.18-.16*handTalk+.45*signal,k*(.21+.32*handTalk+.48*signal),
         k*(.091*cos(t*2.29+k)+.12*cradle));
       fingers.rotation.z=-k*(.16+.07*pulse+.24*cradle+.87*signal-.09*handTalk);

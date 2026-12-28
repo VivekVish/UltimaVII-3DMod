@@ -1,4 +1,6 @@
 import {prisonSpeaker} from './prison.js';
+import {expressionPlan,playExpressions} from './conversation-expressions.js';
+import {voiceText} from './voice-lookup.js';
 
 // Test the actual camera ray to the speaker's upper chest. A companion
 // in the foreground can obscure the shot even with a clear path at eye level.
@@ -73,9 +75,8 @@ function narrated(line) {
 
 // Only act on stage directions. Words inside spoken quotes, commands to
 // the player and references to another character aren't performance cues.
-function reaction(text,name,face) {
+function reaction(text,name,face,statement,objects) {
   const stage=text.replace(/["“][^"”]*(?:["”]|$)/g,' ');
-  const action=/\b([A-Z][\w'-]*|he|she|[Tt]he [\w -]{1,30}?) (?:smiles|grins|beams|frowns|nods|winks)\b/g;
   const cue={};
   if(wispLight.test(stage.trim()))cue.wispGlow=true;
   if(face===167&&/\bHe looks you up and down\b/.test(stage))cue.appraise=true;
@@ -89,13 +90,29 @@ function reaction(text,name,face) {
       cue.spoken=text.match(/["“][^"”]*["”]/)?.[0]||'';
     if(bow)cue.bow=cue.spoken ? .44 : 0;
   }
-  for(const [phrase,subject] of stage.matchAll(action)){
-    if(!/^(?:s?he|the .+)$/i.test(subject)&&subject!==name)continue;
-    if(phrase.endsWith('nods'))cue.nod=true;
-    else if(phrase.endsWith('winks'))cue.wink=true;
-    else cue.smile=phrase.endsWith('frowns')?-.65:1;
+  if(!cue.grin){
+    const page=expressionPlan(text,face,name);
+    if(page.events.length){
+      cue.spoken??=page.spoken;
+      if(page.intervals.length>1)cue.intervals=page.intervals;
+    }
+    // A page may begin inside the previous page's quotation. Use the
+    // statement that the audio player actually scheduled for this line.
+    const visible=statement&&voiceText(text);
+    cue.plan=visible&&statement!==visible&&statement.includes(visible)?
+      expressionPlan(statement,face,name):page;
+    // Lucy calls the attention of the whole Blue Boar to the Avatar.
+    // Give nearby patrons the laugh, keeping the speaker and camera on Lucy.
+    if(face===37&&/^Everyone in the Blue Boar laughs\./i.test(stage)){
+      const host=objects?.find(o=>o.actor&&o.npc===face);
+      const laugh=cue.plan.events.find(e=>e.kind==='laugh');
+      if(host&&laugh)for(const o of objects){
+        if(o.actor&&o.human&&o.npc>0&&o.npc!==face&&!o.asleep&&o.hp>0&&o.z===host.z&&
+          Math.hypot(o.x-host.x,o.y-host.y)<10)
+          cue.plan.events.push({...laugh,actor:o.npc});
+      }
+    }
   }
-  if(/\bs?he says, beaming\b/i.test(stage))cue.smile=1;
   return cue;
 }
 
@@ -111,7 +128,9 @@ export function conversationMotion() {
       lineId=dialogue.lineId;
       start=time;
       const text=dialogue.active?dialogue.line:dialogue.barkText;
-      cue=dialogue.active?reaction(text||'',portrait?.name??state.objects?.find(o=>o.actor&&o.npc===dialogue.face)?.name,dialogue.face):null;
+      const name=portrait?.name??(dialogue.active&&dialogue.face<=256?
+        state.objects?.find(o=>o.actor&&o.npc===dialogue.face)?.name:undefined);
+      cue=dialogue.active?reaction(text||'',name,dialogue.face,dialogue.voice?.statement,state.objects):null;
       if(cue)cue.emp=empDirection(dialogue.face,text);
       const spoken=cue?.spoken??text;
       const gesture=dialogue.active&&portrait?.npc===291&&text?.trim()==='Hook points to you.';
@@ -134,8 +153,16 @@ export function conversationMotion() {
     // A quick attack and a soft release. Leave the lips still while the
     // reader waits to advance or chooses an answer.
     const recorded=line?dialogue.voice?.level():undefined;
-    const speech=recorded??(line&&!dialogue.choosing ?
-      Math.max(0,Math.min(1,age/.12,(duration-age)/.26)):0);
+    let speech=recorded??0;
+    if(recorded===undefined&&line&&!dialogue.choosing){
+      let from=0,to=duration;
+      if(cue?.intervals){
+        const interval=cue.intervals.find(part=>age>=part.from&&age<part.to);
+        from=interval?.from??0;
+        to=interval?.to??0;
+      }
+      speech=Math.max(0,Math.min(1,(age-from)/.12,(to-age)/.26));
+    }
     const result={shot,speech};
     if(recorded!==undefined)result.mouth=recorded;
     if(portrait)result.chamber=true;
@@ -155,16 +182,16 @@ export function conversationMotion() {
       result.empAge=age;
     }
     if(cue&&dialogue.active&&!dialogue.choosing){
-      if(cue.bow!=null&&age>cue.bow&&age<cue.bow+1.68)
-        result.bow=Math.sin(Math.PI*(age-cue.bow)/1.68)**2;
+      if(cue.bow!=null){
+        const bowAge=dialogue.voice?.directionAge?.(0)??age-cue.bow;
+        if(bowAge>0&&bowAge<1.68)result.bow=Math.sin(Math.PI*bowAge/1.68)**2;
+      }
       if(cue.grin){
         const grinAge=dialogue.voice?.sinceSpeech?.()??age-duration;
         if(grinAge>0)result.smile=Math.min(1,grinAge/.36);
-      }else if(cue.smile&&age<3.2)result.smile=cue.smile*Math.min(1,age/.36,(3.2-age)/.86);
-      if(cue.nod&&age<.92)result.nod=.5-.5*Math.cos(age*2*Math.PI/.92);
+      }else playExpressions(cue.plan,dialogue.face,dialogue.voice,age,result);
       // Feridwyn sizes up the visitor once, before his first spoken line.
       if(cue.appraise&&age>.5&&age<2.1)result.nod=Math.sin(Math.PI*(age-.5)/1.6)**2;
-      if(cue.wink&&age>.23&&age<.63)result.wink=Math.min(1,(age-.23)/.11,(.63-age)/.14);
     }
     return result;
   };

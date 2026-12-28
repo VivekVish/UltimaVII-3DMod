@@ -165,6 +165,7 @@ function eyeFit(source,geometry,spec,scan){
 }
 
 const varying=`
+uniform vec4 castExpression;
 varying vec3 castPoint;
 varying vec3 castRight;
 varying vec3 castUp;
@@ -253,7 +254,8 @@ const shading=`
     float closure=castPose.z;
     float arch=max(0.,1.-pow(abs(e)/.211,1.69));
     float seam=.042*e-.034*arch;
-    float lidTop=mix(arch*castLid.x+.056*e,seam,closure);
+    float wide=smoothstep(.62,1.,castPose.w);
+    float lidTop=mix(arch*castLid.x*(1.+.53*wide)+.056*e,seam,closure);
     float lidBottom=mix(-arch*castLid.y+.035*e,seam,closure);
     float opening=min(lidTop-posed.y,posed.y-lidBottom);
     float eye=front*smoothstep(-aa-.005,aa+.01,opening)*(1.-smoothstep(.90,1.,closure))
@@ -291,6 +293,7 @@ const shading=`
       -socket*vec3(.164,.196,.144)-freckles*vec3(.36,.52,.61));
     albedo*=1.+skin*(tone*vec3(.141,.18,.216)
       +flush*(cheek+.52*tip)*vec3(.074,-.083,-.069));
+    albedo*=1.+skin*castExpression.z*(cheek+.19*tip)*vec3(.215,-.253,-.167);
     float whisker=texture2D(castSurface,vec2(1.08*at.x-.47*p.x*p.y,4.1*at.y)).a-.27;
     albedo*=1.-stubble*(vec3(.34,.255,.174)+.21*deep.b+.27*tex.b-.16*grain+.64*whisker);
     albedo*=1.+lip*(vec3(.052,-.082,-.074)+.16*grain-.26*whisker
@@ -468,6 +471,10 @@ const shading=`
     #ifdef SHIFTING_GAZE
       focus.x+=castGlance;
     #endif
+    // Move both irises together. An eye roll follows a short arc up
+    // under the lids, carrying the highlights with the corneas.
+    float roll=castExpression.y;
+    focus+=vec2(.092*castExpression.x+.17*roll*(1.-abs(roll)),.068*roll);
     vec2 gaze=posed-vec2(0.,.012)-focus;
     float r=length(gaze);
     float irisMask=1.-smoothstep(.083-aa*.45,.098+aa*.45,r);
@@ -559,6 +566,7 @@ export function skinDetail(portrait,name,spec,style,id,obj,source,crop,fit){
   }
   const aperture=style.wideEyes?1.18:style.narrowEyes?.78:1+.077*trait(1.297);
   const uniforms={
+    castExpression:{value:portrait.userData.expression=new Vector4(0,0,0,0)},
     castFace:{value:new Vector4(spec.eye,1/(spec.eye-spec.lips),mouth.width/(spec.eye-spec.lips),+(name==='elder'))},
     castFeatures:{value:new Vector4((spec.eye-spec.lips)/(spec.eye-mouth.lips),style.dupre?.76:trait(2.19),trait(1.86),trait(.989))},
     castTraits:{value:new Vector4(seed*.853%1,age,stubble,+beard)},
@@ -610,6 +618,12 @@ export function skinDetail(portrait,name,spec,style,id,obj,source,crop,fit){
       castUp=normalize(normalMatrix[1]);`)
       .replace('#include <morphtarget_vertex>',`
         #include <morphtarget_vertex>
+        #if defined(USE_MORPHTARGETS) && MORPHTARGETS_COUNT >= 5
+          // Raise just one brow using the same shape as the paired
+          // expression. Feather it across the bridge of the nose.
+          if(castExpression.w>.001)
+            transformed+=getMorph(gl_VertexID,1,0).xyz*castExpression.w*smoothstep(-.04,.08,position.x);
+        #endif
         castPose=vec4(transformed.xy-position.xy,0.,0.);
         #if defined(USE_MORPHTARGETS) && MORPHTARGETS_COUNT >= 5
           castPose.z=clamp(morphTargetInfluences[2]+(position.x<0.?morphTargetInfluences[4]:0.),0.,1.);

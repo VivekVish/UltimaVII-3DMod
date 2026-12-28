@@ -28,7 +28,7 @@ export function motion(seed){
     const sleep=!walking&&pose===13, kneeling=!walking&&pose===12, sitting=!walking&&pose===10;
     const busy=!!mode&&!walking&&!sleep&&!kneeling&&!framed;
     const late=context?.hour<6||context?.hour>=21;
-    const easeTo=(a,b,rate)=>started?a+(b-a)*(1-exp(-dt*rate)):b;
+    const easeTo=(a,b,rate)=>started&&a!==b?a+(b-a)*(1-exp(-dt*rate)):b;
     p.crouch=easeTo(p.crouch,+kneeling,12);
     p.seated=easeTo(p.seated,+sitting,12);
     p.sleep=easeTo(p.sleep,+sleep,10);
@@ -48,12 +48,32 @@ export function motion(seed){
     p.tilt=idle*(.021*cos(t*.9)-.024*scan)+p.sleep*.17;
     p.pitch=idle*(.019+.013*cos(t*.81)+(late?.036:0))+speaking*.006*sin(t*2.35);
     const cue=sleep?null:context?.delivery;
+    // Follow the narrated beat, including its release on an early page turn.
+    // Let the eyes lead the head and use faster filters for short pulses.
+    p.glance=easeTo(p.glance,cue?.glance||0,24);
+    p.roll=easeTo(p.roll,cue?.roll||0,20);
+    p.blush=easeTo(p.blush,cue?.blush||0,7);
+    p.brow=easeTo(p.brow,cue?.brow||0,16);
+    p.eyebrow=easeTo(p.eyebrow,cue?.eyebrow||0,16);
+    p.laugh=easeTo(p.laugh,cue?.laugh||0,23);
+    p.sob=easeTo(p.sob,cue?.sob||0,21);
+    p.sigh=easeTo(p.sigh,cue?.sigh||0,10);
+    p.gasp=easeTo(p.gasp,cue?.gasp||0,20);
+    p.shrug=easeTo(p.shrug,cue?.shrug||0,15);
+    p.bow=easeTo(p.bow,cue?.bow||0,14);
+    p.shake=easeTo(p.shake,cue?.shake||0,21);
+    p.headTilt=easeTo(p.headTilt,cue?.tilt||0,13);
+    p.lookDown=easeTo(p.lookDown,cue?.pitch||0,12);
     p.nod=easeTo(p.nod,cue?.nod||0,15);
-    p.pitch+=.18*p.nod;
+    p.gaze+=.30*p.shake+.16*p.glance;
+    p.tilt+=.187*p.headTilt;
+    p.pitch+=.18*p.nod+.235*p.lookDown;
     p.smile=easeTo(p.smile,cue?.smile||0,11);
     p.wink=easeTo(p.wink,cue?.wink||0,30);
+    p.close=easeTo(p.close,cue?.blink||0,34);
     const blinkPhase=(t+.2*sin(t*.83))%(3.2+.83*cos(seed));
-    p.blink=sleep?1:ease(abs(blinkPhase-.17),.089,.019);
+    // A spontaneous blink mustn't hide the open eye during a wink.
+    p.blink=sleep?1:Math.max(p.close,(1-p.wink)*ease(abs(blinkPhase-.17),.089,.019));
     const pause=ease(sin(t*.81),-.92,-.45);
     let lean=0,reach=0,left=1,turn=0;
     if(busy){

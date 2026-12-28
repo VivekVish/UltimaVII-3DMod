@@ -1278,6 +1278,7 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
   const phase=(id*5.72)%4.6;
   const seed=id>0?id:obj.id||1;
   const drive=motion(seed);
+  const neckHeight=head.position.y;
   const flight=!playerStyle&&isKissme(obj)&&faerieFlight(actor,skin,trunk,sides,head);
   const soles=[new T.Vector3(),new T.Vector3()];
   if(!flight)actor.userData.soles=soles;
@@ -1327,8 +1328,16 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
       trunk.rotation.x+=.22*thrust-.1*wind-.22*flinch;
       trunk.rotation.y+=.34*thrust-.39*wind+.19*flinch;
     }
-    trunk.scale.y=1+.0035*m.breath;
+    // Lift the shoulders towards the ears, including on rigid armour.
+    // Keep the feet and the hands carrying props on their normal tracks.
+    const free=context?.battle||context?.casting?0:1-sleep;
+    const shrug=m.shrug*free;
+    const bow=style.danag?0:m.bow*free*(1-.6*seated)*(1-crouch);
+    trunk.rotation.x+=.255*bow+free*(.055*m.sigh+.032*m.sob-.024*m.laugh);
+    trunk.scale.y=1+.0035*m.breath+.043*shrug+free*(.01*m.laugh+.013*m.sob-.018*m.sigh);
+    head.position.y=neckHeight-(style.watch?.016:.035)*shrug;
     head.rotation.set(m.pitch+.78*m.lean-.82*tilt,m.gaze*(portrait?1:.58)-step*.06,m.tilt+.5*g.shift);
+    head.rotation.x+=.145*bow+free*(.069*m.sigh+.065*m.sob-.064*m.laugh-.04*m.gasp);
     // Keep the shoulders stooped as the speaker turns to meet our eyes.
     // Account for the torso's depth scale when pitching the neck.
     if(style.stoop){
@@ -1355,23 +1364,29 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
       portrait.userData.pose(t,m,speaking,context);
     }else if (portrait) {
       const opening=context?.delivery?.mouth??mouthOpening(t,speaking);
-      // Keep the upper teeth visible through the silent part of Blacktooth's grin.
-      portrait.morphTargetInfluences[0]=style.blackTooth?Math.max(opening,.88*smooth(.03,1,m.smile)):opening;
+      // Laughter, gasps and the two narrated displays of teeth can open
+      // the jaw in silence. Don't suppress a wider vowel as speech resumes.
+      const grin=(style.blackTooth||style.missingTeeth) ? .88*smooth(.03,1,m.smile) : 0;
+      const jaw=Math.max(grin,.88*m.laugh,.34*m.sob,.68*m.gasp,.22*m.sigh);
+      portrait.morphTargetInfluences[0]=jaw>.005?Math.max(opening,jaw):opening;
       portrait.material[1].visible=portrait.morphTargetInfluences[0]>0;
-      portrait.morphTargetInfluences[1]=speaking*(.32+.26*cos(t*3.1))+.34*m.smile;
-      const blink=style.nervous?Math.max(m.blink,Math.max(0,Math.cos(5.8*t))**24):m.blink;
+      const brow=speaking*(.32+.26*cos(t*3.1))+.34*m.smile;
+      portrait.morphTargetInfluences[1]=m.brow+(1-abs(m.brow))*brow;
+      const blink=style.nervous?Math.max(m.blink,(1-m.wink)*Math.max(0,Math.cos(5.8*t))**24):m.blink;
       if(style.glance)portrait.userData.glance.value=.056*Math.tanh(2.4*sin(t*style.glance));
+      portrait.userData.expression?.set(m.glance,m.roll,m.blush,m.eyebrow);
       portrait.morphTargetInfluences[2]=blink+.12*Math.max(0,m.smile)*(1-blink);
       portrait.morphTargetInfluences[3]=portrait.userData.detailedSpeech?
         speechCorners(t,portrait.morphTargetInfluences[0],m.smile):m.smile;
-      portrait.morphTargetInfluences[4]=m.wink*(1-m.blink);
+      portrait.morphTargetInfluences[4]=m.wink*(1-portrait.morphTargetInfluences[2]);
       if(bells){
         const pose=portrait.morphTargetInfluences;
         const awake=1-sleep;
-        pose[0]=.35*awake+pose[0]*1.24;
+        const grin=awake*(1+Math.min(0,m.smile));
+        pose[0]=.35*grin+pose[0]*1.24;
         portrait.material[1].visible=pose[0]>0;
         pose[1]+=.42*awake;
-        pose[3]=1.4*awake+.55*m.smile;
+        pose[3]=1.4*grin+(m.smile<0?1:.55)*m.smile;
         bells(t,step,speaking,awake);
       }
     }
@@ -1400,6 +1415,10 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
       if(!fixed)upper.rotation.x+=flex*.29;
       fore.rotation.x=fixed ? 0 : -.064-flex-.098*g.weight-.196*g.run-.07*swing-.43*gesture-.72*work-.24*crouch-.22*seated;
       fore.rotation.z=fixed ? 0 : -.43*k*work;
+      if(!fixed){
+        upper.rotation.z+=k*.153*shrug;
+        fore.rotation.x-=.48*shrug;
+      }
       if(context?.battle){
         const {thrust,wind,flinch}=context.battle;
         const active=k<0?1:.42;

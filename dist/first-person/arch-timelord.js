@@ -161,14 +161,14 @@ export function createTimeLord(o,state){
   lord.rotation.y=Math.atan2((state?.x??o.x)-o.x,(state?.y??o.y-1)-o.y)
   const pose=lord.userData.animate
   let last=0
-  lord.userData.animate=(time,eye,speaks=false)=>{
+  lord.userData.animate=(time,eye,speaks=false,delivery)=>{
     const dx=eye.x-o.x,dz=eye.z-o.y,d=Math.hypot(dx,dz)
     const diff=Math.atan2(dx,dz)-lord.rotation.y
     const turn=Math.atan2(sin(diff),cos(diff))
     const dt=clamp(time-last,0,.1)
     last=time
     lord.rotation.y+=clamp(turn,-1.34*dt,1.34*dt)
-    pose(time,false,speaks?1:0,0,true)
+    pose(time,false,speaks?1:0,0,true,{delivery})
     head.rotation.y+=clamp(turn,-.34,.34)
     head.rotation.x+=clamp(Math.atan2(lord.position.y+1.97-eye.y,d),-.28,.49)
     for(const {upper,fore,k} of sides){

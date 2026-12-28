@@ -233,26 +233,32 @@ function interleave(actor,parts){
   if(cursor===duration)return audio;
 }
 
-// Exult can split one continuous reading over multiple pages. Use the
-// actual changes of speaker as anchors, then estimate position within
-// each voice by the amount of text displayed. Some scripts omit quotes.
-function pageBoundary({text,remaining,parts}){
-  const position=text.length-remaining.length;
-  const spans=[...text.matchAll(/"[^"]*(?:"|$)|[^"]+/g)].filter(m=>m[0].trim());
+// One passage may span several clips. Keep just the clock boundaries
+// for gestures and page turns, independent of the decoded audio.
+function voiceRuns(parts){
   const runs=[];
   for(const part of parts){
     const actor=!part.narrator;
     if(runs.at(-1)?.actor===actor)runs.at(-1).end=part.end;
     else runs.push({actor,start:part.start,end:part.end});
   }
+  return runs;
+}
+
+// Exult can split one continuous reading over multiple pages. Use the
+// actual changes of speaker as anchors, then estimate position within
+// each voice by the amount of text displayed. Some scripts omit quotes.
+function pageBoundary({text,remaining,runs}){
+  const position=text.length-remaining.length;
+  const spans=[...text.matchAll(/"[^"]*(?:"|$)|[^"]+/g)].filter(m=>m[0].trim());
   if(runs.length===spans.length&&runs.every((r,i)=>r.actor===spans[i][0].startsWith('"'))){
     for(const [i,{start,end}] of runs.entries()){
       const from=spans[i].index,to=spans[i+1]?.index??text.length;
       if(position<=to)return start+(end-start)*(position-from)/(to-from);
     }
   }
-  const start=parts[0].start;
-  return start+(parts.at(-1).end-start)*position/text.length;
+  const start=runs[0].start;
+  return start+(runs.at(-1).end-start)*position/text.length;
 }
 
 // Prefer a nearby breath to changing pages in the middle of a word.
@@ -392,6 +398,10 @@ export function dialogueVoice(ctx){
         source.start(start,offset,duration);
         start+=duration;
       }
+      if(kind==='speech'){
+        take.runs=voiceRuns(take.parts);
+        take.directions=take.runs.filter(run=>!run.actor);
+      }
       return start-now;
     }catch{
       if(current===take)stop(); // keep normal text and animation
@@ -410,5 +420,15 @@ export function dialogueVoice(ctx){
   function sinceSpeech(){
     if(current)return ctx.currentTime-(current.speechEnd??Infinity);
   }
-  return {play,advance,stop,level,sinceSpeech,pageRead,get reading(){return current?.kind==='speech';}};
+  // Each direction belongs to a narrator passage in the full statement.
+  // Hold while loading, but allow text timing if narration was unavailable.
+  function directionAge(index,fraction=0){
+    if(current?.kind!=='speech')return;
+    if(!current.directions)return -Infinity;
+    const run=current.directions[index];
+    if(run)return ctx.currentTime-(run.start+fraction*(run.end-run.start));
+  }
+  return {play,advance,stop,level,sinceSpeech,directionAge,pageRead,
+    get statement(){if(current?.kind==='speech')return current.text;},
+    get reading(){return current?.kind==='speech';}};
 }

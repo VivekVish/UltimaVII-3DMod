@@ -18,6 +18,7 @@ import {createWisp} from './people-wisp.js';
 import {createGhost} from './people-ghost.js';
 import {spiritAppearance} from './people-spirits.js';
 import {spiritCostume,spiritPortrait} from './people-spirit-portraits.js';
+import {mouthCurve} from './people-mouth.js';
 import {createBee} from './people-bee.js';
 import {createWolf} from './people-wolf.js';
 import {createFowl} from './people-fowl.js';
@@ -499,6 +500,9 @@ function human(rig, obj) {
     rig.path(0x86542b,[[0,939,-95,53],[0,633,-495,45],[0,740,-822,26],[0,901,-779,9]]);
   }
   const {head, eye, lip, sculpt, perform} = spiritPortrait(rig,c,trunk)??face(rig, c, trunk);
+  const troll=c.gharl||c.s===861&&c.id===154,liche=c.s===519&&c.id===141;
+  const cyclops=c.s===380&&c.id===107;
+  let expression;
   const limbs = sides.map(k => ({k, ...makeArm(rig,c,trunk,k), ...makeLeg(rig,c,root,k)}));
   const size = smith ? 1.09 : faerie ? .426 : c.s === 864 ? .36 : c.emp ? .57 : c.child ? .697 : c.giant ? 1.38 : c.guard ? 1.055 :
     c.mayor ? 1.01 : c.bard ? .988 : (c.woman ? .925 : .98) + .036*sin(c.id*4);
@@ -509,7 +513,12 @@ function human(rig, obj) {
   head.scale.setScalar(c.child ? 1.17 : c.mayor ? .96 : 1);
   return {
     scale: [size*width, size, size*(portly?1.18:smith?1.08:c.gharl?.87:1)],
-    padding: winged ? 1.3 : .6, sculpt, human:true,
+    padding: winged ? 1.3 : .6, human:true,
+    sculpt(mesh){
+      sculpt?.(mesh);
+      if(troll)expression=mouthCurve(mesh,1.66,.046,.113,head,lip);
+      if(liche)expression=mouthCurve(mesh,1.634,.075,.078,head,lip);
+    },
     get eyeHeight() {
       return (root.rotation.x ? .38 : root.position.y + .711 + .175*head.scale.y) * size;
     },
@@ -537,6 +546,16 @@ function human(rig, obj) {
       head.rotation.z = gaze*.027*cos(t*1.45);
       eye.scale.y = sleeping ? .06 : Math.min(1, Math.abs((t % 4.17) - .55)*15+.05);
       lip.position.y = .059 - speaking*.008*(1+sin(17*t));
+      const cue=!sleeping&&(troll||liche||cyclops)?context?.delivery:null;
+      expression?.(cue?.smile||0);
+      if(cue){
+        const laugh=cue.laugh||0;
+        head.rotation.x+=.23*(cue.pitch||0)+.17*(cue.nod||0)-.087*laugh;
+        head.rotation.y+=.29*(cue.shake||0)+.31*(cue.glance||0);
+        head.rotation.z+=.21*(cue.tilt||0);
+        eye.scale.y=Math.min(eye.scale.y,1-.97*(cue.blink||0));
+        lip.position.y-=.018*laugh;
+      }
       for (const {k, shoulder, elbow, hip, knee, foot} of limbs) {
         const swing = walk*k;
         const leg=g.legs[k>0?1:0];
@@ -546,6 +565,10 @@ function human(rig, obj) {
         foot.rotation.x = leg.foot;
         const gesture = k<0 ? speaking*(.39+.27*sin(t*3.25)) : 0;
         shoulder.rotation.z = k*(.054+.012*breath+gesture*.21);
+        if(troll){
+          shoulder.position.y=.421+.064*(cue?.shrug||0);
+          shoulder.rotation.z+=k*.15*(cue?.shrug||0);
+        }
         shoulder.rotation.x = f===14 ? -2.9 : f===15 ? -1.6 : (stance||wind||thrust) && k>0 ? -1.1-.85*wind-.36*thrust :
           swing*.33 - .035*breath - gesture*.24 - (sitting ? .38 : 0);
         elbow.rotation.x = -.115 - gesture - (sitting || stance ? .5 : 0) - Math.max(0,swing)*.18-.44*g.run;
@@ -674,12 +697,16 @@ function quadruped(rig, obj) {
         root.rotation.x=-angle;
         root.position.y+=.277*sin(angle)-.011*(1-cos(angle));
         root.position.z=-.277*(1-cos(angle))-.011*sin(angle);
-        neck.rotation.x+=angle*.83;
-        head.rotation.x+=angle*.17;
+        neck.rotation.x+=angle*.83+up*.25*(context?.delivery?.bow||0);
+        head.rotation.x+=angle*.17+up*.22*(context?.delivery?.pitch||0);
         tail.rotation.x+=angle;
-        for(const {leg,shin,front} of legs){
+        for(const {leg,shin,k,front} of legs){
           leg.rotation.x+=front<0?angle:.69*angle;
-          if(front>0)shin.rotation.x+=.4*angle;
+          if(front>0){
+            const shrug=(context?.delivery?.shrug||0)*angle;
+            leg.rotation.z=k*.38*shrug;
+            shin.rotation.x+=.4*angle-.39*shrug;
+          }
         }
       }
     }

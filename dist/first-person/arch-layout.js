@@ -438,6 +438,7 @@ export const intactMirror=o=>(o.shape===268||o.shape===848)&&(o.frame===0||o.fra
 
 export function planArchitecture(objects, state) {
   const b = construction(state), tiles = [], figures = [], stains = [], chimneys = [], lights = [], mills = [], signs = [], crops = []
+  const animated=[]
   const carpets = buildCarpets(b,objects)
   const displays = showcasePlacements(objects)
   const hangings = gateHangings(b,objects,walls)
@@ -562,7 +563,7 @@ export function planArchitecture(objects, state) {
     if (spektranProp(b,o)) continue
     if (truthProp(b,o)) continue
     if (courageProp(b,o,lights)) continue
-    if (mirrorProp(b,o,lights)) continue
+    if (mirrorProp(b,o,lights,animated)) continue
     if (westernStudyProp(b,o,objects,lights)) continue
     if (!state?.map&&museumProp(b,o,lights)) continue
     if (!state?.map&&fellowshipProp(b,o,lights,mirrors)) continue
@@ -747,5 +748,5 @@ export function planArchitecture(objects, state) {
   if(!state?.map)arrowGallery(b,mounts,lights)
   const stable=buildRoofs(b,tiles,chimneys,objects,lights,state?.map)
   if(stable)for(const s of sides)lights.push([1069.5+s*2.54,1.82,2208.45])
-  return {batches:b.finish(),figures,lights,daylight,stains,chimneys,mills,signs,crops,mirrors}
+  return {batches:b.finish().concat(animated),figures,lights,daylight,stains,chimneys,mills,signs,crops,mirrors}
 }

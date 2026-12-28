@@ -235,8 +235,8 @@ export function denGesture({danag},face,trunk,head,sides){
     const awake=(1-m.sleep)*(1-m.crouch);
     const pose=face.morphTargetInfluences;
     if(danag){
-      const smile=awake*(framed?.91:.34);
-      pose[3]=smile+.58*m.smile;
+      const smile=awake*(framed?.91:.34)*(1+Math.min(0,m.smile));
+      pose[3]=smile+(m.smile<0?1:.58)*m.smile;
       pose[2]+=.12*smile*(1-pose[2]);
       // 04fb calls for a single exaggerated bow when giving his name.
       // Let an interrupted gesture settle even if the page is skipped.
@@ -253,8 +253,9 @@ export function denGesture({danag},face,trunk,head,sides){
       fore.rotation.z-=.79*nod;
       sides[0].upper.rotation.z-=.383*nod;
     }else{
-      pose[3]=-.47*awake+.83*m.smile;
-      pose[1]*=.37;
+      // Let the guard's usual scowl give way to his enigmatic smile.
+      pose[3]=m.smile-.47*awake*(1-abs(m.smile));
+      pose[1]*=.37+.63*abs(m.brow);
       head.rotation.x+=.042*awake;
       head.rotation.y+=.032*speaking*sin(2.7*time);
       head.rotation.z-=.036*speaking;

@@ -5,6 +5,7 @@ import { retreatSilk } from './arch-retreat.js'
 import { addOrrery } from './arch-orrery.js'
 import { fallenBody } from './arch-body.js'
 import { addMirrors } from './mirrors.js'
+import { mirrorExpression } from './arch-mirror.js'
 import { planArchitecture } from './arch-layout.js'
 import { batchGeometry, construction } from './arch-geometry.js'
 import { millPaddles } from './arch-town.js'
@@ -37,16 +38,19 @@ function body(o, x, z, variant) {
 }
 
 export function addGeometry(group,batches) {
+  const arcadion=[]
   for (const batch of batches) {
     const {finish}=batch
     const finishMaterial=finish==='silk'?carpetSilk():finish==='retreatSilk'?retreatSilk():materials()[finish]
     const mesh = new THREE.Mesh(batchGeometry(batch), finishMaterial)
+    if(batch.arcadion)arcadion.push(mirrorExpression(mesh,finish))
     if (finish==='cloth') mesh.customDepthMaterial=materials().clothDepth
     if (finish==='pennant') mesh.customDepthMaterial=materials().pennantDepth
     mesh.name = 'Architecture ' + finish
     mesh.castShadow = mesh.receiveShadow = !mesh.material.transparent && !mesh.material.isMeshBasicMaterial
     group.add(mesh)
   }
+  if(arcadion.length)group.userData.arcadion=cue=>{for(const pose of arcadion)pose(cue)}
 }
 
 // The worker builds the timber. Paint the lettering on the main thread so

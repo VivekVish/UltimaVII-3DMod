@@ -749,7 +749,8 @@ export function createDragon(r,obj){
     const accent=.76+.24*cos(phrase*6.4)
     const speech=voice*alive*(1-min(1,load+hit+pain))
     const syllable=speech*accent*(.21+.79*(.5+.5*sin(beat))**1.28)
-    const nod=speech*sin(stress)*.045+.136*(context?.delivery?.nod??0)*alive
+    const cue=context?.delivery,sigh=(cue?.sigh||0)*alive,wink=(cue?.wink||0)*alive
+    const nod=speech*sin(stress)*.045+(.136*(cue?.nod||0)+.16*(cue?.pitch||0))*alive+.07*sigh
     // The heavy folds under the chin fill a fraction after the chest.
     // The lunge releases them from the base up to the jaw. Compensate
     // at the top joint to keep the skull and fangs rigid.
@@ -760,16 +761,16 @@ export function createDragon(r,obj){
     chain[14].scale.x=low
     chain[15].scale.x=high/low
     chain[16].scale.x=1/high
-    const blink=1-max(0,sin(time*1.64+seed+.35*sin(.81*time)))**138
+    const blink=1-max(cue?.blink||0,(1-wink)*max(0,sin(time*1.64+seed+.35*sin(.81*time)))**138)
     const alert=T.MathUtils.smoothstep(1-recline,0,.32)
     const aperture=alert*blink*(1-.51*pain-.18*load-.114*lean+.048*weariness)
     const dart=.003*sin(time*2.3+seed)*cos(time*4.19)
     gaze.value.set(damp(gaze.value.x,.019*(watch-glance)+dart,21,dt),
       .003*sin(time*1.18+seed)+.002*attention-.003*syllable)
     for(let i=0;i<2;i++)
-      lids[i].rotation.x=-aperture*(1.65+.1*syllable+.071*cos(stress+i)*speech)
+      lids[i].rotation.x=-aperture*(i?1:1-wink)*(1.65+.1*syllable+.071*cos(stress+i)*speech)
     heat.value.set(.79*load+hit,pain,aperture,alert)
-    breath.animate(time,hit+.28*max(0,-weariness)**4)
+    breath.animate(time,hit+.28*max(0,-weariness)**4+.33*sigh)
     // Shift mass towards the lead shoulder as the haunches load.
     // Keep the planted feet fixed and let the leg solver absorb it.
     const shift=(seed%2?1:-1)*(.048*load+.019*draw-.034*hit)
@@ -807,7 +808,7 @@ export function createDragon(r,obj){
     // Open for the draw of breath, then snap shut during extension.
     // A short, irregular lower-jaw tremor catches at the top of the draw.
     const snarl=sin(19*time+seed)*sin(11*time)
-    jaw.rotation.x=.087+.039*inhale+.6*load+.207*hit+.15*pain+.046*fall+.037*snarl*load+.39*syllable+.009*resting
+    jaw.rotation.x=.087+.039*inhale+.6*load+.207*hit+.15*pain+.046*fall+.037*snarl*load+.39*syllable+.009*resting+.1*sigh
     tongue.rotation.x=-.13*syllable-.047*speech*(1+sin(beat-1.3))-.083*load
     tongue.position.z=.078+.023*syllable+.011*speech*cos(beat-.9)
     jaw.rotation.x=lerp(jaw.rotation.x,.669+.017*weariness,open)

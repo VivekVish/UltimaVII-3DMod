@@ -1,5 +1,6 @@
 import * as T from './lib/three.module.min.js'
 import {castleMirror} from './fire-isle.js'
+import {construction} from './arch-geometry.js'
 
 const {PI,sin,cos,abs,sqrt,exp,pow}=Math
 const sides=[-1,1],tau=PI*2
@@ -171,9 +172,15 @@ function glass(){
   return oval((x,y,r)=>[x,y,.102+.343*sqrt(1-r*r),tint,.26+2.4*bell(r,.94,.089)],true)
 }
 
-function presence(b,lights,frame){
-  const draw=(key,build,finish='iron')=>b.primitive(form(key,build))(finish,0xffffff,0,0,0,1,1,1)
-  draw('fire'+frame+b.near,()=>fire(frame,b.near),'flame')
+const pivot=[2215.5,1.73,1506]
+
+function presence(b,lights,frame,animated){
+  // The face moves inside its frame. Keep it separate from the surrounding
+  // flames and every other fixture sharing these finishes in the same room.
+  const actor=b.near&&animated?construction():b
+  if(actor!==b)actor.origin(...pivot)
+  const draw=(key,build,finish='iron',target=actor)=>target.primitive(form(key,build))(finish,0xffffff,0,0,0,1,1,1)
+  draw('fire'+frame+b.near,()=>fire(frame,b.near),'flame',b)
   draw('face'+b.near,()=>visage(b.near))
   for(const s of sides){
     draw('horn'+s+b.near,()=>horn(s,b.near),'polished')
@@ -183,9 +190,50 @@ function presence(b,lights,frame){
   draw('smile',mouth)
   if(b.near){
     for(const top of [true,false])draw('teeth'+top,()=>teeth(top),'polished')
-    draw('glass',glass,'caseGlass')
+    draw('glass',glass,'caseGlass',b)
   }
+  if(actor!==b)for(const batch of actor.finish())animated.push({...batch,arcadion:true})
   lights.push(b.point(-.45,.49,1.18))
+}
+
+// The socket, skin, mouth and fangs share a deformation in portrait space,
+// so the teeth stay inside the lips even when the grin turns into a scowl.
+export function mirrorExpression(mesh,finish){
+  const g=mesh.geometry
+  g.translate(-pivot[0],-pivot[1],-pivot[2])
+  const p=g.attributes.position
+  const delta=()=>new T.BufferAttribute(new Float32Array(p.count*3),3)
+  const smile=finish!=='flame'&&delta(),lids=finish!=='polished'&&[delta(),delta()]
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i)/.423,u=abs(x),y=p.getY(i)/.46
+    if(smile){
+      const w=T.MathUtils.smoothstep(u,0,.59)*swell(u,y,.55,grin(x),.55,.34)
+      smile.setXYZ(i,.068*x*w,.081*w,0)
+    }
+    if(lids){
+      const gap=eye(u)-y
+      const w=finish==='flame'?1:.82*(1-T.MathUtils.smoothstep(Math.hypot((u-.36)/.25,gap/.125),1,1.87))
+      lids[Number(x>0)].setY(i,.46*gap*w)
+    }
+  }
+  g.morphTargetsRelative=true
+  g.morphAttributes.position=[smile,...(lids||[])].filter(Boolean)
+  mesh.updateMorphTargets()
+  mesh.position.fromArray(pivot)
+  return cue=>{
+    const bow=cue?.bow||0,curve=cue?.smile||0,blink=cue?.blink||0
+    mesh.rotation.x=.16*bow
+    mesh.position.y=pivot[1]-.043*bow
+    mesh.position.z=pivot[2]-.03*bow
+    const weights=mesh.morphTargetInfluences
+    if(smile)weights[0]=curve<0?1.65*curve:curve
+    if(lids){
+      const wide=.32*(cue?.brow||0)
+      const left=Math.max(blink,cue?.wink||0)
+      weights[weights.length-2]=left-wide*(1-left)
+      weights[weights.length-1]=blink-wide*(1-blink)
+    }
+  }
 }
 
 // The gabled temple and paired verde-antique columns in the supplied
@@ -294,14 +342,14 @@ function ruins(b){
   }
 }
 
-export function mirrorProp(b,o,lights){
+export function mirrorProp(b,o,lights,animated){
   if(!castleMirror(o))return false
   // The altar top is at lift 2. The next floor starts at lift 5.
   // 0350 starts at frame 3. 06F8 restores the flame unless 02F8
   // has already bound the daemon and left the mirror at frame 9.
-  b.origin(2215.5,1.73,1506)
+  b.origin(...pivot)
   surround(b)
   if(o.frame===9)ruins(b)
-  else presence(b,lights,o.frame)
+  else presence(b,lights,o.frame,animated)
   return true
 }

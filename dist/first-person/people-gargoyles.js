@@ -3,6 +3,7 @@ import {gait} from './people-gait.js';
 import {motion} from './people-motion.js';
 import {fallenCreature} from './people-fallen-creatures.js';
 import {mouthOpening} from './people-speech.js';
+import {mouthCurve} from './people-mouth.js';
 
 const {sin,cos,abs,sqrt,PI,exp,min,max}=Math;
 const {lerp,clamp}=T.MathUtils;
@@ -977,6 +978,7 @@ export function createGargoyle(rig,obj){
   const wings=c.wingless?[]:sides.map(k=>wing(r,c,spine,k));
   const arms=sides.map(k=>limbs(r,c,hip,spine,k));
   const mesh=rig.finish({padding:.92});
+  const expression=obj.remains?null:mouthCurve(mesh,1.772,.068,.143,head,jaw);
   // Apply individual proportions after binding, so the inverse bind
   // matrices don't cancel out the skull and mandible scales.
   head.scale.set(width,height,1);
@@ -1025,6 +1027,7 @@ export function createGargoyle(rig,obj){
       robe.position.set(0,-.009,.173);
       robe.scale.y=train.scale.y=1;
       jaw.rotation.x=.065;
+      expression?.(0);
       for(const {lid} of eyes)lid.scale.y=.001;
       for(const {digits,thumb,k} of arms){
         digits.rotation.z=-k*.18;
@@ -1046,6 +1049,8 @@ export function createGargoyle(rig,obj){
     const turn=framed?seated*(context?.seatTurn??clamp(context?.watch||0,-1.2,1.2)):0;
     const t=time+phase;
     const talk=speech*(1-sleep);
+    const shrug=m.shrug*(1-sleep),sigh=m.sigh*(1-sleep);
+    expression?.(m.smile*(1-sleep));
     emphasis+=(talk-emphasis)*(1-exp(-dt*7));
     attentive+=((framed?1:0)-attentive)*(1-exp(-dt*6));
     const dip=.441*seated+.402*crouch+.72*sleep;
@@ -1057,7 +1062,7 @@ export function createGargoyle(rig,obj){
     const lean=stoop+.077*g.weight+.093*g.run+.013*breath+.16*crouch+m.lean+.17*thrust-.12*wind-.18*flinch;
     spine.rotation.set(lean,.112*g.swing+.17*m.turn+m.working+.36*turn+.29*thrust-.26*wind,
       -.92*g.shift+.017*m.rest+.08*flinch);
-    spine.scale.y=1-.21*stoop+.004*breath;
+    spine.scale.y=1-.21*stoop+.004*breath-.019*sigh;
     const left=g.legs[0].thigh,right=g.legs[1].thigh;
     robe.rotation.x=min(left,right,0)-1.4*seated-1.19*crouch;
     robe.position.y=-.009+.157*seated+.159*crouch;
@@ -1069,21 +1074,21 @@ export function createGargoyle(rig,obj){
       ?clamp(Math.atan2((eyeLine-dip)*size-1.62,max(.7,context.distance)), -.24,.26):0;
     head.rotation.set(m.pitch-.84*lean+lookAt*(framed?1:m.focus)+.021*talk*sin(6*t),
       m.gaze-.092*g.swing+.6*turn+.97*sleep,m.tilt+.6*g.shift+.025*talk*cos(2.7*t));
-    jaw.rotation.x=.226*mouthOpening(t,talk);
+    jaw.rotation.x=.226*max(mouthOpening(t,talk),.35*sigh,.24*m.smile*(1-sleep));
     // Hold the listener's gaze through a nod. Tiny changes of fixation
     // move both irises together without moving the catchlights or lids.
-    const glance=.0024*(T.MathUtils.smoothstep(sin(1.9*t),.5,.68)
-      -T.MathUtils.smoothstep(cos(1.1*t),.55,.68))*(1-sleep);
-    const vertical=(.0036*m.nod+.0008*sin(2.7*t))*(1-sleep);
+    const glance=(.0024*(T.MathUtils.smoothstep(sin(1.9*t),.5,.68)
+      -T.MathUtils.smoothstep(cos(1.1*t),.55,.68))+.009*m.glance)*(1-sleep);
+    const vertical=(.0036*m.nod+.0008*sin(2.7*t)+.012*m.roll)*(1-sleep);
     for(let i=0;i<2;i++){
       const {lid,gaze}=eyes[i],k=i*2-1;
       gaze.position.set(k*.066+glance,.209+vertical,.106-.35*k*glance);
       const blink=max(m.blink,i===0?m.wink:0);
-      lid.scale.y=1-.999*blink-.17*m.smile*(1-blink);
+      lid.scale.y=1-.999*blink+(.16*m.brow-.17*max(0,m.smile))*(1-blink);
       lid.rotation.z=k*.16*(1-lid.scale.y);
-      brows[i].position.y=.242+.005*m.smile+.004*emphasis*sin(t*5+i)+.007*emphasis-.007*blink;
+      brows[i].position.y=.242+.005*m.smile+.004*emphasis*sin(t*5+i)+.007*emphasis-.007*blink+.012*m.brow;
       brows[i].rotation.z=(i*2-1)*(.034*sin(1.7*t)+.049*emphasis*sin(4.53*t+i)
-        +brow-.069*m.smile);
+        +brow-.069*m.smile-.11*m.brow);
     }
     for(const {arm,wrist,k} of wings){
       const pulse=sin(1.53*t+.19*k),flex=sin(t*.77+k*.35);
@@ -1115,9 +1120,9 @@ export function createGargoyle(rig,obj){
       const dominant=k<0?1:.44;
       arm.rotation.set(.097+(.39+.099*g.run)*swing-.36*gesture-.38*work-.24*seated-
         .16*crouch-dominant*(.73*wind+1.04*thrust)-.22*sleep-stretch,
-        .076*k,k*(.083+.014*breath+.21*gesture+.092*work+.24*wind+.27*sleep));
+        .076*k,k*(.083+.014*breath+.21*gesture+.092*work+.24*wind+.27*sleep+.33*shrug));
       fore.rotation.set(-.31-.24*g.run-.92*gesture-.74*work-.55*seated-.41*crouch-
-        dominant*(.92*wind+.22*thrust)+.59*sleep,0,-k*(.05+.17*work));
+        dominant*(.92*wind+.22*thrust)+.59*sleep-.63*shrug,0,-k*(.05+.17*work));
       hand.rotation.set(.17-.16*gesture,k*(.14+.86*gesture+.17*work),k*(.07*sin(t*1.92+k)+.08*gesture));
       digits.rotation.z=-k*(.19+.064*breath+.25*g.weight-.31*gesture+.28*wind);
       thumb.rotation.x=.12*breath+.33*gesture;

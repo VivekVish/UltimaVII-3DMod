@@ -161,7 +161,7 @@ const descriptions={
   179:[454,{face:'silver',age:.82,skin:0xcfa58c,headwear:['hood',0x847768,0xb5a08c]}], // Polly
 
   // Serpent's Hold, Vesper, Buccaneer's Den, and the wilds
-  192:[304,{width:1.134,depth:1.112,stature:1.057}],
+  192:[304,{face:'beard',hair:0xeb702e,trim:.08,width:1.134,depth:1.112,stature:1.057}], // Menion
   193:[464,{face:'boxed',skin:0xac785a,hair:0x39231c,hat:false}], // Pendaran
   194:[454,{face:'straight'}], // Jehanne
   195:[451,{face:'bristle',hair:0x51301a,skin:0xdaaa86}], // John Paul
@@ -182,6 +182,7 @@ const descriptions={
   209:[451,{face:'beard',age:.65,grizzle:.24}], // Auston strokes his beard
   210:[454,{face:'bob',stature:.87}],
   212:[452,{age:.559,width:1.083}],
+  220:[462,{face:'boxed',hair:0x33251e}], // Sullivan
   221:[459,{face:'straight',age:.15}],
   222:[451,{width:1.119,depth:1.078,hair:0x251b16,whiskers:'goatee'}],
   223:[459,{face:'parted',age:.15,skin:0xb47b62,headwear:['band',0xb3232c,0xec614b]}],

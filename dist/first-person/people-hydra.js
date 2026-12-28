@@ -479,9 +479,11 @@ export function createHydra(r,obj){
       h.lift=damp(h.lift??0,selected?alive:0,9,dt)
       const wave=t*(1.65+s*.19)+s*2.39+.27*sin(t*.94+s),sway=sin(wave)*alive,peer=cos(wave*.69)*alive
       const wake=selected&&cue.wake?action:0
-      const nod=selected&&cue.nod?action*sin(age*16):0
-      const shake=selected&&cue.shake?action*sin(age*13):0
+      const delivery=selected?context?.delivery:null
+      const nod=selected&&cue.nod?(delivery?(delivery.nod||0)*alive:action*sin(age*16)):0
+      const shake=selected&&cue.shake?(delivery?(delivery.shake||0)*alive:action*sin(age*13)):0
       const roar=selected&&cue.growl?action:0
+      const grin=max(0,delivery?.smile||0)*alive
       h.sound=damp(h.sound??0,word,20,dt)
       const speak=h.sound*(.54+.24*sin(t*17)+.17*cos(t*23))
       const lick=selected&&cue.lick?action:0
@@ -491,7 +493,7 @@ export function createHydra(r,obj){
       const listen=framed&&!selected&&speechPage?.face?(speechPage.face-281-s)*.19*(1-h.nap):0
       const target=selected&&cue.address?.35*action:listen
       h.attention=damp(h.attention??0,target,7.5,dt)
-      const rollEyes=cue.roll&&selected?action:0
+      const rollEyes=cue.roll&&selected?(delivery?(delivery.roll||0)*alive:action):0
       const blink=max(0,sin(t*(1.285+s*.11)+s*1.56+.43*peer))**216
       const lid=clamp(blink+h.nap+.43*pain+fall,0,1)
       const pose=mood.value[s+1]
@@ -499,7 +501,7 @@ export function createHydra(r,obj){
       pose.x=damp(pose.x,alive*(fidget+.061*gaze+.24*target+.13*rollEyes*cos(age*6)),17,dt)
       pose.y=damp(pose.y,alive*(.021*sway+.279*rollEyes),16,dt)
       pose.z=lid
-      pose.w=damp(pose.w,max(selected&&cue.angry?action:0,load,hit*.7,.46*speak),13,dt)
+      pose.w=damp(pose.w,max(grin,selected&&cue.angry?action:0,load,hit*.7,.46*speak),13,dt)
       const recoil=hit*(s?.62:1)
       base.rotation.set(.043*sway-.14*load+.29*recoil-.081*pain+(s?.72:1.03)*fall,
         .18*gaze+.046*peer+.023*roll,-.029*sway+.039*roll-s*.23*fall)
@@ -509,7 +511,7 @@ export function createHydra(r,obj){
         .45*gaze+.041*peer-.16*s*alive+h.attention+.221*shake,
         .035*sway+.052*s*h.lift+.067*shake+(.18+s*.32)*fall)
       eyes.scale.y=max(.015,1-lid)
-      jaw.rotation.x=.037+.021*sway+.36*speak+.38*load+.083*recoil+.13*flick+.1*fall+
+      jaw.rotation.x=.037+.021*sway+.36*speak+.38*load+.083*recoil+.13*flick+.1*fall+.11*grin+
         (s?0:fire*.63+smoke*.074+roar*(.41+.079*cos(t*23)))
       fork.scale.z=.39+.66*flick+.39*roar-(s?0:.27*fire)
       fork.rotation.set(.12*lick*sin(t*8),flick*.28*sin(t*11),0)
