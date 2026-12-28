@@ -6,6 +6,8 @@ Play **The Black Gate** and **Forge of Virtue** in first or third person, with v
 
 ## Install and play
 
+The **DirectX 12 preview** runs on Windows without a browser or WebView2. After extracting the mod, double-click **Play Ultima VII DirectX 12.cmd**. First launch downloads build tools and dependencies and compiles the player locally. The player checks the installed game at every launch. It has its own save profile. See [setup, tests and current limitations](native/README.md). The executable described below remains available for the existing player.
+
 1. **Install the original game.** In GOG Galaxy or the offline installer, install the Black Gate portion of Ultima VII Complete. Find the folder containing `STATIC`. A typical location is `C:\Program Files\GOG Galaxy\Games\Ultima 7`. If you already have it installed, keep it where it is.
 2. **[Download the mod ZIP](https://github.com/VivekVish/UltimaVII-3DMod/archive/refs/heads/main.zip).** The download is over 1 GB and contains thousands of voice clips. Use **Extract All** to unpack the whole archive to a separate folder such as `C:\Games\U7-3D`. Keep the executable, DLLs and `dist` folder together. Leave the original game folder unchanged.
 3. **Double-click `Play Ultima VII 3D Mod.exe`** in the extracted folder on 64-bit Windows. No compiler, Node.js, or separate Exult installation is required. The executable is unsigned. You can also [build the launcher from source](#build-and-test).

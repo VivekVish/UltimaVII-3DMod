@@ -1,0 +1,164 @@
+import {createRequire} from 'node:module';
+import {readFileSync,writeFileSync,mkdtempSync,mkdirSync} from 'node:fs';
+import {readFile} from 'node:fs/promises';
+import {join,relative,isAbsolute,resolve,extname} from 'node:path';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+import {parseArgs} from 'node:util';
+import {setTimeout as sleep} from 'node:timers/promises';
+import {createCanvas,ImageData} from '@napi-rs/canvas';
+import {registerModules} from './modules.mjs';
+import {installWorkers} from './scene-worker.mjs';
+import {loadEngine} from './engine.mjs';
+import {profileName} from './engine-package.mjs';
+import {setupDom} from './dom.mjs';
+import {createHud} from './hud.mjs';
+import {pollInput} from './input.mjs';
+
+const {values:options}=parseArgs({options:{
+  test:{type:'boolean'},'game-dir':{type:'string'},silent:{type:'boolean'},fullscreen:{type:'boolean'}
+}});
+const root=resolve(import.meta.dirname,'..'),dist=join(root,'dist'),build=join(root,'build','dx12');
+const player=createRequire(import.meta.url)(join(build,'player.node'));
+const testing=!!options.test;
+const sandbox=testing?mkdtempSync(join(build,'test-')):null;
+const saveDir=testing?join(sandbox,'profile'):join(process.env.LOCALAPPDATA,profileName,'DirectX12');
+const start=performance.now();
+const log=(...args)=>console.log(Math.round(performance.now()-start)+' ms',...args);
+if(testing)log('Test output',sandbox);
+let engine,quit=false;
+const stop=()=>{quit=true;};
+
+function assets(){
+  const base=pathToFileURL(join(dist,'3d.html'));
+  const types={'.wav':'audio/wav','.ogg':'audio/ogg','.json':'application/json','.glb':'model/gltf-binary'};
+  globalThis.fetch=window.fetch=async (input,{signal}={})=>{
+    const url=new URL(input?.url??input,base);
+    if(url.protocol!=='file:')throw Error('The native game uses local resources only');
+    const path=fileURLToPath(url),part=relative(dist,path);
+    if(part.startsWith('..')||isAbsolute(part))throw Error('Resource outside the game directory');
+    try{
+      const data=await readFile(path,{signal});
+      return new Response(data,{headers:{'content-type':types[extname(path)]||'application/octet-stream'}});
+    }catch(error){
+      if(error.code==='ENOENT')return new Response(null,{status:404});
+      throw error;
+    }
+  };
+}
+
+function animationClock(){
+  const callbacks=new Map();
+  let next=0;
+  globalThis.requestAnimationFrame=window.requestAnimationFrame=fn=>{
+    callbacks.set(++next,fn);
+    return next;
+  };
+  globalThis.cancelAnimationFrame=window.cancelAnimationFrame=id=>callbacks.delete(id);
+  return now=>{
+    for(const id of [...callbacks.keys()]){
+      const fn=callbacks.get(id);
+      callbacks.delete(id);
+      fn?.(now);
+    }
+  };
+}
+function saveFrame(name,rgba) {
+  const output=createCanvas(innerWidth,innerHeight);
+  const pixels=new Uint8ClampedArray(rgba.buffer,rgba.byteOffset,rgba.byteLength);
+  const image=new ImageData(pixels,innerWidth,innerHeight);
+  output.getContext('2d').putImageData(image,0,0);
+  writeFileSync(join(sandbox,name+'.png'),output.toBuffer('image/png'));
+  log('Captured',name);
+}
+
+async function run(){
+  const width=testing?1280:1440,height=testing?720:900;
+  const code=readFileSync(join(import.meta.dirname,'world.hlsl'),'utf8');
+  log('Direct3D 12 hardware',player.init(width,height,+testing,code));
+  if(options.fullscreen&&!testing)player.toggle();
+  mkdirSync(saveDir,{recursive:true});
+  registerModules(dist);
+  const window=setupDom({dist,saveDir,width,height,onQuit:stop,onFullscreen:()=>player.toggle()});
+  globalThis.ProgressEvent=window.ProgressEvent;
+  window.captureFrame=()=>player.present(2);
+  assets();
+  installWorkers();
+  const tick=animationClock();
+  let sceneCount=0,draws=0;
+  const {installScene}=await import('./scene.mjs');
+  installScene({
+    mesh:player.mesh,texture:player.texture,freeMesh:player.freeMesh,freeTexture:player.freeTexture,
+    skin:player.skin,morph:player.morph,
+    scene(params,commands,instances){
+      player.scene(params,commands,instances);
+      if(!sceneCount)log('First 3D pass',commands.length/24,'draws',instances.length/20,'instances');
+      sceneCount++;
+      draws+=commands.length/24;
+    }
+  });
+  const hud=createHud();
+  const drawHud=()=>{
+    const surface=hud.draw();
+    if(surface){
+      const {width,height}=surface;
+      player.hud(width,height,surface.data());
+    }
+    return !!surface;
+  };
+  drawHud();
+  player.present(0);
+  engine=await loadEngine({dist,saveDir,gameDir:options['game-dir'],onExit:stop,
+    audio:testing||options.silent?'silent':true});
+  await import('../dist/first-person/game.js');
+  await window.titleArt;
+  const qa=testing?await (await import('./qa.mjs')).createTest({engine,hud,window,saveDir}):null;
+  let index=0,lastDraw=0;
+  let total=0,game=0,ui=0,gpu=0,n=0;
+  while(!quit){
+    pollInput(player,hud,stop);
+    if(quit)break;
+    const now=performance.now(),before=sceneCount;
+    tick(now);
+    if(window.ultimaStartup.failed)throw Error(document.getElementById('failure').textContent);
+    const rendered=performance.now();
+    const dirty=drawHud();
+    const painted=performance.now();
+    player.capture(+hud.capture());
+    const mark=qa?.step({index,sceneCount,now});
+    if(mark==='done'){
+      if(!draws)throw Error('No world draw calls');
+      log('Native frame count',index,'draws',draws);
+      break;
+    }
+    if(mark||dirty||sceneCount!==before||now-lastDraw>250){
+      const pixels=player.present(+!!mark);
+      if(testing&&sceneCount!==before&&!mark){
+        const end=performance.now();
+        total+=end-now;
+        game+=rendered-now;
+        ui+=painted-rendered;
+        gpu+=end-painted;
+        if(++n===60){
+          log('Mean CPU frame time (ms)',{total:total/n,game:game/n,ui:ui/n,submit:gpu/n});
+          total=game=ui=gpu=n=0;
+        }
+      }
+      if(mark)saveFrame(mark,pixels);
+      lastDraw=now;
+    }
+    index++;
+    await sleep(testing?10:sceneCount===before?12:0);
+  }
+}
+
+try {
+  await run();
+} catch(error) {
+  console.error(error);
+  process.exitCode=1;
+} finally {
+  player.close();
+  try {await engine?.close();}catch(error){console.error(error);process.exitCode=1;}
+}
+// Emscripten's suspended main loop and game timers have process lifetime.
+process.exit(process.exitCode||0);

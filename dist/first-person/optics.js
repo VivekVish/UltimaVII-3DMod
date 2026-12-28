@@ -7,7 +7,7 @@ import {coverUniforms,coverShader} from './rain-cover.js';
 // The main color buffer stays linear until the display pass. Its resolved
 // depth drives both short-range contact shadows and conversation focus.
 export function optics(renderer,scene,camera,compact) {
-  if(compact)return ()=>renderer.render(scene,camera);
+  if(compact||renderer.isDirectX12)return ()=>renderer.render(scene,camera);
   const pixels=new T.Vector2();
   const sun=scene.getObjectByName('Sun');
   const rt=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,samples:4,

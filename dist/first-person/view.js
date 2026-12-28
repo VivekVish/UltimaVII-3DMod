@@ -394,10 +394,11 @@ function targets(objects,fallen) {
   return result;
 }
 export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
-  const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
-  const gl=renderer.getContext(),gpu=gl.getExtension('WEBGL_debug_renderer_info');
+  const renderer=globalThis[Symbol.for('u7.dx12')]?.(canvas)??
+    new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
+  const gl=renderer.getContext?.(),gpu=gl?.getExtension('WEBGL_debug_renderer_info');
   const device=gpu&&gl.getParameter(gpu.UNMASKED_RENDERER_WEBGL);
-  window.ultimaStartup?.info('WebGL 2 renderer — '+(device||'unavailable'));
+  window.ultimaStartup?.info(renderer.isDirectX12?'DirectX 12 renderer':'WebGL 2 renderer — '+(device||'unavailable'));
   window.ultimaStartup?.step('Building the 3D scene');
   const compact=device&&/swiftshader|software|llvmpipe/i.test(device);
   renderer.shadowMap.enabled=!compact;

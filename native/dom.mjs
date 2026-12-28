@@ -1,0 +1,197 @@
+// The existing game uses DOM controls as its UI model. No page is opened,
+// scripts and external resources are disabled, and all drawing is local.
+import {readFileSync, writeFileSync, mkdirSync, renameSync} from 'node:fs';
+import {join, relative, isAbsolute} from 'node:path';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+import {Window,EventTarget as UIEventTarget,Event as UIEvent} from 'happy-dom';
+import {createCanvas, loadImage, ImageData, Path2D} from '@napi-rs/canvas';
+
+export const nativeImage = source => source?.nativeImage ?? source;
+const property = (object, name, descriptor) =>
+  Object.defineProperty(object, name, {configurable:true, ...descriptor});
+
+// Keep Node's Event for the native audio runtime. UI code occasionally
+// dispatches a new Event directly, so adapt it at the UI boundary.
+const dispatch=UIEventTarget.prototype.dispatchEvent;
+UIEventTarget.prototype.dispatchEvent=function(event){
+  return dispatch.call(this,event instanceof Event?new UIEvent(event.type,event):event);
+};
+
+function surfaces(w, dist) {
+  const canvases = new WeakMap();
+  function surface(element) {
+    const width=Math.max(1, element.width), height=Math.max(1,element.height);
+    let canvas=canvases.get(element);
+    if (!canvas) {
+      canvas=createCanvas(width,height);
+      canvas.ownerDocument=element.ownerDocument;
+      const context=canvas.getContext('2d');
+      for(const method of ['drawImage','createPattern']) {
+        const real=context[method].bind(context);
+        context[method]=(image,...args)=>real(nativeImage(image),...args);
+      }
+      canvases.set(element,canvas);
+    }
+    if(canvas.width!==width)canvas.width=width;
+    if(canvas.height!==height)canvas.height=height;
+    return canvas;
+  }
+  const proto=w.HTMLCanvasElement.prototype;
+  property(proto,'nativeImage',{get(){return surface(this);}});
+  proto.getContext=function(type){return type==='2d'?surface(this).getContext('2d'):null;};
+  proto.toDataURL=function(...args){return surface(this).toDataURL(...args);};
+  // Three's image loader sets src after installing load/error handlers.
+  // Accept only the local asset tree and embedded images (save previews).
+  const images=new WeakMap();
+  const img=w.HTMLImageElement.prototype;
+  property(img,'src',{
+    get(){return images.get(this)?.src||'';},
+    set(value){
+      const record={src:String(value)};
+      images.set(this,record);
+      record.ready=Promise.resolve().then(()=>{
+        if(/^data:image\//.test(record.src))return loadImage(record.src);
+        const path=fileURLToPath(new URL(record.src,pathToFileURL(join(dist,'3d.html'))));
+        const part=relative(dist,path);
+        if(part.startsWith('..')||isAbsolute(part))throw Error('Texture outside asset folder');
+        return loadImage(path);
+      });
+      record.ready.then(image=>{
+        if(images.get(this)!==record)return;
+        record.image=image;
+        this.dispatchEvent(new w.Event('load'));
+      },()=>{
+        if(images.get(this)===record)this.dispatchEvent(new w.Event('error'));
+      });
+    }
+  });
+  property(img,'nativeImage',{get(){return images.get(this)?.image;}});
+  property(img,'complete',{get(){return !!this.nativeImage;}});
+  for(const dimension of ['width','height']){
+    property(img,'natural'+dimension[0].toUpperCase()+dimension.slice(1),{get(){return this.nativeImage?.[dimension]||0;}});
+    property(img,dimension,{
+      get(){return Number(this.getAttribute(dimension))||this.nativeImage?.[dimension]||0;},
+      set(value){this.setAttribute(dimension,String(value));}
+    });
+  }
+  img.decode=function(){return images.get(this)?.ready;};
+  const bitmap=async(blob,options={})=>{
+    const source=blob.arrayBuffer?await loadImage(Buffer.from(await blob.arrayBuffer())):nativeImage(blob);
+    const width=options.resizeWidth||source.width, height=options.resizeHeight||source.height;
+    const canvas=createCanvas(width,height), context=canvas.getContext('2d');
+    context.imageSmoothingQuality='high';
+    context.drawImage(source,0,0,width,height);
+    canvas.close=()=>{canvas.width=canvas.height=1;};
+    return canvas;
+  };
+  Object.assign(globalThis,{createImageBitmap:bitmap, ImageData, Path2D});
+  Object.assign(w,{createImageBitmap:bitmap, ImageData, Path2D});
+}
+
+function preferences(saveDir) {
+  // Separate profiles for the native player, including its control settings.
+  mkdirSync(saveDir,{recursive:true});
+  const file=join(saveDir,'controls.json');
+  const values=new Map();
+  try {
+    for (const [key,value] of Object.entries(JSON.parse(readFileSync(file,'utf8'))))values.set(key,value);
+  } catch(error) {
+    if(error.code!=='ENOENT')console.warn('Could not read controls',error.message);
+  }
+  return {
+    getItem(key){return values.get(key)??null;},
+    setItem(key,value){
+      if(values.get(key)===String(value))return;
+      values.set(key,String(value));
+      const next=file+'.'+process.pid+'.tmp';
+      writeFileSync(next,JSON.stringify(Object.fromEntries(values)));
+      renameSync(next,file);
+    }
+  };
+}
+
+export function setupDom({dist,saveDir,width,height,onFullscreen,onQuit}) {
+  const w=new Window({width,height,url:'https://game.invalid/',settings:{
+    disableJavaScriptEvaluation:true,disableJavaScriptFileLoading:true,
+    disableCSSFileLoading:true,disableIframePageLoading:true
+  }});
+  const doc=w.document;
+  doc.write(readFileSync(join(dist,'3d.html'),'utf8')
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<link\b[^>]*>/gi,''));
+  doc.close();
+  const $=id=>doc.getElementById(id);
+  for(const entry of doc.querySelectorAll('#exploreGuide dd'))
+    if(entry.textContent.includes('closing the browser'))entry.textContent=entry.textContent.replace('closing the browser','leaving the game');
+  for(const entry of doc.querySelectorAll('#packGuide dt')){
+    if(/Inspect|Outfit/.test(entry.textContent))entry.hidden=entry.nextElementSibling.hidden=true;
+    else if(entry.textContent.includes('Inventory'))entry.nextElementSibling.textContent='Select an item to compare gear, equip it or give it to a companion.';
+    else if(entry.textContent.includes('Multiple items'))entry.nextElementSibling.textContent='Ctrl-click to add or remove items. Shift-click to select a range. Choose Give to or Drop.';
+  }
+  $('resolution').closest('label').hidden=true;
+  // The save gallery calls reload only after a confirmed save-and-exit has
+  // finished. In the native player that operation closes the process.
+  const location=new URL(w.location.href);
+  location.reload=()=>onQuit?.();
+  Object.assign(globalThis,{window:w,self:w,document:doc,location,screen:w.screen,
+    localStorage:preferences(saveDir),devicePixelRatio:1});
+  property(globalThis,'navigator',{get:()=>w.navigator});
+  for(const name of ['innerWidth','innerHeight'])property(globalThis,name,{get:()=>w[name]});
+  for(const name of ['matchMedia','getComputedStyle','addEventListener','removeEventListener','dispatchEvent'])
+    globalThis[name]=w[name].bind(w);
+  for(const name of ['CustomEvent','MouseEvent','PointerEvent','WheelEvent','KeyboardEvent',
+    'ResizeObserver','MutationObserver','Image','HTMLImageElement','HTMLCanvasElement',
+    'HTMLElement','HTMLDialogElement','HTMLInputElement','Element','Node','DOMRect','DOMMatrix','CSS'])
+    if(w[name])globalThis[name]=w[name];
+  const proto=w.HTMLElement.prototype;
+  proto.getAnimations??=()=>[];
+  proto.animate??=()=>({cancel(){},play(){},finished:Promise.resolve()});
+  proto.scrollIntoView??=()=>{};
+  proto.setPointerCapture??=()=>{};
+  proto.releasePointerCapture??=()=>{};
+  proto.hasPointerCapture??=()=>false;
+  const bounds=proto.getBoundingClientRect;
+  proto.getBoundingClientRect=function(){return this.nativeRect||bounds.call(this);};
+  for (const dimension of ['Width','Height']) {
+    property(proto,'client'+dimension,{get(){
+      const axis=dimension.toLowerCase();
+      if(this.nativeRect)return this.nativeRect[axis];
+      if(this.id==='streets')return $('chart').clientWidth;
+      if(this.id==='chart'||this.id==='geography')return Math.min(innerWidth*.66,innerHeight*.8);
+      if(this.tagName==='CANVAS')return this[axis];
+      return 0;
+    }});
+  }
+  surfaces(w,dist);
+  doc.hasFocus=()=>!doc.hidden;
+  w.ultimaStartup={
+    failed:false,
+    info:msg=>console.log(msg),
+    step(msg){
+      const status=msg.replace('WebGL 2','DirectX 12');
+      $('status').textContent=status;
+      console.log(status);
+    },
+    loaded(){},ready(){},done(){$('status').textContent='';},
+    fail(msg){
+      w.ultimaStartup.failed=true;
+      $('failure').textContent=String(msg);
+      $('failure').hidden=false;
+      console.error(msg);
+    }
+  };
+  // Feed the same relative-mouse session protocol used by the desktop controls.
+  const events=new w.EventTarget();
+  w.ultimaPlayer=true;
+  w.ultimaRelativeMouse=true;
+  w.chrome={webview:{
+    addEventListener:events.addEventListener.bind(events),
+    postMessage(message){
+      if(message.startsWith('look:'))w.lookSession=Number(message.slice(5));
+      else if(message==='fullscreen')onFullscreen?.();
+      else if(message==='quit')onQuit?.();
+    }
+  }};
+  w.moveRelative=(dx,dy)=>events.dispatchEvent(new w.MessageEvent('message',{data:{look:w.lookSession,dx,dy}}));
+  w.titleArt=loadImage(join(dist,'first-person','britannia.png')).catch(()=>null);
+  return w;
+}

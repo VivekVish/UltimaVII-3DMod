@@ -1,0 +1,120 @@
+// Run from the repository root with node --test native/engine-test.mjs.
+// Both runs use a temporary save profile, no display and no audio device.
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {mkdtempSync,rmSync,existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs';
+import {join,dirname,resolve} from 'node:path';
+import {tmpdir} from 'node:os';
+import {setTimeout as delay} from 'node:timers/promises';
+import {DatabaseSync} from 'node:sqlite';
+import {setupDom} from './dom.mjs';
+import {loadEngine} from './engine.mjs';
+import {openProfile} from './engine-profile.mjs';
+import {readPackage} from './engine-package.mjs';
+import {installUsecodeFixes} from '../dist/first-person/usecode-fixes.js';
+import {sceneSnapshot} from '../dist/first-person/scene-snapshot.js';
+import {createSaveStore} from '../dist/first-person/save-store.js';
+import {createMusic} from '../dist/first-person/music.js';
+
+const dist=resolve(import.meta.dirname,'../dist'),engine=join(dist,'engine-3d');
+const gameDir=process.env.U7_TEST_GAME_DIR;
+
+function temporary(t) {
+  const path=mkdtempSync(join(tmpdir(),'britannia-engine-'));
+  t.after(()=>{
+    assert.equal(dirname(path),resolve(tmpdir()));
+    rmSync(path,{recursive:true,force:true});
+  });
+  return path;
+}
+
+// A new process per session also checks that the disk save survives exit.
+async function session(saveDir,resume) {
+  const options={saveDir,dist,gameDir,width:1280,height:720,audio:resume?false:'silent'};
+  setupDom(options);
+  globalThis.requestAnimationFrame=callback=>setTimeout(()=>callback(performance.now()),16);
+  const game=await loadEngine(options);
+  assert.throws(()=>openProfile(saveDir),/already open/);
+  assert.equal(game.resume,resume);
+  installUsecodeFixes(game.FS,game.FS.readFile('/blackgate/static/usecode'));
+  const saves=createSaveStore(game);
+  game.fpMusic=createMusic(()=>game.SDL2?.audioContext);
+  let choices=0,lines=0,waiting=false;
+  game.fpWaiting=active=>{waiting=active;};
+  game.fpLine=()=>lines++;
+  game.fpHurry=!resume;
+  game.play();
+  game.fpMusic.ready();
+  let start;
+  for(;;) {
+    await delay(50);
+    assert.equal(window.ultimaStartup.failed,false);
+    const world=JSON.parse(game.ccall('u7_fp_state','string',['number'],[0]));
+    if(!world.ready)continue;
+    if(resume) {
+      assert.equal(saves.entries()[0]?.slot,-1);
+      assert.equal(world.x,saves.pose().x);
+      assert.equal(world.y,saves.pose().y);
+      break;
+    }
+    if(waiting) {
+      waiting=false;
+      const key=game.fpAnswers.length?(++choices===1?49:50):32;
+      game._u7_fp_key(key,0);
+    } else if(choices>=2&&!world.locked) {
+      game.fpHurry=false;
+      start??=world.x;
+      if(world.x===start)game._u7_fp_move(-1,0,0,0);
+      else {
+        game._u7_fp_move(0,0,0,0);
+        assert.ok(lines>0);
+        assert.ok(world.x<start);
+        assert.ok(sceneSnapshot(game).objects.length>100);
+        assert.equal(game.SDL2.audioContext.state,'running');
+        assert.equal(game.SDL2.audio.currentOutputBuffer.numberOfChannels,2);
+        await saves.request(-1,false,'Test quicksave',{pose:{x:world.x,y:world.y}});
+        break;
+      }
+    }
+  }
+  await game.close();
+}
+
+if(process.argv[2]==='--test-session') {
+  try {await session(process.argv[3],process.argv[4]==='resume');}
+  catch(error){console.error(error);process.exit(1);}
+  process.exit(0);
+} else {
+  test('Trinsic dialogue, movement, silent mixer, quicksave and resume',t=>{
+    const profile=temporary(t);
+    for(const mode of ['start','resume']) {
+      execFileSync(process.execPath,[import.meta.filename,'--test-session',profile,mode],
+        {windowsHide:true,timeout:90000});
+    }
+  });
+
+  test('failed startup releases the exclusive save lock',async t=>{
+    const saveDir=temporary(t);
+    openProfile(saveDir).close();
+    const db=new DatabaseSync(join(saveDir,'campaign.sqlite'));
+    db.exec("INSERT INTO saves VALUES ('/first-person/../invalid',0,X'00')");
+    db.close();
+    const options={saveDir,dist,gameDir,width:640,height:400,audio:false};
+    setupDom(options);
+    await assert.rejects(loadEngine(options),/Invalid path/);
+    openProfile(saveDir).close();
+  });
+
+  if(existsSync(join(engine,'static.tsv'))) {
+    test('explicit invalid game paths and a same-length wrong file never fall back to another installation',t=>{
+      const bad=temporary(t),folder=join(bad,'STATIC');
+      assert.throws(()=>readPackage(engine,bad),/ENOENT/);
+      mkdirSync(folder);
+      const [name,size]=readFileSync(join(engine,'static.tsv'),'utf8').split(/\r?\n/)[1].split('\t');
+      assert.match(name,/^[a-z0-9_][a-z0-9_.-]*$/);
+      writeFileSync(join(folder,name),Buffer.alloc(+size));
+      assert.throws(()=>readPackage(engine,folder),/Unsupported game file/);
+    });
+  }
+}
