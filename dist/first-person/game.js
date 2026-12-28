@@ -1738,7 +1738,7 @@ function gameKeyDown(event) {
   if(event.ctrlKey&&!(player&&state?.combat&&canFight()&&/^Key[WASD]$/.test(code)))return;
   if(code!=='KeyE')pumping=workFocus=null;
   if(!playing) {
-    if($('introMovie').open)return;
+    if($('introMovie').open||$('updates').open)return;
     if(code==='F9'&&!$('loadGame').hidden&&!$('help').open&&!adventure.open){event.preventDefault();openSaves();}
     return;
   }

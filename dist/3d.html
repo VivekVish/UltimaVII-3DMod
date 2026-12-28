@@ -55,8 +55,22 @@
     </div>
     <div id="loading"><progress id="progress" aria-label="Game data"></progress><p id="status" role="status"></p></div>
   </section>
-  <footer><span>First &amp; third person &nbsp; ◇ &nbsp; 3D Mod</span></footer>
+  <footer>
+    <span>First &amp; third person &nbsp; ◇ &nbsp; 3D Mod</span>
+    <button type="button" id="checkUpdates" data-revision="$Format:%H$" aria-haspopup="dialog" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <path d="M20 10a8.2 8.2 0 1 0-.8 6M20 4v6h-6"/>
+      </svg>
+      Check for updates
+    </button>
+  </footer>
 </main>
+<dialog id="updates" aria-labelledby="updatesTitle">
+  <h2 id="updatesTitle">Game updates</h2>
+  <p id="updateStatus" role="status"></p>
+  <a id="downloadUpdate" href="https://github.com/VivekVish/UltimaVII-3DMod/archive/refs/heads/main.zip" target="_blank" rel="noopener noreferrer" hidden>Download mod ZIP ↗</a>
+  <form method="dialog"><button class="gold" autofocus>Close</button></form>
+</dialog>
 <dialog id="introMovie" aria-label="The Guardian">
   <canvas width="1920" height="1080" tabindex="-1" autofocus aria-label="The Guardian addresses the Avatar"></canvas>
   <p role="status"></p>
@@ -283,6 +297,7 @@
     <textarea id="startupText" hidden readonly aria-label="Startup report"></textarea>
   </div>
 </aside>
+<script src="first-person/updates.js"></script>
 <script src="first-person/startup.js" data-repair="Extract the complete mod ZIP into a new folder and start the player there."
   onerror="document.getElementById('startupNotice').hidden=false; document.getElementById('failure').hidden=false; document.getElementById('failure').textContent='Could not load startup.js. '+this.dataset.repair"></script>
 <script src="save-sync.js"></script>

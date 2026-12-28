@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -18,6 +19,7 @@ internal sealed class GameWindow : Form
     private const string Host = "u7mod.example";
     private const string Origin = "https://" + Host;
     private const string Url = Origin + "/3d.html";
+    private const string UpdateUrl = "https://github.com/VivekVish/UltimaVII-3DMod/archive/refs/heads/main.zip";
     private const string PackageUrl = "https://data.u7mod.invalid/exult.data";
     private readonly byte[] package;
     private readonly string profile;
@@ -153,6 +155,33 @@ internal sealed class GameWindow : Form
         fullscreen = !fullscreen;
     }
 
+    // Git checkouts lack the revision stamp added to exported ZIPs.
+    private static string CheckoutRevision(string git)
+    {
+        try
+        {
+            string revision = File.ReadAllText(Path.Combine(git, "HEAD")).Trim();
+            if (revision == "ref: refs/heads/main")
+            {
+                string branch = Path.Combine(git, "refs", "heads", "main");
+                if (File.Exists(branch)) revision = File.ReadAllText(branch).Trim();
+                else
+                {
+                    foreach (string line in File.ReadLines(Path.Combine(git, "packed-refs")))
+                    {
+                        if (!Regex.IsMatch(line, @"\A[0-9a-f]{40} refs/heads/main\z")) continue;
+                        revision = line.Substring(0, 40);
+                        break;
+                    }
+                }
+            }
+            if (Regex.IsMatch(revision, @"\A[0-9a-f]{40}\z")) return revision;
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        return null;
+    }
+
     private async void StartPlayer(object sender, EventArgs args)
     {
         try
@@ -208,7 +237,18 @@ internal sealed class GameWindow : Form
                 e.Cancel = e.Uri != Url;
                 if (!e.Cancel) startup.Step("Opening title page");
             };
-            web.NewWindowRequested += (s, e) => e.Handled = true;
+            web.NewWindowRequested += (s, e) =>
+            {
+                e.Handled = true;
+                if (smoke || !e.IsUserInitiated || web.Source != Url || e.Uri != UpdateUrl) return;
+                try { Process.Start(UpdateUrl); }
+                catch (System.ComponentModel.Win32Exception)
+                {
+                    BeginInvoke(new Action(() => MessageBox.Show(this,
+                        "Could not open the default browser. Download the mod from\n" + UpdateUrl,
+                        Text, MessageBoxButtons.OK, MessageBoxIcon.Warning)));
+                }
+            };
             var mouse = new RelativeMouse(this, view);
             web.WebMessageReceived += (s, e) =>
             {
@@ -225,7 +265,9 @@ internal sealed class GameWindow : Form
                     case "flush-failed": if (flushed != null) flushed.TrySetResult(false); break;
                 }
             };
-            await web.AddScriptToExecuteOnDocumentCreatedAsync("window.ultimaPlayer = true; window.ultimaRelativeMouse = true;" + startup.Script);
+            string revision = CheckoutRevision(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, ".git"));
+            string stamp = revision == null ? "" : "window.ultimaCheckoutRevision = '" + revision + "';";
+            await web.AddScriptToExecuteOnDocumentCreatedAsync("window.ultimaPlayer = true; window.ultimaRelativeMouse = true;" + stamp + startup.Script);
             web.Navigate(Url);
             if (smoke) await TestPlayer(web);
             else view.Focus();

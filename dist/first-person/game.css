@@ -30,6 +30,18 @@ h1 span{letter-spacing:-.035em}
 #loading{position:absolute;top:100%;width:100%;color:var(--gold);font-style:italic}
 progress{accent-color:var(--gold);height:4px;border:0;width:36%}
 #title footer{position:absolute;bottom:4%;width:100%;padding:0 3%;color:#ead7b7;display:flex;justify-content:space-between;align-items:center;font:12px system-ui}
+#checkUpdates{margin-left:auto;margin-right:clamp(12px,2.5vw,52px);display:flex;align-items:center;gap:.6em;padding:.65em 1em;letter-spacing:.1em;text-transform:uppercase;border:1px solid #bb94558c;background:#081415b3}
+#checkUpdates svg{width:1.35em;height:1.35em;color:var(--gold)}
+#checkUpdates:hover{background:#233131}
+#updates{text-align:center;width:min(92vw,490px)}
+#updateStatus{font:clamp(16px,1.08vw,20px)/1.6 Georgia,serif;text-wrap:balance}
+#downloadUpdate{display:inline-block;color:var(--gold);padding:.5em;text-decoration:underline;text-underline-offset:.25em}
+@media(max-width:680px){#title footer span{display:none}#checkUpdates{margin-left:0}}
+@media(max-height:410px) and (orientation:landscape){
+  #title footer{width:auto;right:0;flex-direction:column;align-items:flex-end;gap:12px}
+  #title footer span{display:none}
+  #checkUpdates{margin:0}
+}
 #native{z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#060b11bb;backdrop-filter:blur(6px);opacity:0;pointer-events:none}
 #native.open{opacity:1;pointer-events:auto}
 #native.ending{background:black;backdrop-filter:none}

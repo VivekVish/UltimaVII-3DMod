@@ -1,6 +1,7 @@
 *.js text eol=lf
 *.css text eol=lf
 *.html text eol=lf
+dist/3d.html export-subst
 *.json text eol=lf
 *.tsv text eol=lf
 *.wasm binary
