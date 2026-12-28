@@ -3330,7 +3330,7 @@ $('start').onclick=()=>{
     $('difficulty').onchange();
     walker=walkingRoute(createRoads(surface,engine.FS),(x,y,z)=>engine._u7_fp_footing(x,y,z),
       (from,to)=>view.canApproach(from,to,state?.dungeon||to.toward?null:journal.contact),view.clearTo,journal.caves,
-      id=>engine._u7_fp_use(id));
+      id=>engine._u7_fp_use(id),journal.vehicles);
     view.setFov(Number($('fov').value));
     view.setFixedCamera($('thirdCamera').value==='fixed');
     atlas=createAtlas(engine.FS,signs,journal.manualMark,walker,followRoute,noRoute,journal.caves,journal.carpet,carpetCrossing,planSailing,journal.vehicles);

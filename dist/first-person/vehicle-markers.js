@@ -7,10 +7,28 @@ const ships=new Map([
 const carts=new Map([[28,'Fletcher’s cart'],[29,'Brikabrak’s cart']]);
 const wrap=n=>(n+3072)%3072;
 
+// The map pin stays on the hull. Each lowered plank is three tiles
+// long and four wide. Its southeast anchor is at the tip on the east
+// and south sides, at the hinge end on the west and north sides.
+function landings(ship,quality,planks){
+  const across=ship.frame&32,points=[];
+  for(const o of planks){
+    if(o.shape!==150||o.actor||o.z!==0||(o.frame&~2)!==(across?33:0))continue;
+    if(o.quality!=null&&o.quality!==quality)continue;
+    const positive=!(o.frame&2),anchor=positive?6:-3;
+    if(wrap(o.x-ship.x)!==wrap(across?2:anchor)||wrap(o.y-ship.y)!==wrap(across?anchor:2))continue;
+    const edge=positive?7:-6;
+    for(const lane of [0,1,-1,2])points.push({
+      x:wrap(ship.x+(across?lane:edge)),y:wrap(ship.y+(across?edge:lane))
+    });
+  }
+  return points;
+}
+
 // The halves can straddle a region or the world seam. Check both before
 // accepting a position so scenery and stray bytes in a save cannot mark
 // a vehicle. The low frame bits give the facing, bit 5 swaps the axes.
-function locate(parts,positions){
+function locate(parts,positions,planks=parts){
   const pairs=new Map();
   for(const o of parts){
     if(o.actor)continue;
@@ -29,8 +47,10 @@ function locate(parts,positions){
     // Convert the lower-numbered part's southeast corner to the centre
     // of the 6×22 hull or 8×16 cart, including after a quarter turn.
     const side=cart?-4:0,along=cart?(a.frame&1?-8:4):(a.frame&1?1:-2);
-    positions.set(quality,{name:(cart?carts:ships).get(quality),kind:cart?'cart':'ship',
-      x:wrap(a.x+(across?along:side)),y:wrap(a.y+(across?side:along)),frame:a.frame});
+    const point={name:(cart?carts:ships).get(quality),kind:cart?'cart':'ship',
+      x:wrap(a.x+(across?along:side)),y:wrap(a.y+(across?side:along)),frame:a.frame};
+    if(!cart)point.landings=landings(point,quality,planks);
+    positions.set(quality,point);
   }
 }
 
@@ -47,7 +67,7 @@ export function savedVehicles(fs){
         const len=bytes[i];
         if(len!==6&&len!==10||i+len>=bytes.length)continue;
         const shape=bytes[i+3]+((bytes[i+4]&3)<<8);
-        if(shape!==251&&shape!==796)continue;
+        if(shape!==251&&shape!==796&&shape!==150)continue;
         parts.push({shape,frame:bytes[i+4]>>2,z:bytes[i+5]>>4,quality:bytes[i+6],
           x:region%12*256+bytes[i+1],y:Math.floor(region/12)*256+bytes[i+2]});
       }
@@ -58,16 +78,28 @@ export function savedVehicles(fs){
 }
 
 export function vehicleMarkers(engine){
-  const live=new Map();
+  const live=new Map(),surveys=new WeakMap();
   let saved,aboard;
   return {
     reset(){saved=aboard=undefined;live.clear();},
-    observe({objects,ship,map,vision,wizardEye}){
+    observe({objects,ship,map,vision,wizardEye},scene=objects){
       if(map||vision||wizardEye)return;
       aboard=ship&&!ship.carpet?ship:null;
-      if(objects?.some(o=>o.shape===251||o.shape===796))locate(objects,live);
+      if(!objects?.some(o=>o.shape===251||o.shape===796))return;
+      // Movement samples include sails. Planks come from the full survey.
+      if(!surveys.has(scene))surveys.set(scene,scene.filter(o=>o.shape===150));
+      locate(objects,live,surveys.get(scene));
     },
     get saved(){return saved??=savedVehicles(engine.FS);},
+    // Saved waypoints contain only a name and coordinates. Resolve them
+    // against this adventure, including ships moved since the last save.
+    shipAt(mark){
+      for(const [quality,name] of ships){
+        if(name!==mark.name||!engine._u7_fp_party_has(797,-1,quality))continue;
+        const ship=live.get(quality)??this.saved.get(quality);
+        if(ship&&ship.x===mark.x&&ship.y===mark.y)return ship;
+      }
+    },
     owned(){
       const points=[];
       for(const deeds of [ships,carts])for(const quality of deeds.keys()){

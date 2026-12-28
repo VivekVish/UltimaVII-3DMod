@@ -257,7 +257,7 @@ export function createChronicle(engine,clean){
     // A journal refresh can come too late to recognize the original berth.
     observeTravel(at,objects){
       carpet.observe(at);
-      vehicles.observe(at);
+      vehicles.observe(at,objects);
       if(!record.sailedAnkh&&boardingAnkh(at))record.sailedAnkh=true;
       // The visit flag fires in the tunnel. Only remember an actual
       // search of the marked chest, never the scene-specific handle.

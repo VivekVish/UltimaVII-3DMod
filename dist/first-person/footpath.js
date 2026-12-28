@@ -165,7 +165,7 @@ function caveHeading(s,steps){
   return atan2(dx,-dy);
 }
 
-export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,caves,useDoor){
+export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,caves,useDoor,vehicles){
   // A person on the other side of a wall may be just one tile away.
   // Use the same check for the map, the compass and the last few steps.
   const arrived=(from,to)=>from.dungeon&&caves?
@@ -350,7 +350,8 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
       distance(planned.from,from)<=2&&distance(planned.to,to)<=2;
   }
   function plan(from,to){
-    if(!from.dungeon&&matches(from,to))return planning;
+    const ship=to&&!from.dungeon&&!from.map?vehicles?.shipAt(to):undefined;
+    if(!from.dungeon&&matches(from,to)&&planned.ship===ship)return planning;
     clear();
     if(!to||from.map||!!from.dungeon!==!!to.dungeon)return Promise.resolve(null);
     if(from.dungeon){
@@ -360,11 +361,14 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
       return Promise.resolve(points);
     }
     const start={x:from.x,y:from.y,z:from.z},end={x:to.x,y:to.y,z:to.z,toward:to.toward,range:to.range,focus:to.focus};
-    planned={from:start,to:end,name:to.name};
+    planned={from:start,to:end,name:to.name,ship};
     const controller=cancel=new AbortController();
     planning=(async()=>{
+      // Guide the overland leg to the gangplank. Keep the actual ship
+      // as the live goal so only native footing can take us aboard.
+      const options={signal:controller.signal,openPanel,landings:ship?.landings};
       const close=distance(start,end)<=39;
-      let world=close?[start,end]:await roads.plan(start,end,{signal:controller.signal,openPanel});
+      let world=close?[start,end]:await roads.plan(start,end,options);
       if(controller.signal.aborted)return null;
       if(world?.length){
         let ahead=close?1:nextIndex(world,0,start);
@@ -374,7 +378,7 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
         // outside the loaded scene. Keep the local result for blocked
         // doors and crowds unless the surface route actually leaves it.
         if(close&&!pad&&!local.at(-1)?.magic&&!arrived(local.at(-1)??start,end)&&roads.plan){
-          const detour=await roads.plan(start,end,{signal:controller.signal,openPanel});
+          const detour=await roads.plan(start,end,options);
           if(controller.signal.aborted)return null;
           if(detour?.some(p=>distance(start,p)>liveRadius)){
             world=detour;
@@ -633,7 +637,12 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
     if(!pad&&arrived(s,to)){
       const wait=quest&&openDoor(s,to.focus?.id,time,0);
       if(wait)return wait;
-      const target=keeperTarget(to)??studyTarget(to)??to,range=length(s,target);
+      // The pin is on an integer tile. The mast can be half a tile
+      // off-centre, enough to aim at the opposite rail from the deck.
+      const mast=planned.ship&&scene.find(o=>o.shape===199&&o.z===1&&
+        o.x>=to.x&&o.x<=to.x+1&&o.y>=to.y&&o.y<=to.y+1);
+      const target=mast?{x:mast.x-(mast.w-1)/2,y:mast.y-(mast.d-1)/2}:keeperTarget(to)??studyTarget(to)??to;
+      const range=length(s,target);
       return {...finish('Arrived · '+to.name,to.turn??doorTurn??(range?atan2(target.x-s.x,s.y-target.y):undefined)),range};
     }
     const moved=!last||distance(last,s)>0||last.z!==s.z;
@@ -664,8 +673,9 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
     if(!segment.length||moved&&segment.length<=6&&left>10||
         approach&&(approach.z!==to.z||left<=18&&distance(approach,to)>=2)){
       const onward=nextIndex(points,index,s);
-      // On an outward leg the far side of the wall is still nearby.
-      const final=onward===points.length-1||left<=33&&!planned.detour;
+      // The hull may be close across an inlet while the route to its
+      // gangplank still has to follow the bank a long way around.
+      const final=onward===points.length-1||left<=33&&!planned.detour&&!planned.ship;
       const goal=pad??(final?to:points[onward]);
       approach=final?{x:to.x,y:to.y,z:to.z}:null;
       segment=approachPath(s,goal,final&&!pad?1:0,final&&!pad?visible:null);

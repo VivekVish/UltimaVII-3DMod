@@ -168,16 +168,21 @@ export function createRoads(read,fs) {
     }
     return best;
   }
-  async function plan(from,to,{signal,openPanel}={}){
+  async function plan(from,to,{signal,openPanel,landings}={}){
     if(signal?.aborted||!valid(from)||!valid(to))return null;
-    if(fs&&atHold(from)&&atHold(to)){
+    if(!landings&&fs&&atHold(from)&&atHold(to)){
       hold??=holdRoads(read,fs,cost,endpoint);
       const route=hold(from,to,openPanel);
       if(route?.some(p=>p.z>0))return route;
     }
-    const start=endpoint(from,to),end=endpoint(to,from);
+    // The immutable map ends at the shore. Seed every walkable lane
+    // touching a lowered plank, even when only one corner connects.
+    // Never snap a landing across a gap or mark water as walkable.
+    const start=endpoint(from,to);
+    const ends=landings?landings.filter(p=>cost(p.x,p.y)):[endpoint(to,from)];
+    const end=ends[0];
     if(!start||!end)return null;
-    if(start.x===end.x&&start.y===end.y)return [start];
+    if(ends.some(p=>start.x===p.x&&start.y===p.y))return [start];
     // Search from both shores. For an island destination we can stop
     // when its frontier empties without exploring the entire mainland.
     // Weighted octile heuristic. Longer trips across whole regions give
@@ -193,7 +198,8 @@ export function createRoads(read,fs) {
       scores[i]=1;links[i]=direction*9;
       fronts[direction>0?0:1].push(x,y,1);
     }
-    seed(start,1);seed(end,-1);
+    seed(start,1);
+    for(const p of ends)seed(p,-1);
     function path(x,y) {
       const result=[];
       for(;;){
