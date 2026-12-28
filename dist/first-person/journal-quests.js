@@ -369,11 +369,13 @@ export function guideToContact(quest,locate,at,tracked){
   if(step?.contact===denBranch&&at?.map===0&&!at.wizardEye&&!at.vision){
     step.denVoyage=true;
     if(inRetreatCave(at)){
+      // Ian's lead about Elizabeth and Abraham shares this route with Hook.
+      // Keep the tracked objective when adding the way out.
       step.leaveRetreat=true;
       step.localHint=at.y>=2859&&Math.abs(at.x-1783)<6?'Walk south through the cave mouth.':
         at.caveMarker?.name==='Cave marker'?'Clear your marker in J to follow the exit route.':
         at.walkingRoute?'Follow the trail back to the Meditation Retreat.':
-          'Take the Cube to Buccaneer’s Den. Press P to retrace your steps out of the cave.';
+          step.text+' Press P to retrace your steps out of the cave.';
     }
   }
   if(step?.contact===gamesGuard&&at?.map===0&&!at.dungeon&&!at.wizardEye&&!at.vision&&
@@ -438,13 +440,13 @@ export function guideToContact(quest,locate,at,tracked){
       return;
     }
     if(step.point?.name===ambrosia.name&&inAmbrosia(at)&&(at.dungeon||at.z<=2))return ambrosiaArrival(step,at);
-    if(inRetreatCave(at)){
+    if(inRetreatCave(at)&&!step.prism){
       if(step.point?.name===fellowshipIsland.name){
         delete step.point;
         step.localHint=step.protected?'Wear the helmets and find the Cube. J shows explored passages.':
           'Search the dungeon for the last generator. J shows explored passages.';
       }
-      if(nearCube(at)&&!step.prism){
+      if(nearCube(at)){
         if(step.protected)step.localHint='The whole party is protected. Walk to the southern face of the Cube.';
         else if(step.localHint&&step.fit)step.localHint='Stop before the noise. '+step.localHint;
         else if(step.noise)step.localHint='Step back from the noise. '+step.text;
@@ -844,10 +846,16 @@ function cubeLead(has,heard,packOf,nearby){
   return {...step('Search for the last generator in a dungeon on the Fellowship island east of Serpent’s Hold.',false,fellowshipIsland),search:true};
 }
 
+// A previous answer from Danag can outlast the party's possession of the Cube.
+function askWithCube(carryingCube,text,done=false){
+  if(!done&&!carryingCube)return step('Recover the cube-shaped prism before questioning the Fellowship.',false);
+  return step(text,done,denBranch[2],denBranch);
+}
+
 // No read flags in 031d for Hook's papers. Possession is enough to
 // suggest reading them, never to attribute the contents to the player.
 function blackGateLead(has,heard,packOf,clues){
-  const {key,orders,readOrders,complex,danag}=clues;
+  const {key,orders,readOrders,complex,danag,carryingCube}=clues;
   const threshold=has(9),advice=has(0x12);
   const island=readOrders||danag||complex||heard(16,'being built on the Isle of the Avatar');
   if(!threshold&&!island&&!orders)return [];
@@ -855,11 +863,11 @@ function blackGateLead(has,heard,packOf,clues){
   if(!island&&!threshold)return [step('Read the Crown Jewel sailing orders in your inventory (I).',false)];
   if(readOrders)steps.push(step('The Crown Jewel’s orders name the Isle of the Avatar.',true));
   if(complex)steps.push(step('Danag named the Shrine of the Codex and a locked barrier.',true));
-  if(danag&&!key&&!threshold&&!complex)return [...steps,step(
-    'With the Cube, ask the local Fellowship about the secret complex on the Isle of the Avatar.',false,denBranch[2],denBranch)];
+  if(danag&&!key&&!threshold&&!complex)return [...steps,askWithCube(carryingCube,
+    'With the Cube, ask the local Fellowship about the secret complex on the Isle of the Avatar.')];
   if(!key&&!threshold&&complex){
-    if(!heard(251,'Hook probably keeps his key'))return [...steps,step(
-      'With the Cube, ask the local Fellowship about the complex and its key.',false,denBranch[2],denBranch)];
+    if(!heard(251,'Hook probably keeps his key'))return [...steps,askWithCube(carryingCube,
+      'With the Cube, ask the local Fellowship about the complex and its key.')];
     return [...steps,{...step('Find the key in Hook’s quarters behind the House of Games.',false,
       {name:'Gaming room door',x:1512,y:1965}),quarters:true,picks:partyHas(packOf,627)}];
   }
@@ -1230,6 +1238,7 @@ export function quests(flags,hasKey=false,talks=[],packOf,nearby=[]) {
     generators.push(step(summon?'Use the enchanted hourglass in the Avatar’s inventory (I) to speak with the freed Time Lord.':
       'Speak with the freed Time Lord.',advised));
   }
+  const carryingCube=has(5)&&partyHas(packOf,981,1);
   if(has(0x08)||has(0x12)){
     const lead=cubeLead(has,heard,packOf,nearby);
     if(lead.search||lead.protected)lead.knownRetreat=has(2)||heard(202,'The cave is off-limits to attendees');
@@ -1238,7 +1247,7 @@ export function quests(flags,hasKey=false,talks=[],packOf,nearby=[]) {
       // 0807 leaves the prize two tiles north of the return point.
       // 061d summons the Time Lord whether or not the player took it.
       const loose=nearby.find(o=>o.shape===981&&o.frame===1&&!o.actor);
-      if(partyHas(packOf,981,1)||mountedPrism(nearby,1))generators.push(step('Recovered the cube-shaped prism.',true));
+      if(carryingCube||mountedPrism(nearby,1))generators.push(step('Recovered the cube-shaped prism.',true));
       else if(loose||packOf.members?.length){
         const lead={...step('Recover the cube-shaped prism where the last generator stood.',false,
           loose?{name:'Cube-shaped prism',x:loose.x,y:loose.y}:fellowshipIsland),cube:true,prism:true};
@@ -1263,11 +1272,12 @@ export function quests(flags,hasKey=false,talks=[],packOf,nearby=[]) {
     const readOrders=!!packOf?.read?.(797,-1,9),readList=!!packOf?.read?.(797,-1,7);
     const orders=readOrders||partyHas(packOf,797,-1,9);
     const evidence=!!(key&&orders&&(readList||partyHas(packOf,797,-1,7)));
-    if(evidence||guard||gate||partyHas(packOf,981,1)){
+    if(evidence||guard||gate||carryingCube){
       const hunt=[];
-      if(!evidence||guard||gate)hunt.push(step(canAsk?'Take the Cube to Buccaneer’s Den. Ask the local Fellowship about Hook.':
-        'Take the Cube to Buccaneer’s Den. Ask the Fellowship about Abraham and his work.',
-        evidence||guard||(!canAsk&&gate),denBranch[2],denBranch));
+      if(!evidence||guard||gate)hunt.push(askWithCube(carryingCube,
+        canAsk?'Take the Cube to Buccaneer’s Den. Ask the local Fellowship about Hook.':
+          'Take the Cube to Buccaneer’s Den. Ask the Fellowship about Abraham and his work.',
+        evidence||guard||(!canAsk&&gate)));
       if(!evidence&&!canAsk&&gate&&!guard)hunt.push(has(0x43)&&has(0x10a)?
         step('Ask the barkeep in Minoc about the man with the hook.',false,'Minoc',post(92,'Minoc barkeep',1539,428,'The Checquered Cork')):
         step('Look for someone who knows the man with the hook.',false));
@@ -1287,7 +1297,7 @@ export function quests(flags,hasKey=false,talks=[],packOf,nearby=[]) {
         'Found Hook’s key and both scrolls. Read them in your inventory.',true));
       add('hook','The search for Hook','Buccaneer’s Den',hunt);
     }
-    add('black-gate','The Black Gate','Britannia',blackGateLead(has,heard,packOf,{key,orders,readOrders,complex,danag:gate}));
+    add('black-gate','The Black Gate','Britannia',blackGateLead(has,heard,packOf,{key,orders,readOrders,complex,danag:gate,carryingCube}));
   }
 
   ankhQuest(has,talks,add,step,packOf,partyHas,nearby);
