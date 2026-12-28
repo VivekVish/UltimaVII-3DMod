@@ -1016,6 +1016,46 @@ void cancel_pending() {
     pending = {};
 }
 
+// Recheck the actual barrier and speaker when the queued click runs.
+// Measure from the bars so the far end of a cell stays within earshot.
+bool can_call_through(Game_window* window, Actor* avatar, Game_object* bars, Actor* speaker) {
+    const auto gate = bars->get_tile();
+    const auto from = avatar->get_tile();
+    const auto to = speaker->get_tile();
+    const int shape = bars->get_shapenum(), frame = bars->get_framenum();
+    const int npc = speaker->get_npc_num();
+    // After a surrender Goth can retain a hostile alignment even while
+    // sitting at his desk. Only his own cell door permits this exchange.
+    if (npc == 117)
+        return shape == 376 && frame == 6 && gate == Tile_coord(416, 297, 0)
+            && !from.tz && from.tx > 416 && from.tx <= 421 && from.ty >= 293 && from.ty <= 298
+            && !to.tz && to.tx > 399 && to.tx < 416 && to.ty >= 289 && to.ty <= 302
+            && speaker->get_schedule_type() != Schedule::combat;
+    if (enemy(speaker, avatar)) return false;
+    if (from.tz == 5 && to.tz == 5 && npc == 69) {
+        if (to.tx < 881 || to.tx > 894 || to.ty < 1217 || to.ty > 1230
+            || (to.ty < 1226 && to.tx > 885)) return false;
+        if (shape == 732 && frame == 6 && gate == Tile_coord(886, 1221, 7))
+            return from.tx > 886 && from.tx <= 890 && from.ty >= 1217 && from.ty <= 1222;
+        return shape == 270 && frame == 6 && gate == Tile_coord(893, 1225, 5)
+            && from.tx >= 889 && from.tx <= 894 && from.ty >= 1222 && from.ty <= 1224;
+    }
+    if (gate.tz || to.tz) return false;
+    if (shape == 376 && frame == 6 && !from.tz && from.tx > gate.tx && from.tx <= gate.tx + 5
+        && from.ty >= gate.ty - 4 && from.ty <= gate.ty + 1) {
+        return gate.tx == 399 && to.tx >= 385 && to.tx < 399
+            && ((gate.ty == 293 && npc == 111 && to.ty >= 289 && to.ty <= 295)
+                || (gate.ty == 301 && npc == 112 && to.ty >= 297 && to.ty <= 302));
+    }
+    if (shape == 270 && frame == 6 && gate.ty == 1759 && !from.tz)
+        return ((gate.tx == 1547 && npc == 220) || (gate.tx == 1561 && npc == 240))
+            && from.ty >= 1760 && from.ty <= 1762 && to.ty < 1759 && avatar->distance(speaker) <= 14;
+    if (bars->distance(speaker) > 10) return false;
+    if (shape == 271 || shape == 272) return true;
+    return shape == 270 && frame == 6 && gate.tx == 1769 && gate.ty == 2935
+        && bars->get_quality() == 249 && npc == 202 && !matching_key(window, bars);
+}
+
 // Return true if the normal open action should follow the key script.
 bool unlock(Game_window* window, Actor* avatar, Game_object* target) {
     if (target->get_outermost() != avatar && !Fast_pathfinder_client::is_grabable(avatar, target)) {
@@ -2957,16 +2997,9 @@ void u7_fp_tick() {
         }
         return;
     }
-    // Anton sometimes paces just past ordinary speech range. Allow
-    // calling through his own grille from the corridor directly outside.
-    const auto pos = avatar->get_tile();
-    const bool at_bars = !classic && action.verb == 0 && target && target->as_actor()
-        && target->as_actor()->get_npc_num() == 240 && Game::get_game_type() == BLACK_GATE
-        && avatar->get_map_num() == 0 && pos.tz == 0 && pos.tx >= 1557 && pos.tx <= 1562
-        && pos.ty >= 1760 && pos.ty <= 1762 && target->get_tile().ty < 1759;
     if (!target || target->get_owner() || !target->get_chunk() || target->get_map() != avatar->get_map()
         || !visible(target.get(), avatar) || target->get_lift() >= window->get_render_skip_lift()
-        || avatar->distance(target.get()) > (at_bars ? 14 : 10)) {
+        || avatar->distance(target.get()) > 10) {
         if (action.verb == 1) {
             take_result = -static_cast<int>(action.id);
             transfer_result = -5;
@@ -3002,20 +3035,11 @@ void u7_fp_tick() {
     if (action.gate_speaker) {
         const auto speaker = resolve(action.gate_speaker);
         auto* actor = speaker ? speaker->as_actor() : nullptr;
-        const int shape = target->get_shapenum();
         if (classic || window->in_combat() || Game::get_game_type() != BLACK_GATE
-            || avatar->get_map_num() || target->get_lift()
+            || avatar->get_map_num()
             || !actor || !actor->get_chunk() || actor->get_map() != target->get_map()
-            || actor->get_lift() || !actor->can_act() || enemy(actor, avatar)
-            || !visible(actor, avatar) || target->distance(actor) > 10) return;
-        // Unlike Trinsic's portcullises, the Retreat grille is a keyed
-        // door. Only Ian can answer through this specific locked leaf.
-        if (shape != 271 && shape != 272) {
-            const auto gate = target->get_tile();
-            if (shape != 270 || gate.tx != 1769 || gate.ty != 2935
-                || target->get_framenum() != 6 || target->get_quality() != 249
-                || actor->get_npc_num() != 202 || matching_key(window, target.get())) return;
-        }
+            || !actor->can_act() || !visible(actor, avatar)
+            || !can_call_through(window, avatar, target.get(), actor)) return;
         target = speaker;
     }
     if (!classic && window->in_combat() && combat_object(target.get())) {

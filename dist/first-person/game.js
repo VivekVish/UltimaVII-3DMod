@@ -1576,11 +1576,10 @@ function interact(pickup=false,held=false) {
     return;
   }
   const cell=atCell(state,lastScene?.objects,hover,view);
-  if(cell){
+  if(cell&&(!pickup||cell.gate.door)){
     release();
-    const actor=pickup?cell.gate:cell.prisoner;
-    dialogue.targetId=pickup?null:actor.id;
-    tryingLock=!!(engine._u7_fp_use(actor.id)&&pickup);
+    dialogue.targetId=pickup?null:cell.speaker.id;
+    tryingLock=!!(engine._u7_fp_use(cell.gate.id,dialogue.targetId??0)&&pickup);
     refresh=1;
     return;
   }
@@ -2483,7 +2482,7 @@ function hud() {
     }
   }else boardingHint='';
   const spirit=hover?.name==='ghost'&&isContact(hover,who)&&dest?.name;
-  const label=[post?.speaker?.id,post?.speaker?.name,cell?.prisoner.id,hover?.id,hover?.name,spirit,winch,(hover?.door||isCurtain(hover)||courageLever(hover))&&hover.frame,hover?.quality,hover?.schedule,hover?.asleep,hover?.z,hover?.theft,hover?.locked,hover?.magicLock,keyReady,hover?.pickable,hover?.party,hover?.hostile,state.combat,targeting,readingSign,view.focused,view.screened,hover?.obstructed,tooFar,
+  const label=[post?.speaker?.id,post?.speaker?.name,cell?.speaker.id,cell?.speaker.name,cell?.gate.id,cell?.gate.matchingKey,hover?.id,hover?.name,spirit,winch,(hover?.door||isCurtain(hover)||courageLever(hover))&&hover.frame,hover?.quality,hover?.schedule,hover?.asleep,hover?.z,hover?.theft,hover?.locked,hover?.magicLock,keyReady,hover?.pickable,hover?.party,hover?.hostile,state.combat,targeting,readingSign,view.focused,view.screened,hover?.obstructed,tooFar,
     inspection,deck,hop,animalInReach,socket?.filled,socket?.occupied?.id,socket?.hint,carried,gateway,hasWand,usingWand,lab?.count,lab?.wrong,rite?.label,rite?.hint,audience,listening?.id,hive,hover?.fleeing,hover?.downed,hover?.incapacitated,placing?.item.id,hover?.result,view.support?.id,view.blocker?.id,hover?.x,hover?.y,boardingHint,lockPrompt?.hint,
     spikes,pouring,awaken,rite?.result?.id,tower?.label,tower?.hint,state.ship?.id,state.ship?.blocked,state.ship?.landable,state.boarding,carpetDanger,view.deckView,autoWalk,!!vehicleRoute,vehicleRoute?.local,!!dest,state.wizardEye,aimedSpell,view.gateAhead,orb,gate?.bearing,gateRoute?.index,orb&&state.hp<=3,greeting?.follow].join();
   const prompt=label+ground+(play?.label||'')+landing+!!vehicleRoute?.docking;
@@ -2610,10 +2609,13 @@ function hud() {
     return;
   }
   if(cell){
-    const talk=document.createElement('kbd'),gate=document.createElement('kbd');
-    talk.textContent='E';gate.textContent='R';
-    box.append(talk,' Talk through bars · '+(journal.prisonRoute?'Weston':relicName(cell.prisoner)),document.createElement('br'),
-      gate,cell.gate.matchingKey?' Unlock door':' Try locked door');
+    const talk=document.createElement('kbd');talk.textContent='E';
+    const name=cell.speaker.npc===69&&journal.prisonRoute?'Weston':relicName(cell.speaker);
+    box.append(talk,' Talk through bars · '+name);
+    if(cell.gate.door){
+      const gate=document.createElement('kbd');gate.textContent='R';
+      box.append(document.createElement('br'),gate,cell.gate.matchingKey?' Unlock door':' Try locked door');
+    }
     return;
   }
   if(listening&&carriedWhistle()){

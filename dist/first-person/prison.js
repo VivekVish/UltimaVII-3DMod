@@ -47,9 +47,39 @@ function denCell(s,objects,aim,view){
   if(!gate)return;
   const npc=gate.x===1547?220:240;
   if(aim&&!aim.party&&aim.id!==gate.id&&aim.npc!==npc)return;
-  const prisoner=objects.find(o=>o.npc===npc&&o.actor&&o.z===0&&o.hp>0&&!o.hostile&&!o.asleep&&
+  const speaker=objects.find(o=>o.npc===npc&&o.actor&&o.z===0&&o.hp>0&&!o.hostile&&!o.asleep&&
     o.y<1759&&s.y-o.y<=(npc===240&&s.x>=1557?14:10)&&Math.abs(o.x-s.x)<=10&&Math.abs(o.x-gate.x+2)<=6);
-  if(prisoner)return {gate,prisoner};
+  if(speaker)return {gate,speaker};
+}
+
+// Yew's prisoners face the ward. The Avatar calls back into the ward
+// from the opposite cell, even when Goth is patrolling its far end.
+function inWard(o){
+  if(!o.actor||o.z!==0)return false;
+  if(o.npc===117)return o.x>=400&&o.x<=415&&o.y>=289&&o.y<=302;
+  return o.x>=385&&o.x<=398&&(o.npc===111&&o.y>=289&&o.y<=295||
+    o.npc===112&&o.y>=297&&o.y<=302);
+}
+
+function westBars(s,objects,view){
+  const yew=s.z===0&&s.x>=400&&s.x<=421&&s.y>=289&&s.y<=302;
+  const castle=s.z===5&&s.x>=887&&s.x<=890&&s.y>=1217&&s.y<=1222;
+  if(!yew&&!castle)return;
+  const west=-Math.sin(view.yaw);
+  if(west<.56)return;
+  const crossing=x=>s.y-Math.cos(view.yaw)*(s.x-x)/west;
+  if(castle){
+    if(crossing(886)<1217.5||crossing(886)>1221.5)return;
+    // Only the window facing the wall walk opens onto Weston's cell.
+    const gate=objects?.find(o=>o.shape===732&&o.frame===6&&o.z===7&&o.x===886&&o.y===1221);
+    if(gate)return {gate,npc:69};
+  }else{
+    const gate=objects?.find(o=>o.door&&o.locked&&o.shape===376&&o.frame===6&&o.z===0&&
+      (o.x===399&&(o.y===293||o.y===301)||o.x===416&&o.y===297)&&
+      s.x>o.x&&s.x<=o.x+5&&s.y>=o.y-4&&s.y<=o.y+1&&
+      crossing(o.x)>=o.y-3.5&&crossing(o.x)<=o.y+.5);
+    if(gate)return {gate,npc:gate.x===416?117:gate.y===293?111:112};
+  }
 }
 
 // Weston wanders around the corner to the pallet in his L-shaped cell.
@@ -63,13 +93,15 @@ function inWestonCell(o){
 // the local actor only for framing and animation.
 export function prisonSpeaker(face,s){
   if(s.map)return;
+  if(s.z===0&&s.x>=400&&s.x<=421&&s.y>=289&&s.y<=302&&[111,112,117].includes(face))
+    return s.objects.find(o=>o.npc===face&&inWard(o)&&o.hp>0&&!o.asleep);
   // Anton and Sullivan call across the partition in Buccaneer's Den.
   // Grod can join in from the corridor behind the visitor.
   if(s.z===0&&[154,220,240].includes(face)&&s.x>=1536&&s.x<1568&&s.y>=1740&&s.y<1776)
     return s.objects.find(o=>o.actor&&o.npc===face&&o.z===0&&o.hp>0&&!o.asleep);
   if((face!==69&&face!==258)||s.z!==5)return;
   const weston=s.objects.find(inWestonCell);
-  if(!weston||Math.max(Math.abs(weston.x-s.x),Math.abs(weston.y-s.y))>10)return;
+  if(!weston||s.x<881||s.x>894||s.y<1217||s.y>1230)return;
   if(face===69)return weston;
   let guard,best=Infinity;
   for(const o of s.objects){
@@ -83,17 +115,22 @@ export function prisonSpeaker(face,s){
 // A call through the barred door is an ordinary conversation. Leave the
 // hovered object alone for every other action, including combat and spells.
 export function atCell(s,objects,aim,view){
-  if(s.map||s.combat||s.ship||s.locked||s.wizardEye||s.vision)return;
-  if(s.z===0)return denCell(s,objects,aim,view);
-  if(s.z!==5||
-    s.x<889||s.x>894||s.y<1222||s.y>1224)return;
-  const gate=objects?.find(o=>o.door&&o.locked&&o.shape===270&&o.frame===6&&
-    o.x===893&&o.y===1225&&o.z===5);
-  if(!gate||aim&&!aim.party&&aim.id!==gate.id&&aim.npc!==69)return;
-  const south=-Math.cos(view.yaw);
-  if(south<.56||Math.abs(view.pitch)>.8)return;
-  const crossing=s.x+Math.sin(view.yaw)*(1225-s.y)/south;
-  if(crossing<889.5||crossing>893.5)return;
-  const prisoner=s.objects.find(o=>inWestonCell(o)&&!o.hostile&&!o.asleep&&o.hp>0&&Math.abs(o.x-s.x)<=10);
-  if(prisoner)return {gate,prisoner};
+  if(s.map||s.combat||s.ship||s.locked||s.wizardEye||s.vision||s.targeting||Math.abs(view.pitch)>.8)return;
+  if(s.z===0&&s.y>=1760)return denCell(s,objects,aim,view);
+  let {gate,npc}=westBars(s,objects,view)??{};
+  if(!gate&&s.z===5&&s.x>=889&&s.x<=894&&s.y>=1222&&s.y<=1224){
+    const south=-Math.cos(view.yaw);
+    if(south<.56)return;
+    const crossing=s.x+Math.sin(view.yaw)*(1225-s.y)/south;
+    if(crossing<889.5||crossing>893.5)return;
+    gate=objects?.find(o=>o.door&&o.locked&&o.shape===270&&o.frame===6&&
+      o.x===893&&o.y===1225&&o.z===5);
+    npc=69;
+  }
+  if(!gate||aim&&!aim.party&&aim.id!==gate.id&&aim.npc!==npc)return;
+  // Goth can still be marked hostile after the arrest while back at his
+  // desk. He answers through this door unless actually fighting.
+  const speaker=s.objects.find(o=>o.npc===npc&&(npc===69?inWestonCell(o):inWard(o))&&
+    (npc===117?o.schedule!==0:!o.hostile)&&!o.asleep&&o.hp>0);
+  if(speaker)return {gate,speaker};
 }
