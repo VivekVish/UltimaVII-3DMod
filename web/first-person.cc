@@ -168,6 +168,11 @@ constexpr int place_verb = 9; // Only u7_fp_place may queue this action.
 constexpr int magic_verb = 10;
 constexpr int feed_verb = 11;
 constexpr int pick_verb = 12;
+constexpr int wager_verb = 14;
+struct WagerSource {
+    unsigned id, carrier;
+    int quantity;
+};
 int hours_left = 0, wait_reason = 0;
 bool waiting_hungry = false;
 unsigned next_hour = 0;
@@ -183,6 +188,7 @@ struct Action {
     unsigned pedestal = 0;
     unsigned tool_target = 0;
     int place_amount = 0, source_shape = -1, source_quantity = 0;
+    std::vector<WagerSource> wager;
     int bookmark = -1;
     bool shortcut = false;
     unsigned loot_id = 0;
@@ -1566,6 +1572,73 @@ std::vector<std::pair<unsigned, Actor*>> u7_fp_party(Game_window* window) {
     return result;
 }
 
+// Count spendable coins, including nested bags, in Avatar-first order. The
+// preview counts the entire balance even when a bet can only use 100 coins.
+// At confirmation remember exactly which piles will fund the one table pile.
+static int wager_funds(Game_window* window, const Tile_coord& dest, int amount,
+                       std::vector<WagerSource>& sources) {
+    int total = 0;
+    bool has_gold = false;
+    Game_object_shared unused;
+    for (auto [carrier, actor] : u7_fp_party(window)) {
+        Game_object_vector coins;
+        actor->get_objects(coins, 644, c_any_qual, c_any_framenum);
+        for (auto* coin : coins) {
+            if (coin->inside_locked() || !coin->get_flag(Obj_flags::okay_to_take)
+                || coin->get_info().has_usecode_events()) continue;
+            has_gold = true;
+            if (u7_fp_place_transfer(coin, dest, false, false, unused, 0) != 1) continue;
+            const int quantity = coin->get_quantity();
+            if (total < amount) sources.push_back({identify(coin), carrier, quantity});
+            total += quantity;
+        }
+    }
+    return has_gold && !total ? -5 : total;
+}
+
+static int place_wager(Game_window* window, const Action& action) {
+    auto* avatar = window->get_main_actor();
+    if (classic || avatar->get_map_num() != action.map || window->in_combat()) return -5;
+    const auto& dest = action.destination;
+    std::vector<WagerSource> live;
+    if (wager_funds(window, dest, action.place_amount, live) < action.place_amount
+        || live.size() != action.wager.size()) return -5;
+    Game_object_shared_vector coins;
+    for (size_t i = 0; i < live.size(); ++i) {
+        const auto& old = action.wager[i];
+        if (live[i].id != old.id || live[i].carrier != old.carrier
+            || live[i].quantity != old.quantity) return -1;
+        auto coin = resolve(old.id);
+        if (!coin) return -1;
+        coins.push_back(coin);
+    }
+    // Keep the original object and placement behavior for a single purse.
+    if (coins.size() == 1) {
+        Game_object_shared unused;
+        return u7_fp_place_transfer(coins.front().get(), dest, false, true, unused,
+                                    live.front().quantity == 1 ? 0 : action.place_amount);
+    }
+
+    // Multiple drops would collide with each other. Place a single pile
+    // before consuming anything. Ordinary gold has no unreadied scripts,
+    // so the debits below complete together before the first egg fires.
+    auto pile = window->get_map()->create_ireg_object(644, 0);
+    if (pile->modify_quantity(action.place_amount - 1) != 0) return -1;
+    pile->set_flag(Obj_flags::okay_to_take);
+    if (coins.front()->get_flag(Obj_flags::is_temporary)) pile->set_flag(Obj_flags::is_temporary);
+    pile->move(dest);
+    if (!pile->get_chunk()) return -5;
+    int left = action.place_amount;
+    for (const auto& coin : coins) {
+        const int debit = std::min(left, coin->get_quantity());
+        coin->modify_quantity(-debit);
+        left -= debit;
+    }
+    pile->get_chunk()->activate_eggs(pile.get(), dest.tx, dest.ty, dest.tz, dest.tx, dest.ty);
+    window->set_all_dirty();
+    return 1;
+}
+
 // Use the inventory roster, in Avatar-first order. A cast consumes a
 // single unit in place, so no equipment or stack ever has to move.
 int u7_fp_reagent(Actor* caster, int frame, bool consume) {
@@ -2477,6 +2550,27 @@ EMSCRIPTEN_KEEPALIVE int u7_fp_wait_hours(int hours) {
     return 0;
 }
 
+// A zero amount only quotes the balance for the aimed table. Confirming
+// queues one action for the game thread, just like inventory placement.
+EMSCRIPTEN_KEEPALIVE int u7_fp_wager(int x, int y, int amount, int expected) {
+    if (amount < 0 || amount > 100 || x < 0 || x >= c_num_tiles || y < 0 || y >= c_num_tiles) return -1;
+    auto* window = Game_window::get_instance();
+    auto* avatar = window ? window->get_main_actor() : nullptr;
+    if (!avatar || !avatar->get_chunk() || avatar->get_map_num() != 0 || window->in_combat()
+        || pending.id || classic || locked(window)) return -5;
+    const Tile_coord dest(x, y, 2);
+    std::vector<WagerSource> sources;
+    const int total = wager_funds(window, dest, amount, sources);
+    if (!amount) return total;
+    if (total != expected || total < amount || sources.empty()) return -1;
+    if (!queue_action(sources.front().id, wager_verb, false)) return -5;
+    pending.wager = std::move(sources);
+    pending.place_amount = amount;
+    pending.destination = dest;
+    pending.map = avatar->get_map_num();
+    return 1;
+}
+
 EMSCRIPTEN_KEEPALIVE int u7_fp_place(unsigned id, int x, int y, int z, int world, int commit, int amount) {
     // Validate before narrowing to Tile_coord's shorts. The renderer can
     // report the adjacent copy of a tile when looking over a world seam.
@@ -2878,6 +2972,10 @@ void u7_fp_tick() {
         if (target->get_shapenum() == 840) descending = ship->weak_from_this();
         window->get_usecode()->init_conversation();
         target->activate();
+        return;
+    }
+    if (action.verb == wager_verb) {
+        transfer_result = place_wager(window, action);
         return;
     }
     if (action.verb == place_verb) {

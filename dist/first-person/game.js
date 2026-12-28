@@ -38,7 +38,7 @@ import {findQuestItem,forestFocus} from './forest-items.js';
 import {canEat,canTreat,helmetReport} from './party-state.js';
 import {reachedNoise,inRetreatCave,inAmbrosia,insideCube} from './cube.js';
 import {watchSpans,bridgeMessage} from './cube-spans.js';
-import {putStake,stakeSource,wagerPrompt,gamePrompt,settlement,gamingDoor} from './den-games.js';
+import {putStake,wagerBalance,wagerPrompt,gamePrompt,settlement,gamingDoor} from './den-games.js';
 import {caveTerrain} from './atlas-caves.js';
 import {incantations,spells,spellNeedsTarget,castBookmark,castShortcut,spellStatus,unlockMagic,unlockPrompt} from './spells.js';
 import {createShortcuts,shortcutIndex} from './shortcuts.js';
@@ -132,8 +132,7 @@ let lastCheckpointSample,openAfterCheckpoint=false,arriving=false,hasRecovery=fa
 const packOf=(id=0)=>JSON.parse(engine.ccall('u7_fp_pack','string',['number'],[id]));
 const meals=createAutoEat({snapshot:packOf,count:()=>engine._u7_fp_party_count(377,-1,-1),
   feed:(item,id)=>engine._u7_fp_feed(item,id)});
-const stakes=()=>JSON.parse(engine.ccall('u7_fp_stakes','string',[],[]));
-const wager=wagerPrompt(stakes,(...args)=>engine._u7_fp_place(...args));
+const wager=wagerPrompt((...args)=>engine._u7_fp_wager(...args));
 const gameResult=settlement();
 let tablePrompt;
 const shortcuts=createShortcuts(engine,$('hud'),packOf);
@@ -1529,7 +1528,7 @@ function useOnTarget(action){
   if(action.shape===747)cagePending={well:action.frame===1,until:elapsed+4};
   refresh=1;
 }
-// Freeze the aimed square and its quoted purses until the player decides.
+// Freeze the aimed square and the available balance until the player decides.
 // The game thread rechecks the actual transfer when it resumes.
 let betting;
 const betAmount=numberPrompt(code=>{
@@ -1537,7 +1536,7 @@ const betAmount=numberPrompt(code=>{
   betting=null;
   returnToWorld();
   if(code!==13)return;
-  const result=putStake(offer,amount,stakes(),engine._u7_fp_place);
+  const result=putStake(offer,amount,engine._u7_fp_wager);
   if(result.item)placementPending=result.item;
   else notice(result.error);
 },{id:'wager',unit:'gold',confirm:'Place bet'});
@@ -1546,11 +1545,7 @@ function chooseBet(offer){
   engine._u7_web_pause(1);paused=true;
   betting=offer;
   try{
-    betAmount.show(offer.title,1,offer.max,1,1,amount=>{
-      const source=stakeSource(offer,amount);
-      return source?source.payer+' · '+(source.quantity-amount)+' gold left in this stack':
-        'Enter a whole number from 1 to '+offer.max+'.';
-    });
+    betAmount.show(offer.title,1,offer.max,1,1,amount=>wagerBalance(offer,amount));
   }catch(error){
     betting=null;resume();console.error(error);notice('Could not open the betting table.');
   }
