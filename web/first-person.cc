@@ -186,7 +186,7 @@ struct Action {
     int bookmark = -1;
     bool shortcut = false;
     unsigned loot_id = 0;
-    unsigned gate_guard = 0;
+    unsigned gate_speaker = 0;
 };
 Action pending;
 int take_result = 0, transfer_result = 0, take_excess = 0;
@@ -2171,9 +2171,9 @@ EMSCRIPTEN_KEEPALIVE void u7_fp_guard(int held, int facing) {
     }
 }
 
-EMSCRIPTEN_KEEPALIVE int u7_fp_use(unsigned id, unsigned gate_guard = 0) {
+EMSCRIPTEN_KEEPALIVE int u7_fp_use(unsigned id, unsigned gate_speaker = 0) {
     if (!queue_action(id, 0, true)) return 0;
-    pending.gate_guard = gate_guard;
+    pending.gate_speaker = gate_speaker;
     return 1;
 }
 
@@ -2995,18 +2995,25 @@ void u7_fp_tick() {
         take_result = static_cast<int>(action.id) * (transfer_result > 0 ? 1 : -1);
         return;
     }
-    // At Trinsic the player reaches the bars, but the guard can be another
-    // nine tiles inside. Recheck both ends before delivering the normal
-    // double-click to the speaker. Never extend ordinary speech range.
-    if (action.gate_guard) {
-        const auto speaker = resolve(action.gate_guard);
-        auto* guard = speaker ? speaker->as_actor() : nullptr;
+    // The player can reach the bars while the speaker is still several
+    // tiles inside. Recheck both ends before delivering the double-click.
+    if (action.gate_speaker) {
+        const auto speaker = resolve(action.gate_speaker);
+        auto* actor = speaker ? speaker->as_actor() : nullptr;
         const int shape = target->get_shapenum();
         if (classic || window->in_combat() || Game::get_game_type() != BLACK_GATE
-            || avatar->get_map_num() || target->get_lift() || (shape != 271 && shape != 272)
-            || !guard || !guard->get_chunk() || guard->get_map() != target->get_map()
-            || guard->get_lift() || !guard->can_act() || enemy(guard, avatar)
-            || !visible(guard, avatar) || target->distance(guard) > 10) return;
+            || avatar->get_map_num() || target->get_lift()
+            || !actor || !actor->get_chunk() || actor->get_map() != target->get_map()
+            || actor->get_lift() || !actor->can_act() || enemy(actor, avatar)
+            || !visible(actor, avatar) || target->distance(actor) > 10) return;
+        // Unlike Trinsic's portcullises, the Retreat grille is a keyed
+        // door. Only Ian can answer through this specific locked leaf.
+        if (shape != 271 && shape != 272) {
+            const auto gate = target->get_tile();
+            if (shape != 270 || gate.tx != 1769 || gate.ty != 2935
+                || target->get_framenum() != 6 || target->get_quality() != 249
+                || actor->get_npc_num() != 202 || matching_key(window, target.get())) return;
+        }
         target = speaker;
     }
     if (!classic && window->in_combat() && combat_object(target.get())) {

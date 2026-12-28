@@ -47,6 +47,8 @@ On the surface, anyone in the party can carry a **sextant** to reveal your posit
 
 On foot, press **P** once to follow consecutive directions for a tracked quest. The party opens hinged doors along the way if they’re unlocked or anyone carries the matching key. Other locks stop the walk. You decide when to use lockpicks, cast spells or operate switches.
 
+Aim at the bars and press **E** to speak to a guard at a closed Trinsic gate or to Ian at the locked Meditation Retreat gate while he’s at his post. Once the party has the Retreat key, **E** unlocks and opens the gate.
+
 Travel stops on arrival, danger or a blocked route. When following a pin with **P**, the ship tries to sail around new obstacles, moving sideways or astern in tight spots. It waits briefly for traffic to clear if it can’t find a detour. For a pin on land it heads for nearby open water. When **L Disembark** appears, press **L** to line up with a nearby pier or a clear stretch of shore, lower the gangplank and walk ashore. Use **E** to furl the sails manually or to land the carpet.
 
 The world atlas, local map and cloth map show a ship or cart while someone in the party carries its deed or title. The flying carpet appears at its last landing after your first flight. Click a vehicle icon in the atlas to mark it, or preview it on the cloth map and choose **Set waypoint**.

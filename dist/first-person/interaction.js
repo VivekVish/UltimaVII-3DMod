@@ -155,19 +155,22 @@ export function wispToCall(s,hover,contact){
     Math.hypot(o.x-s.x,o.y-s.y)<=24);
 }
 
-// Only the three closed Trinsic portcullises have a guard on the other
-// side. At the docks Johnson and Gilberto take turns on the same watch.
-export function trinsicGate(s,gate){
+// Trinsic's guards operate the portcullises. At the Retreat, Ian gives
+// eligible visitors a key, so the door takes priority once we have it.
+export function gateConversation(s,gate){
   if(!gate||gate.z!==0||s.map!==0||s.combat||s.ship||s.targeting||s.wizardEye)return;
   let watch;
   if(gate.shape===272&&gate.x===1017&&gate.y===2097)watch=[257];
   else if(gate.shape===272&&gate.x===1017&&gate.y===2334)watch=[258];
   else if(gate.shape===271&&gate.x===1102&&gate.y===2217)watch=[13,14];
+  else if(gate.shape===270&&gate.x===1769&&gate.y===2935&&gate.frame===6&&
+    gate.door&&gate.locked&&!gate.matchingKey)watch=[202];
   else return;
-  const guard=s.objects.find(o=>o.actor&&watch.includes(o.npc)&&
+  const speaker=s.objects.find(o=>o.actor&&watch.includes(o.npc)&&
     o.z===0&&o.hp>0&&!o.hostile&&!o.asleep&&
     Math.max(Math.abs(o.x-gate.x),Math.abs(o.y-gate.y))<=10);
-  return {guard};
+  if(gate.door&&!speaker)return;
+  return {speaker};
 }
 
 // 33c/34d only respond to touch at quality zero. The numbered panels
@@ -301,6 +304,6 @@ export function interactionVerb(o,combat,guarded=false,objects) {
   if(!combat&&o.shape===178&&!o.actor)return 'Unfold';
   if(o.shape===431&&!o.actor&&!combat)return 'Pump';
   if(isCurtain(o))return o.frame&1?'Open':'Close';
-  return o.actor?'Talk to':o.body?'Search':o.container?'Open':
-    o.door?(doorOpen(o,objects)?'Close':'Open'):guarded?'Talk to':o.shape===761?'Open':[642,715,797].includes(o.shape)?'Read':'Use';
+  return o.actor||guarded?'Talk to':o.body?'Search':o.container?'Open':
+    o.door?(doorOpen(o,objects)?'Close':'Open'):o.shape===761?'Open':[642,715,797].includes(o.shape)?'Read':'Use';
 }
