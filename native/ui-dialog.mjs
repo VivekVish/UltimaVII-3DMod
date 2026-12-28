@@ -1,5 +1,6 @@
 // Paint the live control tree into one native overlay. The buttons retain
 // their original handlers, access checks and game-specific keyboard logic.
+import {paintInventory} from './ui-inventory.mjs';
 const gold='#efca87',ivory='#fff0ce',muted='#c7c6b7';
 const clean=s=>s.replace(/\s+/g,' ').trim();
 const caption=el=>{
@@ -41,6 +42,7 @@ function paintChart({g,hit,text,diamond,box,scale},map,x,y,size){
 
 export function paintDialog(ui){
   const {g,W,H,dialog:d,scale,scrollY,box,button,text,lines,hit}=ui;
+  if(d.matches('#adventure,.fit-full,.inspect-item,.inventory'))return paintInventory(ui);
   const w=Math.min(1130,W-68),x=(W-w)/2,top=28,bottom=H-top;
   const left=x+25,width=w-50,start=top+68,end=bottom-42;
   const heading=d.querySelector('h2')?.textContent.trim()||d.getAttribute('aria-label')||'Britannia';
@@ -101,11 +103,6 @@ export function paintDialog(ui){
         return;
       }
       if(el.matches('.company-head'))return row('Travellers','heading');
-      if(el.matches('.inv-hint'))return row('Ctrl-click to select items. Shift-click for a range.');
-      if(el.matches('dl.inv-stats')){
-        for(const dt of el.querySelectorAll('dt'))row(dt.textContent+'   '+(dt.nextElementSibling?.textContent??''));
-        return;
-      }
       if(el.matches('input,select,textarea'))return control(el);
       if(el.matches('label')&&el.querySelector('input,select,textarea'))return control(el.querySelector('input,select,textarea'));
       if(el.matches('button,[role=button]')){
@@ -154,8 +151,6 @@ export function paintDialog(ui){
   else if(d.id==='journal')split('nav,.journal-index','.journal-page,footer',.4);
   else if(d.classList.contains('grimoire'))split('.circle-pages,.spell-index,.spell-help','.caster-level,.caster-mana,.spell-detail,.spell-actions');
   else if(d.id==='saves'&&d.querySelector('.save-check').hidden)split('.save-index','.save-detail,footer',.42);
-  else if(d.classList.contains('loot-window'))split('.loot-source,.loot-status','.loot-player');
-  else if(d.classList.contains('inventory'))split('.inv-party,.inv-pack,.inv-equipment','.inv-profile h3,.inv-mass,.inv-details,.inv-footer,.inv-stats',.55);
   else column([...d.children],left+width*.16,width*.68);
   g.restore();
   const max=deepest-end;

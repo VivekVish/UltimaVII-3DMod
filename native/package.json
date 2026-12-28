@@ -6,7 +6,9 @@
     "node": ">=24"
   },
   "dependencies": {
+    "@luma.gl/constants": "9.4.2",
     "@napi-rs/canvas": "1.2.1",
+    "glslang-wasm": "1.2.2",
     "happy-dom": "21.0.4",
     "node-web-audio-api": "2.3.0"
   }

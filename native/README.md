@@ -2,7 +2,9 @@
 
 Run **Play Ultima VII DirectX 12.cmd** from the extracted game folder on 64-bit Windows 10 or 11 with a Direct3D 12 graphics driver. Press **Enter** to start, **F11** or **Alt + Enter** to toggle fullscreen, **H** for controls, **V** for third person, **F5** to quicksave and **F9** to manage saves.
 
-The first launch needs an internet connection, a writable project folder and space for the local compiler and runtime. It uses x64 Node.js 24 or newer when available. Otherwise it downloads Node.js into `.tools`. The build script downloads LLVM-MinGW, obtains the matching Node headers and import library if needed, and installs the dependencies from the lockfile into `native/node_modules`. It compiles the native module into `build/dx12`. Further launches use the local build. No administrator privileges, WebView2 runtime or local server are required.
+The first launch needs an internet connection, a writable project folder and space for the local compiler and runtime. It uses x64 Node.js 24 or newer when available. Otherwise it downloads Node.js into `.tools`. The build script downloads LLVM-MinGW and SPIRV-Cross, verifies their checksums, obtains matching Node headers and installs the locked dependencies. Further launches use the local build in `build/dx12`. No administrator privileges, WebView2 runtime or local server are required.
+
+The first time you enter a scene or open a preview, the game compiles its materials for DirectX. This may pause the first frame. Compiled shaders stay in `build/dx12/shaders` for later runs. Changes to a material or the compiler automatically update the cache.
 
 Keep the mod extracted beside its `dist` folder. The DirectX player checks the saved installation location, GOG registry entries and conventional game folders. To use another folder, run `.\native\run.ps1 -GameDir 'D:\Games\Ultima 7'`. Each run verifies the 193 original files against the size and checksum manifest and checks the complete package in memory. Missing or altered data stops launch. The original files stay in the game installation. For the engine tests, a nonstandard location can be supplied with `$env:U7_TEST_GAME_DIR`.
 
@@ -16,15 +18,23 @@ To install a separate fullscreen desktop shortcut after setup, run this command 
 .\native\run.ps1 -InstallShortcut
 ```
 
+## Models and movies
+
+Press **I** to open the inventory. Select an item and press **F** or right-click to inspect it. Drag or use the arrow keys to rotate it. Use the wheel or **+** and **−** to zoom. Select wearable gear and press **T** to preview it without changing equipment. Open the full figure for a closer look, switch to portrait view or press **Home** to reset the pose.
+
+The title screen offers the introduction and, after a victory, the ending replay. Playback includes pause, seek and captions. Press **Esc** to return to the title. During the game the engine controls both endings and their speech cues.
+
 ## How it works
 
 Exult runs from the existing WebAssembly build in Node's V8 runtime. The game scripts still use Three.js for geometry, animation and the camera. Worker threads build scenery. A local, non-rendering DOM holds the control state from the existing interface. The player paints its controls with Skia and mixes audio through a local audio device.
 
-The native module creates a Win32 window, chooses a high-performance hardware adapter, and issues indexed and instanced draws to a Direct3D 12 command queue. It compiles the HLSL shaders in `world.hlsl` on startup. The scene uses depth testing, a sunlight shadow map, point lights, fog, procedural skies, mipmapped textures and multisampling when supported. The last pass blends the interface over the world. Win32 raw input drives camera movement. There is no WebGL fallback in this player.
+The native module creates a Win32 window and selects a hardware adapter. Three.js prepares the original scene, lights, materials and draw calls. A local command adapter supplies the graphics interface used by Three.js and the introduction. glslang and SPIRV-Cross translate the game's shader programs to HLSL. Direct3D 12 performs all 3D rendering, including instancing, skinning, point sprites, shadow maps, multisampled HDR color and depth, water, mirrors, focus and glow. The adapter implements the operations used by the game. It does not load a WebGL driver.
+
+World and movie frames stay on the GPU. Inventory models render to transparent offscreen targets that feed the 2D interface. The final pass in `world.hlsl` blends that interface over the image in linear color. Win32 raw input drives camera movement.
 
 ## Preview limits
 
-The new materials and lighting differ from the original renderer. Some specialized effects, reflective surfaces and post-processing are simplified or missing. The native UI uses the original inventory icons. The rotating model previews, wardrobe preview, title-screen film replays and in-game update checker are unavailable. Endings rely on Exult's built-in playback. The world renders at the window size. The complete campaign, all menus and every graphics driver have not been tested.
+The native player has no in-game update checker. Image details can vary with the GPU, driver and supported sample count. The tests cover selected scenes and engine transitions. They do not run the entire campaign.
 
 ## Rebuild and verify
 
@@ -32,8 +42,12 @@ Use these commands from the project root with x64 Node.js 24 or newer and a prep
 
 ```powershell
 .\native\build.ps1
-node --test native/device-test.mjs native/engine-test.mjs native/scene-test.mjs
+node --test --test-concurrency=1 (Get-ChildItem native/*-test.mjs).FullName
 .\native\run.ps1 -Test
+node native/main.mjs --test-effects
+node native/main.mjs --test-movies
 ```
 
-The device test draws into a hidden hardware swap chain and reads back the result after resizing and replacing textures. The engine tests check movement, dialogue, a silent stereo mixer, an isolated quicksave, a fresh process resuming the save and the writer lock. The integrated test uses a hidden window, a silent audio sink and a fresh profile in `build/dx12/test-*`. It captures the title, opening questions, movement, both camera modes, maps, inventory, journal, party and save gallery. Captures and test profiles stay local.
+The integrated tests use a hidden window, silent audio and fresh profiles under `build/dx12/test-*`. They leave screenshots there for inspection. The gameplay test checks character creation, dialogue, walking, both camera modes, inventory controls and saves. The effects test compares fixed-camera frames for moving water, weather, lightning, night, particles, reflections and glow. The movie test checks playback controls, captions, key frames of both endings and the return to the title.
+
+Device and engine tests cover shader compilation, textures, depth, hardware animation, resizing, the stereo mixer, quicksave, resume and the exclusive save lock. For graphics diagnostics on systems with the Windows Graphics Tools installed, set `$env:U7_DX12_DEBUG=1` before running a test.

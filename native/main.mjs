@@ -15,11 +15,13 @@ import {createHud} from './hud.mjs';
 import {pollInput} from './input.mjs';
 
 const {values:options}=parseArgs({options:{
-  test:{type:'boolean'},'game-dir':{type:'string'},silent:{type:'boolean'},fullscreen:{type:'boolean'}
+  test:{type:'boolean'},'test-movies':{type:'boolean'},'test-effects':{type:'boolean'},
+  'game-dir':{type:'string'},silent:{type:'boolean'},fullscreen:{type:'boolean'}
 }});
 const root=resolve(import.meta.dirname,'..'),dist=join(root,'dist'),build=join(root,'build','dx12');
 const player=createRequire(import.meta.url)(join(build,'player.node'));
-const testing=!!options.test;
+const testModule=options['test-movies']?'./movie-qa.mjs':options['test-effects']?'./effects-qa.mjs':options.test?'./qa.mjs':null;
+const testing=!!testModule;
 const sandbox=testing?mkdtempSync(join(build,'test-')):null;
 const saveDir=testing?join(sandbox,'profile'):join(process.env.LOCALAPPDATA,profileName,'DirectX12');
 const start=performance.now();
@@ -74,28 +76,27 @@ function saveFrame(name,rgba) {
 async function run(){
   const width=testing?1280:1440,height=testing?720:900;
   const code=readFileSync(join(import.meta.dirname,'world.hlsl'),'utf8');
-  log('Direct3D 12 hardware',player.init(width,height,+testing,code));
+  const deviceName=player.init(width,height,+testing,code);
+  log('Direct3D 12 hardware',deviceName);
   if(options.fullscreen&&!testing)player.toggle();
   mkdirSync(saveDir,{recursive:true});
   registerModules(dist);
   const window=setupDom({dist,saveDir,width,height,onQuit:stop,onFullscreen:()=>player.toggle()});
   globalThis.ProgressEvent=window.ProgressEvent;
-  window.captureFrame=()=>player.present(2);
   assets();
   installWorkers();
   const tick=animationClock();
   let sceneCount=0,draws=0;
-  const {installScene}=await import('./scene.mjs');
-  installScene({
-    mesh:player.mesh,texture:player.texture,freeMesh:player.freeMesh,freeTexture:player.freeTexture,
-    skin:player.skin,morph:player.morph,
-    scene(params,commands,instances){
-      player.scene(params,commands,instances);
-      if(!sceneCount)log('First 3D pass',commands.length/24,'draws',instances.length/20,'instances');
+  const {installRenderer}=await import('./renderer.mjs');
+  const renderer=installRenderer(player,{
+    cacheDir:join(build,'shaders'),deviceName,
+    onFrame(count){
+      if(!sceneCount)log('First 3D pass',count,'draws');
       sceneCount++;
-      draws+=commands.length/24;
+      draws+=count;
     }
   });
+  window.captureFrame=()=>{renderer.display();return player.present(2);};
   const hud=createHud();
   const drawHud=()=>{
     const surface=hud.draw();
@@ -111,7 +112,7 @@ async function run(){
     audio:testing||options.silent?'silent':true});
   await import('../dist/first-person/game.js');
   await window.titleArt;
-  const qa=testing?await (await import('./qa.mjs')).createTest({engine,hud,window,saveDir}):null;
+  const qa=testing?await (await import(testModule)).createTest({engine,hud,window,saveDir,renderer,sandbox}):null;
   let index=0,lastDraw=0;
   let total=0,game=0,ui=0,gpu=0,n=0;
   while(!quit){
@@ -124,13 +125,14 @@ async function run(){
     const dirty=drawHud();
     const painted=performance.now();
     player.capture(+hud.capture());
-    const mark=qa?.step({index,sceneCount,now});
+    const mark=await qa?.step({index,sceneCount,now});
     if(mark==='done'){
       if(!draws)throw Error('No world draw calls');
       log('Native frame count',index,'draws',draws);
       break;
     }
     if(mark||dirty||sceneCount!==before||now-lastDraw>250){
+      renderer.display();
       const pixels=player.present(+!!mark);
       if(testing&&sceneCount!==before&&!mark){
         const end=performance.now();

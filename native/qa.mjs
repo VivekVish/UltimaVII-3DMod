@@ -11,11 +11,135 @@ export async function createTest({engine,hud,window}){
     key('keydown',code,value);
     key('keyup',code,value);
   }
-  function click(el){
+  function mouse(el,type,options={}){
+    assert.ok(el,'Missing pointer target');
     const r=el.nativeRect;
     assert.ok(r&&r.width>0&&r.height>0,'Missing hit-test area for '+el.textContent);
     const x=r.left+r.width/2,y=r.top+r.height/2;
-    for(const type of ['mousedown','mouseup'])hud.event({type,x,y,button:0,buttons:Number(type==='mousedown')});
+    hud.event({type,x,y,button:0,buttons:Number(type==='mousedown'),...options});
+  }
+  function click(el,options){
+    for(const type of ['mousedown','mouseup'])mouse(el,type,options);
+  }
+  const find=selector=>document.querySelector(selector);
+  function image(selector){
+    const canvas=find(selector);
+    assert.ok(canvas&&!canvas.closest('[hidden]'),'Missing preview '+selector);
+    const pixels=Buffer.from(canvas.nativeImage.data());
+    let opaque=0,empty=0;
+    for(let i=3;i<pixels.length;i+=68){
+      if(pixels[i]>96)opaque++;
+      if(!pixels[i])empty++;
+    }
+    assert.ok(opaque>10&&empty>10,'Missing model or transparent background in '+selector);
+    return pixels;
+  }
+  // Yield at frame boundaries so the original animation callbacks run and
+  // every check is made against the actual composited preview.
+  function* character(){
+    click($('newGame'));
+    yield;
+    assert.ok($('adventure').open);
+    const male=image('#adventure canvas');
+    yield 'character';
+    press('KeyA','A');
+    assert.equal($('avatarName').value,'A');
+    click(find('#adventure [value=female]'));
+    yield;
+    assert.equal(find('#adventure form').elements.appearance.value,'female');
+    assert.ok(!male.equals(image('#adventure canvas')),'Appearance did not change');
+    const canvas=find('#adventure canvas');
+    click(canvas);
+    press('Space',' ');
+    yield;
+    assert.ok(canvas.classList.contains('full-figure'));
+    yield 'character-full';
+    click(find('#adventure [type=button]'));
+    yield;
+    assert.equal($('adventure').open,false);
+  }
+  function* inventory(){
+    const stage='.fit-stage canvas',viewer='.inspect-item canvas';
+    image(stage);
+    image('.inv-slot canvas.inv-model');
+    const weapon=find('.inv-slot[data-slot="3"]');
+    assert.ok(weapon.querySelector('canvas.inv-model'),'Missing starting weapon');
+    click(weapon);
+    yield;
+    yield 'inventory';
+    click(find('.fit-open'));
+    yield;
+    assert.ok(find('.fit-full[open]'));
+    const figure=image(stage);
+    yield 'outfit';
+    const body=find(stage);
+    mouse(body,'mousedown');
+    mouse(body,'mousemove',{x:body.nativeRect.left+body.nativeRect.width*.7,buttons:1});
+    mouse(body,'mouseup');
+    yield;
+    assert.ok(!figure.equals(image(stage)),'Outfit drag did not rotate');
+    press('Home');
+    click(find('.fit-portrait'));
+    yield;
+    assert.equal(find('.fit-portrait').getAttribute('aria-pressed'),'true');
+    assert.ok(!figure.equals(image(stage)),'Portrait did not change the framing');
+    yield 'portrait';
+    mouse(body,'wheel',{deltaY:-120});
+    yield;
+    assert.notEqual(find('.fit-zoom [title]').textContent,'100%');
+    press('Escape');
+    yield;
+    assert.ok(find('.inv-equipment .fit-stage')&&!find('.fit-full[open]'));
+    press('KeyF','f');
+    yield;
+    const object=image(viewer);
+    yield 'inspect';
+    press('ArrowRight');
+    yield;
+    assert.ok(!object.equals(image(viewer)),'Inspect did not rotate');
+    mouse(find(viewer),'wheel',{deltaY:-120});
+    yield;
+    assert.notEqual(find('.inspect-zoom [title]').textContent,'100%');
+    press('Escape');
+    yield;
+    const slot=find('.inventory .quick-editor [data-quick="1"]');
+    mouse(weapon,'mousedown');
+    mouse(slot,'mousemove',{buttons:1});
+    mouse(slot,'mouseup');
+    yield;
+    assert.ok(slot.querySelector('canvas'),'Drag to quick slot failed');
+    click(slot,{button:2});
+    yield;
+    assert.ok(slot.matches('.empty'),'Right-click did not clear quick slot');
+    click(weapon,{button:2});
+    yield;
+    assert.ok(find('.inspect-item[open]'));
+    click(find('.inspect-item .inv-close'));
+    yield;
+    assert.ok(!find('.inspect-item'));
+    // Move the starting dagger into the backpack, preview it without
+    // equipping, then drag it back into the original ready position.
+    click(find('.inventory [data-action=unequip]'));
+    yield;
+    while(find('.inventory[aria-busy=true]'))yield;
+    const carried=find('.inv-grid button[aria-label*="Dagger"]');
+    assert.ok(carried,'Could not pack starting dagger');
+    click(carried);
+    yield;
+    const leftHand=find('.inv-slot[data-slot="3"]');
+    assert.ok(leftHand.matches('.inv-vacant'));
+    assert.ok(!find('.fit-try').hidden,'No try-on option for the dagger');
+    press('KeyT','t');
+    yield;
+    assert.equal(find('.fit-try').getAttribute('aria-pressed'),'true');
+    assert.ok(leftHand.matches('.inv-vacant'),'Try on changed real equipment');
+    yield 'try-on';
+    mouse(carried,'mousedown');
+    mouse(leftHand,'mousemove',{buttons:1});
+    mouse(leftHand,'mouseup');
+    yield;
+    while(find('.inventory[aria-busy=true]'))yield;
+    assert.match(find('.inv-slot[data-slot="3"]').getAttribute('aria-label'),/Dagger/);
   }
   const panels=[
     ['KeyH','#help','controls'], ['KeyI','.inventory','inventory'],
@@ -23,7 +147,7 @@ export async function createTest({engine,hud,window}){
     ['KeyM','#atlas','atlas'], ['KeyJ','#atlas.local','local-map']
   ];
   let phase='title',lastReply,choice=0,initial,entered=0,started=0,panel=0;
-  let walking,steady=0;
+  let walking,steady=0,sequence;
   function transition(next){
     phase=next;
     entered=performance.now();
@@ -33,11 +157,17 @@ export async function createTest({engine,hud,window}){
     const now=performance.now();
     started||=now;
     if(window.ultimaStartup.failed)throw Error($('failure').textContent);
-    assert.ok(now-started<150000,'DirectX test timed out in '+phase+' · '+$('notice').textContent);
+    assert.ok(now-started<180000,'DirectX test timed out in '+phase+' · '+$('notice').textContent);
+    if(sequence){
+      const result=sequence.next();
+      if(!result.done)return result.value;
+      sequence=null;
+    }
     switch(phase){
     case 'title':
       assert.equal(engine.resume,false,'DirectX tests require a fresh save profile.');
       assert.equal($('start').disabled,false);
+      sequence=character();
       transition('begin');
       return 'title';
     case 'begin':
@@ -135,9 +265,9 @@ export async function createTest({engine,hud,window}){
       const [,selector,name]=panels[panel];
       assert.ok(document.querySelector(selector+'[open]'),'Failed to open '+name);
       assert.equal(hud.capture(),false,'Mouse must be released for '+name);
-      if(name==='inventory')assert.ok(document.querySelector('.inv-slot canvas'),'Missing item sprites');
+      if(name==='inventory')sequence=inventory();
       transition('resume');
-      return name;
+      return sequence?undefined:name;
     }
     case 'resume':
       press('Escape');

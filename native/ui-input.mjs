@@ -37,10 +37,36 @@ function typeInto(field,event) {
 
 export function inputBridge(hitTest,scroll,redraw){
   const $=id=>document.getElementById(id);
-  let hover,pressed,focused=true,double;
+  let hover,pressed,focused=true,double,origin,drag,menu;
   const capture=()=>!!(focused&&window.lookSession&&!modal()&&$('failure').hidden);
+  function choose(option){
+    const select=option.parentElement;
+    menu=null;
+    select.value=option.value;
+    for(const event of ['input','change'])select.dispatchEvent(new Event(event,{bubbles:true}));
+    if(select.classList.contains('inv-give'))select.blur();
+  }
+  function showOptions(select){
+    const options=[...select.options].filter(o=>!o.disabled);
+    if(options.length)menu={select,options,index:Math.max(0,options.indexOf(select.selectedOptions[0]))};
+  }
+  function tab(dialog,direction){
+    const controls=[...dialog.querySelectorAll('canvas[tabindex],input,button,select,textarea')]
+      .filter(el=>el.nativeRect&&!el.disabled&&!el.closest('[hidden]')&&el.closest('dialog')===dialog&&el.tabIndex>=0);
+    const i=controls.indexOf(document.activeElement);
+    controls[i<0?(direction>0?0:controls.length-1):(i+direction+controls.length)%controls.length]?.focus();
+  }
   function keyboard(data){
     const dialog=modal();
+    if(menu){
+      if(data.type==='keyup')return;
+      if(data.code==='ArrowDown'||data.code==='ArrowUp'){
+        const n=menu.options.length;
+        menu.index=(menu.index+n+(data.code==='ArrowDown'?1:-1))%n;
+      }else if(data.code==='Enter'||data.code==='Space')choose(menu.options[menu.index]);
+      else if(data.code==='Escape'||data.code==='Tab')menu=null;
+      return;
+    }
     const target=dialog&&!dialog.contains(document.activeElement)?dialog:document.activeElement||document.body;
     const event=new KeyboardEvent(data.type,{...data,cancelable:true,bubbles:true});
     if(!target.dispatchEvent(event)||data.type==='keyup')return;
@@ -48,8 +74,11 @@ export function inputBridge(hitTest,scroll,redraw){
       if(!dialog.open)return;
       if(data.code==='Escape'){
         if(!data.repeat&&dialog.dispatchEvent(new Event('cancel',{cancelable:true})))dialog.close();
-      }else if(editable(target))typeInto(target,event);
-      else if(data.code==='Enter'&&target.tagName==='BUTTON'&&!data.repeat)target.click();
+      }else if(data.code==='Tab')tab(dialog,data.shiftKey?-1:1);
+      else if(editable(target))typeInto(target,event);
+      else if(['Enter','Space'].includes(data.code)&&target.matches('button,select,input')&&!data.repeat)
+        activate(target,{bubbles:true,cancelable:true,...data});
+      else if(target.tagName==='SELECT'&&['ArrowDown','ArrowUp'].includes(data.code))showOptions(target);
       else if(data.code==='PageDown'||data.code==='PageUp')scroll(data.code==='PageDown'?400:-400);
     }else if(!$('title').hidden&&!data.repeat){
       if(data.code==='Enter'||data.code==='Space')$('start').click();
@@ -58,13 +87,8 @@ export function inputBridge(hitTest,scroll,redraw){
   }
   function activate(target,options){
     if(target.disabled)return;
-    if(target.tagName==='SELECT'){
-      const choices=[...target.options].filter(o=>!o.disabled);
-      const next=choices[(choices.indexOf(target.selectedOptions[0])+1)%choices.length];
-      if(next)target.value=next.value;
-      for(const event of ['input','change'])target.dispatchEvent(new Event(event,{bubbles:true}));
-      return;
-    }
+    if(target.tagName==='SELECT')return showOptions(target);
+    if(target.tagName==='OPTION')return choose(target);
     if(editable(target)){target.focus();target.select();return;}
     if(target.type==='range')return;
     if(target.form?.method==='dialog')return target.closest('dialog').close();
@@ -77,20 +101,46 @@ export function inputBridge(hitTest,scroll,redraw){
   }
   function slider(el,x){
     const r=el.nativeRect, min=Number(el.min), max=Number(el.max)||100;
-    el.value=Math.round(min+(max-min)*Math.max(0,Math.min(1,(x-r.left)/r.width)));
+    const step=Number(el.step)||1;
+    el.value=min+Math.round((max-min)*Math.max(0,Math.min(1,(x-r.left)/r.width))/step)*step;
     el.dispatchEvent(new Event('input',{bubbles:true}));
+  }
+  function dragEvent(type,target,options){
+    const event=new MouseEvent(type,options);
+    event.dataTransfer=drag;
+    return !target.dispatchEvent(event);
   }
   function mouse(data){
     const {type,x,y,button=0,movementX=0,movementY=0}=data;
     const target=capture()?$('world'):hitTest(x,y)||modal()||$('world');
     const options={...data,clientX:x,clientY:y,button,bubbles:true,cancelable:true,isPrimary:true,pointerId:1,pointerType:'mouse'};
     if(type==='wheel'){
-      if(target.dispatchEvent(new WheelEvent('wheel',options))&&modal())scroll(data.deltaY);
+      if(menu)return;
+      if(target.dispatchEvent(new WheelEvent('wheel',options))&&modal()){
+        const region=target.closest('[data-native-scroll]');
+        if(region&&region.nativeScrollMax){
+          region.scrollTop=Math.min(region.nativeScrollMax,Math.max(0,region.scrollTop+data.deltaY/region.nativeScale));
+          region.dispatchEvent(new Event('scroll'));
+        }else scroll(data.deltaY);
+      }
       return;
     }
     if(type==='mousemove'){
       if(capture())window.moveRelative(movementX,movementY);
       if(pressed?.type==='range')slider(pressed,x);
+      if(origin&&!drag&&Math.hypot(x-origin.x,y-origin.y)>5){
+        const contents=new Map();
+        drag={setData:(k,v)=>contents.set(k,v),getData:k=>contents.get(k)};
+        if(dragEvent('dragstart',pressed,options))drag=null;
+        origin=null;
+      }
+      if(drag){
+        drag.x=x;
+        drag.y=y;
+        drag.allowed=dragEvent('dragover',target,options);
+        redraw();
+        return;
+      }
       if(hover!==target){
         hover?.dispatchEvent(new PointerEvent('pointerleave',{...options,bubbles:false}));
         hover?.dispatchEvent(new MouseEvent('mouseleave',{...options,bubbles:false}));
@@ -101,8 +151,10 @@ export function inputBridge(hitTest,scroll,redraw){
       }
     }
     if(type==='mousedown'){
+      if(menu&&target.tagName!=='OPTION'){menu=null;return;}
       pressed=target;
-      if(target.tagName==='BUTTON'&&!target.disabled)target.focus();
+      origin=button===0&&target.draggable&&target.matches('.inv-slot')?{x,y}:null;
+      if(target.matches('button,canvas[tabindex],input,select')&&!target.disabled)target.focus();
       if(pressed.type==='range')slider(pressed,x);
     }
     const receiver=pressed??target;
@@ -110,11 +162,14 @@ export function inputBridge(hitTest,scroll,redraw){
     receiver.dispatchEvent(new MouseEvent(type,options));
     if(type==='mouseup'){
       pressed?.dispatchEvent(new PointerEvent('lostpointercapture',options));
-      if(target===pressed){
+      if(drag){
+        if(dragEvent('dragover',target,options))dragEvent('drop',target,options);
+        dragEvent('dragend',pressed,options);
+      }else if(target===pressed){
         if(button===0)activate(target,options);
         if(button===2)target.dispatchEvent(new MouseEvent('contextmenu',options));
       }
-      pressed=null;
+      origin=pressed=drag=null;
     }
   }
   function event(data){
@@ -126,7 +181,11 @@ export function inputBridge(hitTest,scroll,redraw){
       case 'blur':
       case 'focus':
         focused=data.type==='focus';
-        if(!focused)pressed=hover=null;
+        if(!focused){
+          if(drag)dragEvent('dragend',pressed,{bubbles:true});
+          pressed?.dispatchEvent(new PointerEvent('lostpointercapture',{pointerId:1}));
+          origin=pressed=hover=drag=menu=null;
+        }
         window.dispatchEvent(new Event(data.type));
         break;
       case 'keydown':
@@ -134,5 +193,10 @@ export function inputBridge(hitTest,scroll,redraw){
       default: mouse(data);
     }
   }
-  return {capture,event,isOver:el=>el===hover};
+  return {capture,event,isOver:el=>el===hover,
+    get hover(){return hover;},get drag(){return drag;},
+    get menu(){
+      if(menu&&(!menu.select.isConnected||menu.select.closest('dialog')!==modal()))menu=null;
+      return menu;
+    }};
 }

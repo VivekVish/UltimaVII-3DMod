@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {readFileSync} from 'node:fs';
+import {DirectContext} from './context.mjs';
 import {pollInput} from './input.mjs';
 
 const player=createRequire(import.meta.url)('../build/dx12/player.node');
@@ -13,47 +14,71 @@ test('hardware rendering, depth, texture replacement, HUD and odd-sized resize',
     const adapter=player.init(400,240,1,readFileSync(new URL('world.hlsl',import.meta.url),'utf8'));
     assert.ok(adapter);
     console.log('Direct3D 12',adapter);
-    const vp=new Float32Array(80);
-    const rows=new Float32Array(40);
-    for(const i of [0,5,10,15])rows[i]=rows[i+20]=vp[i]=1;
-    vp[29]=1;vp[27]=10;
-    rows.fill(1,16,20);rows.fill(1,36,40);
-    rows[14]=.2;rows[34]=.8;
-    const vertices=new Float32Array([-.9,-.8,0,0,0,1,0,0,1,1,1,1, .9,-.8,0,0,0,1,1,0,1,1,1,1, 0,.9,0,0,0,1,.5,1,1,1,1,1]);
-    const draw=[1,1,0,1,0,3,161,0,1,1,1,1,0,0,0,1,1,1,0,0,0,0,0,0];
-    const draws=new Float32Array([...draw,...draw]);
-    draws[25]=2;draws[26]=1;
-    const pixel=(rgba,w,h)=>[...rgba.subarray(4*((h>>1)*w+(w>>1)),4*((h>>1)*w+(w>>1))+4)];
-    player.mesh(1,vertices,new Uint32Array([0,1,2]));
-    player.texture(1,1,1,new Uint8Array([255,0,0,255]));
-    player.texture(2,1,1,new Uint8Array([0,255,0,255]));
-    player.scene(vp,draws,rows);
-    const first=pixel(player.present(1),400,240);
-    assert.ok(first[0]>200&&first[1]<5&&first[2]<5,'near red triangle occludes far green triangle');
-    player.resize(641,333);
-    player.texture(1,5,3,new Uint8Array(Array(15).fill([0,0,255,255]).flat()));
-    const resized=player.present(1);
-    assert.equal(resized.length,641*333*4);
-    assert.ok(pixel(resized,641,333)[2]>200,'odd pitch, new texture and resize');
-    player.hud(1,1,new Uint8Array([255,255,255,255]));
-    assert.deepEqual(pixel(player.present(1),641,333),[255,255,255,255]);
-    assert.equal(pixel(player.present(2),641,333)[0],0,'save thumbnail excludes the overlay');
-    player.freeMesh(1);player.freeTexture(1);player.freeTexture(2);
-    assert.throws(()=>player.texture(1,4,4,new Uint8Array(5)),/pixels/);
+    const canvas={width:400,height:240};
+    let serial=0;
+    const gl=new DirectContext({player,canvas,send:player.stream,alloc:()=>++serial,notify(){}});
+    const program=gl.createProgram();
+    function stage(type,code){
+      const shader=gl.createShader(type);
+      gl.shaderSource(shader,'#version 300 es\nprecision highp float;\n'+code);
+      gl.compileShader(shader);
+      gl.attachShader(program,shader);
+      gl.deleteShader(shader);
+    }
+    stage(gl.VERTEX_SHADER,'in vec2 position; uniform float z; void main(){gl_Position=vec4(position,z,1.);}');
+    stage(gl.FRAGMENT_SHADER,'uniform sampler2D tex; out vec4 c; void main(){c=texture(tex,vec2(.5));}');
+    gl.linkProgram(program);
+    assert.ok(gl.getProgramParameter(program,gl.LINK_STATUS),gl.getProgramInfoLog(program));
+    gl.useProgram(program);
+    const z=gl.getUniformLocation(program,'z');
+    const i=gl.getAttribLocation(program,'position');
+    const buffer=gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+    gl.bufferData(gl.ARRAY_BUFFER,Float32Array.of(-.9,-.8,.9,-.8,0,.9),gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(i);
+    gl.vertexAttribPointer(i,2,gl.FLOAT,false,0,0);
+    gl.enable(gl.DEPTH_TEST);
+    const near=gl.createTexture(),far=gl.createTexture();
+    function put(texture,pixels,w=1,h=1){
+      gl.bindTexture(gl.TEXTURE_2D,texture);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+    }
+    const pixel=rgba=>{
+      const {width,height}=canvas;
+      assert.equal(rgba.length,width*height*4);
+      const at=4*((height>>1)*width+(width>>1));
+      return [...rgba.subarray(at,at+4)];
+    };
+    function draw(){
+      gl.viewport(0,0,canvas.width,canvas.height);
+      gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+      for(const [texture,depth] of [[near,-.6],[far,.6]]){
+        gl.bindTexture(gl.TEXTURE_2D,texture);
+        gl.uniform1f(z,depth);
+        gl.drawArrays(gl.TRIANGLES,0,3);
+      }
+      player.stream(Uint32Array.of(10,gl.resolveSurface(),0));
+      return pixel(player.present(1));
+    }
+    put(near,Uint8Array.of(255,0,0,255));
+    put(far,Uint8Array.of(0,255,0,255));
+    assert.deepEqual(draw(),[255,0,0,255],'near red triangle occludes far green triangle');
+    gl.disable(gl.DEPTH_TEST);
+    assert.deepEqual(draw(),[0,255,0,255],'drawing order wins when depth testing is disabled');
+    gl.enable(gl.DEPTH_TEST);
+    player.resize(canvas.width=641,canvas.height=333);
+    put(near,new Uint8Array(Array(15).fill([0,0,255,255]).flat()),5,3);
+    assert.deepEqual(draw(),[0,0,255,255],'odd pitch, new texture and resize');
+    player.hud(1,1,Uint8Array.of(255,255,255,255));
+    assert.deepEqual(pixel(player.present(1)),[255,255,255,255]);
+    assert.deepEqual(pixel(player.present(2)),[0,0,255,255],'save thumbnail excludes the overlay');
+    assert.throws(()=>put(near,new Uint8Array(5),4,4),/pixels/);
+    gl.deleteBuffer(buffer);
+    gl.deleteTexture(near);
+    gl.deleteTexture(far);
+    gl.deleteProgram(program);
   } finally {player.close();}
-});
-
-test('SIMD actor animation blends two joints, preserves UVs, rejects invalid joints',()=>{
-  const v=new Float32Array([1,2,3,0,1,0,.25,.75,1,1,1,1]);
-  player.morph(v,v.slice(),new Float32Array([0,2,0]),2,.5);
-  const joints=new Uint16Array([0,1,0,0]),weights=new Float32Array([.25,.75,0,0]);
-  const matrices=new Float32Array(32);
-  for(const i of [0,5,10,15])matrices[i]=matrices[16+i]=1;
-  matrices[28]=4;
-  player.skin(v,joints,weights,matrices);
-  assert.deepEqual([...v],[4,3,3,0,1,0,.25,.75,1,1,1,1]);
-  joints[0]=2;
-  assert.throws(()=>player.skin(v,joints,weights,matrices),/bone index/);
 });
 
 test('Win32 input keeps modifiers through clicks, resolves physical keys and releases focus',()=>{

@@ -118,12 +118,18 @@ public:
         }
         fullscreen=!fullscreen;
     }
-    std::vector<int> poll() {
+    // A first encounter with a new scene can compile many materials.
+    // Service Win32 paint and focus messages between shader compilations,
+    // keeping input queued for the game loop.
+    void pump() {
         MSG m;
         while(PeekMessageW(&m,nullptr,0,0,PM_REMOVE)) {
             TranslateMessage(&m);
             DispatchMessageW(&m);
         }
+    }
+    std::vector<int> poll() {
+        pump();
         std::vector<int> out;
         out.swap(events);
         return out;

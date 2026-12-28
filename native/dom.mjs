@@ -5,6 +5,7 @@ import {join, relative, isAbsolute} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {Window,EventTarget as UIEventTarget,Event as UIEvent} from 'happy-dom';
 import {createCanvas, loadImage, ImageData, Path2D} from '@napi-rs/canvas';
+import {portraitBounds} from './ui-inventory.mjs';
 
 export const nativeImage = source => source?.nativeImage ?? source;
 const property = (object, name, descriptor) =>
@@ -28,7 +29,12 @@ function surfaces(w, dist) {
       const context=canvas.getContext('2d');
       for(const method of ['drawImage','createPattern']) {
         const real=context[method].bind(context);
-        context[method]=(image,...args)=>real(nativeImage(image),...args);
+        context[method]=(image,...args)=>{
+          const result=real(nativeImage(image),...args);
+          if(element.isConnected&&element.matches('#adventure canvas,.fit-stage canvas,.inspect-stage canvas'))
+            w.invalidateOverlay?.();
+          return result;
+        };
       }
       canvases.set(element,canvas);
     }
@@ -122,11 +128,6 @@ export function setupDom({dist,saveDir,width,height,onFullscreen,onQuit}) {
   const $=id=>doc.getElementById(id);
   for(const entry of doc.querySelectorAll('#exploreGuide dd'))
     if(entry.textContent.includes('closing the browser'))entry.textContent=entry.textContent.replace('closing the browser','leaving the game');
-  for(const entry of doc.querySelectorAll('#packGuide dt')){
-    if(/Inspect|Outfit/.test(entry.textContent))entry.hidden=entry.nextElementSibling.hidden=true;
-    else if(entry.textContent.includes('Inventory'))entry.nextElementSibling.textContent='Select an item to compare gear, equip it or give it to a companion.';
-    else if(entry.textContent.includes('Multiple items'))entry.nextElementSibling.textContent='Ctrl-click to add or remove items. Shift-click to select a range. Choose Give to or Drop.';
-  }
   $('resolution').closest('label').hidden=true;
   // The save gallery calls reload only after a confirmed save-and-exit has
   // finished. In the native player that operation closes the process.
@@ -143,6 +144,32 @@ export function setupDom({dist,saveDir,width,height,onFullscreen,onQuit}) {
     'HTMLElement','HTMLDialogElement','HTMLInputElement','Element','Node','DOMRect','DOMMatrix','CSS'])
     if(w[name])globalThis[name]=w[name];
   const proto=w.HTMLElement.prototype;
+  globalThis.Option=w.Option??=function Option(label='',value=label){
+    const element=doc.createElement('option');
+    element.textContent=String(label);
+    element.value=String(value);
+    return element;
+  };
+  // Character and equipment portraits render before the first overlay
+  // draw. Give them the same pixel dimensions as the overlay immediately.
+  const portrait=element=>element.matches('#adventure canvas,.fit-stage canvas');
+  globalThis.ResizeObserver=w.ResizeObserver=class extends w.ResizeObserver {
+    constructor(callback){super(callback);this.callback=callback;}
+    observe(element,options){
+      if(!portrait(element))return super.observe(element,options);
+      this.target=element;
+      element.nativeResize=this.callback;
+    }
+    disconnect(){
+      if(this.target)delete this.target.nativeResize;
+      super.disconnect();
+    }
+  };
+  const select=w.HTMLInputElement.prototype.select;
+  w.HTMLInputElement.prototype.select=function(){
+    this.focus();
+    return select.call(this);
+  };
   proto.getAnimations??=()=>[];
   proto.animate??=()=>({cancel(){},play(){},finished:Promise.resolve()});
   proto.scrollIntoView??=()=>{};
@@ -151,9 +178,15 @@ export function setupDom({dist,saveDir,width,height,onFullscreen,onQuit}) {
   proto.hasPointerCapture??=()=>false;
   const bounds=proto.getBoundingClientRect;
   proto.getBoundingClientRect=function(){return this.nativeRect||bounds.call(this);};
+  for(const side of ['Left','Top'])
+    property(proto,'offset'+side,{get(){return this.nativeRect?.[side.toLowerCase()]??0;}});
   for (const dimension of ['Width','Height']) {
     property(proto,'client'+dimension,{get(){
       const axis=dimension.toLowerCase();
+      if(this.tagName==='CANVAS'&&portrait(this)){
+        const scale=Math.min(innerWidth/1050,innerHeight/720);
+        return portraitBounds(this,innerWidth/scale,innerHeight/scale)[axis]*scale;
+      }
       if(this.nativeRect)return this.nativeRect[axis];
       if(this.id==='streets')return $('chart').clientWidth;
       if(this.id==='chart'||this.id==='geography')return Math.min(innerWidth*.66,innerHeight*.8);

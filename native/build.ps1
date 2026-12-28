@@ -47,6 +47,7 @@ if (!$SkipInstall) {
     & npm.cmd ci --prefix $PSScriptRoot --no-audit --no-fund
     if ($LASTEXITCODE) { throw 'Cannot install the native game runtime' }
 }
+& "$PSScriptRoot\compiler.ps1" -Compiler $compiler -Headers $headers -ToolRoot $ToolRoot -Build $build
 & $compiler -std=c++20 -O2 -DNDEBUG -D_WIN32_WINNT=0x0A00 -DNTDDI_VERSION=0x0A000006 -DNAPI_VERSION=9 -DUNICODE -D_UNICODE -DNOMINMAX -Wall -Wextra -shared -static -s "-I$headers\include\node" "$PSScriptRoot\player.cpp" "$headers\x64\node.lib" -ld3d12 -ldxgi -ld3dcompiler_47 -ldxguid -luser32 -lgdi32 -o "$build\player.node"
 if ($LASTEXITCODE) { throw 'Direct3D 12 build failed' }
 Write-Host "Built $build\player.node"

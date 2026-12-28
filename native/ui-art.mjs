@@ -1,11 +1,5 @@
 import {createCanvas,ImageData} from '@napi-rs/canvas';
 
-// Presentation adapters for screens that would otherwise construct their
-// own WebGL devices. Missing 3D thumbnails select the game's inventory
-// sprites. The native Exult film path stays in charge of both endings.
-export const modeled=()=>false;
-export const thumbnail=()=>null;
-export const inspectModel=()=>null;
 export function capturePreview(){
   if(!window.captureFrame)return null;
   try{
@@ -21,16 +15,4 @@ export function capturePreview(){
     console.warn('Could not capture the save preview',error.message);
     return null;
   }
-}
-export function fitting(dialog,gear,button){
-  button.hidden=true;
-  dialog.querySelector('.fit-rating').hidden=true;
-  return {select(){},key(){return false;},dispose(){}};
-}
-export function characterPreview(dialog){
-  dialog.querySelector('figure').hidden=true;
-  return ()=>{};
-}
-export function installMovies(){
-  for(const id of ['watchIntro','watchEnding'])document.getElementById(id).hidden=true;
 }

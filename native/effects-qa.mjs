@@ -1,0 +1,226 @@
+// main.mjs --test-effects uses a hidden window, a silent engine and a fresh
+// profile. Keep the campaign on the title screen. Exercise the actual terrain,
+// weather, mirror, gate and display passes at fixed simulation times.
+import assert from 'node:assert/strict'
+import {join} from 'node:path'
+import {createCanvas,loadImage} from '@napi-rs/canvas'
+import * as T from 'three'
+import {buildGround,animateWater} from '../dist/first-person/terrain.js'
+import {atmosphere} from '../dist/first-person/outdoors.js'
+import {weatherSnapshot} from '../dist/first-person/weather-cycle.js'
+import {optics} from '../dist/first-person/optics.js'
+import {hourglassVision} from '../dist/first-person/hourglass-vision.js'
+import {moongates} from '../dist/first-person/moongates.js'
+import {addMirrors,visibleMirrors,reflectMirrors} from '../dist/first-person/mirrors.js'
+
+// Like first-person-coast.test.mjs, give the production terrain builder a
+// shore of water-flagged shape 8 cells and shape 10 sand. No saved map needed.
+function beach(){
+  const radius=28,side=2*radius+1,cells=new Uint16Array(side*side)
+  for(let i=0;i<cells.length;i++)cells[i]=i<side*radius?0x8008:10
+  return {x:2267,y:2238,z:0,map:0,radius,cells,objects:[],skipLift:16,
+    day:3,hour:12,minute:15,weather:0,inside:0,dungeon:0}
+}
+
+function fixture(renderer,width,height){
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(65,width/height,.045,135)
+  const state=beach(),{x,y}=state,people=new Map()
+  const weather=atmosphere(scene,false)
+  weather.survey(state,[])
+  const ground=buildGround(state,false)
+  assert.ok(ground.children.some(o=>o.material?.customProgramCacheKey()==='water'))
+  scene.add(ground)
+  const rain=scene.getObjectByName('Precipitation'),splashes=scene.getObjectByName('Rain splashes')
+  const gates=moongates(scene)
+  const draw=optics(renderer,scene,camera,false)
+  const gate={id:77,shape:777,w:3,d:1,h:6,x:x+1,y,z:0,frame:0}
+  camera.position.set(x,2.1,y+3)
+  camera.lookAt(x,0,y-5)
+  camera.updateMatrixWorld()
+  function light(hour=12,mode=0,flash=0){
+    state.hour=hour
+    state.weather=mode
+    state.sky={...weatherSnapshot(state),flash}
+    state.wetness=state.sky.wetness
+    state.rain=state.sky.rain
+    weather(camera,state,17,[])
+    animateWater(17,state.rain,state)
+  }
+  function render(){
+    camera.updateMatrixWorld()
+    draw(0,1/60,people)
+    assert.ok(scene.getObjectByName('Sun').shadow.map,'Missing directional shadow target')
+  }
+  function* frames(){
+    light()
+    render()
+    yield // let the HUD clear and any new material uploads complete
+    light()
+    render()
+    yield 'coast'
+    animateWater(18.4,0,state)
+    render()
+    yield 'waves'
+    light(12,2)
+    assert.equal(rain.geometry.instanceCount,5200)
+    rain.visible=splashes.visible=false
+    render()
+    yield 'overcast'
+    rain.visible=splashes.visible=true
+    render()
+    yield 'rain'
+    light(12,2,.94)
+    render()
+    yield 'lightning'
+    light(0)
+    render()
+    yield 'night'
+
+    // Only the point sprites change between these two frames. The membrane,
+    // contact wash, light, camera, weather and simulation time stay fixed.
+    camera.position.set(x,1.5,y+4)
+    camera.lookAt(x,1.5,y)
+    light(0)
+    gates.survey([gate])
+    gates.update(state,camera.position,17)
+    const group=scene.getObjectByName('Moongate')
+    const motes=group.children.find(o=>o.isPoints)
+    assert.ok(motes.visible)
+    motes.visible=false
+    render()
+    yield 'gate'
+    motes.visible=true
+    render()
+    yield 'gate-motes'
+
+    // This red marker is behind the camera. Only a live off-axis reflection
+    // can place it in the viewport. Moving it checks horizontal registration.
+    group.visible=false
+    ground.visible=rain.visible=splashes.visible=false
+    scene.userData.backdrop.visible=false
+    scene.background=new T.Color(0)
+    scene.getObjectByName('Sun').intensity=0
+    const mirror=new T.Group()
+    addMirrors(mirror,[{center:[x,1.5,y],width:4,height:3}])
+    scene.add(mirror)
+    const marker=new T.Mesh(new T.SphereGeometry(.54,32,24),new T.MeshBasicMaterial({color:0xff0000}))
+    scene.add(marker)
+    for(const side of [-1,1]){
+      marker.position.set(x+side*1.45,1.5,y+6)
+      scene.updateMatrixWorld()
+      const panes=visibleMirrors(mirror.userData.mirrors,camera)
+      assert.equal(panes.length,1)
+      reflectMirrors(renderer,scene,panes,people,false)
+      render()
+      yield side<0?'mirror-left':'mirror-right'
+    }
+    marker.visible=mirror.visible=false
+    render()
+    yield 'dark'
+    // A small, over-range white source occupies about 26 pixels at 720p.
+    // Any illumination well outside its bounds must come from the HDR pass.
+    const glow=new T.Mesh(new T.PlaneGeometry(.18,.18),
+      new T.MeshBasicMaterial({color:new T.Color(16,16,16)}))
+    glow.position.set(x,1.5,y)
+    scene.add(glow)
+    render()
+    yield 'glow'
+
+    // A foreground subject should defocus the distant shore. Then overlay
+    // the real animated hourglass projection without clearing that scene.
+    glow.visible=false
+    ground.visible=scene.userData.backdrop.visible=true
+    camera.position.set(x,2.1,y+3)
+    camera.lookAt(x,0,y-5)
+    light()
+    render()
+    yield 'landscape'
+    draw(1,1,people)
+    yield 'focus'
+    const vision=hourglassVision(renderer,false)
+    try {
+      vision.update(true,camera.aspect,0,false)
+      vision.update(true,camera.aspect,1,true)
+      yield 'vision'
+    } finally {vision.clear()}
+  }
+  return frames()
+}
+
+async function inspect(directory,width,height){
+  const canvas=createCanvas(width,height),ctx=canvas.getContext('2d')
+  async function pixels(name){
+    const image=await loadImage(join(directory,name+'.png'))
+    assert.equal(image.width,width)
+    assert.equal(image.height,height)
+    ctx.drawImage(image,0,0)
+    return ctx.getImageData(0,0,width,height).data
+  }
+  function brightness(data){
+    let total=0
+    for(let i=0;i<data.length;i+=4)total+=data[i]+data[i+1]+data[i+2]
+    return total/(3*width*height)
+  }
+  function changed(a,b,threshold,region=()=>true){
+    let count=0
+    for(let i=0;i<a.length;i+=4){
+      const delta=Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])
+      if(delta>threshold&&region((i/4)%width,Math.floor(i/4/width)))count++
+    }
+    return count
+  }
+  function redCenter(data){
+    let sum=0,n=0
+    for(let i=0;i<data.length;i+=4)if(data[i]>100&&data[i]>data[i+1]*2&&data[i]>data[i+2]*2){
+      sum+=i/4%width
+      n++
+    }
+    assert.ok(n>250,'Missing reflection of the red marker')
+    return sum/n
+  }
+  const coast=await pixels('coast'),rain=await pixels('rain')
+  const metrics={
+    day:brightness(coast),night:brightness(await pixels('night')),
+    waves:changed(coast,await pixels('waves'),9,(_,y)=>y>height*.38&&y<height*.56),
+    rain:changed(rain,await pixels('overcast'),15),
+    flash:brightness(await pixels('lightning'))-brightness(rain),
+    motes:changed(await pixels('gate'),await pixels('gate-motes'),15),
+    left:redCenter(await pixels('mirror-left')),right:redCenter(await pixels('mirror-right')),
+    focus:changed(await pixels('landscape'),await pixels('focus'),24),
+    vision:changed(await pixels('focus'),await pixels('vision'),45),
+    glow:changed(await pixels('dark'),await pixels('glow'),9,(x,y)=>{
+      const r=Math.hypot(x-width/2,y-height/2)
+      return r>height*.04&&r<height*.1
+    })
+  }
+  console.log('DirectX effects measurements',metrics)
+  assert.ok(metrics.day>metrics.night+15,'Day/night lighting is frozen or blank')
+  assert.ok(metrics.waves>1000,'Water failed to animate')
+  assert.ok(metrics.rain>1000,'Rain and splashes did not contribute to the image')
+  assert.ok(metrics.flash>2,'Lightning did not raise exposure')
+  assert.ok(metrics.motes>40,'Missing moongate point sprites')
+  assert.ok(metrics.left<width*.48&&metrics.right>width*.52,'Reflection is stale or reversed')
+  assert.ok(metrics.glow>150,'Bright source produced no surrounding glow')
+  assert.ok(metrics.focus>1000,'Foreground focus did not change the scenery')
+  assert.ok(metrics.vision>30000,'Missing hourglass projection')
+}
+
+export function createTest({engine,window,sandbox}){
+  assert.equal(engine.resume,false,'Effects checks require a fresh profile')
+  const {document,innerWidth:width,innerHeight:height}=window
+  document.getElementById('title').hidden=true
+  document.getElementById('hud').hidden=true
+  const canvas=document.getElementById('world')
+  const renderer=globalThis[Symbol.for('u7.dx12')](canvas,{canvas,antialias:true})
+  renderer.setSize(width,height,false)
+  renderer.shadowMap.enabled=true
+  renderer.shadowMap.type=T.PCFSoftShadowMap
+  const frames=fixture(renderer,width,height)
+  return {async step(){
+    const {done,value}=frames.next()
+    if(!done)return value
+    await inspect(sandbox,width,height)
+    console.log('DirectX effects checks passed')
+    return 'done'
+  }}
+}

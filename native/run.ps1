@@ -44,7 +44,7 @@ try {
     $installed = Join-Path $PSScriptRoot 'node_modules\.package-lock.json'
     $deps = !(Test-Path -LiteralPath $installed) -or
         (Get-Item "$PSScriptRoot\package-lock.json").LastWriteTimeUtc -gt (Get-Item $installed).LastWriteTimeUtc
-    $compile = !(Test-Path -LiteralPath $binary)
+    $compile = !(Test-Path -LiteralPath $binary) -or !(Test-Path -LiteralPath "$build\compiler.node")
     if (!$compile) {
         $stamp = (Get-Item $binary).LastWriteTimeUtc
         $compile = @(Get-ChildItem -LiteralPath $PSScriptRoot -File | Where-Object {
