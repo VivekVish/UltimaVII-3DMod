@@ -22,9 +22,10 @@ export function speechCorners(t,open,smile){
 // Inner UVs measure distance from the centre and between the lip edges.
 // Keep the arch on the same mesh as the face: a second set of floating
 // teeth can clip through the lips on narrow scans and during a smile.
-export function mouthLining(elder,id,missingTeeth=false){
+export function mouthLining(elder,id,{missingTeeth,blackTooth}={}){
   const m=new MeshStandardMaterial({roughness:.79});
   if(missingTeeth)m.defines={...m.defines,MISSING_TEETH:1};
+  if(blackTooth)m.defines={...m.defines,BLACK_TOOTH:1};
   m.onBeforeCompile=s=>{
     // Vary the enamel shade and the width of the incisors by actor,
     // without changing the edge shared by the inner and outer lips.
@@ -48,6 +49,10 @@ export function mouthLining(elder,id,missingTeeth=false){
         float gap=smoothstep(.74-softness,1.+softness,edge);
         float angle=.317+.041*biteFit-.035*smoothstep(.19,.29,side)+.014*sin(22.*x+biteFit);
         float bite=angle-.056*pow(edge,5.);
+        #ifdef BLACK_TOOTH
+          // Blacktooth draws his lips back over the upper row when he grins.
+          bite+=.34*max(0.,oral.w);
+        #endif
         float enamel=(1.-smoothstep(bite-.028,bite+.021,y))*
           smoothstep(.034,.158,y)*arch*smoothstep(.11,.61,oral.z);
         #ifdef MISSING_TEETH
@@ -57,6 +62,12 @@ export function mouthLining(elder,id,missingTeeth=false){
         vec3 ivory=mix(vec3(.47,.394,.33),vec3(.344,.254,.178),enamelAge);
         ivory*=.39+.39*smoothstep(.055,.23,y)+.15*cos(1.86*tooth+.46);
         ivory*=1.-.31*gap-.5*side;
+        #ifdef BLACK_TOOTH
+          // Stain one central incisor, retaining the curved edge and glint.
+          float incisor=1.-smoothstep(.5-softness,.5+softness,
+            abs(sign(x+.017*biteFit)*course-.5));
+          ivory=mix(ivory,ivory*vec3(.034,.038,.045),incisor);
+        #endif
         ivory+=vec3(.079,.067,.051)*exp(-120.*(y-.22)*(y-.22)-14.*(tooth+.27)*(tooth+.27));
         // Light reaches the tongue tip first, leaving the central fold
         // and both corners in deep occlusion.

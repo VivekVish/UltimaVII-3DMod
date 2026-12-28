@@ -1117,7 +1117,7 @@ function fitFace(name,head,style,body,id,obj,player,tailored) {
     g.morphAttributes.position.push(g.attributes[key]);
     g.deleteAttribute(key);
   }
-  const inner=detailedSpeech?mouthLining(name==='elder',style.likeness??id,style.missingTeeth):
+  const inner=detailedSpeech?mouthLining(name==='elder',style.likeness??id,style):
     new T.MeshStandardMaterial({vertexColors:true,roughness:.94});
   const portrait=new T.Mesh(g,[material,inner]);
   portrait.userData.detailedSpeech=detailedSpeech;
@@ -1354,7 +1354,9 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
       head.rotation.x+=.069;
       portrait.userData.pose(t,m,speaking,context);
     }else if (portrait) {
-      portrait.morphTargetInfluences[0]=context?.delivery?.mouth??mouthOpening(t,speaking);
+      const opening=context?.delivery?.mouth??mouthOpening(t,speaking);
+      // Keep the upper teeth visible through the silent part of Blacktooth's grin.
+      portrait.morphTargetInfluences[0]=style.blackTooth?Math.max(opening,.88*smooth(.03,1,m.smile)):opening;
       portrait.material[1].visible=portrait.morphTargetInfluences[0]>0;
       portrait.morphTargetInfluences[1]=speaking*(.32+.26*cos(t*3.1))+.34*m.smile;
       const blink=style.nervous?Math.max(m.blink,Math.max(0,Math.cos(5.8*t))**24):m.blink;

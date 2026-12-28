@@ -186,7 +186,7 @@ const descriptions={
   222:[451,{width:1.119,depth:1.078,hair:0x251b16,whiskers:'goatee'}],
   223:[459,{face:'parted',age:.15,skin:0xb47b62,headwear:['band',0xb3232c,0xec614b]}],
   224:[457,{face:'swept',headwear:['ribbon',0x903b7e,0xbd6492]}], // Roberto
-  226:[458,{stature:1.079,age:.58,skin:0xb98062,hair:0x241b1b}],
+  226:[458,{stature:1.079,age:.58,skin:0xb98062,hair:0x241b1b,blackTooth:true}],
   227:[458,{face:'bristle',age:.875,grizzle:.49,hair:0x975332}],
   228:[458,{face:'swept',width:.952,jaw:1.076,skin:0xb48068}],
   229:[455,{width:1.24,depth:1.25,jaw:1.12,accent:0xa52838}],

@@ -79,12 +79,13 @@ function reaction(text,name,face) {
   const cue={};
   if(wispLight.test(stage.trim()))cue.wispGlow=true;
   if(face===167&&/\bHe looks you up and down\b/.test(stage))cue.appraise=true;
-  // 04fb and 04e1 describe the two introductions on the same page
-  // as the spoken words. Don't time Sintag's grunt to the narration.
-  if(face===251||face===225){
+  // These introductions put the spoken words and the direction on
+  // the same page. Only the quoted part drives speech without audio.
+  if(face===251||face===225||face===226){
     const bow=face===251&&/\bThe man overdoes a majestic bow\./.test(stage);
     const grunt=face===225&&/\bthe man grunts\./.test(stage);
-    if(bow||grunt||stage.trim()==='Danag says.'||stage.trim()==='The Cube vibrates.')
+    if(face===226&&/\bsmiles, revealing his teeth\b/.test(stage))cue.grin=true;
+    if(bow||grunt||cue.grin||stage.trim()==='Danag says.'||stage.trim()==='The Cube vibrates.')
       cue.spoken=text.match(/["“][^"”]*["”]/)?.[0]||'';
     if(bow)cue.bow=cue.spoken ? .44 : 0;
   }
@@ -156,7 +157,10 @@ export function conversationMotion() {
     if(cue&&dialogue.active&&!dialogue.choosing){
       if(cue.bow!=null&&age>cue.bow&&age<cue.bow+1.68)
         result.bow=Math.sin(Math.PI*(age-cue.bow)/1.68)**2;
-      if(cue.smile&&age<3.2)result.smile=cue.smile*Math.min(1,age/.36,(3.2-age)/.86);
+      if(cue.grin){
+        const grinAge=dialogue.voice?.sinceSpeech?.()??age-duration;
+        if(grinAge>0)result.smile=Math.min(1,grinAge/.36);
+      }else if(cue.smile&&age<3.2)result.smile=cue.smile*Math.min(1,age/.36,(3.2-age)/.86);
       if(cue.nod&&age<.92)result.nod=.5-.5*Math.cos(age*2*Math.PI/.92);
       // Feridwyn sizes up the visitor once, before his first spoken line.
       if(cue.appraise&&age>.5&&age<2.1)result.nod=Math.sin(Math.PI*(age-.5)/1.6)**2;

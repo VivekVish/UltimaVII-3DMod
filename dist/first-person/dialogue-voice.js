@@ -362,7 +362,9 @@ export function dialogueVoice(ctx){
       // Leave a little lead time to submit the entire sequence together.
       const now=ctx.currentTime;
       let start=now+(audio.length>1 ? .015 : 0);
+      take.speechEnd=start;
       for(const {buffer,duration,levels,narrator,offset=0,cutEnd} of audio){
+        if(!narrator)take.speechEnd=start+duration;
         take.parts.push({start,end:start+duration,levels,narrator,offset});
         if(!duration)continue;
         const source=ctx.createBufferSource();
@@ -403,5 +405,10 @@ export function dialogueVoice(ctx){
     const t=(now-part.start+part.offset)*40,i=Math.floor(t),a=part.levels;
     return (a[i]||0)*(1-t+i)+(a[i+1]||0)*(t-i);
   }
-  return {play,advance,stop,level,pageRead,get reading(){return current?.kind==='speech';}};
+  // A pause between words is silent too. Wait for the last spoken word,
+  // even when loading takes a while or only the actor recording is available.
+  function sinceSpeech(){
+    if(current)return ctx.currentTime-(current.speechEnd??Infinity);
+  }
+  return {play,advance,stop,level,sinceSpeech,pageRead,get reading(){return current?.kind==='speech';}};
 }
