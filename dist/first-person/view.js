@@ -34,6 +34,7 @@ import {materials,updateCloth,uploadArchitecture,architecturePrograms} from './a
 import {cubeCrossings} from './cube-crossings.js';
 import {cubeSpan} from './cube-spans.js';
 import {gamePiece,gameTable,wagerGold} from './den-games.js';
+import {tableGoldBounds} from './arch-den-gold.js';
 import {denMotion} from './den-motion.js';
 import {drapeActor} from './arch-tapestries.js';
 import {createPerson} from './people.js';
@@ -145,6 +146,10 @@ function discard(scene,group) {
   release(group);
 }
 function targetBox(o,objects,display) {
+  if(wagerGold(o)){
+    const {width,height,depth}=tableGoldBounds(o);
+    return new T.Box3().setFromCenterAndSize(new T.Vector3(o.x,1+height/2,o.y),new T.Vector3(width,height,depth));
+  }
   const loot=dragonLoot(o);
   if(loot)return new T.Box3().setFromCenterAndSize(
     new T.Vector3(loot.x,loot.height/2,loot.z),new T.Vector3(loot.width,loot.height+.05,loot.depth));

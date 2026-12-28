@@ -461,13 +461,19 @@ bool u7_fp_can_read_scroll(Actor* avatar, Game_object* item, Game_object* source
 }
 
 int u7_fp_place_transfer(Game_object* item, const Tile_coord& destination, bool world, bool commit,
-                         Game_object_shared& pedestal, bool single) {
+                         Game_object_shared& pedestal, int amount) {
     auto* window = Game_window::get_instance();
     auto* avatar = window ? window->get_main_actor() : nullptr;
     if (!avatar || !avatar->get_chunk() || !window->main_actor_can_act() || window->is_dragging())
         return Blocked;
     if (!item || item->as_actor() || item->as_egg()) return Invalid;
-    if (single && (world || item->get_quantity() < 2 || item->as_container())) return Invalid;
+    // Zero moves the entire object. Place one splits a carried stack.
+    // The House of Games can request an exact amount of gold, up to
+    // Exult's 100-coin stack limit, including the entire selected pile.
+    const int quantity = item->get_quantity();
+    if (amount < 0 || amount > quantity || amount > 100
+        || (amount && (world || quantity < 2 || item->as_container()))
+        || (amount > 1 && item->get_shapenum() != 644)) return Invalid;
     auto* owner = item->get_owner();
     if (world ? (owner || !item->get_chunk() || item->get_map() != avatar->get_map()
                  || item->is_invalid()) : !owner) return Invalid;
@@ -490,16 +496,16 @@ int u7_fp_place_transfer(Game_object* item, const Tile_coord& destination, bool 
     // Split only at commit, after revalidating both the carrier and destination.
     // Like Dragging_info::drop, the original stack stays in its slot. Reagents
     // retain their variant, while the engine resets quantity-dependent frames.
-    if (single) {
+    if (amount && amount < quantity) {
         if (!recipient(window, source->as_actor(), Drop, -1)) return Invalid;
         if (!commit) return Done;
         auto piece = window->get_map()->create_ireg_object(item->get_shapenum(), item->get_framenum());
-        piece->modify_quantity(0);
+        if (piece->modify_quantity(amount - 1) != 0) return Invalid;
         for (auto flag : {Obj_flags::okay_to_take, Obj_flags::is_temporary})
             if (item->get_flag(flag)) piece->set_flag(flag);
         piece->move(destination);
         if (!piece->get_chunk()) return Blocked;
-        item->modify_quantity(-1);
+        item->modify_quantity(-amount);
         piece->get_chunk()->activate_eggs(piece.get(), destination.tx, destination.ty,
             destination.tz, destination.tx, destination.ty);
         if (auto* barge = window->get_moving_barge()) barge->set_to_gather();

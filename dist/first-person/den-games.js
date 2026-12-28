@@ -59,7 +59,7 @@ export function tableAction(o,ray,objects){
   if(cell&&(type===cell.game||type==='runner'&&cell.game==='race')){
     const coin=objects.find(p=>p.x===x&&p.y===y&&wagerGold(p));
     if(coin)return {kind:'take',game,coin,x,y,label:'Take '+coin.quantity+' gold · '+cell.name};
-    return {kind:'stake',game,x,y,label:'Bet 1 gold · '+cell.name};
+    return {kind:'stake',game,x,y,label:'Bet gold · '+cell.name};
   }
   if(type==='runner'||type==='race'){
     const board=type==='race'?o:objects.find(p=>gameTable(p)==='race'&&x>p.x-p.w&&x<=p.x);
@@ -122,17 +122,46 @@ export function settlement(){
   return sample;
 }
 
-// Use the first accessible stack, Avatar first. Preview and commit
-// use the same placement rules as moving an item from the inventory.
-export function putStake(action,carried,place,commit=true){
-  if(action?.kind!=='stake'||!wagerCell(action.x,action.y))return;
+// A square holds one physical stack. Prefer the Avatar, then the first
+// reachable purse that can cover the chosen amount. A larger stack later
+// in the list can raise the limit without changing who pays smaller bets.
+function offer(action,state,carried,place){
+  const cell=wagerCell(action.x,action.y);
+  if(!cell||cell.game!==action.game)return {kind:'hint',label:'Aim at an empty betting square.'};
   const coins=carried.filter(item=>item.shape===644&&item.quantity>0);
-  if(!coins.length)return {error:'You need a gold coin to bet.'};
+  if(!coins.length)return {kind:'hint',label:'You need a gold coin to bet.'};
+  const sources=[];
+  let max=0;
   for(const item of coins){
-    if(place(item.id,action.x,action.y,2,0,Number(commit),Number(item.quantity>1))===1)
-      return {item:{...item,quantity:1,name:'Gold coin',wager:action.label}};
+    if(item.quantity<=max)continue;
+    if(place(item.id,action.x,action.y,2,0,0,Number(item.quantity>1))!==1)continue;
+    const payer=state.companions.find(p=>p.id===item.carrier)?.name||'Avatar';
+    sources.push({...item,payer});
+    max=Math.min(item.quantity,100);
+    if(max===100)break;
   }
-  return {error:'Move closer to an empty betting square.'};
+  if(!sources.length)return {kind:'hint',label:'Move closer to an empty betting square.'};
+  const first=sources[0];
+  return {...action,sources,max,title:names[cell.game]+' · '+cell.name,
+    label:action.label+(first.carrier?' · '+first.payer:'')};
+}
+
+export function stakeSource(offer,amount){
+  if(offer?.kind==='stake'&&Number.isInteger(amount)&&amount>=1&&amount<=offer.max)
+    return offer.sources.find(item=>item.quantity>=amount);
+}
+
+export function putStake(offer,amount,carried,place){
+  const item=stakeSource(offer,amount);
+  if(!item)return {error:'Choose an available amount of gold.'};
+  const cell=wagerCell(offer.x,offer.y);
+  if(!cell||cell.game!==offer.game)return {error:'Aim at an empty betting square.'};
+  // Never silently switch to a different purse after confirmation.
+  if(!carried.some(o=>o.shape===644&&o.id===item.id&&o.carrier===item.carrier&&o.quantity===item.quantity))
+    return {error:'The gold moved. Aim at the square again.'};
+  if(place(item.id,offer.x,offer.y,2,0,1,item.quantity===1?0:amount)!==1)
+    return {error:'Move closer to an empty betting square.'};
+  return {item:{...item,quantity:amount,wager:'Bet '+amount+' gold · '+cell.name}};
 }
 
 export function wagerPrompt(read,place){
@@ -141,11 +170,7 @@ export function wagerPrompt(read,place){
     if(action?.kind!=='stake'){previous=null;return action;}
     const key=[state.revision,state.x,state.y,action.x,action.y].join();
     if(!previous||previous.key!==key||time>=until){
-      const source=putStake(action,read(),place,false);
-      const carrier=source.item?.carrier;
-      const payer=carrier&&state.companions.find(p=>p.id===carrier)?.name;
-      previous=source.item?{...action,key,carrier,id:source.item.id,
-        label:action.label+(payer?' · '+payer:'')}:{kind:'hint',key,label:source.error};
+      previous={...offer(action,state,read(),place),key};
       until=time+.32;
     }
     return previous;

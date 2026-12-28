@@ -1,31 +1,34 @@
-import {foodSummary} from './food-trade.js';
-
-// Dialogue can request a quantity or a numeric answer without first waiting
-// for the last page of text. Show that question with the number field.
-export function numberPrompt(key) {
+// Dialogue and table bets share the same keyboard and mouse controls.
+// Only dialogue sends the resulting key back to the script interpreter.
+export function numberPrompt(key,{id,unit='',confirm='Confirm'}={}) {
   const dialog=document.createElement('dialog');
+  const fieldId=id?id+'Amount':'amount';
+  if(id)dialog.id=id;
   dialog.className='number-prompt';
-  dialog.setAttribute('aria-labelledby','amount-question');
+  dialog.setAttribute('aria-labelledby',fieldId+'-question');
   dialog.innerHTML=`
     <form>
-      <label for="amount" id="amount-question"></label>
+      <label for="${fieldId}" id="${fieldId}-question"></label>
       <div>
         <button type="button" aria-label="Decrease">−</button>
-        <input id="amount" type="number" required inputmode="numeric" autofocus>
+        <input id="${fieldId}" type="number" required inputmode="numeric" autofocus aria-describedby="${fieldId}-range">
         <button type="button" aria-label="Increase">+</button>
       </div>
-      <small></small>
-      <output class="trade-note" for="amount"></output>
+      <small id="${fieldId}-range"></small>
+      <output class="trade-note" for="${fieldId}"></output>
       <div>
         <button type="button"><kbd>Esc</kbd> Cancel</button>
-        <button type="submit"><kbd>Enter</kbd> Confirm</button>
+        <button type="submit"><kbd>Enter</kbd> ${confirm}</button>
       </div>
     </form>`;
   const field=dialog.querySelector('input');
-  const [less,more,cancel]=dialog.querySelectorAll('button');
+  const [less,more,cancel,submit]=dialog.querySelectorAll('button');
   const total=dialog.querySelector('output');
-  let sent=false,order;
-  const update=()=>{total.textContent=foodSummary(order,field.validity.valid?field.valueAsNumber:null);};
+  let sent=false,summary;
+  const update=()=>{
+    submit.disabled=!field.validity.valid;
+    total.textContent=summary?.(field.validity.valid?field.valueAsNumber:null)||'';
+  };
   field.oninput=update;
   const adjust=dir=>{
     if(dir>0)field.stepUp();else field.stepDown();
@@ -42,7 +45,9 @@ export function numberPrompt(key) {
   window.addEventListener('keydown',e=>{
     if(!dialog.open)return;
     e.stopImmediatePropagation();
-    if(['ArrowLeft','ArrowRight'].includes(e.code)) {
+    if(e.code==='F5'||(e.code==='KeyE'&&e.repeat)){
+      e.preventDefault();
+    } else if(['ArrowLeft','ArrowRight'].includes(e.code)) {
       e.preventDefault();adjust(e.code==='ArrowRight'?1:-1);
     } else if(e.code==='Escape') {
       e.preventDefault();send(27);
@@ -50,19 +55,21 @@ export function numberPrompt(key) {
   },true);
   return {
     get open(){return dialog.open;},
-    show(question,min,max,step,value,sale) {
+    show(question,min,max,step,value,describe) {
       sent=false;
       dialog.querySelector('label').textContent=question||'Choose a number';
-      dialog.querySelector('small').textContent=min+' – '+max+(step>1?' · Steps of '+step:'');
+      dialog.querySelector('small').textContent=(min===max?min:min+' – '+max)
+        +(unit?' '+unit:'')+(step>1?' · Steps of '+step:'');
       field.min=min;field.max=max;field.step=Math.max(1,step);
       field.value=Math.max(min,Math.min(max,value));
-      order=sale;
+      summary=describe;
       update();
       dialog.showModal();
       field.select();
     },
     finish(){
       dialog.close();
+      summary=null;
       return field.valueAsNumber;
     }
   };

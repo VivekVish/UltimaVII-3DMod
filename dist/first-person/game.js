@@ -38,7 +38,7 @@ import {findQuestItem,forestFocus} from './forest-items.js';
 import {canEat,canTreat,helmetReport} from './party-state.js';
 import {reachedNoise,inRetreatCave,inAmbrosia,insideCube} from './cube.js';
 import {watchSpans,bridgeMessage} from './cube-spans.js';
-import {putStake,wagerPrompt,gamePrompt,settlement,gamingDoor} from './den-games.js';
+import {putStake,stakeSource,wagerPrompt,gamePrompt,settlement,gamingDoor} from './den-games.js';
 import {caveTerrain} from './atlas-caves.js';
 import {incantations,spells,spellNeedsTarget,castBookmark,castShortcut,spellStatus,unlockMagic,unlockPrompt} from './spells.js';
 import {createShortcuts,shortcutIndex} from './shortcuts.js';
@@ -904,7 +904,7 @@ engine.fpNumber=(min,max,step,value)=>{
   const question=clean(engine.fpQuestion)||dialogue.line;
   const order=foodOrder(dialogue,question);
   dialogue.foodOffer=null;
-  numbers.show(correctSpelling(question),min,max,step,value,order);
+  numbers.show(correctSpelling(question),min,max,step,value,n=>foodSummary(order,n));
   return 1;
 };
 engine.fpFinishNumber=()=>numbers.finish();
@@ -1529,6 +1529,32 @@ function useOnTarget(action){
   if(action.shape===747)cagePending={well:action.frame===1,until:elapsed+4};
   refresh=1;
 }
+// Freeze the aimed square and its quoted purses until the player decides.
+// The game thread rechecks the actual transfer when it resumes.
+let betting;
+const betAmount=numberPrompt(code=>{
+  const amount=betAmount.finish(),offer=betting;
+  betting=null;
+  returnToWorld();
+  if(code!==13)return;
+  const result=putStake(offer,amount,stakes(),engine._u7_fp_place);
+  if(result.item)placementPending=result.item;
+  else notice(result.error);
+},{id:'wager',unit:'gold',confirm:'Place bet'});
+function chooseBet(offer){
+  menuCursor();
+  engine._u7_web_pause(1);paused=true;
+  betting=offer;
+  try{
+    betAmount.show(offer.title,1,offer.max,1,1,amount=>{
+      const source=stakeSource(offer,amount);
+      return source?source.payer+' · '+(source.quantity-amount)+' gold left in this stack':
+        'Enter a whole number from 1 to '+offer.max+'.';
+    });
+  }catch(error){
+    betting=null;resume();console.error(error);notice('Could not open the betting table.');
+  }
+}
 function interact(pickup=false,held=false) {
   if(state?.wizardEye)return;
   if(dialogue.active)return answer(selection);
@@ -1574,6 +1600,7 @@ function interact(pickup=false,held=false) {
   // speaker between frames. Never stake a coin on a Talk interaction.
   const play=!hover.actor&&view.games.action&&tablePrompt;
   if(play&&!state.combat&&(!pickup||play.kind==='take'||play.locked)){
+    if(play.kind==='stake')return chooseBet(play);
     release();
     if(play.kind==='hint')return notice(play.label);
     if(play.kind==='call'){
@@ -1583,15 +1610,9 @@ function interact(pickup=false,held=false) {
     }
     if(play.kind==='take'){
       if(engine._u7_fp_take(play.coin.id))take=play.coin;
-    }else if(play.kind==='stake'){
-      const carried=stakes().filter(o=>o.id===play.id&&o.carrier===play.carrier);
-      if(!carried.length)return notice('The coin moved. Aim at the square again.');
-      const result=putStake(play,carried,engine._u7_fp_place);
-      if(result?.item)placementPending=result.item;
-      else notice(result?.error||'Aim at an empty betting square.');
     }else if(engine._u7_fp_use(play.id)){
       // Retire the last betting prompt before the dealer's call.
-      if($('notice').textContent.startsWith('Bet 1 gold'))notice('');
+      if(/^Bet \d+ gold/.test($('notice').textContent))notice('');
       refresh=1;
     }
     return;

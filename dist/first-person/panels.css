@@ -128,6 +128,7 @@
 .number-prompt input {width:7em;font:22px Georgia,serif;text-align:center;background:#081318;color:var(--ivory);appearance:textfield}
 .number-prompt input::-webkit-inner-spin-button {appearance:none}
 .number-prompt button:hover,.number-prompt [type=submit] {border-color:var(--gold);color:var(--gold)}
+.number-prompt button:disabled {cursor:not-allowed;opacity:.45}
 .number-prompt button[aria-label] {width:42px;font-size:22px}
 .number-prompt small {font:14px system-ui;color:var(--gold);margin-top:-9px}
 .number-prompt kbd {margin-right:6px;font-size:12px}

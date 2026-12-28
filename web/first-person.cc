@@ -47,7 +47,7 @@
 extern int u7_fp_transfer(int, Game_object*, Game_object*, int);
 extern bool u7_fp_can_read_scroll(Actor*, Game_object*, Game_object*);
 extern int u7_fp_gear_slot(Game_object*);
-extern int u7_fp_place_transfer(Game_object*, const Tile_coord&, bool, bool, Game_object_shared&, bool);
+extern int u7_fp_place_transfer(Game_object*, const Tile_coord&, bool, bool, Game_object_shared&, int);
 extern std::string u7_fp_panels(Game_window*);
 extern bool u7_fp_jump_tick(Game_window*);
 extern bool u7_fp_jumping();
@@ -182,7 +182,7 @@ struct Action {
     int map = -1;
     unsigned pedestal = 0;
     unsigned tool_target = 0;
-    bool single = false;
+    int place_amount = 0, source_shape = -1, source_quantity = 0;
     int bookmark = -1;
     bool shortcut = false;
     unsigned loot_id = 0;
@@ -2437,7 +2437,7 @@ EMSCRIPTEN_KEEPALIVE int u7_fp_wait_hours(int hours) {
     return 0;
 }
 
-EMSCRIPTEN_KEEPALIVE int u7_fp_place(unsigned id, int x, int y, int z, int world, int commit, int single) {
+EMSCRIPTEN_KEEPALIVE int u7_fp_place(unsigned id, int x, int y, int z, int world, int commit, int amount) {
     // Validate before narrowing to Tile_coord's shorts. The renderer can
     // report the adjacent copy of a tile when looking over a world seam.
     if (!id || x < -c_num_tiles || x >= 2*c_num_tiles || y < -c_num_tiles || y >= 2*c_num_tiles
@@ -2450,13 +2450,14 @@ EMSCRIPTEN_KEEPALIVE int u7_fp_place(unsigned id, int x, int y, int z, int world
     Tile_coord destination(x,y,z);
     destination.fixme();
     Game_object_shared pedestal;
-    if (single != 0 && single != 1) return -1;
-    const int result = u7_fp_place_transfer(item.get(), destination, world, false, pedestal, single);
+    const int result = u7_fp_place_transfer(item.get(), destination, world, false, pedestal, amount);
     if (!commit || result != 1) return result;
     if (!queue_action(id, place_verb, world)) return -5;
     if (pedestal) pending.pedestal = identify(pedestal.get());
     pending.destination = destination;
-    pending.single = single;
+    pending.place_amount = amount;
+    pending.source_shape = item->get_shapenum();
+    pending.source_quantity = item->get_quantity();
     pending.map = avatar->get_map_num();
     if (world) pending.source = item->get_tile();
     else pending.carrier = item->get_outermost()->weak_from_this();
@@ -2845,12 +2846,13 @@ void u7_fp_tick() {
         auto pedestal = action.pedestal ? resolve(action.pedestal) : Game_object_shared{};
         if (classic || !target || target != resolve(action.id) || (action.pedestal && !pedestal)
             || action.map != avatar->get_map_num()
+            || target->get_shapenum() != action.source_shape || target->get_quantity() != action.source_quantity
             || (action.world ? (!target->get_chunk() || target->get_tile() != action.source)
                              : target->get_outermost() != action.carrier.lock().get())) {
             transfer_result = -1;
         } else {
             transfer_result = u7_fp_place_transfer(target.get(), action.destination, action.world, true,
-                                                    pedestal, action.single);
+                                                    pedestal, action.place_amount);
             if (transfer_result == 1) note_forest_item(window, target.get());
         }
         return;
