@@ -301,7 +301,7 @@ export function setupDom({dist,saveDir,width,height,fullscreen=false,onFullscree
     },
     loaded(){},
     ready(){console.log('Startup ready');},
-    done(){$('status').textContent='';console.log('Startup done');},
+    done(){this.finished=true;$('status').textContent='';console.log('Startup done');},
     fail(msg){
       w.ultimaStartup.failed=true;
       $('failure').textContent=String(msg);

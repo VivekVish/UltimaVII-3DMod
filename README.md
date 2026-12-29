@@ -6,7 +6,9 @@ Play **The Black Gate** and **Forge of Virtue** in first or third person, with v
 
 ## Install and play
 
-The startup menu selects **DirectX 12** (native) by default. You can also choose **WebGL** (original). To skip the menu on future launches, check **Always use this** and press **Play**. Hold **Ctrl** while launching to reopen the menu. Clear the checkbox and press **Play** to see the menu every time.
+The startup menu selects **DirectX 12** (native) the first time. After that, it remembers your last choice of DirectX 12 or **WebGL** (original). To skip the menu on future launches, check **Always use this** and press **Play**. If the game crashes during startup, the menu reopens automatically on the next launch so you can try the other mode.
+
+Hold **Ctrl** while launching to reopen the menu at any time. Clear the checkbox and press **Play** to see the menu every time.
 
 Both modes check the installed game. DirectX 12 downloads its build tools on first use and runs without a browser or WebView2. WebGL needs no compiler or Node.js. See [setup, tests and current limitations](native/README.md).
 

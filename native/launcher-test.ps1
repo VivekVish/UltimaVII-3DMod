@@ -59,7 +59,7 @@ try {
     Assert-Launcher (Get-UltimaLaunchPlan -Root $scratch.FullName -Renderer Saved -DryRun).Chooser 'Must ask before first play'
     Set-Content -LiteralPath $initial.Preference -Value 'WebGL' -Encoding Ascii
     $again = Get-UltimaLaunchPlan -Root $scratch.FullName -DryRun
-    Assert-Launcher (!$again.FirstRun -and $again.Chooser -and $again.Renderer -eq 'DirectX12') 'Legacy settings must still offer DirectX 12'
+    Assert-Launcher (!$again.FirstRun -and $again.Chooser -and $again.Renderer -eq 'WebGL') 'A one-line setting must preselect the last mode'
     $last = Get-UltimaLaunchPlan -Root $scratch.FullName -Renderer Saved -DryRun
     Assert-Launcher (!$last.Chooser -and $last.Renderer -eq 'WebGL') 'Saved must still use the last selection'
     foreach ($mode in 'WebGL','DirectX12') {
@@ -68,9 +68,30 @@ try {
         Assert-Launcher (!$automatic.Chooser -and $automatic.Renderer -eq $mode) "Did not start $mode automatically"
         $reopened = Get-UltimaLaunchPlan -Root $scratch.FullName -Renderer Choose -DryRun
         Assert-Launcher ($reopened.Chooser -and $reopened.Renderer -eq $mode) "Could not reopen menu for $mode"
+        $attempt = Start-UltimaRendererStartup $scratch.FullName
+        $pending = Join-Path $scratch.FullName "build\renderer-$attempt.pending"
+        foreach ($renderer in '','Saved','Choose') {
+            $retry = Get-UltimaLaunchPlan -Root $scratch.FullName -Renderer $renderer -DryRun
+            Assert-Launcher ($retry.Chooser -and $retry.Recovery -and $retry.Renderer -eq $mode) "Failed startup did not reopen the menu for $mode"
+        }
+        $shortcut = Get-UltimaLaunchPlan -Root $scratch.FullName -Desktop -Renderer DirectX12 -DryRun
+        Assert-Launcher ($shortcut.Chooser -and $shortcut.Recovery -and $shortcut.Renderer -eq 'DirectX12') 'Dedicated shortcut skipped recovery'
+        $override = Get-UltimaLaunchPlan -Root $scratch.FullName -Renderer $mode -DryRun
+        Assert-Launcher (!$override.Chooser -and $override.Renderer -eq $mode) 'Explicit command-line override ignored'
+        Assert-Launcher ((Test-Path -LiteralPath $pending) -and (Get-PlayerPreference $initial.Preference).AlwaysUse) 'Checking recovery consumed the retry or changed the checkbox'
+        $next = Start-UltimaRendererStartup $scratch.FullName
+        $current = Join-Path $scratch.FullName "build\renderer-$next.pending"
+        Assert-Launcher ($attempt -ne $next -and !(Test-Path -LiteralPath $pending) -and (Test-Path -LiteralPath $current)) 'Retry did not replace the previous attempt'
+        [IO.File]::Delete($pending)
+        Assert-Launcher (Get-UltimaLaunchPlan -Root $scratch.FullName -DryRun).Recovery 'An older launch cleared a newer retry'
+        [IO.File]::Delete($current)
+        $success = Get-UltimaLaunchPlan -Root $scratch.FullName -DryRun
+        Assert-Launcher (!$success.Recovery -and !$success.Chooser -and $success.Renderer -eq $mode) 'Successful retry did not restore automatic launch'
         Set-PreferredPlayer $initial.Preference $mode
         $normal = Get-UltimaLaunchPlan -Root $scratch.FullName -DryRun
-        Assert-Launcher ($normal.Chooser -and $normal.Renderer -eq 'DirectX12') 'Clearing Always use this must restore the default'
+        Assert-Launcher ($normal.Chooser -and $normal.Renderer -eq $mode) 'Clearing Always use this must keep the selected mode'
+        $direct = Get-UltimaLaunchPlan -Root $scratch.FullName -Desktop -Renderer DirectX12 -DryRun
+        Assert-Launcher (!$direct.Chooser -and $direct.Renderer -eq 'DirectX12') 'Healthy dedicated shortcut lost its override'
     }
     Set-Content -LiteralPath $initial.Preference -Value 'Unknown','Always' -Encoding Ascii
     $invalid = Get-UltimaLaunchPlan -Root $scratch.FullName -DryRun
@@ -92,6 +113,8 @@ try {
     $single = Get-UltimaLaunchPlan -Root $scratch.FullName -CampaignHome $scratch.FullName -DryRun
     Assert-Launcher (!$single.Campaign) 'Offered a second adventure when only one exists'
 } finally {
+    foreach ($file in (Get-UltimaPendingStartup $scratch.FullName)) { [IO.File]::Delete($file) }
+    Remove-Item -LiteralPath (Join-Path $scratch.FullName 'build') -ErrorAction SilentlyContinue
     foreach ($name in 'campaigns-v1','campaign.txt') {
         Remove-Item -LiteralPath (Join-Path $scratch.FullName $name) -ErrorAction SilentlyContinue
     }
@@ -121,6 +144,14 @@ try {
 } finally {
     $window.Close()
 }
+
+$window = New-UltimaPlayerChoice $root 'WebGL' -Recovery -AlwaysUse
+try {
+    $prompt = $window.FindName('Prompt')
+    $prompt.Measure([Windows.Size]::new([double]::PositiveInfinity,424))
+    Assert-Launcher ($prompt.Text.Contains('did not finish') -and $prompt.DesiredSize.Width -le 310) 'Recovery message missing or clipped'
+    Assert-Launcher ($window.FindName('WebGL').IsChecked -and $window.FindName('AlwaysUse').IsChecked) 'Recovery lost the saved mode or checkbox'
+} finally { $window.Close() }
 
 function Invoke-TestButton([string]$Name) {
     $window.FindName($Name).RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
@@ -176,5 +207,5 @@ Assert-Launcher ($plan.Chooser -eq $expected.Chooser -and $plan.Renderer -eq $ex
 $direct = & "$PSScriptRoot\run.ps1" -Renderer DirectX12 -DryRun | ConvertFrom-Json
 Assert-Launcher (!$direct.Chooser -and $direct.Entry.EndsWith('native\main.mjs')) 'DirectX bypass'
 $saved = & "$PSScriptRoot\run.ps1" -Renderer Saved -DryRun | ConvertFrom-Json
-Assert-Launcher ($saved.Chooser -eq $plan.FirstRun -and $saved.Renderer -eq (Get-PlayerPreference $plan.Preference 'DirectX12').Name) 'Saved launch ignored the last choice'
+Assert-Launcher ($saved.Chooser -eq ($plan.FirstRun -or $plan.Recovery) -and $saved.Renderer -eq (Get-PlayerPreference $plan.Preference 'DirectX12').Name) 'Saved launch ignored the last choice'
 Write-Host 'Launcher checks passed'

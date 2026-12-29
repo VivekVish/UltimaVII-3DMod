@@ -16,7 +16,7 @@ internal sealed class StartupTrace
     private readonly string display;
     private readonly bool smoke;
     private string file, lastStep;
-    private bool failed;
+    private bool failed, atTitle;
     private Label banner;
 
     internal StartupTrace(Form owner, string folder, string report = null)
@@ -82,11 +82,29 @@ internal sealed class StartupTrace
     internal void Step(string text)
     {
         if (failed) return;
+        atTitle = false;
         lastStep = text;
         Log("step " + text);
         watchdog.Stop();
         if (banner != null) banner.Hide();
         watchdog.Start();
+    }
+
+    internal static void CompleteStartup()
+    {
+        Guid id;
+        if (!Guid.TryParseExact(Environment.GetEnvironmentVariable("U7_RENDERER_STARTUP"), "N", out id)) return;
+        try
+        {
+            File.Delete(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "build", "renderer-" + id.ToString("N") + ".pending"));
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    internal void CleanExit()
+    {
+        if (!smoke && atTitle) CompleteStartup();
     }
 
     internal bool HandleMessage(string message)
@@ -106,6 +124,10 @@ internal sealed class StartupTrace
             case "ready":
             case "done":
                 failed = kind == "error";
+                // WebGL context creation happens AFTER the title is ready.
+                // Keep recovery armed until the world draws or the user quits at the title.
+                atTitle = kind == "ready";
+                if (!smoke && kind == "done") CompleteStartup();
                 watchdog.Stop();
                 if (banner != null) banner.Hide();
                 Log(kind + " " + text);

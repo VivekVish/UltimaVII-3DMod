@@ -55,6 +55,7 @@ internal sealed class GameWindow : Form
                     SetForegroundWindow(handle);
                     break;
                 }
+                StartupTrace.CompleteStartup(); // Switched to the existing window.
                 return;
             }
             try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } // Per-monitor DPI v2
@@ -471,6 +472,7 @@ internal sealed class GameWindow : Form
                     Process.Start(new ProcessStartInfo(Updater, updateRevision + " " + player.Id) {
                         WorkingDirectory = AppDomain.CurrentDomain.BaseDirectory, UseShellExecute = false });
             }
+            startup.CleanExit();
         }
         catch (Exception error)
         {

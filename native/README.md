@@ -2,7 +2,9 @@
 
 Run **Play Ultima VII 3D Mod.exe**, **Play Ultima VII 3D.cmd** or **Play Ultima VII DirectX 12.cmd** to choose **DirectX 12** (native) or **WebGL** (original). Press Enter to play or Esc to cancel. Both desktop players share your saves.
 
-The menu starts with **DirectX 12** selected. Check **Always use this** and press **Play** to start directly in the selected mode from then on. Hold **Ctrl** while launching to reopen the menu and change modes or saved adventures. Clear the checkbox and press **Play** to restore the menu with DirectX 12 selected next time. Cancel leaves your settings unchanged.
+The menu selects **DirectX 12** the first time and remembers the mode you last chose with **Play**. Check **Always use this** to skip the menu on future launches. Hold **Ctrl** while launching to reopen the menu and change modes or saved adventures. Clear the checkbox and press **Play** to see the menu every time. Cancel leaves your settings unchanged.
+
+If startup stops before the first 3D view of Britannia appears, the menu reopens next time even with **Always use this** checked. Retry the selected mode or switch to the other one. Leaving the box checked resumes automatic launch after a successful start. Quitting normally from the title screen also counts as a successful start.
 
 The launcher records the last mode in `renderer.txt` in the game folder. The first line is `DirectX12` or `WebGL`. A second line containing `Always` skips the menu. Run `.\native\run.ps1 -Renderer Choose` to reopen it or `.\native\run.ps1 -Renderer Saved` to use the last selection. Use `-Renderer WebGL` or `-Renderer DirectX12` for a one-time override.
 

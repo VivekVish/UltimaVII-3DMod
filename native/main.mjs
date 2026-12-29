@@ -1,5 +1,5 @@
 import {loadBinary} from './binaries.mjs';
-import {readFileSync,writeFileSync,mkdtempSync,mkdirSync} from 'node:fs';
+import {readFileSync,writeFileSync,mkdtempSync,mkdirSync,unlinkSync} from 'node:fs';
 import {readFile} from 'node:fs/promises';
 import {join,relative,isAbsolute,resolve,extname} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -37,6 +37,14 @@ const log=(...args)=>console.log(Math.round(performance.now()-start)+' ms',...ar
 if(testing)log('Test output',sandbox);
 let engine,library,finishTitleTools,quit=false;
 const stop=()=>{quit=true;};
+
+let startupId=options.launcher&&!testing&&process.env.U7_RENDERER_STARTUP;
+function completeStartup(){
+  if(!startupId||!/^[0-9a-f]{32}$/.test(startupId))return;
+  try{unlinkSync(join(root,'build','renderer-'+startupId+'.pending'));}
+  catch(error){if(error.code!=='ENOENT')console.warn('Could not clear the startup marker.',error.code);}
+  startupId=null;
+}
 
 function assets(){
   const base=pathToFileURL(join(dist,'3d.html'));
@@ -172,6 +180,8 @@ async function run(){
     if(mark||dirty||sceneCount!==before||now-lastDraw>250){
       renderer.display(hud.menu(),hud.layers);
       const pixels=player.present(+!!mark);
+      // The title can work even if the first world frame fails to present.
+      if(startupId&&window.ultimaStartup.finished)completeStartup();
       // The renderer submits the world before the player presents it.
       cinematics.presented();
       if(testing&&sceneCount!==before&&!mark){
@@ -208,6 +218,9 @@ try {
   await library?.close();
   player.close();
 }
-if(!process.exitCode)await finishTitleTools?.();
+if(!process.exitCode){
+  completeStartup(); // A clean quit from the title screen is not a crash.
+  await finishTitleTools?.();
+}
 // Emscripten's suspended main loop and game timers have process lifetime.
 process.exit(process.exitCode||0);

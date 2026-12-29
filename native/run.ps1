@@ -39,6 +39,7 @@ function Get-PlayerRuntime {
     return $runtime
 }
 
+$previousStartup = $env:U7_RENDERER_STARTUP
 try {
     Set-Location -LiteralPath $root
     . "$PSScriptRoot\renderer-choice.ps1"
@@ -58,9 +59,15 @@ try {
             if ($import.ExitCode) { throw 'Could not prepare the existing campaigns. Your original saves have been preserved.' }
         }
     }
-    $plan = Get-UltimaLaunchPlan -Root $root -CampaignHome $campaignHome -Renderer $Renderer -DefaultRenderer $DefaultRenderer -Test:$Test -InstallShortcut:$InstallShortcut -DryRun:$DryRun
+    $plan = Get-UltimaLaunchPlan -Root $root -CampaignHome $campaignHome -Renderer $Renderer -DefaultRenderer $DefaultRenderer `
+        -Desktop:$Desktop -Test:$Test -InstallShortcut:$InstallShortcut -DryRun:$DryRun
     if ($DryRun) { $plan | ConvertTo-Json -Compress; return }
     if (!$plan) { return }
+    # Arm recovery before setup, including the first DirectX build. A cancelled
+    # chooser, a test or shortcut installation must leave any pending retry alone.
+    if (!$Test -and !$InstallShortcut -and ($plan.Renderer -eq 'DirectX12' -or $plan.Entry.EndsWith('.exe'))) {
+        $env:U7_RENDERER_STARTUP = Start-UltimaRendererStartup $root
+    }
     if ($plan.Renderer -eq 'WebGL') {
         $title = 'Ultima VII 3D'
         if ($plan.Entry.EndsWith('.exe')) {
@@ -138,6 +145,9 @@ try {
             & $node @launch
             if ($LASTEXITCODE -and ($Test -or $LASTEXITCODE -ne 42)) { throw 'The DirectX 12 player stopped.' }
         }
+        if (!$Test -and $LASTEXITCODE -eq 42) {
+            $env:U7_RENDERER_STARTUP = Start-UltimaRendererStartup $root
+        }
     } while (!$Test -and $LASTEXITCODE -eq 42)
 } catch {
     if ($Desktop -and !$Test -and !$DryRun) {
@@ -152,4 +162,6 @@ try {
         exit 1
     }
     throw
+} finally {
+    $env:U7_RENDERER_STARTUP = $previousStartup
 }

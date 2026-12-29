@@ -55,7 +55,11 @@ internal static class Program
             bool choose = (modifiers & Keys.Shift) != 0 || (args.Length == 1 && args[0] == "--choose");
             string initial = !choose && args.Length == 1 && args[0] != "--webgl" ? args[0] : null;
             byte[] data = FindGame(choose, initial);
-            if (data == null) return 1;
+            if (data == null)
+            {
+                StartupTrace.CompleteStartup(); // Cancelled the installation picker.
+                return 1;
+            }
             CampaignMigration.Prepare(Path.GetDirectoryName(Settings), GameWindow.Url);
             GameWindow.Play(data);
             return 0;

@@ -1,6 +1,6 @@
 # The renderer and the choice between pre-existing adventures are independent.
 function Get-PlayerPreference([string]$Path, [string]$Fallback = '') {
-    # A one-line renderer.txt records the last mode for -Renderer Saved. Skipping the menu is opt-in.
+    # The first line selects the mode. Skipping the menu is a separate opt-in.
     if (Test-Path -LiteralPath $Path -PathType Leaf) {
         $lines = [IO.File]::ReadAllText($Path).Trim() -split '\r?\n'
         $always = $lines.Count -eq 2 -and $lines[1].Trim() -eq 'Always'
@@ -18,6 +18,25 @@ function Set-PreferredPlayer([string]$Path, [ValidateSet('DirectX12','WebGL')][s
     $lines = @($Name)
     if ($AlwaysUse) { $lines += 'Always' }
     [IO.File]::WriteAllLines($Path, $lines)
+}
+
+function Get-UltimaPendingStartup([string]$Root) {
+    $build = Join-Path $Root 'build'
+    if ([IO.Directory]::Exists($build)) {
+        [IO.Directory]::GetFiles($build, 'renderer-*.pending') |
+            Where-Object { [IO.Path]::GetFileName($_) -cmatch '^renderer-[0-9a-f]{32}\.pending$' }
+    }
+}
+
+function Start-UltimaRendererStartup([string]$Root) {
+    # Only the player that owns this attempt can clear it. An older window
+    # finishing startup late must not clear a newer player's crash marker.
+    $previous = Get-UltimaPendingStartup $Root
+    $id = [guid]::NewGuid().ToString('N')
+    $build = [IO.Directory]::CreateDirectory((Join-Path $Root 'build'))
+    [IO.File]::WriteAllText((Join-Path $build.FullName "renderer-$id.pending"), '')
+    foreach ($file in $previous) { [IO.File]::Delete($file) }
+    return $id
 }
 
 function Get-AdventureLabel([string]$Root, [string]$CampaignHome, [string]$Key, [int]$Number) {
@@ -111,7 +130,7 @@ function Initialize-AdventurePanel($Window, [string]$Root, [string]$CampaignHome
     }.GetNewClosure())
 }
 
-function New-UltimaPlayerChoice([string]$Root, [string]$Selected, [switch]$FirstRun, [string]$Campaign, [string]$CampaignHome, [switch]$AlwaysUse) {
+function New-UltimaPlayerChoice([string]$Root, [string]$Selected, [switch]$FirstRun, [string]$Campaign, [string]$CampaignHome, [switch]$AlwaysUse, [switch]$Recovery) {
     Add-Type -AssemblyName PresentationFramework
     $window = [Windows.Markup.XamlReader]::Parse(
         [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'renderer-choice.xaml')))
@@ -129,7 +148,9 @@ function New-UltimaPlayerChoice([string]$Root, [string]$Selected, [switch]$First
         $image.EndInit()
         $window.FindName('Britannia').Source = $image
     }
-    if ($FirstRun) {
+    if ($Recovery) {
+        $window.FindName('Prompt').Text = 'Startup did not finish. Choose a mode.'
+    } elseif ($FirstRun) {
         $window.FindName('Prompt').Text = 'Which graphics mode do you prefer?'
     }
     if ($Campaign) { Initialize-AdventurePanel $window $Root $CampaignHome $Campaign }
@@ -144,7 +165,7 @@ function New-UltimaPlayerChoice([string]$Root, [string]$Selected, [switch]$First
 
 function Get-UltimaLaunchPlan {
     param([string]$Root, [string]$Renderer, [string]$DefaultRenderer='DirectX12',
-          [switch]$Test, [switch]$InstallShortcut, [switch]$DryRun, [string]$CampaignHome)
+          [switch]$Test, [switch]$InstallShortcut, [switch]$DryRun, [string]$CampaignHome, [switch]$Desktop)
     $path = Join-Path $Root 'renderer.txt'
     $campaign = ''
     if ($CampaignHome) {
@@ -156,19 +177,23 @@ function Get-UltimaLaunchPlan {
     }
     $choose = $false
     $first = $false
+    # A dedicated desktop shortcut can specify a mode too. Give it a way
+    # out of a crash loop while preserving explicit command-line overrides.
+    $explicit = $Renderer -in 'WebGL','DirectX12'
+    $recovery = !$Test -and !$InstallShortcut -and (!$explicit -or $Desktop) -and [bool](Get-UltimaPendingStartup $Root)
     if ($Test -or $InstallShortcut) {
         $choice = 'DirectX12'
-    } elseif ($Renderer -eq 'WebGL' -or $Renderer -eq 'DirectX12') {
+    } elseif ($explicit -and !$recovery) {
         $choice = $Renderer
     } else {
         $preference = Get-PlayerPreference $path
         $first = !$preference.Name
-        $useSaved = !$first -and ($preference.AlwaysUse -or $Renderer -eq 'Saved')
-        $choice = if ($useSaved) { $preference.Name } else { $DefaultRenderer }
-        $choose = !$useSaved -or $Renderer -eq 'Choose'
+        $choice = if ($explicit) { $Renderer } elseif ($first) { $DefaultRenderer } else { $preference.Name }
+        $choose = $first -or $recovery -or $Renderer -eq 'Choose' -or
+            (!$preference.AlwaysUse -and $Renderer -ne 'Saved')
         if ($choose -and !$DryRun) {
             $window = New-UltimaPlayerChoice $Root $choice -FirstRun:$first -AlwaysUse:$preference.AlwaysUse `
-                -Campaign $campaign -CampaignHome $CampaignHome
+                -Campaign $campaign -CampaignHome $CampaignHome -Recovery:$recovery
             if (!$window.ShowDialog()) { return }
             $choice = if ($window.FindName('WebGL').IsChecked) { 'WebGL' } else { 'DirectX12' }
             Set-PreferredPlayer $path $choice -AlwaysUse:($window.FindName('AlwaysUse').IsChecked)
@@ -184,7 +209,7 @@ function Get-UltimaLaunchPlan {
             'scripts\launch-3d.mjs'
         } else { 'Play Ultima VII 3D Mod.exe' }
     }
-    [pscustomobject]@{ Renderer=$choice; Chooser=$choose; FirstRun=$first; Entry=(Join-Path $Root $entry); Preference=$path; Campaign=$campaign }
+    [pscustomobject]@{ Renderer=$choice; Chooser=$choose; FirstRun=$first; Recovery=$recovery; Entry=(Join-Path $Root $entry); Preference=$path; Campaign=$campaign }
 }
 
 function Get-UltimaStartupFailure([string]$Path) {
