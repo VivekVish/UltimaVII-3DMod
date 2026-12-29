@@ -38,6 +38,7 @@ export function horizon(params,read){
   tex.magFilter=tex.minFilter=T.LinearFilter;
   tex.needsUpdate=true;params.skyline={value:tex};
   params.horizonFog={value:0};
+  params.landVisibility={value:0};
   params.flight={value:0};
   params.horizonFields={value:1};
   params.arid={value:0};
@@ -78,9 +79,9 @@ export function horizon(params,read){
   // New samples follow the player in small increments. Blend them across
   // render frames, except on arrival in an entirely different landscape.
   let x=-1000,z=-1000,last=0,settled=false;
-  return state=>{
-    params.horizonFog.value=(state.fog||state.weather===4)?.94:0;
-    params.horizonFields.value=state.ship||state.wizardEye||state.inside?0:1;
+  return (state,inside=Number(!!state.inside),fog=Number(!!state.fog||state.weather===4))=>{
+    params.horizonFog.value=.94*fog;
+    params.horizonFields.value=state.ship||state.wizardEye?0:1-inside;
     if(!read||state.dungeon)return;
     const time=params.time.value,delta=Math.max(0,time-last);
     last=time;

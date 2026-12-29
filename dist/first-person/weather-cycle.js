@@ -10,12 +10,15 @@ export function weatherSnapshot(state,frame={}){
   const overcast=state.weather===1||state.weather===5||state.overcast;
   frame.clouds=state.dungeon?0:rain ? .94 : overcast ? .75 : state.weather===6 ? .4 : 0;
   frame.rain=frame.wetness=rain;
+  frame.fog=Number(!state.dungeon&&(!!state.fog||state.weather===4));
+  frame.clear=Number(!state.weather&&!state.overcast&&!state.fog);
+  frame.inside=Number(!!state.inside);
   frame.flash=frame.azimuth=0;
   return frame;
 }
 export function weatherCycle(){
-  let last=-1,revision,map,dayMinute,below,serial,lastFlash=-Infinity;
-  const frame={rain:0,wetness:0,clouds:0,flash:0,azimuth:0};
+  let last=-1,revision,map,dayMinute,below,serial,x,y,lastFlash=-Infinity;
+  const frame={};
   const target={};
   return function sample(state,t,reducedMotion=false){
     const dungeon=!!state.dungeon;
@@ -33,6 +36,12 @@ export function weatherCycle(){
       frame.rain=approach(frame.rain,rain,dt/(rain?2.4:1.6));
       frame.clouds=approach(frame.clouds,clouds,dt/(clouds>frame.clouds?2.1:6.2));
       frame.wetness=approach(frame.wetness,rain,dt/(rain?5.6:48));
+      frame.fog=approach(frame.fog,target.fog,dt/1.8);
+      frame.clear=approach(frame.clear,target.clear,dt/1.8);
+      // The engine changes rooms on a tile boundary while the eye is
+      // still walking across it. A teleport cuts straight to the new room.
+      frame.inside=Math.max(Math.abs(x-state.x),Math.abs(y-state.y))>4
+        ?target.inside:approach(frame.inside,target.inside,dt/.36);
       // Never carry ordinary rain particles into a different spell.
       if(state.weather===1||state.weather===3)frame.rain=0;
       if(state.lightning&&state.lightning!==serial&&t-lastFlash>1.6&&!reducedMotion&&!dungeon){
@@ -46,6 +55,7 @@ export function weatherCycle(){
     const age=t-lastFlash;
     frame.flash=age<.68?Math.exp(-age*7.7):0;
     dayMinute=minute;
+    x=state.x;y=state.y;
     map=state.map;
     revision=state.revision;
     serial=state.lightning;

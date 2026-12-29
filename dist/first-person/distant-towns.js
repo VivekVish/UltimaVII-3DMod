@@ -4,7 +4,7 @@ import {distantProjection} from './distant-projection.js';
 
 function townMaterial(uniforms){
   return new T.ShaderMaterial({
-    uniforms:{...uniforms,centre:{value:new T.Vector2()},airborne:{value:0}},
+    uniforms:{landVisibility:{value:1},...uniforms,centre:{value:new T.Vector2()},airborne:{value:0}},
     vertexColors:true,transparent:true,
     vertexShader:`
       attribute float glow;
@@ -22,7 +22,7 @@ function townMaterial(uniforms){
       uniform sampler2D noiseTex,cloudTex;
       uniform vec3 sun,haze;
       uniform vec2 centre;
-      uniform float day,time,overcast,airborne,flight;
+      uniform float day,time,overcast,airborne,flight,landVisibility;
       varying vec3 point,face,pigment;
       varying float glass;
       // Each repeat is 88.5% glass, with half a bar at either end.
@@ -71,7 +71,7 @@ function townMaterial(uniforms){
         colour=mix(colour,air,distanceFog);
         float fade=smoothstep(22.,33.,reach)*(1.-smoothstep(97.,136.,range));
         fade*=mix(1.,smoothstep(.0,.12,flight),airborne);
-        gl_FragColor=vec4(colour,fade);
+        gl_FragColor=vec4(colour,fade*landVisibility);
         #include <colorspace_fragment>
       }`
   });

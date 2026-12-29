@@ -6,6 +6,7 @@ import {join} from 'node:path'
 import {createCanvas,loadImage} from '@napi-rs/canvas'
 import * as T from 'three'
 import {buildGround,animateWater} from '../dist/first-person/terrain.js'
+import {animateTrees,buildTrees,treeSections} from '../dist/first-person/trees.js'
 import {atmosphere} from '../dist/first-person/outdoors.js'
 import {weatherSnapshot} from '../dist/first-person/weather-cycle.js'
 import {optics} from '../dist/first-person/optics.js'
@@ -143,6 +144,94 @@ function fixture(renderer,width,height){
       vision.update(true,camera.aspect,1,true)
       yield 'vision'
     } finally {vision.clear()}
+
+    // Freeze the eye and simulation while the streamed layer changes.
+    // The same road, plants and cobbles are present in both surveys.
+    scene.remove(ground)
+    camera.fov=44
+    camera.updateProjectionMatrix()
+    camera.position.set(x,2.2,y)
+    camera.lookAt(x,0,y-13)
+    const radius=52,side=2*radius+1
+    function street(offset){
+      // Include a paved corner. Optional gravel can leave the survey
+      // sooner than the grass it borders on two sides.
+      const cells=Uint16Array.from({length:side*side},(_,i)=>
+        i%side<radius&&Math.floor(i/side)+offset!==radius-12?3:24)
+      return buildGround({...state,radius,cells,y:y+offset},false)
+    }
+    const first=street(8)
+    scene.add(first)
+    const images=first.children.flatMap(m=>Object.values(m.material).filter(v=>v?.isTexture))
+    const start=performance.now()
+    while(images.some(tex=>!tex.image)){
+      assert.ok(performance.now()-start<15000,'Ground textures did not load')
+      yield
+    }
+    state.radius=radius
+    light()
+    camera.updateMatrixWorld()
+    draw(0,10,people) // Fully release the previous focus before comparing pixels.
+    yield
+    render()
+    yield 'street-before'
+    scene.remove(first)
+    const second=street(0)
+    scene.add(second)
+    render()
+    yield 'street-after'
+    scene.remove(second)
+
+    // Match the extended outdoor handoff even without a world atlas.
+    // A single water sample can sit in front of three sky samples.
+    for(const offset of [8,0]){
+      const cells=new Uint16Array(side*side).fill(0x8008)
+      const sea=buildGround({...state,radius,cells,y:y+offset},false)
+      scene.add(sea)
+      scene.userData.backdrop.userData.edge=radius-9
+      render()
+      yield offset?'sea-before':'sea-after'
+      scene.remove(sea)
+    }
+
+    // Starting the next tree job must not rewind the visible canopy.
+    // Even a cancelled job must leave the incoming layer's start intact.
+    const grove=[306,631,453,328,310].map((shape,i)=>({
+      name:'tree',shape,x:x+(i-2)*3,y:y-13,z:0,w:2,d:2,h:7,frame:0
+    }))
+    camera.lookAt(x,4,y-14)
+    const last=buildTrees(grove,{...state,y:y+8},false)
+    animateTrees(21,camera,null,false,last)
+    const current=buildTrees(grove,state,false)
+    scene.add(current)
+    animateTrees(22,camera,null,false,current)
+    animateTrees(23,camera,null,false,current)
+    render()
+    yield 'trees-before'
+    const pending=treeSections(grove,{...state,y:y-8},false)
+    pending.next()
+    animateTrees(23,camera,null,false,current)
+    render()
+    yield 'trees-building'
+    pending.return()
+    const next=buildTrees(grove,{...state,y:y+8},false)
+    scene.remove(current)
+    scene.add(next)
+    animateTrees(23,camera,null,false,next)
+    render()
+    yield 'trees-installed'
+    animateTrees(23.25,camera,null,false,next)
+    render()
+    yield 'trees-partway'
+    const repeat=buildTrees(grove,{...state,y:y+8},false)
+    scene.remove(next)
+    scene.add(repeat)
+    animateTrees(23.25,camera,null,false,repeat)
+    render()
+    yield 'trees-rebuilt'
+    animateTrees(24,camera,null,false,repeat)
+    render()
+    yield 'trees-settled'
   }
   return frames()
 }
@@ -179,7 +268,14 @@ async function inspect(directory,width,height){
     return sum/n
   }
   const coast=await pixels('coast'),rain=await pixels('rain')
+  const trees=await pixels('trees-before')
   const metrics={
+    street:changed(await pixels('street-before'),await pixels('street-after'),24,(_,y)=>y>height*.45),
+    sea:changed(await pixels('sea-before'),await pixels('sea-after'),24),
+    rebuilt:changed(await pixels('trees-partway'),await pixels('trees-rebuilt'),24),
+    pending:changed(trees,await pixels('trees-building'),24),
+    installed:changed(trees,await pixels('trees-installed'),24),
+    settled:changed(trees,await pixels('trees-settled'),24),
     day:brightness(coast),night:brightness(await pixels('night')),
     waves:changed(coast,await pixels('waves'),9,(_,y)=>y>height*.38&&y<height*.56),
     rain:changed(rain,await pixels('overcast'),15),
@@ -194,6 +290,10 @@ async function inspect(directory,width,height){
     })
   }
   console.log('DirectX effects measurements',metrics)
+  assert.ok(metrics.street<100,'Ground detail popped on a survey change')
+  assert.ok(metrics.sea<50,'A false shoreline shimmered at the survey edge')
+  assert.ok(metrics.pending<100&&metrics.installed<100&&metrics.rebuilt<100,'Canopy popped during a streamed replacement')
+  assert.ok(metrics.settled>1000,'Foliage never animated after the handoff')
   assert.ok(metrics.day>metrics.night+15,'Day/night lighting is frozen or blank')
   assert.ok(metrics.waves>1000,'Water failed to animate')
   assert.ok(metrics.rain>1000,'Rain and splashes did not contribute to the image')

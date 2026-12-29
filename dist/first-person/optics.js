@@ -28,7 +28,8 @@ export function optics(renderer,scene,camera,compact) {
     ...scene.userData.cloudLight,...coverUniforms,
     beauty:{value:rt.texture},depthMap:{value:rt.depthTexture},
     highlights:{value:highlights.texture},
-    backdrop:{value:sky.texture},edge:{value:0},flight:{value:new T.Vector3()},world:{value:camera.matrixWorld},
+    backdrop:{value:sky.texture},edge:{value:0},landVisibility:{value:1},
+    flight:{value:new T.Vector3()},world:{value:camera.matrixWorld},
     res:{value:pixels},focus:{value:0},aperture:{value:0},lens:{value:new T.Vector2()},
     sunDepth:{value:null},viewToLight:{value:new T.Matrix4()},
     sunlight:{value:new T.Color()},towardsSun:{value:new T.Vector3()},
@@ -63,7 +64,7 @@ export function optics(renderer,scene,camera,compact) {
       uniform vec3 sunlight,towardsSun,flight;
       #include <packing>
       uniform vec2 res,lens;
-      uniform float focus,aperture,near,far,edge,reflectionEnabled;
+      uniform float focus,aperture,near,far,edge,landVisibility,reflectionEnabled;
 
       float distanceAt(vec2 uv){
         float z=textureLod(depthMap,uv,0.).x;
@@ -153,8 +154,8 @@ export function optics(renderer,scene,camera,compact) {
         vec4 surface=texture2D(beauty,coord);
         vec3 original=surface.rgb;
         vec3 center=pos(coord);
-        if(surface.a<-.04&&-center.z<36.&&reflectionEnabled>.5){
-          original=reflectWater(original,center,-surface.a*(1.-smoothstep(17.,36.,-center.z)));
+        if(surface.a<-.04&&-center.z<36.&&reflectionEnabled>0.){
+          original=reflectWater(original,center,-surface.a*reflectionEnabled*(1.-smoothstep(17.,36.,-center.z)));
         }
         float pool=poolAmount(surface.a);
         if(wetness>.001&&pool>0.&&-center.z<18.&&abs((world*vec4(center,1.)).y)<.06){
@@ -163,17 +164,20 @@ export function optics(renderer,scene,camera,compact) {
         // A fogged roof still occludes the mountain behind it. Fade the
         // loaded geometry to the matching skyline, leaving clear sky and
         // particles drawn against it alone.
-        if(edge>0.&&-center.z<far*.98){
+        float fade=0.;
+        // A wave covering one of four samples leaves sky depth but
+        // still contributes its reflection mask to the resolved colour.
+        if(edge>0.&&(-center.z<far*.98||surface.a<.99)){
           vec3 offset=mat3(world)*center;
-          // In flight the chase camera trails the centre of the loaded
-          // square. Keep the fade on the ground as the player pans.
+          // Keep the handoff centred on the rendered feet or flying
+          // carpet even as the shoulder camera orbits the player.
           vec2 delta=abs(offset.xz+flight.xy);
           float range=max(delta.x,delta.y);
           // Grass meets the foothills gradually. Keep rooflines legible
           // longer, up to the outer strip of the square terrain cache.
           float height=world[3].y+offset.y;
-          float lead=mix(17.,6.,smoothstep(.05,1.2,height));
-          float fade=smoothstep(edge-mix(lead,11.,flight.z),edge+1.,range);
+          float lead=mix(12.,6.,smoothstep(.05,1.2,height));
+          fade=landVisibility*smoothstep(edge-mix(lead,11.,flight.z),edge+1.,range);
           if(fade>0.)original=mix(original,texture2D(backdrop,coord).rgb,fade);
         }
         vec3 n=normalAt(center);
@@ -198,7 +202,10 @@ export function optics(renderer,scene,camera,compact) {
             weight+=w;
           }
         }
-        color=(color/weight)*ao*sunlightThroughCloud(center,n)+glow+scatter(center,random);
+        // The backdrop has its own lighting. A wave or roof hidden by
+        // the handoff should not cast a moving shadow onto the skyline.
+        vec3 shade=mix(sunlightThroughCloud(center,n),vec3(1.),fade);
+        color=(color/weight)*ao*shade+glow+scatter(center,random);
         if(windowCount>0)color+=ao*throughGlass(world[3].xyz,mat3(world)*center,mat3(world)*n,original);
         if(porchCount>0&&d<28.)color+=ao*porchLight(world[3].xyz+mat3(world)*center,mat3(world)*n,original);
         // A mild filmic shoulder preserves bright lanterns and sky highlights.
@@ -231,6 +238,7 @@ export function optics(renderer,scene,camera,compact) {
       renderer.render(background,camera);
       scene.background=sky.texture;
       uniforms.edge.value=background.userData.edge;
+      uniforms.landVisibility.value=background.userData.visibility??1;
       if(background.userData.flight)uniforms.flight.value.copy(background.userData.flight);
     }
     renderer.setRenderTarget(rt);

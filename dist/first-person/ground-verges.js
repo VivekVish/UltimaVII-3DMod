@@ -1,18 +1,19 @@
 import * as T from 'three';
 import {tileKey} from './roadbed.js';
+import {fadeDetail} from './ground-detail.js';
 
 // Measure from the plant, not the tile centre. Traffic grazes the lawn
 // unevenly and presses down the high grass at the foot of a building.
 const sides=[[1,0],[-1,0],[0,1],[0,-1]];
 export function dressVerge(x,z,tiles,lane,blades,start,litter,rnd,compact,worn){
   const end=blades.length;
+  const patch=.48+.25*Math.sin(.78*x+1.16*z)+.26*Math.cos(.67*x-.49*z);
   let changed=false;
   for(const [dx,dz] of sides){
     const surface=tiles.get(tileKey(x+dx,z+dz));
     const paved=surface==='cobbles';
     if(!paved&&surface!=='floor'&&surface!=='planks')continue;
     changed=true;
-    const patch=.48+.25*Math.sin(.78*x+1.16*z)+.26*Math.cos(.67*x-.49*z);
     for(let i=start;i<end;i++){
       const b=blades[i],distance=.5-(b.px-x)*dx-(b.pz-z)*dz;
       const growth=Math.min(1,distance*(1.24+.88*patch)+.17*rnd());
@@ -21,7 +22,12 @@ export function dressVerge(x,z,tiles,lane,blades,start,litter,rnd,compact,worn){
       b.w*=.35+.65*growth;
       if(growth<.55)b.tint.multiplyScalar(.73);
     }
-    if(!paved||!litter||worn.has(tileKey(x+dx,z+dz))||rnd()>.53+.44*patch)continue;
+  }
+  // Finish every side before sampling the optional gravel. Otherwise
+  // removing it at a distance reshuffles the grass on the next side.
+  if(litter&&changed)for(const [dx,dz] of sides){
+    const key=tileKey(x+dx,z+dz);
+    if(tiles.get(key)!=='cobbles'||worn.has(key)||rnd()>.53+.44*patch)continue;
     // Small pockets of loose gravel settle against turf, the largest
     // fragments close to the lip. Keep all fragments within this pair.
     const along=rnd()*.68-.34;
@@ -66,6 +72,7 @@ stone.setAttribute('position',new T.Float32BufferAttribute(positions,3));
 stone.setAttribute('color',new T.Float32BufferAttribute(colors,3));
 stone.computeVertexNormals();
 const finish=new T.MeshLambertMaterial({vertexColors:true});
+finish.onBeforeCompile=shader=>fadeDetail(shader,5,8);
 export function scatterVerge(out,litter){
   if(!litter.length)return;
   const mesh=new T.InstancedMesh(stone,finish,litter.length);

@@ -1479,7 +1479,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     still.update(time,reduceMotion.matches);
     if(spellLight)nearby.push(spellLight);
     if(state.dungeon)hallLights(nearby,architecture.userData.lights,camera.position);
-    weather(camera,state,time,nearby,hull,fromDeck,architecture.userData.daylight);
+    weather(camera,state,time,nearby,hull,fromDeck,architecture.userData.daylight,foot);
     gates.update(state,camera.position,time,behind&&hero?.model.visible?foot:null);
     animateFields(reduceMotion.matches?0:time);
     // Cool daylight through leaded panes gives way to amber firelight.
@@ -1494,10 +1494,10 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       wheel.userData.spray(time);
     }
     animateSky(camera,state,time,architecture.userData.chimneys);
-    animateTrees(time,camera,offset?foot:null,state.combat&&!close);
+    animateTrees(time,camera,offset?foot:null,state.combat&&!close,trees);
     updateCloth(time);
     drapeActor.value.set(foot.x,foot.y,foot.z,offset&&!boat?1:0);
-    animateWater(time,state.rain,state,state.ship?.carpet?null:hull||boat);
+    animateWater(time,state.rain,state,state.ship?.carpet?null:hull||boat,foot);
     const canAim=!state.recovery&&!state.locked&&!state.jump&&(!hull||state.targeting);
     if(!behind)doors.animate(dt,camera.position,yaw,reduceMotion.matches);
     crossings.animate(time,reduceMotion.matches);

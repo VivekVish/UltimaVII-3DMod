@@ -35,7 +35,7 @@ function canopyFog(shader){
         vec3 hash=fract(gl_FragCoord.xyx*.1031);
         hash+=dot(hash,hash.yzx+33.33);
         float grain=fract((hash.x+hash.y)*hash.z);
-        if(grain<smoothstep(36.,44.,treeRange))discard;
+        if(grain<farTrees*smoothstep(36.,44.,treeRange))discard;
       }`)
     .replace('#include <fog_fragment>',T.ShaderChunk.fog_fragment.replace(
       'fogColor, fogFactor','fogColor, fogFactor*(1.-.62*farTrees)'));
@@ -66,14 +66,21 @@ pineBark.onBeforeCompile=shader=>{
 // Displace the tips in world space, keeping stems attached even as the
 // camera crosses a chunk boundary. Use the same gusts in the shadow pass.
 const time = { value: 0 };
-let center,previous,changed=0;
+let center,changed=0;
 const growth={value:1};
 const clearance={value:new T.Vector4(0,0,0,0)},torso=new V(),inverse=new T.Quaternion();
 let fighting=0;
-export function animateTrees(seconds,camera,foot,combat=false) {
+export function animateTrees(seconds,camera,foot,combat=false,group) {
   const elapsed=seconds-time.value;
   fighting=elapsed<0?Number(!!combat):T.MathUtils.clamp(fighting+elapsed*(combat?9:-9),0,1);
   time.value = seconds;
+  // Start the transition on the first frame that actually draws this
+  // layer. A queued or cancelled build must never rewind the current one.
+  const next=group?.userData.treeCenter;
+  if(next&&next!==center){
+    center=next;
+    changed=seconds;
+  }
   growth.value=T.MathUtils.smoothstep(seconds-changed,0,.57);
   // Project the Avatar's chest back to the lens, even when a wall
   // shortens the arm or the camera pitches steeply downhill. Store
@@ -587,12 +594,15 @@ export function buildTrees(objects, state, compact) {
 }
 export function* treeSections(objects,state,compact,group=new T.Group()) {
   const batches = new Map();
-  if(!center||state.x!==center.x||state.y!==center.y||state.map!==center.map){
-    const next={x:state.x,y:state.y,map:state.map};
-    previous=center&&next.map===center.map&&hypot(next.x-center.x,next.y-center.y)<15?center:next;
-    center=next;
-    changed=time.value;
-  }
+  // A prop change can rebuild the same grove halfway through a fade.
+  // Reuse both endpoints and the running clock in that case.
+  const {x,y,map}=state;
+  const same=center&&map===center.map&&x===center.x&&y===center.y;
+  const next=same?center:{x,y,map};
+  if(!same&&center&&map===center.map&&hypot(x-center.x,y-center.y)<15)
+    next.from={x:center.x,y:center.y};
+  const previous=next.from??next;
+  group.userData.treeCenter=next;
   const coverage=d=>compact?.25:1/(1+T.MathUtils.smoothstep(d,10,42)*6.4);
   const underRoof=roofClearance(state.objects);
   const placement = new T.Object3D(), matrix = new T.Matrix4();

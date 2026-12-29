@@ -74,6 +74,7 @@ function crown({limbs,tips},pine){
 
 export function woodland(background,uniforms,read,plant,farTrees){
   if(!read||!background.isScene)return ()=>{farTrees.value=0;};
+  uniforms.landVisibility??={value:1};
   const material=new T.ShaderMaterial({
     uniforms,side:T.DoubleSide,transparent:true,forceSinglePass:true,
     vertexShader:`
@@ -95,7 +96,7 @@ export function woodland(background,uniforms,read,plant,farTrees){
       varying vec3 point,albedo;
       uniform sampler2D noiseTex;
       uniform vec3 haze,sun;
-      uniform float day,overcast,horizonFog;
+      uniform float day,overcast,horizonFog,landVisibility;
       void main(){
         if(fade<.01)discard;
         float grain=texture2D(noiseTex,(point.xz+point.y*vec2(.67,-.8))/31.).r;
@@ -110,7 +111,7 @@ export function woodland(background,uniforms,read,plant,farTrees){
         color*=light*vec3(1.+warm*.32,1.,.94)*shade;
         float mist=.18+.42*smoothstep(32.,105.,d);
         vec3 air=mix(haze,vec3(.23,.33,.42)*(.06+.94*day),.38);
-        float weather=1.-max(horizonFog,.82*overcast);
+        float weather=landVisibility*(1.-max(horizonFog,.82*overcast));
         gl_FragColor=vec4(mix(color,air,mist),fade*weather*smoothstep(-.08,.94,point.y));
         #include <colorspace_fragment>
       }`
@@ -120,9 +121,8 @@ export function woodland(background,uniforms,read,plant,farTrees){
   const batches=new Map(),placement=new T.Object3D();
   let lastX=-1000,lastZ=-1000;
   return state=>{
-    stand.visible=!state.map&&!state.dungeon&&!state.inside&&!state.ship&&
-      !state.wizardEye&&!state.fog&&state.weather!==2&&state.weather!==4;
-    farTrees.value=Number(stand.visible);
+    farTrees.value=state.map?0:uniforms.landVisibility.value;
+    stand.visible=farTrees.value>0;
     if(!stand.visible)return;
     const {x,y}=state;
     if(Math.max(Math.abs(x-lastX),Math.abs(y-lastZ))<8)return;

@@ -226,29 +226,36 @@ export function interiorLight(scene) {
     uniforms.slope.value[i].set(bay.n.x,bay.n.z,skew,-drop);
     uniforms.glazing.value[i].set(bay.height,Math.min(reach,2.56/drop),bay.panes,power);
   }
-  function update(camera,state,sources,sun,high,clouds,t,windows=[],night=0) {
-    const daylight=state.inside&&!state.dungeon&&!state.wizardEye&&!state.ship&&!state.fog&&
-      !state.vision&&!state.weather&&high>.035&&clouds<.7;
+  function update(camera,state,sources,sun,high,clouds,t,windows,night=0,
+    inside=Number(!!state.inside),clear=Number(!state.weather&&!state.fog)) {
+    const room=!state.dungeon&&!state.wizardEye&&!state.ship&&!state.vision;
+    const eye=camera.position;
+    const side=p=>(eye.x-p.x)*p.windowNormal.x+(eye.z-p.z)*p.windowNormal.z;
+    const nearest=(a,b)=>a.distanceToSquared(eye)-b.distanceToSquared(eye);
     let count=0;
-    if(daylight) {
+    if(room&&inside>0&&clear>0&&high>.035) {
       uniforms.windowTint.value.setRGB(1,.714+.173*high,.432+.246*high);
-      for(const p of sources) {
-        const n=p.windowNormal;
-        if(!n)continue;
-        const incidence=-n.dot(sun);
-        if(incidence<=.12)continue;
+      // Keep using surveyed windows on the way out. The engine stops
+      // supplying room lamps as soon as the Avatar crosses the threshold.
+      const nearby=(windows??sources).filter(p=>{
+        if(!p.windowNormal||p.distanceToSquared(eye)>=180||Math.abs(eye.y-p.y)>=1.35||
+          side(p)<=-.76||-p.windowNormal.dot(sun)<=.125)return false;
         if(!bays.has(p))bays.set(p,aperture(p,structures));
-        const bay=bays.get(p);
-        if(!bay)continue;
+        return bays.get(p);
+      }).sort(nearest);
+      const end=nearby[slots]?.distanceTo(eye)??13.4;
+      for(const p of nearby) {
+        const n=p.windowNormal,incidence=-n.dot(sun);
         // Leaded glass diffuses glancing light towards the room normal.
         // Keep its projected tangent below one tile per tile of depth.
         const spread=.51+.86*incidence;
         const skew=T.MathUtils.clamp((sun.z*n.x-sun.x*n.z)/spread,-1,1);
         const drop=(.115+.46*high)/spread;
-        const power=smooth(incidence,.125,.605)*smooth(high,.035,.37)*
-          (1-smooth(p.distanceTo(camera.position),9,13.4))*(1-clouds);
+        const power=inside*clear*(1-clouds)*smooth(incidence,.125,.605)*smooth(high,.035,.37)*
+          smooth(side(p),-.76,-.26)*(1-smooth(Math.abs(eye.y-p.y),1,1.35))*
+          (1-smooth(p.distanceTo(eye),Math.max(0,end-4.4),end));
         if(power<=0)continue;
-        store(bay,count++,skew,drop,power);
+        store(bays.get(p),count++,skew,drop,power);
         if(count===slots)break;
       }
     }
@@ -256,17 +263,13 @@ export function interiorLight(scene) {
     uniforms.dustTime.value=t;
     show(count);
     let porch=0;
-    if(night>0&&!state.inside&&!state.dungeon&&!state.ship&&!state.vision&&!state.wizardEye){
-      const eye=camera.position;
-      const nearby=windows.filter(p=>{
-        const n=p.windowNormal;
-        return p.distanceToSquared(eye)<22*22&&(eye.x-p.x)*n.x+(eye.z-p.z)*n.z<-.9;
-      }).sort((a,b)=>a.distanceToSquared(eye)-b.distanceToSquared(eye));
+    if(room&&!count&&night>0&&inside<1&&windows){
+      const nearby=windows.filter(p=>p.distanceToSquared(eye)<22*22&&side(p)<-.9).sort(nearest);
       // Fade at the next candidate's distance to avoid flashes when
       // the player crosses the midpoint between neighbouring windows.
       const end=nearby[slots]?.distanceTo(eye)??22;
       for(const p of nearby){
-        const weight=1-smooth(p.distanceTo(eye),Math.max(0,end-6),end);
+        const weight=(1-inside)*smooth(-side(p),.9,1.35)*(1-smooth(p.distanceTo(eye),Math.max(0,end-6),end));
         if(weight<=0)break;
         if(!outer.has(p))outer.set(p,aperture(p,structures,true));
         const bay=outer.get(p);

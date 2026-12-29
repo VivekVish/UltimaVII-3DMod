@@ -14,6 +14,50 @@ import {orreryVision} from './vision.js';
 import {lifeTree} from './castambre.js';
 
 const lampLimit=5;
+const {lerp,smoothstep}=T.MathUtils;
+
+// Keep a flame on its fixture when the nearest-light ranking changes.
+// A survey can recreate the same point, so match on position too. A slot
+// being reassigned dims in place before it lights the next fixture.
+function chooseLamps(lamps,sources,step){
+  const pending=sources.slice(0,lamps.length);
+  for(const slot of lamps){
+    if(!slot.point)continue;
+    const point=slot.point;
+    let i=pending.indexOf(point);
+    // Most moving effects mutate a persistent vector. Scripted shots can
+    // also create a fresh point every frame. Follow the nearest matching
+    // glow without taking a different moving lamp's own vector.
+    if(i<0){
+      let best=Infinity;
+      for(let j=0;j<pending.length;j++){
+        const p=pending[j];
+        if(!p||lamps.some(s=>s.point===p))continue;
+        const d=p.distanceToSquared(point);
+        if(d>=best)continue;
+        const spell=point.spellPower!=null&&p.spellPower!=null&&p.spellTint.equals(point.spellTint);
+        const wisp=point.wispPower!=null&&p.wispPower!=null;
+        if(d>(spell?2.25:wisp?.36:0))continue;
+        best=d;i=j;
+      }
+    }
+    if(i>=0){
+      slot.point=pending[i];
+      pending[i]=null;
+      slot.gain=Math.min(1,slot.gain+step);
+    }else{
+      slot.gain=Math.max(0,slot.gain-step);
+      if(!slot.gain)slot.point=null;
+    }
+  }
+  for(const p of pending){
+    if(!p)continue;
+    const slot=lamps.find(s=>!s.point);
+    if(!slot)break;
+    slot.point=p;
+    slot.gain=step;
+  }
+}
 
 // Keep the nearby slots (including a spell in flight) first. A distant
 // torch in a long hall can use an idle lamp up to the fog horizon.
@@ -55,9 +99,12 @@ export function atmosphere(scene,compact,readTerrain,towns) {
   const sky=dome(skyHDR),background=compact?new T.Group():new T.Scene();
   background.add(sky);
   const updateHorizon=horizon(sky.material.uniforms,readTerrain);
-  const updateAirscape=airscape(background,sky.material.uniforms,readTerrain);
+  // Only the aerial scenery's opacity responds to weather. Keep the
+  // actual flying height for the mountains, camera and landing blend.
+  const aerialFade={value:0},townVisibility={value:0};
+  const updateAirscape=airscape(background,{...sky.material.uniforms,flight:aerialFade},readTerrain);
   const updateFields=distantFields(background,sky.material.uniforms,readTerrain);
-  const updateTowns=distantTowns(background,sky.material.uniforms,towns);
+  const updateTowns=distantTowns(background,{...sky.material.uniforms,landVisibility:townVisibility},towns);
   background.userData.flight=new T.Vector3();
   const updateTreeLine=treeLine(background,sky.material.uniforms,readTerrain);
   addHighlands(background,sky.material.uniforms).catch(console.error);
@@ -71,14 +118,15 @@ export function atmosphere(scene,compact,readTerrain,towns) {
   const lantern=new T.PointLight(0xffc07a,2,8);
   const glow=new T.Color(0xb5e5ff),flame=new T.Color(0xffae5a);
   const daylightMist=new T.Color(0xb4c8d9),outward=new T.Vector3(),toOpening=new T.Vector3();
-  let magical=0,torch=0,lastTime=0;
+  let magical=0,torch=0,lastTime=null,lastMap,lastDungeon,lastRevision;
+  const lastEye=new T.Vector3();
   scene.add(sun,sun.target,fill,lantern);
   if(compact)scene.add(background);
   else scene.userData.backdrop=background;
   scene.fog=new T.Fog(0xead5b8,10,36);
   const lamps=Array.from({length:compact?0:lampLimit},()=>{
     const light=new T.PointLight(0xffab55,0,5.5);
-    scene.add(light);return light;
+    scene.add(light);return {light,point:null,gain:0};
   });
   const params=sky.material.uniforms;
   const silver=new T.Color(0xb8d4ff);
@@ -86,19 +134,24 @@ export function atmosphere(scene,compact,readTerrain,towns) {
   scene.userData.cloudLight={cloudBank:params.cloudTex,cloudBase:{value:shade}};
   const particles=precipitation(scene);
   const shafts=compact?null:interiorLight(scene);
-  function update(camera,state,t,sources,hull,deckView,windows){
+  function update(camera,state,t,sources,hull,deckView,windows,foot){
     if(!compact&&skyHDR.image?.width&&!scene.environment)scene.environment=skyHDR;
     const hours=state.hour+state.minute/60;
     params.lunarDay.value=(state.day||0)+hours/24;
-    updateHorizon(state);
-    updateTreeLine(state);
     const phase=(hours-6)*Math.PI/12;
     const day=state.dungeon?0:T.MathUtils.smoothstep(Math.sin(phase)+.28,-.07,.38);
     const high=Math.max(0,Math.sin(phase));
-    const {clouds,flash,azimuth,rain,wetness}=state.sky??weatherSnapshot(state);
+    const skyState=state.sky??weatherSnapshot(state);
+    const {clouds,flash,azimuth,rain,wetness}=skyState;
+    const {inside,fog,clear}=skyState.inside==null?weatherSnapshot(state):skyState;
+    // Blend the streamed world and all of its stand-ins together. Taking
+    // either side away early exposes the bare sky behind the last street.
+    const visibility=(1-rain)*(1-fog);
+    const open=state.dungeon||state.ship||state.wizardEye?0:(1-inside)*visibility;
+    params.landVisibility.value=open;
+    updateHorizon(state,inside,fog);
+    updateTreeLine(state);
     surfaceWeather.value.set(wetness,rain,t);
-    const storm=rain>.05;
-    const foggy=!state.dungeon&&(state.fog||state.weather===4);
     params.overcast.value=clouds;
     params.flash.value=flash;
     params.flashDir.value.set(Math.cos(azimuth),.52,Math.sin(azimuth)).normalize();
@@ -117,69 +170,71 @@ export function atmosphere(scene,compact,readTerrain,towns) {
     const slope=.141/Math.sqrt(sunVector.y*sunVector.y+.027);
     params.cloudOffset.value.set((camera.position.x-1079)*.001,(camera.position.z-2214)*.001);
     shade.set(slope*sunVector.x-t*.00086,slope*sunVector.z-t*.00033,
-      .355*clouds-.052,day*(1-clouds)*(foggy?0:1));
-    shafts?.(camera,state,sources,sunVector,high,clouds,t,windows,1-day);
+      .355*clouds-.052,day*(1-clouds)*(1-fog));
+    shafts?.(camera,state,sources,sunVector,high,clouds,t,windows,1-day,inside,clear);
     background.position.copy(camera.position);
     background.visible=!state.dungeon;
     scene.fog.color.copy(params.haze.value);
     if(state.dungeon)scene.fog.color.set(0x16232c);
     scene.background=scene.fog.color;
-    scene.fog.near=state.dungeon?4:state.inside?10:17;
-    scene.fog.far=state.dungeon?28:T.MathUtils.lerp(state.radius-4,32,rain);
+    scene.fog.near=state.dungeon?4:lerp(17-7*inside,2,fog);
     // Keep some material contrast right to the streaming edge. The display
     // pass can then dissolve distant geometry into the actual skyline.
-    const open=!state.dungeon&&!state.inside&&!state.ship&&!state.wizardEye&&!foggy&&!storm;
-    const extended=open&&!!towns&&!state.map&&!state.vision;
-    background.userData.edge=open?state.radius:0;
-    if(open)scene.fog.far=state.radius+(extended?63:compact?9:15);
-    if(foggy) {scene.fog.near=2;scene.fog.far=20;}
+    const extended=open>0&&!!towns&&!state.map&&!state.vision;
+    // The current ground can trail the player by a full eight-tile
+    // survey step. Finish the handoff before that edge can enter view.
+    background.userData.edge=open?state.radius-(extended?9:0):0;
+    background.userData.visibility=open;
+    const horizonFar=state.radius+(extended?63:compact?9:15);
+    const landFar=lerp(lerp(state.radius-4,32,rain),horizonFar,open);
+    scene.fog.far=state.dungeon?28:lerp(landFar,20,fog);
     if(hull&&!deckView) {
       // Measure visibility from the deck. Otherwise a camera farther
       // back than the fog limit loses the whole ship in a squall.
       const eye=camera.position;
       const distance=Math.hypot(eye.x-hull.x,eye.y-hull.y-1.5,eye.z-hull.z);
-      scene.fog.near=distance+(foggy?-5:storm?-3:1);
-      scene.fog.far=distance+(foggy?14:storm?19:29);
+      scene.fog.near=distance+lerp(1-4*rain,-5,fog);
+      scene.fog.far=distance+lerp(29-10*rain,14,fog);
     }
     const flying=state.ship?.carpet&&hull;
     const flight=flying?T.MathUtils.smoothstep(hull.y,0,18):0;
     params.flight.value=flight;
-    updateAirscape(state,flight>0&&!foggy&&!storm);
+    aerialFade.value=flight*visibility;
+    townVisibility.value=flight>0?visibility:open;
+    updateAirscape(state,aerialFade.value>0);
     updateFields(state,extended);
-    updateTowns(state,extended||flight>0&&!foggy&&!storm,flight>0);
-    background.userData.flight.set(0,0,0);
-    if(flying&&(flight>0||!foggy&&!storm)) {
+    updateTowns(state,extended||aerialFade.value>0,flight>0);
+    if(extended)background.userData.flight.set(camera.position.x-(foot?.x??state.x),
+      camera.position.z-(foot?.z??state.y),0);
+    else background.userData.flight.set(0,0,0);
+    if(flying) {
       // The loaded area is centred on the Avatar, several tiles forward
       // of a chase camera. Reserve room for a partial ground refresh.
       const eye=camera.position;
       background.userData.flight.set(eye.x-state.x,eye.z-state.y,flight);
       background.userData.edge=state.radius-8;
+      background.userData.visibility=lerp(visibility,1,flight);
       // Rain should obscure the horizon while leaving enough visibility
       // beneath the rug to line up a landing. The camera may be another
       // thirty tiles above the carpet when tilted down or zoomed in.
-      if(foggy||storm){
-        const below=Math.hypot(eye.x-hull.x,eye.y,eye.z-hull.z);
-        scene.fog.near+=flight*(below-(foggy?13:8)-scene.fog.near);
-        scene.fog.far+=flight*(below+(foggy?12:24)-scene.fog.far);
-      }else{
-        scene.fog.near+=14*flight;
-        // A descending carpet still uses the chase camera. Do not
-        // collapse its visibility to a ship's short water horizon.
-        // Leave contrast behind the threshold where optics.js blends
-        // the actual masonry into the skyline, even at deck height.
-        const offset=Math.hypot(eye.x-state.x,eye.z-state.y);
-        const floor=background.userData.edge+offset+(compact?9:18);
-        scene.fog.far=Math.max(floor,scene.fog.far+flight*((compact?62:94)-scene.fog.far));
-      }
+      const below=Math.hypot(eye.x-hull.x,eye.y,eye.z-hull.z);
+      const {near,far}=scene.fog;
+      // A descending carpet still uses the chase camera. Leave contrast
+      // where the actual masonry blends into the skyline at deck height.
+      const offset=Math.hypot(eye.x-state.x,eye.z-state.y);
+      const floor=background.userData.edge+offset+(compact?9:18);
+      const clearFar=Math.max(floor,lerp(far,compact?62:94,flight));
+      scene.fog.near=lerp(lerp(near+14*flight,lerp(near,below-8,flight),rain),lerp(near,below-13,flight),fog);
+      scene.fog.far=lerp(lerp(clearFar,lerp(far,below+24,flight),rain),lerp(far,below+12,flight),fog);
     }
-    if(state.inside&&!state.dungeon){
-      scene.fog.color.multiplyScalar(.42);
+    if(inside&&!state.dungeon){
+      scene.fog.color.multiplyScalar(1-.58*inside);
       // Ordinary rooms are too short for a bank of outdoor haze. Reserve
       // it for the distant end of a long hall or the view through a door.
-      if(!foggy&&!state.weather&&!state.overcast&&!state.ship&&!state.wizardEye&&!state.vision){
-        const clear=T.MathUtils.smoothstep(high,.02,.38);
-        scene.fog.near+=14*clear;
-        scene.fog.far+=17*clear;
+      if(!state.ship&&!state.wizardEye&&!state.vision){
+        const hall=inside*clear*smoothstep(high,.02,.38);
+        scene.fog.near+=14*hall;
+        scene.fog.far+=17*hall;
       }
     }
     if(state.vision&&orreryVision(state)){
@@ -188,10 +243,13 @@ export function atmosphere(scene,compact,readTerrain,towns) {
       scene.fog.near=distance+2;
       scene.fog.far=distance+21;
     }
-    scene.environmentIntensity=(state.inside?.06:.175)*day;
+    const cut=lastTime===null||lastMap!==state.map||lastDungeon!==state.dungeon||lastRevision!==state.revision||
+      t<lastTime||camera.position.distanceToSquared(lastEye)>64;
+    lastMap=state.map;lastDungeon=state.dungeon;lastRevision=state.revision;
+    lastEye.copy(camera.position);
+    chooseLamps(lamps,sources,cut?1:Math.min(1,(t-lastTime)/.14));
     let windowFill=0
-    for(let i=0;i<lamps.length;i++){
-      const light=lamps[i],p=sources[i];
+    for(const {light,point:p,gain} of lamps){
       if(p)light.position.copy(p);
       if(p?.entrance){
         // At the threshold the exit should read as outdoors even while
@@ -200,15 +258,15 @@ export function atmosphere(scene,compact,readTerrain,towns) {
         const view=camera.getWorldDirection(outward).dot(toOpening.normalize());
         const spill=(1-T.MathUtils.smoothstep(distance,4,12))*T.MathUtils.smoothstep(view,.26,.86)*
           Math.max(0,Math.sin(phase))*(1-.52*clouds);
-        scene.fog.color.lerp(daylightMist,.72*spill);
+        scene.fog.color.lerp(daylightMist,.72*spill*gain);
         light.color.set(0xbfdcff).lerp(new T.Color(0xffedca),high*.59)
         light.distance=13
         light.intensity=1.8+Math.max(0,Math.sin(phase))*25*(1-.48*clouds)
-      }else if(p?.firePower){
+      }else if(p?.firePower!=null){
         light.color.set(0xff913e);
         light.distance=6.8;
         light.intensity=p.firePower;
-      }else if(p?.spellPower){
+      }else if(p?.spellPower!=null){
         // Borrow an unused light so spellcasting never displaces a lamp.
         light.color.copy(p.spellTint)
         light.distance=3.6
@@ -222,13 +280,15 @@ export function atmosphere(scene,compact,readTerrain,towns) {
         light.color.set(0xc4ddff).lerp(new T.Color(0xffce85),.2+.8*exposure)
         light.distance=7.5
         light.intensity=.12+day*(5+6.8*exposure)*(1-.42*clouds)+flash*2.5
-        windowFill=Math.max(windowFill,day*(1-T.MathUtils.smoothstep(p.distanceTo(camera.position),2,7)))
+        windowFill=Math.max(windowFill,day*gain*(1-smoothstep(p.distanceTo(camera.position),2,7)))
       }else{
         light.color.set(0xffab55)
         light.distance=5.5
-        light.intensity=p?4.25+.37*Math.sin(t*7+i)+.22*Math.sin(t*13-i):0;
+        const phase=p?p.x*1.71+p.y*2.33+p.z*.91:0;
+        light.intensity=p?4.25+.37*Math.sin(t*7+phase)+.22*Math.sin(t*13-phase):0;
         if(p&&state.dungeon)light.intensity*=1-T.MathUtils.smoothstep(p.distanceToSquared(camera.position),20*20,28*28);
       }
+      light.intensity*=gain;
     }
     const x=hull?.x??state.x,y=hull?.z??state.y,z=flying?hull.y+.5:state.z*.5;
     alignSun(sun,sunVector,x,z,y);
@@ -237,15 +297,12 @@ export function atmosphere(scene,compact,readTerrain,towns) {
     sun.shadow.autoUpdate=!state.dungeon;
     sun.intensity=state.dungeon?0:(day*(3.65+high*.4)+(1.-day)*.73)*(1.-clouds);
     sun.color.set(0xffc27a).lerp(new T.Color(0xfff2d7),high).lerp(new T.Color(0x8eb8ff),1.-day);
-    fill.intensity=.22+day*(state.inside?.32:.77)+(!state.dungeon&&!state.inside?.24*(1.-day):0);
-    if(!state.inside&&!state.dungeon){
-      const clear=day*(1-clouds);
-      fill.intensity*=1-.21*clear;
-      scene.environmentIntensity*=1-.25*clear;
-    }
+    const sunlight=day*(1-clouds);
+    fill.intensity=lerp((.22+day*.77+.24*(1.-day))*(1-.21*sunlight),.22+day*.32,inside);
+    scene.environmentIntensity=day*lerp(.175*(1-.25*sunlight),.06,inside);
     fill.color.set(0x799bd7).lerp(new T.Color(0xb8d7ff),day);
     lantern.position.copy(camera.position);
-    lantern.intensity=state.inside||state.dungeon?3.2-1.7*windowFill:1-day;
+    lantern.intensity=lerp(1-day,3.2-1.7*windowFill,inside);
     // Let the four original candles shape the stable. In the rear room,
     // rake light across the planks from the side of the remaining window.
     // Ease the player's light back in when leaving either space.
@@ -259,7 +316,7 @@ export function atmosphere(scene,compact,readTerrain,towns) {
       lantern.position.lerp(new T.Vector3(1071.65,1.87,2196.62),stall);
       lantern.color.set(0xffc07a).lerp(new T.Color(0xffdbb0),room).lerp(new T.Color(0xb2cef6),stall);
       lantern.intensity+=room*(8.7-lantern.intensity)+stall*(4.1-lantern.intensity);
-      if(stall)for(const lamp of lamps)lamp.intensity*=1+.65*stall;
+      if(stall)for(const {light} of lamps)light.intensity*=1+.65*stall;
     } else if(state.dungeon){
       // Keep the fill just behind the shoulder. A lamp in front of the
       // camera lands almost inside a follower at a narrow threshold,
@@ -277,8 +334,8 @@ export function atmosphere(scene,compact,readTerrain,towns) {
     if(flash){
       const brightness=flash*(.48+.52*day);
       fill.color.lerp(silver,.51*flash);
-      fill.intensity+=brightness*(state.inside?.105:.6);
-      scene.environmentIntensity+=brightness*(state.inside?.02:.072);
+      fill.intensity+=brightness*lerp(.6,.105,inside);
+      scene.environmentIntensity+=brightness*lerp(.072,.02,inside);
       sun.color.lerp(silver,.88*flash);
       sun.intensity+=brightness*(.26+.74*rain);
     }
@@ -295,7 +352,7 @@ export function atmosphere(scene,compact,readTerrain,towns) {
       lantern.color.lerp(flame,warm).lerp(glow,cold);
       lantern.position.lerp(camera.position,cold+warm);
       lantern.position.y+=1.14*cold+.42*warm;
-      const daylight=state.inside?windowFill*.48:day*(1-clouds);
+      const daylight=lerp(sunlight,windowFill*.48,inside);
       const strength=1-.78*daylight;
       lantern.intensity+=strength*(cold*(7+.18*Math.sin(t*2.4))+warm*(4+.34*Math.sin(t*9)+.25*Math.sin(t*19)));
     }

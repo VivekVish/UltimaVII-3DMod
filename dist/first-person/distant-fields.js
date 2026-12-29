@@ -68,7 +68,7 @@ function landscape(params){
   surveyMap.generateMipmaps=true;
   const {clock,spectrum}=waterUniforms;
   const material=new T.ShaderMaterial({
-    uniforms:{...params,spectrum,clock,surveyMap:{value:surveyMap},centre:{value:new T.Vector2()}},
+    uniforms:{landVisibility:{value:1},...params,spectrum,clock,surveyMap:{value:surveyMap},centre:{value:new T.Vector2()}},
     transparent:true,depthWrite:true,
     vertexShader:`
       uniform vec2 centre;
@@ -108,7 +108,7 @@ function landscape(params){
     fragmentShader:`
       uniform sampler2D surveyMap,spectrum,noiseTex,cloudTex;
       uniform vec3 sun,haze;
-      uniform float clock,day,overcast,horizonFog,arid;
+      uniform float clock,day,overcast,horizonFog,arid,landVisibility;
       varying vec3 point;
       varying vec2 grid;
       varying float lit;
@@ -169,7 +169,7 @@ function landscape(params){
         float mist=.19+.56*smoothstep(33.,124.,range);
         float fade=smoothstep(24.,34.,distanceXZ)*(1.-smoothstep(93.,126.,distanceXZ));
         float clear=1.-max(horizonFog,.82*overcast);
-        gl_FragColor=vec4(mix(tint*ambient,air,mist),fade*clear);
+        gl_FragColor=vec4(mix(tint*ambient,air,mist),fade*clear*landVisibility);
         #include <colorspace_fragment>
       }`
   });
@@ -189,7 +189,7 @@ export function distantFields(background,uniforms,readTerrain){
     }
     // Replace the short brush curtain in front of the skyline. Otherwise
     // it cuts across open streets and castle walls at a fixed distance.
-    if(uniforms.horizonFields)uniforms.horizonFields.value=0;
+    if(uniforms.horizonFields)uniforms.horizonFields.value*=1-(uniforms.landVisibility?.value??1);
     if(!mesh){
       mesh=landscape(uniforms);
       background.add(mesh);

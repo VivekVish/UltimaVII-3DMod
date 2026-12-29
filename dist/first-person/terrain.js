@@ -7,6 +7,7 @@ import {maginciaGround,scatterMagincia} from './magincia-landscape.js';
 import {maginciaSand,gateWear,chalkRoad} from './magincia-heath.js';
 import {mistyChannel,dressChannel,skaraAsh} from './mist-landscape.js';
 import {groundCells,drylands} from './ground-cells.js';
+import {detailRange,fadeDetail,groundFocus} from './ground-detail.js';
 import {complete} from './scene-work.js';
 import {dressVerge,scatterVerge} from './ground-verges.js';
 import {buildAbyss} from './abyss.js';
@@ -107,6 +108,28 @@ function updateBorders(state,under,roads) {
   // A chamfer distance field handles inland pools, narrow rivers and open
   // sea alike. It stays in the uploaded map as the fourth channel.
   const row=extent*4;
+  // Unknown cells beyond the survey are not a shoreline. Extend the edge
+  // water through the eight-tile reach of the current and depth filters.
+  const r=state.radius;
+  const fringe=[];
+  if(wet.length&&r>0&&r+9<extent/2){
+    function extend(i,step){
+      if(!data[i+2])return;
+      fringe.push(i+step);
+      for(let n=1;n<=8;n++){
+        data[i+n*step+2]=255;
+        data[i+n*step+3]=255;
+      }
+    }
+    for(let d=-r;d<=r;d++){
+      extend(pixel(state.x+d,state.y-r),-row);
+      extend(pixel(state.x+d,state.y+r),row);
+    }
+    for(let d=-r-1;d<=r+1;d++){
+      extend(pixel(state.x-r,state.y+d),-4);
+      extend(pixel(state.x+r,state.y+d),4);
+    }
+  }
   for(let pass=0;pass<2;pass++) {
     const dx=pass?4:-4, dz=pass?row:-row;
     for(let j=0;j<wet.length;j++) {
@@ -115,6 +138,8 @@ function updateBorders(state,under,roads) {
         data[k+dz+dx]+44,data[k+dz-dx]+44);
     }
   }
+  // The coverage kernel reads one cell past the last rendered vertex.
+  wet.push(...fringe);
   mapCurrents(wet,data,route,row);
   for(const o of state.objects||[]) {
     // Sheltered floor next to rock faces gets little reflected light.
@@ -644,14 +669,20 @@ function material(kind,relief,compact){
     `);
     // Lower the relief to meet the flat turf at the shared vertices.
     // Otherwise, looking down the bank exposes a ruler-straight crack.
-    if(relief)shader.vertexShader=`
-      uniform sampler2D groundIndex;
-      uniform vec2 corner;
-    `+shader.vertexShader.replace('#include <displacementmap_vertex>',`
-      #include <displacementmap_vertex>
-      vec2 pavingUv=(position.xz+instanceMatrix[3].xz-corner)/${extent}.;
-      transformed.y*=smoothstep(.76,.96,texture2D(groundIndex,pavingUv).r);
-    `);
+    if(relief){
+      shader.uniforms.groundFocus=groundFocus;
+      shader.vertexShader=`
+        uniform sampler2D groundIndex;
+        uniform vec2 corner,groundFocus;
+      `+shader.vertexShader.replace('#include <displacementmap_vertex>',`
+        #include <displacementmap_vertex>
+        vec2 pavingUv=(position.xz+instanceMatrix[3].xz-corner)/${extent}.;
+        transformed.y*=smoothstep(.76,.96,texture2D(groundIndex,pavingUv).r);
+        // Neighbouring tiles share edge vertices. Evaluate each vertex in
+        // world space so the relief meets the flat mesh without a crack.
+        transformed.y*=1.-smoothstep(7.,11.,distance(position.xz+instanceMatrix[3].xz,groundFocus));
+      `);
+    }
     if(wet)shader.vertexShader=`
       uniform sampler2D atlas,routeMap,zoneMap;
       uniform vec2 gridOrigin;
@@ -678,8 +709,11 @@ function material(kind,relief,compact){
   finishes.set(key,finish);return finish;
 }
 
-export function animateWater(t,raining,state,hull) {
-  reflectionEnabled.value=state.dungeon||state.wizardEye||state.inside||state.fog||state.weather===4?0:1;
+export function animateWater(t,raining,state,hull,foot) {
+  groundFocus.value.set(foot?.x??state.x,foot?.z??state.y);
+  const inside=state.sky?.inside??Number(!!state.inside);
+  const fog=state.sky?.fog??Number(!!state.fog||state.weather===4);
+  reflectionEnabled.value=state.dungeon||state.wizardEye?0:(1-inside)*(1-fog);
   if(previousStep?.x!==state.x||previousStep?.y!==state.y){
     if(previousStep&&!state.z&&!state.ship&&!state.jump&&!state.wizardEye&&
        Math.hypot(state.x-previousStep.x,state.y-previousStep.y)<1.5){
@@ -755,6 +789,7 @@ grass.onBeforeCompile=shader=>{
     float bend=position.y*position.y*(.21*gust+.09*cos(at.z*3.-clock*1.2));
     transformed+=transpose(mat3(instanceMatrix))*vec3(bend,0.,bend*.39)*windStrength;
   `);
+  fadeDetail(shader,12,16);
   shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',
     '#include <normal_fragment_begin>\nnormal*=faceDirection;');
 };
@@ -933,7 +968,7 @@ export function* groundSections(state,compact,readTerrain) {
   dressChannel(out,coast,soil,pixel,compact,clock,windStrength);
   yield;
   // Thirty visible tiles plus the diagonal of an eight-tile stream step.
-  const coverRange=compact?17:conifers?42:26;
+  const coverRange=compact?17:conifers?42:30;
   const chasm=buildAbyss(out,state,tiles,clock,compact);
   let scanned=0;
   for(const tile of state.terrain) {
@@ -941,19 +976,20 @@ export function* groundSections(state,compact,readTerrain) {
     if(chasm?.open.has(key(tile.x,tile.y)))continue;
     const x=tile.x,z=tile.y,kind=under(x,z),rnd=seed(x,z);
     const distance=Math.hypot(x-state.x,z-state.y);
-    const relief=!compact&&kind==='cobbles'&&distance<16;
+    const range=distance<30?detailRange(x-state.x,z-state.y):distance;
+    const relief=!compact&&kind==='cobbles'&&range<12;
     const mat=material(kind,relief,compact);
     if(!groups.has(mat))groups.set(mat,[]);
     groups.get(mat).push(tile);
     if(!state.dungeon&&distance<coverRange){
       const i=pixel(x,z),pine=pines[i>>2]/255;
-      if(distance>=26&&pine<=.08)continue;
+      if(range>=17&&pine<=.08)continue;
       const cut=worn.get(key(x,z));
       if(cut===0)continue;
       const lane=roads.get(key(x,z));
       if(!compact&&pine>.08&&!cut&&!lane&&tile.shape<=149)
         fernSite(beds,x,z,pine,seed(x+211,z-67));
-      if(distance>=26)continue;
+      if(range>=17)continue;
       const forest=zone[i]/255;
       const naturalMud=tile.shape===149&&(forest>.04||under(x+1,z)==='scrub'||under(x-1,z)==='scrub'||
         under(x,z+1)==='scrub'||under(x,z-1)==='scrub');
@@ -962,7 +998,7 @@ export function* groundSections(state,compact,readTerrain) {
       if(lane&&(cover==='grass'||cover==='scrub'||cover==='dirt'))roadside(x,z,lane,blades,compact);
       if(cover==='grass'||cover==='scrub')meadow(x,z,cover,blades,forest,rnd,compact,pine);
       if(cover==='grass'||cover==='scrub'){
-        const exposed=!cut&&tile.shape<=150&&!lane&&distance<(compact?9:16);
+        const exposed=!cut&&tile.shape<=150&&!lane&&(compact?distance<9:range<9);
         dressVerge(x,z,tiles,lane,blades,start,exposed?litter:null,seed(x+469,z-36),compact,worn);
       }
       if(cut){
@@ -970,8 +1006,8 @@ export function* groundSections(state,compact,readTerrain) {
         if(cut<.65)continue;
       }
       const dry=soil[i]/255;
-      const range=dry?(compact?13:26):compact?(lane||pine>.19?12:0):20;
-      if(distance<range&&['grass','scrub','dirt','sand','marsh'].includes(kind)){
+      const detailed=compact?distance<(dry?13:lane||pine>.19?12:0):range<13;
+      if(detailed&&['grass','scrub','dirt','sand','marsh'].includes(kind)){
         const shore=water[i-2]>127||water[i+6]>127||water[i-4*extent+2]>127||water[i+4*extent+2]>127;
         sites.push({x,z,kind:cover,shape:tile.shape,shore,forest,pine,lane,compact,dry,
           roots:soil[i+1]/255,rnd:seed(x+59,z)});

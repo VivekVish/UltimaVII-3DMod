@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {fadeDetail,groundFocus} from './ground-detail.js';
 
 // Low groundcover is grouped by species. One geometry per species, with
 // placement and color determined entirely by the live terrain and tile seed.
@@ -16,6 +17,7 @@ plants.onBeforeCompile=shader=>{
     float bend=max(0.,position.y);
     transformed+=transpose(mat3(instanceMatrix))*vec3(.11,0.,.043)*bend*bend*(a+.28*b)*(1.+storm);
   `);
+  fadeDetail(shader);
   shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',
     '#include <normal_fragment_begin>\nnormal*=faceDirection;');
 };
@@ -208,6 +210,8 @@ function model(kind) {
 const rock=new T.DodecahedronGeometry(.5,1);
 const chip=new T.IcosahedronGeometry(.5);
 const rockFinish=new T.MeshStandardMaterial({roughness:.78});
+const detailDepth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking});
+rockFinish.onBeforeCompile=detailDepth.onBeforeCompile=shader=>fadeDetail(shader);
 const swarm=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
 const wing=new T.BufferGeometry();
 const vertices=[],hues=[],faces=[];
@@ -230,9 +234,11 @@ for(const m of [swarm,lightBugs]){
   m.customProgramCacheKey=()=>butterfly?'butterflies':'fireflies';
   m.onBeforeCompile=shader=>{
     shader.uniforms.t=breeze;
-    shader.vertexShader='uniform float t;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    shader.uniforms.groundFocus=groundFocus;
+    shader.vertexShader='uniform float t;uniform vec2 groundFocus;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       vec3 start=${butterfly?'instanceMatrix[3].xyz':'position'};
+      float detail=1.-smoothstep(8.,12.,distance(start.xz,groundFocus));
       float f=dot(start.xz,vec2(1.34,4.52));
       float a=t*(1.66+.38*sin(f))+f;
       vec3 flight=vec3(.55*cos(a)+.19*cos(a*2.5),.16*sin(1.8*a)+.031*cos(a*5.),.42*sin(a));
@@ -241,7 +247,8 @@ for(const m of [swarm,lightBugs]){
         vec2 wings=vec2(position.x*cos(flap),position.z);
         transformed.xz=mat2(cos(a),sin(a),-sin(a),cos(a))*wings;
         transformed.y=abs(position.x)*sin(flap);
-      `:`vPulse=pow(.5+.5*sin(f+2.1*t),3.);`}
+        transformed*=detail;
+      `:`vPulse=detail*pow(.5+.5*sin(f+2.1*t),3.);`}
       transformed+=flight;
     `);
     if(!butterfly){
@@ -373,6 +380,7 @@ export function dressLandscape(out,sites) {
     });
     mesh.receiveShadow=true;
     mesh.castShadow=pebble||kind==='bunchgrass'||kind==='sage';
+    if(mesh.castShadow)mesh.customDepthMaterial=detailDepth;
     out.add(mesh);
   }
   if(glow.length){

@@ -68,3 +68,17 @@ The variants test draws additional scenery, spells, creatures, vehicles and equi
 After changing shaders or the translator, rebuild the library with `node native/bake-shaders.mjs` and rerun the checks. This records all four hidden suites and packs only shader bytecode, reflection metadata and graphics pipeline descriptions. To combine more runs, pass the paths of their `materials.json` files as arguments to the same command. Create those files by replacing `--verify-shaders` with `--record-shaders`. Keep the test profiles and recordings local.
 
 Device and engine tests cover shader compilation, textures, depth, hardware animation, resizing, the stereo mixer, quicksave, resume and the exclusive save lock. For graphics diagnostics on systems with the Windows Graphics Tools installed, set `$env:U7_DX12_DEBUG=1` before running a test.
+
+### Checking for flicker
+
+Run the native tests above before comparing screenshots. Use `node native/cast-test.mjs` separately for the full set of fitted appearances. The following checks isolate short flashes that can be hard to catch in a still image.
+
+| Trigger | What the check compares |
+| --- | --- |
+| Dialogue advances | `--test` checks the camera across page callbacks. `forge-camera-test.mjs` also checks the scripted wide shot and return to player control in both camera modes. |
+| Doors and windows | `door-camera-test.mjs` checks clearance at the ends of each swing. `scene-test.mjs` approaches lit panes at dusk. |
+| Competing wall surfaces | `architecture-visibility-test.mjs` reverses the order of flat-coloured finishes and checks the result from above, below, the front, the end and an angle. |
+| Scenery replacement | In `--test-effects`, compare the `street-*` and `sea-*` pairs with time and viewpoint fixed. The `trees-*` sequence starts a cancelled job, installs another layer and rebuilds it during a fade. Only advancing the animation should move the leaves. |
+| Nearby lights and weather | `lighting-test.mjs` crosses a lamp ranking boundary, a doorway and the edge of a storm. It checks the light level on a rendered wall as well as the lamp positions. |
+| Equipment and overlays | `actor-visibility-test.mjs` checks gear and occlusion. `ui-text-test.mjs` resizes a long reply list and checks shortcut clearance at small window sizes. |
+| Frame presentation | `raster-regression-test.mjs` checks presentation counts, thin highlights and multisample depth at silhouettes. |
