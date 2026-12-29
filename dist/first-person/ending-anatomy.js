@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {endingWidth,endingHeight} from './black-gate-size.js'
 import {mineral,mesh} from './ending-hall.js'
 import {createSurface} from './ending-surface.js'
 import {rise} from './ending-timeline.js'
@@ -48,7 +49,7 @@ function waterline(parent,skin) {
       uniform float t;
       uniform sampler2D grain,mask;
       void main(){
-        vec2 p=st*vec2(6.,8.36);
+        vec2 p=st*vec2(${endingWidth},${endingHeight});
         vec2 flow=texture2D(grain,.14*p-vec2(.013,.036)*t).rg-.53;
         vec2 drift=texture2D(grain,.28*p+1.6*flow+vec2(.017,.022)*t).rg-.53;
         vec2 u=st+flow*.035+drift*.017;
@@ -62,7 +63,7 @@ function waterline(parent,skin) {
         gl_FragColor=vec4(sky,smoothstep(.0,.035,edge));
       }`
   })
-  const halo=mesh(parent,new T.PlaneGeometry(6,8.36),material,0,4.18,.126)
+  const halo=mesh(parent,new T.PlaneGeometry(endingWidth,endingHeight),material,0,endingHeight/2,.126)
   halo.name='Guardian crossing'
   return attribute=>{
     ink.fill(0)
@@ -72,7 +73,7 @@ function waterline(parent,skin) {
     for(let k=0;k<n;k+=3){
       const depth=Math.abs(p[k+2]-.117)
       if(depth>.12)continue
-      const x=Math.floor((.5+p[k]/6)*width),y=Math.floor(p[k+1]/8.36*height)
+      const x=Math.floor((.5+p[k]/endingWidth)*width),y=Math.floor(p[k+1]/endingHeight*height)
       if(x<0||x>=width||y<0||y>=height)continue
       const i=x+y*width
       ink[i]=Math.max(ink[i],255*(1-depth/.12))

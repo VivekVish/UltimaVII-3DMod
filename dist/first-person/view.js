@@ -14,6 +14,7 @@ import {hearthFire} from './arch-hearth.js';
 import {bakeryBoxes} from './arch-bakery.js';
 import {shipMotion,hullCenter,onDeck,nearbySail,altitude,mistyFerry,ferryMotion,ferrySeat} from './voyage.js';
 import {isShipPart,plankGrade,plankFooting} from './arch-ships.js';
+import {gateWidth,gateHeight} from './black-gate-size.js';
 import {stablePlacement} from './stable-layout.js';
 import {harpiePlinth,shrineHarpieRest,dragonPatches,dragonRemains,blankBody} from './arch-remains.js';
 import {bettingMarker,honorFlag} from './relics.js';
@@ -288,6 +289,11 @@ function targetBox(o,objects,display) {
     return new T.Box3().setFromCenterAndSize(pos,new T.Vector3(o.w===2?4.3:.76,.8,o.d===2?4.3:.76));
   }
   if(o.shape===199)return new T.Box3().setFromCenterAndSize(pos.add(new T.Vector3(0,3.3,0)),new T.Vector3(.6,6.7,.6));
+  if(o.shape===305&&o.frame===0){
+    // Only the visible opening should intercept a click or wand target.
+    pos.y+=gateHeight/2;
+    return new T.Box3().setFromCenterAndSize(pos,new T.Vector3(gateWidth,gateHeight,.02));
+  }
   const scene=stablePlacement(o);
   if(scene) {
     const {x,z,width,height,depth}=scene;

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {endingWidth,endingHeight} from './black-gate-size.js'
 import {mesh} from './ending-hall.js'
 import {rise,windowed} from './ending-timeline.js'
 
@@ -53,8 +54,9 @@ export function buildGate(scene){
   const uniforms={time:{value:0},breakTime:{value:0},departure:{value:0}}
   // Only the recess behind the Gate lights up. Keep the face completely
   // black until the wand hits and the fragments take its place.
-  const gate=mesh(scene,new T.PlaneGeometry(6,8.36),new T.MeshBasicMaterial({
-    color:0x000000,fog:false,toneMapped:false}),0,4.18,.117)
+  const gate=mesh(scene,new T.PlaneGeometry(endingWidth,endingHeight),new T.MeshBasicMaterial({
+    color:0x000000,fog:false,toneMapped:false}),0,endingHeight/2,.117)
+  gate.name='Black Gate opening'
   mesh(scene,new T.PlaneGeometry(7.18,10.4),new T.ShaderMaterial({
     uniforms,vertexShader:plane,fragmentShader:portal}),0,5.2,-1.51)
   // The wand's bolt travels from the foreground to the first fracture.

@@ -1,5 +1,6 @@
 import * as T from './lib/three.module.min.js'
 import {field,turbulence} from './arch-generator-fields.js'
+import {gateHeight as height,gateWidth as width} from './black-gate-size.js'
 import {barrierRun,prismLine} from './arch-prisms.js'
 
 // The dais and the long approach are centred on 2600. The gate is
@@ -159,7 +160,6 @@ const noise=turbulence+`
 // Shape 305 occupies five tiles and stands seven lifts high. Its face
 // absorbs all light, including the glow pass in optics. Keep the halo
 // outside the silhouette so neither state brightens the opening.
-const width=5,height=3.5
 const passage=`
   void main(){
     gl_FragColor=vec4(0.,0.,0.,-2.);
@@ -227,7 +227,7 @@ const caustic=noise+`
     float v=2.21+q.y;
     float flow=clouds(q*vec2(1.93,14.7)+vec2(time*.27,0.));
     float spread=exp(-abs(${width/2}-abs(q.x)+.49*(flow-.5))*2.);
-    float fade=(1.-smoothstep(2.6,3.,abs(q.x)))*smoothstep(.0,2.61,v);
+    float fade=(1.-smoothstep(${width/2+.1},${width/2+.5},abs(q.x)))*smoothstep(.0,2.61,v);
     gl_FragColor=vec4(vec3(.177,.081,.54)*fade*spread*flow*flow,1.);
   `
 
@@ -284,7 +284,7 @@ export function addBlackGate(group,objects) {
     add('Blue north wall',new T.PlaneGeometry(7.94,4.4),mural,2599.5,2.16,2584.484)
   }
   spill??=field(caustic,additive)
-  add('Blackrock reflections',new T.PlaneGeometry(6,4.42),spill,X-1,.513,Z+2.23).rotation.x=-half
+  add('Blackrock reflections',new T.PlaneGeometry(width+1,4.42),spill,X-1,.513,Z+2.23).rotation.x=-half
   for(const post of objects){
     if(post.shape!==577||post.z!==1||abs(post.x-X)>7||abs(post.y-Z)>6)continue
     // Exactly the same coordinates, frame and +2 lifts required by

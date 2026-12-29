@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {createHead} from './guardian-head.js'
+import {endingPixel} from './black-gate-size.js'
 import {mesh} from './ending-hall.js'
 import {createSkin,createBody} from './ending-anatomy.js'
 import {createHand} from './ending-hand.js'
@@ -78,7 +79,7 @@ const farPath=[
   [195,185,79,1.66,.73,.14,190,100,.52],[199,184,55,.72,1.25,.18,191,93,-1.2],
   [203,182,53,-1.6,1.1,.68,189,91,-2]
 ]
-const at=(x,y,z)=>new T.Vector3((x-159.5)*.063,(165-y)*.064,z)
+const at=(x,y,z)=>new T.Vector3((x-159.5)*endingPixel,(165-y)*endingPixel,z)
 
 function handPose(parent,skin,claw,side){
   const draw=createHand(parent,skin,claw,side)

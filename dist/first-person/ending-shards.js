@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import {endingWidth,endingHeight,endingPixel} from './black-gate-size.js'
 import {generator} from './ending-hall.js'
 
 const V = THREE.Vector3, Q = THREE.Quaternion
@@ -18,13 +19,14 @@ function fracturePoint({frames, palettes, width}) {
       ++count
     }
   }
-  return count ? new V((x/count - 159.5)*6/95, (166 - y/count)*8.36/131, 0) : new V(0,3.85,0)
+  return count ? new V((x/count - 159.5)*endingPixel, (166 - y/count)*endingPixel, 0) : new V(0,3.85,0)
 }
 
 // The outside endpoints lie on the rectangle, including all four corners.
 // Adjacent wedges share each cut so the pieces tile the intact slab.
 function fracture(center, random) {
-  const rim = [new V(-3,0), new V(3,0), new V(3,8.36), new V(-3,8.36)]
+  const half = endingWidth/2
+  const rim = [new V(-half,0), new V(half,0), new V(half,endingHeight), new V(-half,endingHeight)]
   const rays = [], pieces = []
   for (let i = 0; i < rim.length; ++i) {
     const divisions = i % 2 ? 5 : 4
