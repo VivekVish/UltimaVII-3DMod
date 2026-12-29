@@ -1,6 +1,8 @@
 // Reproduce the original game.css overlay in viewport pixels. Modal menus
 // use separate logical coordinates. The original game still owns all input.
 import {createCanvas} from '@napi-rs/canvas';
+import {drawSpellGlyph} from './ui-books.mjs';
+import {paintReadingSign} from './ui-panels.mjs';
 const $=id=>document.getElementById(id);
 const visible=el=>el&&!el.hidden;
 const read=el=>visible(el)?el.textContent.trim():'';
@@ -414,11 +416,6 @@ export function createTextOverlay(g,hit,input,redraw){
       label(value('location').toUpperCase().replace(/\s+/g,' '),cx,y+52,12,'#fff5d9',{space:2.4,max:W*.94});
       if(!$('hud').classList.contains('wizard-eye'))label(value('guidance'),cx,y+76,14,$('guidance').classList.contains('span')?'#bcf6ff':'#ffe1a5',{max:W*.84});
     }
-    if(!$('questContact').hasAttribute('hidden')){
-      const style=$('questContact').style;
-      const py=H*parseFloat(style.top.match(/[\d.]+(?=%)/)?.[0]||25)/100;
-      diamond(W*parseFloat(style.left)/100,style.top.includes('max')?Math.max(y+118,py):py,13,'#ffea9d','#21130c');
-    }
   }
   function vitals(){
     const W=innerWidth,H=innerHeight;
@@ -471,6 +468,8 @@ export function createTextOverlay(g,hit,input,redraw){
           g.imageSmoothingEnabled=icon.matches('.inv-model');
           g.drawImage(icon.nativeImage,x+(size-w)/2,top+(size-h)/2,w,h);
           g.restore();
+        }else if(el.querySelector('svg')){
+          drawSpellGlyph(g,el.querySelector('svg'),x+size*.1,top+size*.1,size*.8);
         }else label(read(el.querySelector('i')),x+size/2,top+size/2,17);
         label(el.dataset.quick,x+3,top+7,12,'#ffe4ac',{style:'bold',align:'left',family:system});
         label(read(el.querySelector('small')),x+size-2,top+size-8,12,'#fff9df',{style:'bold',align:'right',family:system});
@@ -500,8 +499,10 @@ export function createTextOverlay(g,hit,input,redraw){
     const target=$('target'),W=innerWidth,H=innerHeight;
     if(visible($('reticle')))diamond(W/2,H/2,7,'#ffffff99','white');
     if(!read(target))return;
+    if(target.matches('.readingSign'))return paintReadingSign({g,W,H,target});
     const sailing=target.matches('.sailing'),placing=target.matches('.placing');
-    const size=sailing?clamp(14,W*.0124,20):clamp(17,W*.015,24);
+    const fighting=visible($('fightSight'))&&!placing;
+    const size=fighting?clamp(15,W*.012,20):sailing?clamp(14,W*.0124,20):clamp(17,W*.015,24);
     const rows=[[]];
     function visit(el){
       const block=el.matches?.('div,p,small');
@@ -525,7 +526,7 @@ export function createTextOverlay(g,hit,input,redraw){
     const runs=rows.filter(parts=>parts.length).map(parts=>({size,parts,w:parts.reduce((sum,p)=>sum+p.w,0)}));
     const scene=$('hud').matches('.wizard-eye');
     const h=size*(placing?1.45:1.65),max=W*.9;
-    const y=sailing?H*.87-runs.length*h:scene?H*.96-runs.length*h:
+    const y=fighting?Math.max(H*.66,H/2+53):sailing?H*.87-runs.length*h:scene?H*.96-runs.length*h:
       H*(placing?(H<=600?.61:.67):target.matches('.signPrompt,.readingSign')?.66:target.matches('.enclosedPrism,.gameTable')?.74:.55);
     if(placing||sailing||scene||target.matches('.readingSign,.enclosedPrism,.gameTable')){
       const w=Math.min(W,Math.max(...runs.map(run=>run.w),0)+size*6);
@@ -565,7 +566,8 @@ export function createTextOverlay(g,hit,input,redraw){
     if(bark&&!$('hud').matches('.skipping,.crystal-vision')&&!visible($('speech'))){
       const size=clamp(18,W*.018,32),max=W*(W<=H?.85:.88);
       const rows=wrap(bark,max,size,'italic');
-      const bottom=H*(notice.dataset.picks?.94:$('target').matches('.sailing')?.78:$('hud').matches('.wizard-eye')?.81:.88);
+      const bottom=visible($('orbCompass'))&&(W<=1000||H<=590)?H*.22+rows.length*size*1.2:
+        H*(notice.dataset.picks?.94:$('target').matches('.sailing')?.78:$('hud').matches('.wizard-eye')?.81:.88);
       rows.forEach((row,i)=>label(row,cx,bottom-(rows.length-i-.5)*size*1.2,size,ivory,{style:'italic',max}));
     }
   }

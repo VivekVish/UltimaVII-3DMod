@@ -1,0 +1,138 @@
+// Exercise the original atlas logic with synthetic terrain and the Win32
+// pointer bridge. No game installation, graphics device or real save needed.
+import {test,before,after} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import {createCanvas} from '@napi-rs/canvas';
+import {setupDom} from './dom.mjs';
+import {inputBridge,modal} from './ui-input.mjs';
+import {paintMaps} from './ui-maps.mjs';
+import {createAtlas} from '../dist/first-person/atlas.js';
+import {createClothMap} from '../dist/first-person/cloth-map.js';
+
+const avatar={x:1076,y:2214,z:0,dungeon:0,map:0,sextant:1};
+const ship={x:avatar.x,y:avatar.y,name:'Test vessel',kind:'ship'};
+const find=selector=>document.querySelector(selector);
+const town=name=>[...modal().querySelectorAll('.east,.west')].find(el=>el.textContent.trim()===name);
+let profile,map,input,hits;
+before(async()=>{
+  profile=mkdtempSync(join(tmpdir(),'dx12-map-'));
+  const w=setupDom({dist:resolve(import.meta.dirname,'../dist'),saveDir:profile,width:1280,height:760});
+  await w.titleArt;
+  input=inputBridge((x,y)=>hits.findLast(el=>{
+    const r=el.nativeRect;
+    return x>=r.left&&x<r.right&&y>=r.top&&y<r.bottom;
+  }),()=>{},()=>{});
+  const fs={readFile:()=>new Uint8Array(2*192*192)};
+  map=createAtlas(fs,[],null,null,null,null,null,null,null,null,{owned:()=>[ship]});
+});
+after(()=>{
+  window.happyDOM.close();
+  rmSync(profile,{recursive:true,force:true});
+});
+
+function paint(){
+  const W=innerWidth,H=innerHeight;
+  const g=createCanvas(W,H).getContext('2d');
+  hits=[];
+  paintMaps({W,H,g,dialog:modal(),input,hit(el,x,y,w,h){
+    assert.ok(x>=-1&&y>=-1&&w>0&&h>0&&x+w<=W+1&&y+h<=H+1,
+      'Invalid map control '+el.className+' '+el.id+' '+[x,y,w,h].join(', '));
+    el.nativeRect=new DOMRect(x,y,w,h);
+    hits.push(el);
+  }});
+  return g;
+}
+function point(el,u=.5,v=.5){
+  const r=el.nativeRect;
+  return {x:r.x+r.width*u,y:r.y+r.height*v};
+}
+function event(type,xy,args={}){
+  input.event({type,...xy,button:0,buttons:Number(type!=='mouseup'),...args});
+}
+function click(el,u,v,options){
+  assert.ok(hits.includes(el),'Unpainted '+el?.outerHTML.slice(0,80));
+  const pos=point(el,u,v);
+  event('mousedown',pos,options);event('mouseup',pos,options);
+  paint();
+}
+
+test('world atlas preserves towns, exact ground clicks, cursor zoom and drag',()=>{
+  map.open(avatar,-.75);
+  paint();
+  const chart=find('#chart'),plate=find('#geography');
+  assert.equal(chart.nativeRect.width,667);
+  assert.ok(find('#localMap').nativeRect.left>chart.nativeRect.right);
+  assert.ok(town('Trinsic').nativeRect.right<chart.nativeRect.x+chart.nativeRect.width/2);
+  click(town('Minoc'));
+  assert.equal(map.manual.name,'Minoc');
+  click(town('Minoc'),.6,.5,{shiftKey:true});
+  assert.equal(map.manual.name,'Waypoint');
+  click(chart,.5,.5);
+  assert.deepEqual([map.manual.x,map.manual.y],[1536,1536]);
+  event('wheel',point(chart,.25,.3),{deltaY:-120});
+  paint();
+  assert.equal(plate.style.width,'135%');
+  assert.ok(Math.abs(parseFloat(plate.style.left)+8.75)<.01);
+  event('mousedown',point(chart,.5,.65));
+  event('mousemove',point(chart,.37,.65));
+  event('mouseup',point(chart,.37,.65));
+  paint();
+  assert.ok(Math.abs(parseFloat(plate.style.left)+21.75)<.01);
+  assert.deepEqual([map.manual.x,map.manual.y],[1536,1536]);
+  click(find('#clearPin'));
+  assert.equal(map.manual,undefined);
+  find('#atlas').close();
+});
+
+test('local street name retains its offset and clickable survey position through resizing',()=>{
+  map.survey({...avatar,radius:32,objects:[
+    {shape:379,x:avatar.x+12,y:avatar.y-8,z:0,sign:{text:'Market Lane',street:true}}
+  ]});
+  map.open(avatar,0,true);
+  paint();
+  const label=find('#chart .board span');
+  assert.equal(label.textContent,'Market Lane');
+  assert.notEqual(label.nativeRect.top,label.parentElement.nativeRect.top);
+  click(label);
+  assert.equal(map.manual.name,'Market Lane');
+  assert.deepEqual([map.manual.x,map.manual.y],[avatar.x+12,avatar.y-8]);
+  for(const [width,height] of [[920,540],[390,844],[1600,900]]){
+    input.event({type:'resize',width,height});
+    paint();
+    assert.equal(find('#streets').width,find('#chart').clientWidth);
+    assert.ok(hits.includes(find('#chart .board span')));
+    assert.ok(hits.includes(find('#atlas .gold')));
+  }
+  click(find('#localMap'));
+  assert.ok(!find('#atlas').classList.contains('local'));
+  click(find('#clearPin'));
+  find('#atlas').close();
+});
+
+test('cloth map retains its town icons, course, ship selection and waypoint controls',()=>{
+  input.event({type:'resize',width:1280,height:760});
+  let action;
+  const cloth=createClothMap(key=>{action=key;},()=>{});
+  const button=act=>find('#clothMap [data-act="'+act+'"]');
+  cloth.show(map,avatar.x,avatar.y,true);
+  paint();
+  click(find('#clothMap .ship'));
+  assert.equal(find('.cloth-mark strong').textContent,ship.name);
+  click(town('Britain'));
+  assert.equal(find('.cloth-mark strong').textContent,'Britain');
+  assert.ok(find('.cloth-course line').hasAttribute('x1'));
+  click(button('mark'));
+  assert.equal(map.manual.name,'Britain');
+  click(button('in'));
+  assert.equal(button('fit').textContent,'160%');
+  click(button('fit'));
+  assert.equal(button('fit').textContent,'100%');
+  input.event({type:'resize',width:390,height:844});
+  paint();
+  click(button('atlas'));
+  assert.equal(action,'atlas');
+  cloth.dismiss();
+});

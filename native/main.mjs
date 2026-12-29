@@ -156,7 +156,7 @@ async function run(){
       break;
     }
     if(mark||dirty||sceneCount!==before||now-lastDraw>250){
-      renderer.display();
+      renderer.display(hud.menu());
       const pixels=player.present(+!!mark);
       if(testing&&sceneCount!==before&&!mark){
         const end=performance.now();

@@ -5,7 +5,10 @@ import {join, relative, isAbsolute} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {Window,EventTarget as UIEventTarget,Event as UIEvent} from 'happy-dom';
 import {createCanvas, loadImage, ImageData, Path2D} from '@napi-rs/canvas';
-import {portraitBounds} from './ui-inventory.mjs';
+import {adventureBounds} from './ui-adventure.mjs';
+import {packBounds} from './ui-pack.mjs';
+import {installReaderLayout} from './ui-books.mjs';
+import {caveSize,installContact} from './ui-navigation.mjs';
 
 export const nativeImage = source => source?.nativeImage ?? source;
 const property = (object, name, descriptor) =>
@@ -27,6 +30,14 @@ function surfaces(w, dist) {
       canvas=createCanvas(width,height);
       canvas.ownerDocument=element.ownerDocument;
       const context=canvas.getContext('2d');
+      if(element.matches('#caveDial canvas')){
+        // Walking straight changes the chart without moving the needle.
+        const fill=context.fillRect.bind(context);
+        context.fillRect=(x,y,...args)=>{
+          if(x===0&&y===0)w.invalidateOverlay?.();
+          return fill(x,y,...args);
+        };
+      }
       for(const method of ['drawImage','createPattern']) {
         const real=context[method].bind(context);
         context[method]=(image,...args)=>{
@@ -65,6 +76,7 @@ function surfaces(w, dist) {
       record.ready.then(image=>{
         if(images.get(this)!==record)return;
         record.image=image;
+        if(this.isConnected)w.invalidateOverlay?.();
         this.dispatchEvent(new w.Event('load'));
       },()=>{
         if(images.get(this)===record)this.dispatchEvent(new w.Event('error'));
@@ -126,9 +138,13 @@ export function setupDom({dist,saveDir,width,height,onFullscreen,onQuit}) {
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<link\b[^>]*>/gi,''));
   doc.close();
   const $=id=>doc.getElementById(id);
+  // A first <option selected> parsed by Happy DOM can retain its value
+  // while reporting selectedIndex = -1 until a user clicks the control.
+  for(const el of doc.querySelectorAll('select')){
+    if(el.selectedIndex<0&&el.value)el.value=el.value;
+  }
   for(const entry of doc.querySelectorAll('#exploreGuide dd'))
     if(entry.textContent.includes('closing the browser'))entry.textContent=entry.textContent.replace('closing the browser','leaving the game');
-  $('resolution').closest('label').hidden=true;
   // The save gallery calls reload only after a confirmed save-and-exit has
   // finished. In the native player that operation closes the process.
   const location=new URL(w.location.href);
@@ -136,6 +152,7 @@ export function setupDom({dist,saveDir,width,height,onFullscreen,onQuit}) {
   Object.assign(globalThis,{window:w,self:w,document:doc,location,screen:w.screen,
     localStorage:preferences(saveDir),devicePixelRatio:1});
   property(globalThis,'navigator',{get:()=>w.navigator});
+  property(w,'localStorage',{get:()=>globalThis.localStorage});
   for(const name of ['innerWidth','innerHeight'])property(globalThis,name,{get:()=>w[name]});
   for(const name of ['matchMedia','getComputedStyle','addEventListener','removeEventListener','dispatchEvent'])
     globalThis[name]=w[name].bind(w);
@@ -144,11 +161,43 @@ export function setupDom({dist,saveDir,width,height,onFullscreen,onQuit}) {
     'HTMLElement','HTMLDialogElement','HTMLInputElement','Element','Node','DOMRect','DOMMatrix','CSS'])
     if(w[name])globalThis[name]=w[name];
   const proto=w.HTMLElement.prototype;
+  // Replacing an attack pulse cancels the previous animation. Happy DOM
+  // creates a finished promise even when the game never reads it. Handle
+  // that expected cancellation locally and leave the promise intact.
+  const animate=w.Element.prototype.animate;
+  w.Element.prototype.animate=function(...args){
+    const animation=animate.apply(this,args);
+    animation.finished.catch(error=>{if(error.name!=='AbortError')throw error;});
+    return animation;
+  };
+  // Number prompts count in whole steps starting at the minimum. Happy
+  // DOM starts at zero, rejecting e.g. every legal 1, 3, 5 ... choice.
+  const field=w.HTMLInputElement.prototype;
+  const validity=Object.getOwnPropertyDescriptor(field,'validity').get;
+  property(field,'validity',{get(){
+    const state=validity.call(this);
+    if(this.type==='number'&&!Object.hasOwn(state,'stepMismatch')){
+      property(state,'stepMismatch',{get:()=>this.value!==''&&this.step!=='any'&&
+        (Number(this.value)-Number(this.min))%(Number(this.step)||1)!==0});
+    }
+    return state;
+  }});
   globalThis.Option=w.Option??=function Option(label='',value=label){
     const element=doc.createElement('option');
     element.textContent=String(label);
     element.value=String(value);
     return element;
+  };
+  // Happy DOM's WheelEvent omits pointer coordinates. The map zooms about
+  // the cursor, so preserve the same client coordinates as a mouse event.
+  const Wheel=w.WheelEvent;
+  globalThis.WheelEvent=w.WheelEvent=class extends Wheel {
+    constructor(type,init={}){
+      super(type,init);
+      for(const prop of ['clientX','clientY','ctrlKey','metaKey','altKey','shiftKey']){
+        if(this[prop]==null)property(this,prop,{value:init[prop]??(prop.startsWith('client')?0:false)});
+      }
+    }
   };
   // Character and equipment portraits render before the first overlay
   // draw. Give them the same pixel dimensions as the overlay immediately.
@@ -156,7 +205,7 @@ export function setupDom({dist,saveDir,width,height,onFullscreen,onQuit}) {
   globalThis.ResizeObserver=w.ResizeObserver=class extends w.ResizeObserver {
     constructor(callback){super(callback);this.callback=callback;}
     observe(element,options){
-      if(!portrait(element))return super.observe(element,options);
+      if(!portrait(element)&&!element.matches('#chart,.cloth-field'))return super.observe(element,options);
       this.target=element;
       element.nativeResize=this.callback;
     }
@@ -184,9 +233,10 @@ export function setupDom({dist,saveDir,width,height,onFullscreen,onQuit}) {
     property(proto,'client'+dimension,{get(){
       const axis=dimension.toLowerCase();
       if(this.tagName==='CANVAS'&&portrait(this)){
-        const scale=Math.min(innerWidth/1050,innerHeight/720);
-        return portraitBounds(this,innerWidth/scale,innerHeight/scale)[axis]*scale;
+        if(!this.closest('#adventure'))return packBounds(this,innerWidth,innerHeight)[axis];
+        return adventureBounds(this,innerWidth,innerHeight)[axis];
       }
+      if(this.tagName==='CANVAS'&&this.matches('#caveDial canvas'))return caveSize(innerWidth,innerHeight);
       if(this.nativeRect)return this.nativeRect[axis];
       if(this.id==='streets')return $('chart').clientWidth;
       if(this.id==='chart'||this.id==='geography')return Math.min(innerWidth*.66,innerHeight*.8);
@@ -195,6 +245,20 @@ export function setupDom({dist,saveDir,width,height,onFullscreen,onQuit}) {
     }});
   }
   surfaces(w,dist);
+  installReaderLayout(w);
+  installContact($('questContact'));
+  $('help').addEventListener('keydown',event=>{
+    const el=event.target;
+    if(event.defaultPrevented||el.type!=='range')return;
+    const step=Number(el.step)||1,value=Number(el.value);
+    const next={ArrowRight:value+step,ArrowUp:value+step,ArrowLeft:value-step,ArrowDown:value-step,
+      Home:+el.min,End:+el.max}[event.code];
+    if(next===undefined)return;
+    event.preventDefault();
+    el.value=String(Math.min(+el.max,Math.max(+el.min,next)));
+    el.dispatchEvent(new w.Event('input',{bubbles:true}));
+    el.dispatchEvent(new w.Event('change',{bubbles:true}));
+  });
   doc.hasFocus=()=>!doc.hidden;
   w.ultimaStartup={
     failed:false,
@@ -226,5 +290,19 @@ export function setupDom({dist,saveDir,width,height,onFullscreen,onQuit}) {
   }};
   w.moveRelative=(dx,dy)=>events.dispatchEvent(new w.MessageEvent('message',{data:{look:w.lookSession,dx,dy}}));
   w.titleArt=loadImage(join(dist,'first-person','britannia.png')).catch(()=>null);
+  w.panelArt={};
+  w.titleArt.then(img=>w.panelArt.title=img);
+  const materials={wood:'old_planks_02_diff_2k',oak:'medieval_wood_diff_2k',
+    stone:'rough_plaster_03_diff_1k',brass:'rusty_metal_diff_1k'};
+  // Load the original texture only on opening a panel that uses it.
+  for(const [key,name] of Object.entries(materials)){
+    let loading,image;
+    property(w.panelArt,key,{get(){
+      loading??=loadImage(join(dist,'first-person','materials',name+'.jpg')).then(img=>{
+        image=img;w.invalidateOverlay?.();
+      },()=>{});
+      return image;
+    }});
+  }
   return w;
 }

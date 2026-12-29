@@ -1,0 +1,142 @@
+// Original Exult panels, number entry and signs with a synthetic SDL canvas.
+// No game window, audio device, installation or save profile is opened.
+import assert from 'node:assert/strict';
+import {before,after,test} from 'node:test';
+import {createCanvas,loadImage} from '@napi-rs/canvas';
+import {mkdtempSync,rmdirSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import {setupDom} from './dom.mjs';
+import {modal,inputBridge} from './ui-input.mjs';
+import {paintPanels,paintReadingSign} from './ui-panels.mjs';
+import {createPanels,numberPrompt} from '../dist/first-person/panels.js';
+import {inscriptionReader} from '../dist/first-person/signs.js';
+
+const $=id=>document.getElementById(id);
+const dist=resolve(import.meta.dirname,'../dist');
+const W=1280,H=760;
+const art={};
+let profile;
+before(async()=>{
+  profile=mkdtempSync(join(tmpdir(),'native-panels-'));
+  const w=setupDom({dist,saveDir:profile,width:W,height:H});
+  await w.titleArt;
+  for(const [material,asset] of Object.entries({oak:'medieval_wood_diff_2k.jpg',stone:'rough_plaster_03_diff_1k.jpg',brass:'rusty_metal_diff_1k.jpg'})){
+    art[material]=await loadImage(join(dist,'first-person','materials',asset));
+  }
+});
+after(()=>{
+  window.happyDOM.close();
+  rmdirSync(profile);
+});
+function fixture(){
+  const hits=[];
+  const input=inputBridge(target,()=>{},()=>{});
+  function hit(el,x,y,width,height,top=0,bottom=H,left=0,right=W){
+    el.nativeRect=new DOMRect(x,y,width,height);
+    hits.unshift({el,top,bottom,left,right});
+  }
+  function target(x,y){
+    for(const {el,top,bottom,left,right} of hits){
+      const r=el.nativeRect;
+      if(x>=Math.max(left,r.left)&&x<=Math.min(right,r.right)&&y>=Math.max(top,r.top)&&y<=Math.min(bottom,r.bottom))return el;
+    }
+  }
+  function click(el){
+    const {left,top,width,height}=el.nativeRect;
+    const x=left+width/2,y=top+height/2;
+    assert.ok(x>0&&x<W&&y>0&&y<H);
+    assert.equal(target(x,y),el);
+    for(const type of ['mousedown','mouseup'])input.event({x,y,type});
+  }
+  function paint(){
+    const canvas=createCanvas(W,H),g=canvas.getContext('2d');
+    hits.length=0;
+    paintPanels({g,W,H,input,hit,dialog:modal(),art});
+    return (x,y)=>g.getImageData(x,y,1,1).data;
+  }
+  return {target,click,paint};
+}
+
+test('A reading wait crops SDL hit testing to the visible artwork and preserves both controls',()=>{
+  const {click,paint,target}=fixture(),keys=[];
+  const controls=createPanels(code=>keys.push(code));
+  const canvas=$('canvas'),layer=$('native');
+  canvas.width=320;canvas.height=200;
+  const g=canvas.getContext('2d');
+  g.fillStyle='#e03010';g.fillRect(0,0,320,200);
+  g.fillStyle='#28bc2b';g.fillRect(80,50,160,100);
+  let continued=0;
+  window.Module={_u7_fp_continue(){continued++;}};
+  layer.classList.add('open');
+  controls.wait(true,80,50,160,100,false);
+  controls.update({panelWidth:320,panelHeight:200},true);
+  const pixel=paint();
+  const cx=W/2,cy=H/2-35;
+  assert.equal(target(cx,cy),canvas);
+  assert.equal(target(cx-321,cy),undefined);
+  assert.equal(target(cx,cy-201),undefined);
+  assert.equal(pixel(cx,cy)[1],188);
+  assert.ok(pixel(cx-345,cy)[0]<48);
+  const [next,close]=layer.querySelectorAll('.panelActions button');
+  assert.equal(next.nativeRect.bottom,cy+200+70);
+  click(next);
+  assert.equal(continued,1);
+  click(close);
+  assert.deepEqual(keys,[27]);
+  controls.wait(true,0,0,0,0,false);
+  controls.update({},true);
+  paint();
+  assert.equal(target(cx,cy),undefined);
+  click(next);
+  assert.equal(continued,2);
+  controls.update({},false);
+  paint();
+  assert.equal(target(cx,cy),canvas);
+  assert.equal(canvas.nativeRect.width,Math.min(W*.96,H*1.38,1280));
+  layer.classList.remove('open');
+});
+
+test('Inscriptions retain their line breaks, material, clickable face and Continue control',()=>{
+  const {paint,click}=fixture();
+  let count=0;
+  const reader=inscriptionReader(()=>{count++;reader.dismiss();});
+  const samples=new Set();
+  for(const material of ['oak','stone','brass']){
+    reader.show({material,lines:['The old road','','East to the harbour']});
+    const pixel=paint();
+    const face=modal().querySelector('article'),button=modal().querySelector('button');
+    assert.equal(face.nativeRect.width,576);
+    assert.equal(button.nativeRect.top,face.nativeRect.bottom+24);
+    samples.add(pixel(450,300).join());
+    click(material==='oak'?face:button);
+    assert.ok(!reader.open);
+  }
+  assert.equal(samples.size,3);
+  assert.equal(count,3);
+});
+
+test('Number prompt changes quantity, validates bounds and keeps the trade summary visible',()=>{
+  const {paint,click}=fixture();
+  const events=[];
+  const prompt=numberPrompt(code=>events.push(code),{id:'testingTrade',unit:'coins',confirm:'Buy'});
+  prompt.show('How many wouldst thou like?',1,7,2,3,v=>'Total '+(v*2)+' coins');
+  const [less,more,cancel,submit]=modal().querySelectorAll('button');
+  paint();
+  click(more);paint();
+  assert.equal(modal().querySelector('output').textContent,'Total 10 coins');
+  click(less);click(less);click(less);paint();
+  assert.equal(modal().querySelector('input').value,'1');
+  assert.ok(cancel.nativeRect.right<submit.nativeRect.left);
+  click(submit);
+  assert.deepEqual(events,[13]);
+  assert.equal(prompt.finish(),1);
+});
+
+test('World sign displays each direction and shortcut inside a compact floating panel',()=>{
+  const target=$('target'),canvas=createCanvas(W,H),g=canvas.getContext('2d');
+  target.innerHTML='<div>Road sign</div><p><span>East</span>Market</p><p><span>West</span>Castle</p><kbd>E</kbd> Close';
+  paintReadingSign({g,W,H,target});
+  assert.ok(g.getImageData(W/2,530,1,1).data[3]>175);
+  assert.equal(g.getImageData(0,530,1,1).data[3],0);
+});

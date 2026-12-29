@@ -1,0 +1,145 @@
+// Drive the game's real party actions in a disposable native UI profile.
+import {test,before,after} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import {registerHooks} from 'node:module';
+import {createCanvas} from '@napi-rs/canvas';
+import {setupDom} from './dom.mjs';
+import {registerModules} from './modules.mjs';
+import {inputBridge} from './ui-input.mjs';
+import {paintCompany,paintCompanyHud} from './ui-company.mjs';
+
+const find=selector=>document.querySelector(selector);
+const companion=(name,id,hp=18)=>({name,id,hp,maxHp:18,food:17,near:true});
+const state={hour:22,minute:10,day:0,map:0,x:1200,y:1700,
+  companions:[companion('Avatar',0),companion('Iolo',1,9),companion('Spark',2,2)]};
+const sample=(id,shape,frame=0)=>({id,shape,frame,name:shape===638?'Helmet':'Ration',
+  width:2,height:2,pixels:'00000000',quantity:id===1?2:1});
+let input,party,hits,profile,choice,items=[],stop=0;
+before(async()=>{
+  registerModules(resolve(import.meta.dirname,'../dist'));
+  // Use the ordinary palette and sprite path for CPU tests. Integration
+  // tests also exercise the native device and inventory thumbnail renderer.
+  const hook=registerHooks({load(url,context,next){
+    if(url.endsWith('/first-person/inventory-art.js'))return {format:'module',shortCircuit:true,
+      source:'export const thumbnail=()=>null,modeled=()=>false,inspectModel=()=>null,renderPortrait=()=>{};'};
+    return next(url,context);
+  }});
+  const {createParty}=await import('../dist/first-person/party.js');
+  hook.deregister();
+  profile=mkdtempSync(join(tmpdir(),'dx12-company-'));
+  const w=setupDom({dist:resolve(import.meta.dirname,'../dist'),saveDir:profile,width:1360,height:800});
+  await w.titleArt;
+  party=createParty({
+    open:()=>{choice='open';},finish:()=>{},snapshot:id=>id?null:{items,palette:[240,60,45]},
+    feed:(food,person)=>choice=['feed',food,person],
+    status:id=>({id,book:true,level:8,mana:5,ready:true,learned:true,cost:3,mask:0}),
+    treat:(person,id)=>choice=['treat',person.name,id],
+    fitParty:id=>choice=['equip',id],
+    wait:n=>{if(n>0)choice=['wait',n];return stop;}
+  });
+  window.addEventListener('keydown',party.key);
+  input=inputBridge((x,y)=>hits.findLast(({el,low,high})=>{
+    const r=el.nativeRect;
+    return x>=r.left&&x<r.right&&y>=r.top&&y<r.bottom&&y>=low&&y<high;
+  })?.el,()=>{},()=>{});
+});
+after(()=>{
+  window.happyDOM.close();
+  rmSync(profile,{recursive:true,force:true});
+});
+
+function paint(){
+  const W=innerWidth,H=innerHeight,dialog=find('#company');
+  const g=createCanvas(W,H).getContext('2d');
+  g.textBaseline='middle';
+  hits=[];
+  const ui={W,H,g,dialog,input,scrollY:0,hit(el,x,y,w,h,low=0,high=H){
+    assert.ok([x,y,w,h].every(Number.isFinite)&&w>0&&h>0,'Bad area for '+el.className);
+    el.nativeRect=new DOMRect(x,y,w,h);
+    hits.push({el,low,high});
+  }};
+  if(dialog.open)paintCompany(ui);
+  else paintCompanyHud(ui);
+  return g;
+}
+function click(el,u=.5){
+  const r=el.nativeRect;
+  assert.ok(hits.some(hit=>hit.el===el),'Missing hit area '+el.className);
+  for(const type of ['mousedown','mouseup']){
+    input.event({type,x:r.x+r.width*u,y:r.y+r.height/2,button:0,buttons:+(type==='mousedown')});
+  }
+  return paint();
+}
+function show(s=state){
+  party.show(s,'Minoc');
+  return paint();
+}
+
+test('party selection, sprite stacks, feeding, treatment and headgear use real handlers',()=>{
+  items=[sample(1,377),sample(2,638)];
+  show();
+  const member=find('.company-members').children[1];
+  assert.ok(member.nativeRect.right<find('#company-hours').nativeRect.left);
+  const g=click(member);
+  assert.equal(find('.supply-heading h3').textContent,'Feed Iolo');
+  const food=find('.company-supplies button'),r=food.nativeRect;
+  assert.equal(find('.company-count').textContent,'×2');
+  assert.deepEqual([...g.getImageData(r.x+23,r.y+23,1,1).data],[240,60,45,255]);
+  click(food);
+  assert.deepEqual(choice,['feed',1,1]);
+  show();
+  input.event({type:'keydown',key:'2',code:'Digit2'});
+  paint();click(find('.company-care button'));
+  assert.deepEqual(choice,['treat','Iolo',25]);
+  show();click(find('.company-helmets button'));
+  assert.deepEqual(choice,['equip',2]);
+});
+
+test('rest slider advances across midnight, blocked waiting cannot start and party HUD remains clickable',()=>{
+  items=[];
+  show();
+  const hours=find('#company-hours');
+  click(hours,.99);
+  assert.equal(find('.company-dial output').textContent,'10:10');
+  assert.equal(find('.company-dial span').textContent,'Tomorrow');
+  click(find('.company-time .gold'));
+  assert.deepEqual(choice,['wait',12]);
+  party.tick({...state,waitHours:2});
+  assert.equal(find('.time-lapse').hidden,false);
+  assert.ok(paint().getImageData(680,260,1,1).data[3]>0);
+  party.stop();
+  stop=2;
+  show();
+  assert.equal(hours.disabled,true);
+  click(find('.company-time .gold'));
+  assert.equal(find('#company').open,true);
+  click(find('#company header button'));
+  party.update(state,false);
+  paint();click(find('.company-key'));
+  assert.equal(choice,'open');
+  stop=0;
+});
+
+test('keyboard selection reveals the last traveller and supplies scroll independently',()=>{
+  input.event({type:'resize',width:920,height:540});
+  const companions=Array.from({length:8},(_,i)=>companion('Member '+i,i,4));
+  items=Array.from({length:24},(_,i)=>sample(i+1,377,i));
+  show({...state,companions});
+  const members=find('.company-members'),food=find('.company-supplies');
+  input.event({type:'keydown',key:'8',code:'Digit8'});
+  paint();
+  assert.ok(members.scrollTop>0);
+  assert.ok(members.lastElementChild.nativeRect.bottom<=members.nativeRect.bottom+.1);
+  const top=members.scrollTop;
+  input.event({type:'wheel',x:food.nativeRect.left+6,y:food.nativeRect.top+8,deltaY:120});
+  paint();
+  assert.ok(food.scrollTop>0);
+  assert.equal(members.scrollTop,top);
+  input.event({type:'resize',width:390,height:844});
+  paint();
+  assert.ok(find('#company-hours').nativeRect.top>members.nativeRect.bottom);
+  click(find('#company header button'));
+});

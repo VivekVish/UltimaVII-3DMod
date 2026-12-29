@@ -4,7 +4,7 @@ Run **Play Ultima VII 3D.cmd** or **Play Ultima VII DirectX 12.cmd** to choose *
 
 On first launch the startup menu asks which version you prefer. Pressing Play remembers the choice in `renderer.txt` in the game folder. You can change it in the same menu or edit the file to contain a single line with `WebGL` or `DirectX12`. Once set, run `.\native\run.ps1 -Renderer Saved` to skip the chooser. Use `-Renderer WebGL` or `-Renderer DirectX12` for a one-time override.
 
-Run **Play Ultima VII DirectX 12.cmd** from the extracted game folder on 64-bit Windows 10 or 11 with a Direct3D 12 graphics driver. Press **Enter** to start, **F11** or **Alt + Enter** to toggle fullscreen, **H** for controls, **V** for third person, **F5** to quicksave and **F9** to manage saves.
+Run **Play Ultima VII DirectX 12.cmd** from the extracted game folder on 64-bit Windows 10 or 11 with a Direct3D 12 graphics driver. Press **Enter** to start, **F11** or **Alt + Enter** to toggle fullscreen, **Esc** or **H** for the field guide and controls, **V** for third person, **F5** to quicksave and **F9** to manage saves.
 
 The first launch needs an internet connection, a writable project folder and space for the local compiler and runtime. It uses x64 Node.js 24 or newer when available. Otherwise it downloads Node.js into `.tools`. The build script downloads LLVM-MinGW and SPIRV-Cross, verifies their checksums, obtains matching Node headers and installs the locked dependencies. Further launches use the local build in `build/dx12`. No administrator privileges, WebView2 runtime or local server are required.
 
@@ -34,11 +34,11 @@ Exult runs from the existing WebAssembly build in Node's V8 runtime. The game sc
 
 The native module creates a Win32 window and selects a hardware adapter. Three.js prepares the original scene, lights, materials and draw calls. A local command adapter supplies the graphics interface used by Three.js and the introduction. glslang and SPIRV-Cross translate the game's shader programs to HLSL. Direct3D 12 performs all 3D rendering, including instancing, skinning, point sprites, shadow maps, multisampled HDR color and depth, water, mirrors, focus and glow. The adapter implements the operations used by the game. It does not load a WebGL driver.
 
-World and movie frames stay on the GPU. Inventory models render to transparent offscreen targets that feed the 2D interface. The final pass in `world.hlsl` blends that interface over the image in linear color. Win32 raw input drives camera movement.
+World and movie frames stay on the GPU. Inventory models render to transparent offscreen targets that feed the 2D interface. The Esc menu, maps, inventory, journal, books and save gallery use the original game's controls and artwork. Direct3D blurs the scene beneath open panels and blends them in sRGB at window resolution. Win32 raw input drives camera movement.
 
 ## Preview limits
 
-The native player has no in-game update checker. Image details can vary with the GPU, driver and supported sample count. The tests cover selected scenes and engine transitions. They do not run the entire campaign.
+The native player has no in-game update checker. Save and exit closes the player. Font spacing can differ from WebGL. Image details can vary with the GPU, driver and supported sample count. The tests cover selected scenes and engine transitions. They do not run the entire campaign.
 
 ## Rebuild and verify
 
@@ -46,6 +46,7 @@ Use these commands from the project root with x64 Node.js 24 or newer and a prep
 
 ```powershell
 .\native\build.ps1
+.\native\launcher-test.ps1
 node --test --test-concurrency=1 (Get-ChildItem native/*-test.mjs).FullName
 .\native\run.ps1 -Test
 foreach ($suite in '--test','--test-effects','--test-movies','--test-variants') {
@@ -54,7 +55,7 @@ foreach ($suite in '--test','--test-effects','--test-movies','--test-variants') 
 }
 ```
 
-The integrated tests use a hidden window, silent audio and fresh profiles under `build/dx12/test-*`. They leave screenshots there for inspection. The gameplay test checks character creation, dialogue, walking, both camera modes, inventory controls and saves. The effects test compares fixed-camera frames for moving water, weather, lightning, night, particles, reflections and glow. The movie test checks playback controls, captions, key frames of both endings and the return to the title.
+The integrated tests use a hidden window, silent audio and fresh profiles under `build/dx12/test-*`. They leave screenshots there for inspection. The gameplay test checks character creation, dialogue, walking, both camera modes, Esc tabs and settings, inventory controls, maps, journal notes and the save gallery. The effects test compares fixed-camera frames for moving water, weather, lightning, night, particles, reflections and glow. The movie test checks playback controls, captions, key frames of both endings and the return to the title.
 
 The variants test draws additional scenery, spells, creatures, vehicles and equipment. The `--verify-shaders` flag starts each test with an empty local cache and fails if rendering needs extra shader compilation, a local cache read or a new pipeline.
 

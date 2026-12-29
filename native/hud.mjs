@@ -1,6 +1,11 @@
 import {createCanvas} from '@napi-rs/canvas';
 import {inputBridge,modal} from './ui-input.mjs';
 import {paintDialog} from './ui-dialog.mjs';
+import {paintPanels} from './ui-panels.mjs';
+import {combatSnapshot,paintCombat} from './ui-combat.mjs';
+import {navigationSnapshot,paintNavigation} from './ui-navigation.mjs';
+import {paintCompanyHud} from './ui-company.mjs';
+import {paintTracker} from './ui-journal.mjs';
 import {createTextOverlay} from './ui-text.mjs';
 
 const ivory='#fff3d9',gold='#f0ca81',bronze='#ae8952',ink='#08161beb';
@@ -20,19 +25,28 @@ export function createHud(){
   window.titleArt.then(image=>{art=image;redraw();});
   function hitTest(x,y){
     for(let i=hits.length-1;i>=0;i--){
-      const {minY,maxY,element}=hits[i];
-      if(dialog&&!dialog.contains(element))continue;
+      const {minY,maxY,minX,maxX,element}=hits[i];
+      if(dialog&&!dialog.contains(element)||element.closest('[inert]'))continue;
       const r=element.nativeRect;
-      if(x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom&&y>=minY&&y<=maxY)return element;
+      if(x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom&&y>=minY&&y<=maxY&&x>=minX&&x<=maxX)return element;
     }
   }
-  const input=inputBridge(hitTest,delta=>{scrollY=Math.min(maxScroll,Math.max(0,scrollY+delta/scale));redraw();},redraw);
-  function hit(element,x,y,width,height,minY=0,maxY=H){
+  const input=inputBridge(hitTest,delta=>{
+    const region=[document.activeElement,input.hover].map(e=>e?.closest('[data-native-scroll]'))
+      .find(e=>e?.nativeScrollMax&&dialog?.contains(e))??
+      [...dialog?.querySelectorAll('[data-native-scroll]')??[]].find(e=>!e.closest('[hidden]')&&e.nativeScrollMax);
+    if(region){
+      region.scrollTop=Math.max(0,Math.min(region.nativeScrollMax,region.scrollTop+delta/(region.nativeScale||1)));
+      region.dispatchEvent(new Event('scroll'));
+    }else scrollY=Math.min(maxScroll,Math.max(0,scrollY+delta/scale));
+    redraw();
+  },redraw);
+  function hit(element,x,y,width,height,minY=0,maxY=H,minX=0,maxX=W){
     const prev=element.nativeRect;
     element.nativeRect=new DOMRect(x*scale,y*scale,width*scale,height*scale);
     if(element.nativeResize&&prev&&(prev.width!==width*scale||prev.height!==height*scale))
       element.nativeResize();
-    hits.push({element,minY:minY*scale,maxY:maxY*scale});
+    hits.push({element,minY:minY*scale,maxY:maxY*scale,minX:minX*scale,maxX:maxX*scale});
   }
   function box(x,y,width,height,fill=ink,border=bronze){
     if(fill){g.fillStyle=fill;g.fillRect(x,y,width,height);}
@@ -81,11 +95,11 @@ export function createHud(){
     if(menu){
       const {select,options,index}=menu,rect=select.nativeRect;
       const width=Math.max(rect.width/scale,select.classList.contains('inv-give')?255:142);
-      const height=options.length*34;
-      const x=Math.min(W-width-12,rect.left/scale);
-      const y=(rect.bottom/scale+height+12>H?rect.top/scale-height-2:rect.bottom/scale+2);
+      const row=Math.min(34,(H-16)/options.length),height=options.length*row;
+      const x=Math.max(4,Math.min(W-width-12,rect.left/scale));
+      const y=Math.max(8,Math.min(H-height-8,rect.bottom/scale+height+12>H?rect.top/scale-height-2:rect.bottom/scale+2));
       box(x-4,y-4,width+8,height+8,'#061219');
-      options.forEach((option,i)=>button(option,x,y+i*34,width,34,read(option),i===index));
+      options.forEach((option,i)=>button(option,x,y+i*row,width,row,read(option),i===index));
     }
     if(drag){
       const x=Math.min(W-220,drag.x/scale+12),y=Math.min(H-48,drag.y/scale+12);
@@ -104,67 +118,22 @@ export function createHud(){
     }
     if(!cinematic){
       if(!hud.matches('.crystal-vision'))overlay.bearing();
-      if(!hud.matches('.wizard-eye'))overlay.vitals();
-      overlay.prompt();
+      if(!hud.matches('.wizard-eye')){
+        if($('orbCompass').hidden||(W>1000&&H>590))overlay.vitals();
+        paintCompanyHud({g,W,H,hit,input});
+        paintTracker({g,W,H,hit,input});
+      }
+      if($('orbCompass').hidden)overlay.prompt();
+      paintNavigation({g,W,H,hit,input});
+      paintCombat({g,W,H,hit,input});
       g.save();
       g.shadowColor='#030708';g.shadowBlur=3;g.shadowOffsetY=1;
-      if(visible($('opponent'))){
-        const panel=$('opponent');
-        text([read(panel.querySelector('.foe-name')),read(panel.querySelector('.foe-score')),panel.querySelector('.foe-heading').getAttribute('aria-label')].filter(Boolean).join('   ·   '),half,136,18,'#ffb396');
-      }
-      const fight=$('fightSight');
-      if(visible(fight)){
-        const attack=fight.querySelector('.incoming'),imminent=attack.classList.contains('imminent');
-        const fill=1-Number(fight.querySelector('circle').style.strokeDashoffset);
-        if(fill>0){
-          g.beginPath();g.arc(half,H/2,18,-Math.PI/2,Math.PI*(fill*2-.5));
-          g.strokeStyle=fight.classList.contains('primed')?gold:ivory;
-          g.lineWidth=3;g.stroke();g.lineWidth=1;
-        }
-        text(attack.getAttribute('aria-label'),half,H/2-57,17,imminent?gold:'#ff997e');
-        const opening=read(fight.querySelector('.opening'));
-        text(opening||(fight.classList.contains('defending')?'Guarding':''),half,H/2-32,16,gold);
-      }
-      if(visible($('fireSource')))text($('fireSource').lastElementChild.textContent,half,H/2-92,18,'#ffb396');
       text(value('generatorWarning'),half,167,16,'#ffb396');
-      const cave=$('caveDial');
-      if(visible(cave))g.drawImage(cave.querySelector('canvas').nativeImage,W-190,28,160,160);
-      const orb=$('orbCompass');
-      if(visible(orb))[...orb.querySelectorAll('button')].forEach((b,i)=>
-        button(b,W-252,178+38*i,222,32,[...b.children].map(read).join('   ')));
       g.restore();
     }
     overlay.speech(now);
     overlay.notices(now,cinematic);
     overlay.advance();
-  }
-  function classic(){
-    const layer=$('native'),source=$('canvas'),ending=layer.classList.contains('ending');
-    const w=ending?Math.min(W,H*1.6):Math.min(W*.94,H*1.38),h=w*.625;
-    box(0,0,W,H,'#070e13ee',null);
-    g.imageSmoothingEnabled=false;
-    if(layer.classList.contains('panelMode')&&!ending){
-      if(layer.classList.contains('panelArt')){
-        const px=key=>parseFloat(layer.style.getPropertyValue('--'+key))/scale;
-        const width=px('crop-width'),height=px('crop-height'),cy=H/2-16;
-        const x=half+px('canvas-left'),y=cy+px('canvas-top');
-        g.save();g.beginPath();g.rect(half-width/2,cy-height/2,width,height);g.clip();
-        g.drawImage(source.nativeImage,x,y,px('canvas-width'),px('canvas-height'));
-        g.restore();
-        hit(source,x,y,px('canvas-width'),px('canvas-height'),cy-height/2,cy+height/2);
-      }
-      const actions=[...layer.querySelectorAll('.panelActions button')].filter(visible);
-      actions.forEach((b,i)=>button(b,half+(i-actions.length/2)*194,H-54,188,38));
-      g.imageSmoothingEnabled=true;
-      return;
-    }
-    const x=half-w/2,y=(H-h)/2-(ending?0:18);
-    g.drawImage(source.nativeImage,x,y,w,h);
-    hit(source,x,y,w,h);
-    g.imageSmoothingEnabled=true;
-    if(ending)return;
-    text(value('nativeHint'),half,H-31,15,ivory,W*.68);
-    if(visible($('back3d')))button($('back3d'),W-198,H-51,176,37);
   }
   const status=['location','marker','notice','target','speaker','line','bark','skip','next','guidance',
     'checkpoint','place','recovery','foodTrade','lastDirections','failure','status','opponent','travel','combat','fireSource','orbCompass'];
@@ -179,7 +148,9 @@ export function createHud(){
     if(!dialog&&!$('hud').hidden){
       const mark=[...$('scale').children].find(el=>visible(el)&&el.textContent);
       fields.push(mark?.textContent,mark?.style.left,document.querySelector('.quick-bar')?.textContent);
-      if(visible($('fightSight')))fields.push($('fightSight').innerHTML);
+      fields.push(combatSnapshot(),navigationSnapshot());
+      for(const el of document.querySelectorAll('.company-strip,.time-lapse,.journal-cue'))
+        fields.push(el.hidden,el.className,el.hidden?'':el.innerHTML);
     }
     return fields.join('\0');
   }
@@ -212,11 +183,11 @@ export function createHud(){
     if(dialog?.id==='introMovie')overlay.movie(dialog);
     else if(!$('endingFilm')){
       if(visible($('title')))overlay.title(art,dialog);
-      else if(original){coordinates(menuScale);classic();}
-      else if(visible($('hud'))&&!dialog?.matches('.inventory,.fit-full,.inspect-item,#journal,#saves,.grimoire,.reader'))play(now);
+      else if(original)paintPanels({g,W,H,hit,input,art:window.panelArt});
+      else if(visible($('hud'))&&!dialog)play(now);
       if(dialog){
-        coordinates(menuScale);
-        maxScroll=paintDialog({g,dialog,W,H,scale,scrollY,hit,box,text,lines,button,diamond,input});
+        coordinates(1);
+        maxScroll=paintDialog({g,dialog,W,H,scale,scrollY,hit,box,text,lines,button,diamond,input,art:window.panelArt})||0;
         popup();
         scrollY=Math.min(scrollY,maxScroll);
       }
@@ -228,5 +199,35 @@ export function createHud(){
     }
     return surface;
   }
-  return {draw,capture:input.capture,event:input.event};
+  let scrollbar;
+  function event(data){
+    if(data.type==='blur'||data.type==='resize'||data.type==='keydown')scrollbar=null;
+    if(dialog&&data.type==='mousedown'&&!input.menu&&data.button===0){
+      const {x,y}=data;
+      for(const {element} of hits){
+        const r=element.nativeRect,height=element.nativeThumb;
+        if(!height||x<r.right-8||x>r.right||y<r.top||y>=r.bottom)continue;
+        const pos=(r.height-height)*element.scrollTop/element.nativeScrollMax;
+        const dy=y-r.top-pos;
+        scrollbar={element,offset:dy>=0&&dy<height?dy:height/2};
+        break;
+      }
+    }
+    if(scrollbar&&['mousedown','mousemove','mouseup'].includes(data.type)){
+      const {element,offset}=scrollbar,r=element.nativeRect;
+      const track=r.height-element.nativeThumb;
+      if(track>0){
+        const amount=Math.max(0,Math.min(1,(data.y-r.top-offset)/track));
+        element.scrollTop=amount*element.nativeScrollMax;
+        element.dispatchEvent(new Event('scroll'));
+      }
+      if(data.type==='mouseup')scrollbar=null;
+      redraw();
+      return;
+    }
+    input.event(data);
+    if(data.type==='mousemove'&&(data.buttons||dialog?.matches('#atlas,#clothMap')))redraw();
+  }
+  return {draw,capture:input.capture,event,menu:()=>!!dialog&&dialog.id!=='introMovie'||
+    $('native').matches('.open:not(.ending)')};
 }

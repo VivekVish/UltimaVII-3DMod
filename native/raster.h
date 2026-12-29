@@ -73,7 +73,7 @@ private:
     std::unordered_map<UINT,Shader> shaders;
     ComPtr<ID3D12RootSignature> signature;
     UINT screen=0;
-    bool cinema=false;
+    bool cinema=false,menu=false;
     static void ensure(bool valid,const char* reason){if(!valid)throw std::runtime_error(reason);}
     static Surface surface(UINT type){
         ensure(type<std::size(surfaces),"Unknown surface format");
@@ -527,7 +527,7 @@ private:
         }else cmd()->DrawInstanced(p[14],p[15],p[13],0);
     }
     static constexpr UINT Overlay=UINT_MAX;
-    Shader mip,flip,depthResolve,overlay;
+    Shader mip,flip,depthResolve,overlay,blur,panel;
     ID3D12PipelineState* fullscreenState(Shader& shader,DXGI_FORMAT format,bool warm){
         const bool depth=format==Depth;
         auto& state=shader.pipelines[std::to_string(format)];
@@ -537,10 +537,10 @@ private:
                 desc.DepthStencilState.DepthEnable=TRUE;
                 desc.DepthStencilState.DepthWriteMask=D3D12_DEPTH_WRITE_MASK_ALL;
             }
-            if(&shader==&overlay){
+            if(&shader==&overlay||&shader==&panel){
                 auto& b=desc.BlendState.RenderTarget[0];
                 b.BlendEnable=TRUE;
-                b.SrcBlend=D3D12_BLEND_SRC_ALPHA;
+                b.SrcBlend=&shader==&panel?D3D12_BLEND_ONE:D3D12_BLEND_SRC_ALPHA;
                 b.DestBlend=b.DestBlendAlpha=D3D12_BLEND_INV_SRC_ALPHA;
             }
             DX(d.device->CreateGraphicsPipelineState(&desc,IID_PPV_ARGS(&state)));
@@ -646,7 +646,7 @@ public:
         ComPtr<ID3DBlob> data,error;
         DX(D3D12SerializeRootSignature(&desc,D3D_ROOT_SIGNATURE_VERSION_1,&data,&error));
         DX(d.device->CreateRootSignature(0,data->GetBufferPointer(),data->GetBufferSize(),IID_PPV_ARGS(&signature)));
-        overlay.vs=mip.vs=flip.vs=depthResolve.vs=compile(R"(
+        panel.vs=blur.vs=overlay.vs=mip.vs=flip.vs=depthResolve.vs=compile(R"(
             struct Vertex {float4 p:SV_Position;float2 uv:TEXCOORD0;};
             Vertex main(uint id:SV_VertexID) {
                 Vertex v;
@@ -658,9 +658,26 @@ public:
         mip.ps=compile(prefix+"return tex.SampleLevel(s,uv,0);}",1);
         overlay.ps=compile(hudShader,1);
         flip.ps=compile(prefix+"return tex.SampleLevel(s,float2(uv.x,1-uv.y),0);}",1);
+        // Blur the scene under a modal, in window rather than internal
+        // render pixels. The menu texture itself stays crisp. Match CSS
+        // compositing by blending premultiplied Skia colors in sRGB here.
+        panel.ps=mip.ps;
+        blur.ps=compile(prefix+R"(
+            float2 pixel=float2(ddx(uv.x),ddy(uv.y));
+            uv.y=1-uv.y;
+            float4 result=0;
+            [unroll] for(int i=-2;i<=2;++i)
+            [unroll] for(int j=-2;j<=2;++j){
+                float weight=exp(-.5*(i*i+j*j));
+                result+=weight*tex.SampleLevel(s,uv+float2(i,j)*pixel*5,0);
+            }
+            return result/6.168924;
+        })",1);
         depthResolve.ps=compile("Texture2DMS<float> tex:register(t0);float main(float4 p:SV_Position):SV_Depth{return tex.Load(int2(p.xy),0);}",1);
         fullscreenState(overlay,Device::SRGB,true);
         fullscreenState(flip,Unorm,true);
+        fullscreenState(blur,Unorm,true);
+        fullscreenState(panel,Unorm,true);
         fullscreenState(depthResolve,Depth,true);
         for(const auto& s:surfaces)if(s.format!=Depth)fullscreenState(mip,s.format,true);
     }
@@ -695,7 +712,7 @@ public:
         case 7:draw(p,size,bytes,length);break;
         case 8:resolve(p[1],p[2]);break;
         case 9:generate(p[1]);break;
-        case 10:screen=p[1];cinema=p[2];break;
+        case 10:screen=p[1];cinema=p[2];menu=size>3&&p[3];break;
         case 11:return read(p[1],p[2]);
         }
         return {};
@@ -721,8 +738,11 @@ public:
             FLOAT black[]={0,0,0,1};
             cmd()->ClearRenderTargetView(rt,black,0,nullptr);
         }
-        if(screen)fullscreen(flip,screen,Unorm,d.width,d.height);
-        if(drawHud&&images.count(Overlay)){
+        const bool modal=drawHud&&menu&&!cinema;
+        if(screen)fullscreen(modal?blur:flip,screen,Unorm,d.width,d.height);
+        if(modal&&images.count(Overlay)){
+            fullscreen(panel,Overlay,Unorm,d.width,d.height);
+        }else if(drawHud&&images.count(Overlay)){
             auto srgb=d.cpu(d.rtv.Get(),d.index,d.rStep);
             cmd()->OMSetRenderTargets(1,&srgb,FALSE,nullptr);
             fullscreen(overlay,Overlay,Device::SRGB,d.width,d.height);

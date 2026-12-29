@@ -141,8 +141,92 @@ export async function createTest({engine,hud,window}){
     while(find('.inventory[aria-busy=true]'))yield;
     assert.match(find('.inv-slot[data-slot="3"]').getAttribute('aria-label'),/Dagger/);
   }
+  function* controls(){
+    const help=$('help'),guide=$('exploreGuide'),options=help.querySelector('.options');
+    const tabs=[...help.querySelectorAll('.guide-tabs button')];
+    assert.equal(tabs.length,4);
+    assert.equal(guide.hidden,false);
+    assert.ok(tabs.every(b=>b.nativeRect&&b.nativeRect.y===tabs[0].nativeRect.y));
+    assert.ok(guide.nativeRect.right<options.nativeRect.left);
+    assert.ok(help.querySelector('form button').nativeRect.top>=options.nativeRect.bottom);
+    yield 'controls';
+    mouse(guide,'wheel',{deltaY:240});
+    yield;
+    assert.ok(guide.scrollTop>0&&options.scrollTop===0);
+    mouse(options,'wheel',{deltaY:240});
+    yield;
+    assert.ok(options.scrollTop>0);
+    mouse(options,'wheel',{deltaY:-1200});
+    yield;
+    for(const button of [...tabs.slice(1),tabs[0]]){
+      click(button);
+      yield;
+      assert.equal(button.getAttribute('aria-pressed'),'true');
+      assert.equal($(button.getAttribute('aria-controls')).hidden,false);
+      if(button===tabs[1])yield 'combat-guide';
+    }
+    assert.equal(guide.scrollTop,0);
+    click($('thirdCamera'));
+    yield;
+    click($('thirdCamera').options[1]);
+    yield;
+    assert.equal($('thirdCamera').value,'adaptive');
+    click($('thirdCamera'));
+    yield;
+    click($('thirdCamera').options[0]);
+    yield;
+    assert.equal($('thirdCamera').value,'fixed');
+    const invert=$('invert'),old=invert.checked;
+    click(invert);yield;
+    assert.notEqual(invert.checked,old);
+    click(invert);yield;
+    assert.equal(invert.checked,old);
+    click(help.querySelector('header button'));yield;
+    assert.equal(help.open,false);
+    press('KeyH','h');yield;
+    assert.equal(help.open,true);
+  }
+  function* journal(){
+    assert.ok(find('.journal-book > canvas').nativeImage.width>300);
+    yield 'journal';
+    click(find('#journal [data-tab="1"]'));yield;
+    assert.equal(find('#journal [data-tab="1"]').getAttribute('aria-pressed'),'true');
+    yield 'conversations';
+    click(find('#journal [data-tab="2"]'));yield;
+    click(find('#journal [data-cmd=add]'));yield;
+    const editor=find('#journal textarea');
+    assert.equal(document.activeElement,editor);
+    press('KeyA','A');press('KeyB','b');yield;
+    assert.equal(editor.value,'Ab');
+    click(find('#journal [data-cmd=keep]'));yield;
+    assert.match(find('.journal-list').textContent,/Ab/);
+    click(find('#journal [data-tab="0"]'));yield;
+  }
+  function* gallery(){
+    const action=name=>find('#saves [data-action="'+name+'"]');
+    const photo=find('.save-scene img');
+    if(!photo.hidden)while(!photo.nativeImage)yield;
+    yield 'saves';
+    click(find('#saves .save-row'));yield;
+    assert.equal(action('load').hidden,false);
+    assert.ok(find('.save-thumb img')?.nativeImage);
+    yield 'quicksave';
+    click(action('new'));yield;
+    assert.equal(document.activeElement,find('#saves input'));
+    press('KeyA','A');yield;
+    assert.equal(find('#saves input').value,'A');
+    click(action('save'));yield;
+    while(find('#saves[aria-busy=true]'))yield;
+    assert.equal(action('remove').hidden,false);
+    click(action('remove'));yield;
+    assert.equal(find('.save-check').hidden,false);
+    yield 'confirm';
+    click(action('cancel'));yield;
+    assert.equal(find('.save-check').hidden,true);
+    assert.ok([...document.querySelectorAll('.save-row b')].some(b=>b.textContent==='A'));
+  }
   const panels=[
-    ['KeyH','#help','controls'], ['KeyI','.inventory','inventory'],
+    ['Escape','#help','controls'], ['KeyI','.inventory','inventory'],
     ['KeyK','#company','party'], ['KeyN','#journal','journal'],
     ['KeyM','#atlas','atlas'], ['KeyJ','#atlas.local','local-map']
   ];
@@ -273,7 +357,7 @@ export async function createTest({engine,hud,window}){
         transition('save');
       }else{
         const code=panels[panel][0];
-        press(code,code.slice(-1).toLowerCase());
+        press(code,code==='Escape'?'Escape':code.slice(-1).toLowerCase());
         transition('check-panel');
       }
       break;
@@ -282,6 +366,8 @@ export async function createTest({engine,hud,window}){
       assert.ok(document.querySelector(selector+'[open]'),'Failed to open '+name);
       assert.equal(hud.capture(),false,'Mouse must be released for '+name);
       if(name==='inventory')sequence=inventory();
+      if(name==='controls')sequence=controls();
+      if(name==='journal')sequence=journal();
       transition('resume');
       return sequence?undefined:name;
     }
@@ -300,8 +386,9 @@ export async function createTest({engine,hud,window}){
     case 'gallery':
       assert.ok($('saves').open);
       assert.match($('saves').querySelector('.save-rows').textContent,/Quicksave/i);
+      sequence=gallery();
       transition('finish');
-      return 'saves';
+      break;
     case 'finish':
       press('Escape');
       assert.equal($('saves').open,false);

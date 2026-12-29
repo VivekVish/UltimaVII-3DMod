@@ -65,9 +65,9 @@ export function installRenderer(player,{cacheDir,deviceName,onFrame,library}){
   };
   return {
     prepare(progress){return library.prepare({player,alloc,cacheDir},progress);},
-    display(){
+    display(menu=false){
       const id=contexts.get(movie??world)?.resolveSurface()??0;
-      player.stream(Uint32Array.of(10,id,+!!movie));
+      player.stream(Uint32Array.of(10,id,+!!movie,+menu));
     }
   };
 }
