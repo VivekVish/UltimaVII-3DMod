@@ -6,7 +6,7 @@ Play **The Black Gate** and **Forge of Virtue** in first or third person, with v
 
 ## Install and play
 
-On first launch, choose **WebGL** (original) or **DirectX 12** (native preview). Change this in the startup menu or edit `renderer.txt` in the mod folder to contain `WebGL` or `DirectX12`. Each version checks the installed game. WebGL needs no compiler or Node.js. DirectX 12 downloads its build tools on first use and runs without a browser or WebView2. See [setup, tests and current limitations](native/README.md).
+On first launch, choose **WebGL** (original) or **DirectX 12** (native). Change this in the startup menu or edit `renderer.txt` in the mod folder to contain `WebGL` or `DirectX12`. Each version checks the installed game. WebGL needs no compiler or Node.js. DirectX 12 downloads its build tools on first use and runs without a browser or WebView2. See [setup, tests and current limitations](native/README.md).
 
 **Switching versions** — Press **F5**, wait for **Game saved**, close the player and choose **Continue adventure** in the other version. Both desktop players share your saves. If you already had progress in both versions, the launcher shows a summary of the selected adventure under **Saved games**. Use **Change** to pick the other adventure. Switching graphics modes keeps the same adventure selected.
 

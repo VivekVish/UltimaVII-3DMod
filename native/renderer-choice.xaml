@@ -98,7 +98,7 @@
         <StackPanel Name="Launch">
           <TextBlock Name="Prompt" Text="Graphics mode" FontSize="17" Margin="0,0,0,12"/>
           <RadioButton Name="WebGL" Content="WebGL" Tag="Original" GroupName="Player"/>
-          <RadioButton Name="DirectX12" Content="DirectX 12" Tag="Native preview" GroupName="Player" Margin="0,7,0,0"/>
+          <RadioButton Name="DirectX12" Content="DirectX 12" Tag="Native" GroupName="Player" Margin="0,7,0,0"/>
           <Border Name="Campaigns" Visibility="Collapsed" Margin="0,16,0,0" BorderThickness="0,1,0,1"
                   BorderBrush="#807E6842" Padding="0,10,0,11">
             <StackPanel>

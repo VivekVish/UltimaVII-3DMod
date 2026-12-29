@@ -1,6 +1,6 @@
 # DirectX 12 player
 
-Run **Play Ultima VII 3D.cmd** or **Play Ultima VII DirectX 12.cmd** to choose **WebGL** (original) or **DirectX 12** (native preview). The DirectX desktop shortcut opens the same chooser. Press Enter to play or Esc to cancel. Both desktop players share your saves.
+Run **Play Ultima VII 3D.cmd** or **Play Ultima VII DirectX 12.cmd** to choose **WebGL** (original) or **DirectX 12** (native). The DirectX desktop shortcut opens the same chooser. Press Enter to play or Esc to cancel. Both desktop players share your saves.
 
 On first launch the startup menu asks which version you prefer. Pressing Play remembers the choice in `renderer.txt` in the game folder. You can change it in the same menu or edit the file to contain a single line with `WebGL` or `DirectX12`. Once set, run `.\native\run.ps1 -Renderer Saved` to skip the chooser. Use `-Renderer WebGL` or `-Renderer DirectX12` for a one-time override.
 
@@ -40,7 +40,7 @@ The native module creates a Win32 window and selects a hardware adapter. Three.j
 
 World and movie frames stay on the GPU. Inventory models render to transparent offscreen targets that feed the 2D interface. The Esc menu, maps, inventory, journal, books and save gallery use the original game's controls and artwork. Direct3D blurs the scene beneath open panels and blends them in sRGB at window resolution. Win32 raw input drives camera movement.
 
-## Preview limits
+## Updates and known limitations
 
 Choose **Check for updates** on the title screen, then **Update and restart** to close the player, install changes and return to the startup menu. The [update instructions](../README.md#update-the-mod) cover older copies and the full ZIP fallback. The launcher rebuilds native code or refreshes dependencies on the next DirectX launch when needed.
 
