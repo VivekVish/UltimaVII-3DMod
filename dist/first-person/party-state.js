@@ -3,7 +3,7 @@ import {requirements,spells} from './spells.js';
 // The engine excludes dead actors from the nearby party roster. Living
 // companions can be unconscious and still losing health to poison.
 export function canTreat(p){
-  return !!p?.near&&(p.hp>0||!!(p.id&&p.asleep&&p.hp<=0));
+  return !!(p?.near||p?.spellReach)&&(p.hp>0||!!(p.id&&p.asleep&&p.hp<=0));
 }
 
 // A spell on the party panel has a single explicit recipient. Leave

@@ -130,7 +130,7 @@ export function createParty({open, finish, snapshot, feed, wait, status, treat, 
     find('h3').textContent='Feed '+p.name;
     find('.supply-heading span').textContent=food.length?'Party supplies':'';
     supplies.replaceChildren();
-    const warning=!p.near?'Move closer to '+p.name+'.':p.food==null?p.name+' needs no food.':
+    const warning=!p.near?'Move closer to feed '+p.name+'.':p.food==null?p.name+' needs no food.':
       !canEat(p.food)?p.name+' is full.':!food.length?'Nobody nearby is carrying food.':'';
     if(!warning)for(const {item,owner,name,palette,count} of food) {
       const button=el('button');

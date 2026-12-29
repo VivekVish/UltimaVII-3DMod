@@ -218,6 +218,7 @@ struct Selection {
 };
 Selection selection;
 
+constexpr int max_spell_range = 31;
 struct TargetReach {
     int range = 10;
     int blackrock = 0;
@@ -1707,9 +1708,17 @@ static void append_party(Game_window* window) {
         field("near", near_party);
         if (!near_party && i && actor->get_chunk() && actor->get_map() == party[0]->get_map()) {
             const auto from = party[0]->get_tile(), to = actor->get_tile();
-            field("dx", Tile_coord::delta(from.tx, to.tx));
-            field("dy", Tile_coord::delta(from.ty, to.ty));
+            const int dx = Tile_coord::delta(from.tx, to.tx), dy = Tile_coord::delta(from.ty, to.ty);
+            field("dx", dx);
+            field("dy", dy);
             field("dz", to.tz - from.tz);
+            // Party shortcuts bypass the crosshair. Check the path without
+            // extending the nearby roster used for food and inventory.
+            if (!classic && actor->is_in_party() && !actor->is_dead() && visible(actor, party[0])
+                && actor->get_lift() < window->get_render_skip_lift()
+                && dx * dx + dy * dy <= max_spell_range * max_spell_range
+                && Fast_pathfinder_client::is_straight_path(party[0], actor))
+                field("spellReach", 1);
         }
         field("hp", actor->get_property(Actor::health));
         field("maxHp", actor->get_property(Actor::strength));
@@ -1773,13 +1782,43 @@ Game_object* u7_fp_loot() {
     return root->get_chunk() ? item.get() : nullptr;
 }
 
+// Black Gate's set_to_attack spells use these weapon shapes. Check the
+// same range as combat before do_spell spends mana and reagents. Spells
+// that act directly on the selection can use the full aiming distance.
+static int spell_range(int spell) {
+    int weapon;
+    switch (spell) {
+    case 2:  weapon = 540; break; // Douse
+    case 6:  weapon = 280; break; // Ignite
+    case 18: weapon = 856; break; // Fire Blast
+    case 22: weapon = 443; break; // Telekinesis
+    case 24: weapon = 281; break; // Curse
+    case 28: weapon = 408; break; // Paralyze
+    case 30: weapon = 424; break; // Poison
+    case 31: weapon = 72;  break; // Sleep
+    case 33: weapon = 807; break; // Lightning
+    case 40: weapon = 80;  break; // Charm
+    case 43: weapon = 78;  break; // Explosion
+    case 57: weapon = 527; break; // Death Bolt
+    case 58: weapon = 621; break; // Delayed Blast
+    case 60: weapon = 399; break; // Energy Mist
+    case 65: weapon = 639; break; // Death Vortex
+    case 70: weapon = 287; break; // Swordstrike
+    default: return max_spell_range;
+    }
+    const auto* info = ShapeID::get_info(weapon).get_weapon_info();
+    return info ? info->get_range() : 10;
+}
+
 // Scope the extra reach to this usecode prompt, including wands used
 // directly in the world. Rudyom's script attacks blackrock with weapon
 // 704. Its separate Black Gate branch relies on nearby barrier checks.
 bool u7_fp_click_on_item(int function, int& x, int& y) {
     TargetReach reach;
     if (!classic && Game::get_game_type() == BLACK_GATE) {
-        if (function == 771) {
+        if (function >= BaseSpellsUsecode && function < BaseSpellsUsecode + 72) {
+            reach.range = spell_range(function - BaseSpellsUsecode);
+        } else if (function == 771) {
             if (const auto* blast = ShapeID::get_info(704).get_weapon_info())
                 reach.blackrock = blast->get_range();
         } else if (function == 629 || function == 630) {
@@ -2980,12 +3019,13 @@ void u7_fp_tick() {
         // do_spell spends mana and can remove the last reagent in a
         // companion's pack. Get the player's decision before that point.
         if (EM_ASM_INT({ return Module.fpAimSpell($0); }, action.slot)) {
+            const int function = BaseSpellsUsecode + action.slot;
             int x = 0, y = 0;
-            if (!Get_click(x, y, Mouse::greenselect, nullptr, true) || !selection.resolved) {
+            if (!u7_fp_click_on_item(function, x, y) || !selection.resolved) {
                 selection = {};
                 return;
             }
-            selection.spell_function = BaseSpellsUsecode + action.slot;
+            selection.spell_function = function;
         }
         EM_ASM({ Module.fpCast($0); }, action.slot);
         book->do_spell(avatar, action.slot, true);

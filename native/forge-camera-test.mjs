@@ -59,6 +59,33 @@ test('wand targeting reaches distant blackrock but respects intervening walls an
   view.reset()
 })
 
+test('spell aiming reaches the last ground tile and distant objects in clear sight',()=>{
+  const view=createView(document.getElementById('world'),()=>10)
+  const candle={id:1,shape:336,frame:0,name:'candle',x:1079,y:2188,z:0,w:1,d:1,h:1,movable:1}
+  const state={x:1079,y:2214,z:0,objects:[candle],targeting:true,map:0,radius:34,
+    cells:new Uint16Array(69*69).fill(10),skipLift:16,day:3,hour:12,minute:15,
+    weather:0,inside:0,dungeon:0,hp:30,outfit:[],targetRange:24}
+  view.rebuild(state)
+  view.updatePeople(state)
+  function aim(distance,height=0){
+    view.restorePose({yaw:0,pitch:-Math.atan2(1.72-height,distance)},state)
+    return view.render(state,1,1/60,{},false)
+  }
+  aim(24)
+  assert.deepEqual(view.groundTarget(state),{dx:0,dy:-24})
+  aim(25)
+  assert.equal(view.groundTarget(state),null)
+  assert.equal(aim(26,.25),null)
+  state.targetRange=30
+  assert.equal(aim(26,.25),candle)
+  state.objects=[candle,{id:2,shape:161,name:'wall',x:1079,y:2199,z:0,w:1,d:1,h:5,solid:1,frame:0}]
+  view.rebuild(state)
+  assert.equal(aim(26,.25),null)
+  aim(24)
+  assert.equal(view.groundTarget(state),null)
+  view.reset()
+})
+
 for(const thirdPerson of [true,false]){
   test('Erethian keeps the forge camera through page gaps and casting in '+(thirdPerson?'third':'first')+' person',()=>{
     const view=createView(document.getElementById('world'),()=>10)

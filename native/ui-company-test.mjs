@@ -99,6 +99,22 @@ test('party selection, sprite stacks, feeding, treatment and headgear use real h
   assert.deepEqual(choice,['equip',2]);
 });
 
+test('a distant companion in spell range can be cured and healed without sharing supplies',()=>{
+  items=[sample(1,377)];
+  const iolo={...state.companions[1],poisoned:true,near:false,dx:23,dy:0};
+  const showIolo=person=>{
+    show({...state,companions:[state.companions[0],person]});
+    click(find('.company-members').children[1]);
+  };
+  showIolo(iolo);
+  assert.equal(find('.company-care button'),null);
+  showIolo({...iolo,spellReach:1});
+  assert.equal(find('.company-supplies button'),null);
+  assert.ok(find('button[aria-label="Cure Iolo"]'));
+  click(find('button[aria-label="Heal Iolo"]'));
+  assert.deepEqual(choice,['treat','Iolo',25]);
+});
+
 test('rest slider advances across midnight, blocked waiting cannot start and party HUD remains clickable',()=>{
   items=[];
   show();

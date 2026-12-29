@@ -1692,10 +1692,14 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       aimRay();
       if(ray.direction.y>=0)return null;
       const t=(state.z*.5-camera.position.y)/ray.direction.y;
-      if(t<0||t>(state.targetRange??10))return null;
-      if(occluded(state,behind&&fixedCamera?eye:ray.origin,ray.at(t,candidate),.01))return null;
-      return {dx:Math.round(camera.position.x+ray.direction.x*t-state.x),
-        dy:Math.round(camera.position.z+ray.direction.z*t-state.y)};
+      if(t<0)return null;
+      ray.at(t,candidate);
+      const dx=Math.round(candidate.x-state.x),dy=Math.round(candidate.z-state.y);
+      // Ranged casts count ground tiles. The ray down from eye height
+      // is slightly longer and would exclude the last tile.
+      if(state.targetRange?hypot(dx,dy)>state.targetRange:t>10)return null;
+      if(occluded(state,behind&&fixedCamera?eye:ray.origin,candidate,.01))return null;
+      return {dx,dy};
     },
     setFov(degrees){fieldOfView=T.MathUtils.clamp(degrees,50,90);},
     resolution(value) {

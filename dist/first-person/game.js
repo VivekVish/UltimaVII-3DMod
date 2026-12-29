@@ -1403,7 +1403,10 @@ function chooseTarget(self=false) {
     return;
   }
   const ground=self||hover?null:view.groundTarget(state);
-  if(!self&&!hover&&!ground){notice('Aim at a nearby object or the ground.');return;}
+  if(!self&&!hover&&!ground){
+    notice(aimedSpell>=0&&state.targetRange?'Aim at a target within '+state.targetRange+' tiles.':'Aim at a nearby object or the ground.');
+    return;
+  }
   if(!engine._u7_fp_target(self?0:hover?.id||0,ground?.dx||0,ground?.dy||0))
     notice('That target is out of reach.');
 }
@@ -1852,7 +1855,8 @@ function gameKeyDown(event) {
     }
     else if(!usingOrb&&/^Digit[1-9]$/.test(code)){
       const who=state.companions?.[Number(code.slice(-1))-1];
-      if(!who?.near||!engine._u7_fp_target(who.id,0,0))notice('That party member is out of reach.');
+      const inRange=who?.near||aimedSpell>=0&&who?.spellReach&&Math.hypot(who.dx,who.dy)<=state.targetRange;
+      if(!inRange||!engine._u7_fp_target(who.id,0,0))notice('That party member is out of reach.');
     }
     else if(code==='KeyE'||code==='Enter'||code==='Space')chooseTarget();
     else if(code==='KeyR'&&!usingOrb)chooseTarget(true);
@@ -2507,7 +2511,7 @@ function hud() {
   const spirit=hover?.name==='ghost'&&isContact(hover,who)&&dest?.name;
   const label=[post?.speaker?.id,post?.speaker?.name,cell?.speaker.id,cell?.speaker.name,cell?.gate.id,cell?.gate.matchingKey,hover?.id,hover?.name,spirit,winch,(hover?.door||isCurtain(hover)||courageLever(hover))&&hover.frame,hover?.quality,hover?.schedule,hover?.asleep,hover?.z,hover?.theft,hover?.locked,hover?.magicLock,keyReady,hover?.pickable,hover?.party,hover?.hostile,state.combat,targeting,readingSign,view.focused,view.screened,hover?.obstructed,tooFar,
     inspection,deck,hop,animalInReach,socket?.filled,socket?.occupied?.id,socket?.hint,carried,gateway,hasWand,usingWand,lab?.count,lab?.wrong,rite?.label,rite?.hint,audience,listening?.id,hive,hover?.fleeing,hover?.downed,hover?.incapacitated,placing?.item.id,hover?.result,view.support?.id,view.blocker?.id,hover?.x,hover?.y,boardingHint,lockPrompt?.hint,
-    spikes,pouring,awaken,rite?.result?.id,tower?.label,tower?.hint,state.ship?.id,state.ship?.blocked,state.ship?.landable,state.boarding,carpetDanger,view.deckView,autoWalk,!!vehicleRoute,vehicleRoute?.local,!!dest,state.wizardEye,aimedSpell,view.gateAhead,orb,gate?.bearing,gateRoute?.index,orb&&state.hp<=3,greeting?.follow].join();
+    spikes,pouring,awaken,rite?.result?.id,tower?.label,tower?.hint,state.ship?.id,state.ship?.blocked,state.ship?.landable,state.boarding,carpetDanger,view.deckView,autoWalk,!!vehicleRoute,vehicleRoute?.local,!!dest,state.wizardEye,aimedSpell,state.targetRange,view.gateAhead,orb,gate?.bearing,gateRoute?.index,orb&&state.hp<=3,greeting?.follow].join();
   const prompt=label+ground+(play?.label||'')+landing+!!vehicleRoute?.docking+!!blastRisk;
   if(prompt===lastTarget)return;
   lastTarget=prompt;
@@ -2613,7 +2617,10 @@ function hud() {
       warning.textContent='You’re within the blast radius';
       box.append(warning,document.createElement('br'));
     }
-    if(aimedSpell>=0)box.append(spells[aimedSpell][0],document.createElement('br'));
+    if(aimedSpell>=0){
+      const range=state.targetRange?' · Range '+state.targetRange+' tiles':'';
+      box.append(spells[aimedSpell][0]+range,document.createElement('br'));
+    }
     for(const [code,description] of [['E',hover?relicName(hover):'Choose target'],['R','Self'],['I','Item'],['Esc','Cancel']]){
       const k=document.createElement('kbd');k.textContent=code;
       box.append(k,' '+description+'  ');

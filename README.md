@@ -50,6 +50,8 @@ Third person keeps a fixed distance by default. Walls, trees and other scenery f
 
 Choose **Use** on Rudyom’s Wand in your inventory, aim at blackrock up to **31 tiles** away and press **E**. Hold **Z** to zoom. If the blast warning appears, press **Esc** and back away before trying again. Fire and lightning wands can target objects or ground up to **16 tiles** away.
 
+The aiming prompt shows each spell’s range. **Explosion** reaches **16 tiles**, **Fire Blast** and **Sleep** reach **24**, and other aimed spells reach **30 or 31**. You can also cast **Heal** or **Cure** from the party panel (**K**) on a companion in clear sight up to **31 tiles** away.
+
 At Buccaneer’s Den, Virtue Roulette, Rat Race and Triples accept up to **100 gold per square** from the Avatar and nearby companions combined. The amount starts at 1. The picker shows party gold before and after the bet. The Avatar pays first, then companions cover the rest. Press **E** on an unplayed bet or winnings to pick up the gold.
 
 Press **M** for the world atlas and **J** for nearby streets or explored cave passages. Press the current map key again to close it. You can always place pins. Choose **Use** on the cloth map in inventory to unfold it.
