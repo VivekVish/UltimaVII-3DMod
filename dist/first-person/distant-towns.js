@@ -1,8 +1,7 @@
 import * as T from 'three';
 import {townMesh} from './town-mesh.js';
+import {distantProjection} from './distant-projection.js';
 
-// The same world point must have the same depth in the woodland, fields
-// and villages. The carpet has a separate, higher view of the landscape.
 function townMaterial(uniforms){
   return new T.ShaderMaterial({
     uniforms:{...uniforms,centre:{value:new T.Vector2()},airborne:{value:0}},
@@ -11,15 +10,13 @@ function townMaterial(uniforms){
       attribute float glow;
       varying vec3 point,face,pigment;
       varying float glass;
-      uniform float airborne;
+      ${distantProjection}
       void main(){
         point=position;
         face=normal;
         pigment=color;
         glass=glow;
-        vec3 ray=position-cameraPosition;
-        float depth=mix(.14+35./max(1.,length(ray.xz)),.2,airborne);
-        gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+depth*ray,1.);
+        gl_Position=projectDistant(point);
       }`,
     fragmentShader:`
       uniform sampler2D noiseTex,cloudTex;
@@ -28,6 +25,11 @@ function townMaterial(uniforms){
       uniform float day,time,overcast,airborne,flight;
       varying vec3 point,face,pigment;
       varying float glass;
+      // Each repeat is 88.5% glass, with half a bar at either end.
+      // Integrate across a pixel so a subpixel bar never flashes on/off.
+      float glassArea(float x){
+        return floor(x)*.885+clamp(fract(x)-.0575,0.,.885);
+      }
       void main(){
         vec2 offset=abs(point.xz-centre);
         float reach=max(offset.x,offset.y);
@@ -57,7 +59,10 @@ function townMaterial(uniforms){
         vec3 colour=finish*(bounce+warm*direct*bright)*light;
         // Windows remain legible at dusk without lighting every wall.
         vec3 panes=mix(vec3(1.25,.50,.12),vec3(.71,.55,.36),day);
-        colour=mix(colour,panes*(.48+.68*grain+.13*fine),glass);
+        float width=fwidth(glass);
+        float lit=min(1.,glass);
+        if(width>.0001)lit=(glassArea(glass+.5*width)-glassArea(glass-.5*width))/width;
+        colour=mix(colour,panes*(.48+.68*grain+.13*fine),lit);
         // Weather veils the front face, without making a masonry wall
         // transparent to its own windows or the mountains behind it.
         float distanceFog=.136+.51*smoothstep(33.,128.,range-.57*point.y);

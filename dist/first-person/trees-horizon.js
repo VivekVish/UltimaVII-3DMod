@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {distantProjection} from './distant-projection.js';
 
 // Only shapes actually rooted in the terrain layer belong here. In
 // particular, don't plant a second tree for raised tops or Emp platforms.
@@ -79,18 +80,15 @@ export function woodland(background,uniforms,read,plant,farTrees){
       attribute float coverage;
       varying float density,fade;
       varying vec3 point,albedo;
+      ${distantProjection}
       void main(){
         point=(instanceMatrix*vec4(position,1.)).xyz;
-        vec3 ray=point-cameraPosition;
         vec2 d=abs(instanceMatrix[3].xz-cameraPosition.xz);
         float range=length(d);
         fade=smoothstep(33.,44.,range)*(1.-smoothstep(84.,114.,range));
         density=coverage;
         albedo=instanceColor;
-        // Fit the stand between the low brush at 38 and the mountains at
-        // 55, preserving the angular size and parallax of each world point.
-        float depth=.14+35./max(1.,length(ray.xz));
-        gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+ray*depth,1.);
+        gl_Position=projectDistant(point);
       }`,
     fragmentShader:`
       varying float density,fade;

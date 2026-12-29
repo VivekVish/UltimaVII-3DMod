@@ -26,7 +26,7 @@ const sides=[-1,1]
 // times its tint. The fourth channel marks panes for the evening glow.
 const stone=[.264,.214,.136],masonry=[.226,.193,.141],trim=[.34,.27,.17]
 const oak=[.09,.042,.022],beam=[.045,.019,.010],boardsTint=[.204,.114,.061]
-const plaster=[.396,.302,.158],glass=[.82,.54,.27,1],slate=[.084,.091,.102]
+const plaster=[.396,.302,.158],glass=[...beam,1],slate=[.084,.091,.102]
 const linear=v=>((v/255+.055)/1.055)**2.4
 const slates=color=>[.458*linear(color>>16),.429*linear(color>>8&255),.377*linear(color&255)]
 
@@ -43,7 +43,7 @@ function batch(capacity) {
     b.set(a)
     return b
   }
-  function face(c,a,b,d,e){
+  function face(c,a,b,d,e,panes=0){
     if(vertices+4>glow.length){
       position=grow(position);normal=grow(normal);color=grow(color)
       glow=grow(glow);index=grow(index)
@@ -65,16 +65,18 @@ function batch(capacity) {
       // Retain contact shade at the foot of a wall beyond the shadow map.
       const tint=position[i+1]<.05?.57:1
       color[i]=c[0]*tint;color[i+1]=c[1]*tint;color[i+2]=c[2]*tint
-      glow[vertices]=c[3]||0
+      // Zero is opaque, one is plain glass. Across a divided window
+      // advance by one per pane so the shader can filter the thin bars.
+      glow[vertices]=(c[3]||0)+(p===b||p===d?panes:0)
     }
     index[indices++]=start;index[indices++]=start+1;index[indices++]=start+2
     if(e){index[indices++]=start;index[indices++]=start+2;index[indices++]=start+3}
   }
   // Render both elevations with a pair of quads for thin trim and glass.
-  function panels(c,x,y,w,h,d){
+  function panels(c,x,y,w,h,d,panes=0){
     const a=x-w*.5,b=x+w*.5,t=y+h
-    face(c,[a,y,d],[b,y,d],[b,t,d],[a,t,d])
-    face(c,[b,y,-d],[a,y,-d],[a,t,-d],[b,t,-d])
+    face(c,[a,y,d],[b,y,d],[b,t,d],[a,t,d],panes)
+    face(c,[b,y,-d],[a,y,-d],[a,t,-d],[b,t,-d],panes)
   }
   function box(c,x,y,z,w,h,d,cap=true,roll=0){
     const a=x-w*.5,b=x+w*.5,u=z-d*.5,v=z+d*.5,t=y+h
@@ -178,8 +180,8 @@ function wallsAndTowers(b,o){
   }else if(windows.has(s)){
     b.box(stone,0,0,0,w,h,.8)
     b.panels(beam,0,.07,w-.64,h-.14,.412)
-    const panes=Math.max(2,Math.round((w-.68)/.73)),pitch=(w-.78)/panes
-    for(let j=0;j<panes;j++)b.panels(glass,(j+.5-panes/2)*pitch,.139,pitch-.074,h-.278,.423)
+    const panes=Math.max(2,Math.round((w-.68)/.73))
+    b.panels(glass,0,.139,w-.78,h-.278,.423,panes)
   }else if(pillars.has(s)){
     b.box(trim,0,0,0,d*.73,h,d*.73)
     b.box(stone,0,h-.22,0,d,.212,d)
@@ -196,7 +198,7 @@ function wallsAndTowers(b,o){
       b.panels(wood?beam:trim,0,h-.159,w,.159,.41)
       if(wood&&w>3&&!(x===1068&&y===2180&&s===355)){
         b.panels(beam,0,1.04,2.36,.98,.431)
-        for(let j=0;j<4;j++)b.panels(glass,(j-1.5)*.52,1.18,.46,.7,.443)
+        b.panels(glass,0,1.18,2.08,.7,.443,4)
       }
     }
   }else if(floors.has(s)){

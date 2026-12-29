@@ -34,8 +34,8 @@ function fixture(t){
   assert.ok(renderer.isDirectX12)
   const scene=new T.Scene(),camera=new T.OrthographicCamera(-2,2,2,-2,.1,100)
   t.after(()=>renderer.dispose())
-  function draw(){
-    renderer.render(scene,camera)
+  function draw(view=camera){
+    renderer.render(scene,view)
     device.display()
     const pixels=player.present(1)
     assert.equal(pixels.length,side*side*4)
@@ -155,6 +155,40 @@ test('GPU morphs and weighted skinning match projected vertices at the world edg
       assert.ok(Math.abs(lit.at(-1)+1-bounds.max[axis])<=1)
     }
   }
+})
+
+test('Distant stone and timber windows stay lit while approaching at dusk',async t=>{
+  const {distantTowns}=await import('../dist/first-person/distant-towns.js')
+  const {scene,draw}=fixture(t)
+  const camera=new T.PerspectiveCamera(65,1,.045,135)
+  const grey=new T.DataTexture(Uint8Array.of(128,128,128,255),1,1)
+  grey.needsUpdate=true
+  const uniforms={noiseTex:{value:grey},cloudTex:{value:grey},sun:{value:new T.Vector3(0,-1,0)},
+    haze:{value:new T.Color(0)},day:{value:.25},time:{value:0},overcast:{value:0},flight:{value:0}}
+  const x=1600,z=1300
+  const update=distantTowns(scene,uniforms,{landscape:()=>[
+    {shape:732,x,y:z+2,z:2,w:1,d:4,h:3,frame:0},
+    {shape:349,x,y:z-6,z:0,w:1,d:4,h:5,frame:0}
+  ]})
+  // Sample each pane and a divider narrower than one pixel. The camera
+  // moves in fractional steps while the survey stays on whole tiles.
+  for(const range of [72,56.5,51.25,50,49.75,46,40.5,35]){
+    camera.position.set(x-range,3,z+1)
+    camera.lookAt(x,1.75,z)
+    camera.updateMatrixWorld()
+    update({x:Math.round(camera.position.x),y:z},true,false)
+    const pixel=draw(camera)
+    function red(y,across){
+      const p=new T.Vector3(x-.43,y,across).project(camera)
+      return pixel(Math.floor((1+p.x)*side/2),Math.floor((1-p.y)*side/2))[0]
+    }
+    for(let i=-2;i<=2;i++)assert.ok(red(1.75,z+.5+i*.644)>155,'Stone pane '+i+' at '+range)
+    for(let i=-1.5;i<=1.5;i++)assert.ok(red(1.53,z-7.5+i*.52)>155,'Timber pane '+i+' at '+range)
+    const bar=red(1.75,z+.5+.322)
+    assert.ok(bar>90&&bar<red(1.75,z+.5)-5,'Filtered divider at '+range)
+    assert.ok(red(.5,z-7.5)<90,'Wall below the timber window at '+range)
+  }
+  grey.dispose()
 })
 
 test('Native geometry workers process both scenery queues on separate threads',{timeout:15000},async t=>{

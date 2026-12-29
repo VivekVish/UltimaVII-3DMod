@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {mappedTree} from './trees-horizon.js'
 import {waterUniforms} from './water.js'
+import {distantProjection} from './distant-projection.js'
 
 // Beyond the live scene, use the original terrain to extend the ground
 // to the foot of the skyline. The chase camera can trail by 33 tiles.
@@ -115,6 +116,7 @@ function canopy(params) {
       varying float height,pine,fade;
       uniform float flight;
       uniform sampler2D noiseTex;
+      ${distantProjection}
       void main(){
         pine=step(0.,root.z);
         height=position.y;
@@ -131,7 +133,7 @@ function canopy(params) {
         p.y+=(lift-.5)*mix(1.2,.64,pine)*length(offset);
         float range=length(root.xy-cameraPosition.xz);
         fade=flight*(1.-smoothstep(84.,109.,range));
-        gl_Position=projectionMatrix*vec4((viewMatrix*vec4(p,1.)).xyz*.2,1.);
+        gl_Position=projectDistant(p);
       }`,
     fragmentShader:`
       varying vec3 p;
@@ -214,6 +216,7 @@ function landscape(params) {
       uniform sampler2D topography,noiseTex;
       uniform vec3 sun;
       const float cell=1./${row}.;
+      ${distantProjection}
       float height(vec2 at){return texture2D(topography,at).r*(255./14.);}
       void main(){
         p=position;
@@ -233,11 +236,7 @@ function landscape(params) {
         shade=max(shade,.88*texture2D(topography,grid+ray*3.).a);
         shade=max(shade,.63*texture2D(topography,grid+ray*6.).a);
         sunlit=(1.-smoothstep(-.35,2.2,cover))*(1.-.93*shade);
-        // Fit this mesh in front of the camera-relative skyline skirt.
-        // Keep perspective and test depth so a far ridge cannot paint
-        // through the near one when the player turns around.
-        vec3 view=(viewMatrix*vec4(p,1.)).xyz;
-        gl_Position=projectionMatrix*vec4(view*.2,1.);
+        gl_Position=projectDistant(p);
       }`,
     fragmentShader:`
       varying vec3 p,n,c;

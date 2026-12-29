@@ -2,6 +2,7 @@ import * as T from 'three';
 import {terrainKinds} from './cloth-geography.js';
 import {waterUniforms} from './water.js';
 import {mappedTree} from './trees-horizon.js';
+import {distantProjection} from './distant-projection.js';
 
 // The same map as the cloth chart, with finer distinctions for the
 // foreground of the skyline. RGB holds linear pigment at twice strength.
@@ -77,6 +78,7 @@ function landscape(params){
       varying vec2 grid;
       varying float lit;
       const float texel=1./${span}.;
+      ${distantProjection}
       void main(){
         // Three intervals per four tiles. A shift of the 16-tile survey
         // grid preserves the exact same faces in the overlap.
@@ -101,11 +103,7 @@ function landscape(params){
         float b=textureLod(surveyMap,grid+rayUV*11.,2.).a;
         float shade=max(13.*a-4.*sun.y,12.*b-11.*sun.y);
         lit=1.-smoothstep(.78,4.,shade-height);
-        // Match the woodland and rooftop projection so ridges can occlude
-        // a town correctly without touching the live scene's depth buffer.
-        vec3 ray=point-cameraPosition;
-        float depth=.14+35./max(1.,length(ray.xz));
-        gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+ray*depth,1.);
+        gl_Position=projectDistant(point);
       }`,
     fragmentShader:`
       uniform sampler2D surveyMap,spectrum,noiseTex,cloudTex;
