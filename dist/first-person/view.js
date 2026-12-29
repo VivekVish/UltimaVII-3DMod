@@ -957,8 +957,9 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     const delivery=conversation(dialogue,state,time,looking);
     const {shot,speech}=delivery;
     const stage=ritualStage(state);
-    const forge=forgeCaster(state);
-    forgeSpell=mix(forgeSpell,forge&&(forge.frame&15)===15?1:0,1-Math.exp(-dt*6));
+    const forge=forgeCaster(state),forgeShot=forge&&!dialogue.lookAround;
+    const casting=forge&&(forge.frame&15)===15;
+    forgeSpell=mix(forgeSpell,casting?1:0,1-Math.exp(-dt*6));
     if(!stage?.caster)incantation=undefined;
     else if(dialogue.active)incantation??=dialogue.lineId;
     const line=incantation==null?-1:dialogue.lineId-incantation;
@@ -1250,10 +1251,12 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       }
       yaw=turn(yaw,atan2(aim.x-eye.x,eye.z-aim.z),track);
       pitch=mix(pitch,Math.atan2(aim.y-eye.y,hypot(aim.x-eye.x,aim.z-eye.z)),track);
-    } else if(forge&&!dialogue.lookAround) {
+    } else if(forgeShot) {
       // Stay beneath the low ceiling. Show the room emerging behind
       // the caster, then cut back to his face for the next exchange.
-      const speak=shot===286&&dialogue.active;
+      // Keep the held face through a gap between pages. The spell
+      // animation itself still gets its wide shot.
+      const speak=shot===286&&(dialogue.active||!casting);
       eye.set(forge.x+(speak?.67:-.62),speak?1.63:2.04,forge.y+(speak?1.97:4.57));
       yaw=Math.atan2(forge.x-eye.x,eye.z-forge.y);
       pitch=speak?-.069:-.15;
@@ -1352,7 +1355,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     // A portrait can outlast Exult's click wait between pages. Keep the
     // camera and its lantern at eye level until the shot releases.
     const close=!!(dialogue.active||portraitDepth>0||delivery.chamber||intro||streetShot||placement||
-      hull||state.targeting||state.wizardEye||stage||state.boarding);
+      hull||state.targeting||state.wizardEye||stage||forgeShot||state.boarding);
     const followHero=!!(thirdPerson&&state.hero&&!close&&!zoom);
     // The lens can sink during a knockout without changing mouse aim,
     // saved pitch or the height used to resolve terrain and collisions.

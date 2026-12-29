@@ -24,7 +24,7 @@ function vaultBlocks(blocks,x0,x1,z0,z1,bottom,top){
 
 // Convert only when the scene changes. Exult anchors at the south-east
 // tile of each footprint, and two vertical lifts make one world unit.
-function obstacles(objects,targets) {
+function obstacles(objects,targets,leaves) {
   const blocks=[];
   for(const o of objects) {
     if(o.actor||o.aboard||o.invisible||o.shape===168)continue;
@@ -38,7 +38,7 @@ function obstacles(objects,targets) {
       if(!o.solid||o.h<1||o.movable&&o.h<=1&&!o.container||
         o.sign||[282,821,336,338].includes(o.shape))continue;
     }
-    const cx=o.x-(o.w-1)*.5,cz=o.y-(o.d-1)*.5;
+    let cx=o.x-(o.w-1)*.5,cz=o.y-(o.d-1)*.5;
     let rx=o.w*.5,rz=o.d*.5;
     let bottom=o.z*.5,top=bottom+max(.05,o.h*.5);
     if(roof&&o.z>=4){
@@ -52,8 +52,15 @@ function obstacles(objects,targets) {
         continue;
       }
     }else if(door) {
-      // A swinging door uses its current orientation and tile span.
-      // Only its thin leaf should block the free side of the doorway.
+      // A hinged leaf stops short of the native four-tile footprint at
+      // the pin. Match leafContact when the swing ends and the stationary
+      // box takes over, including during the next stride's lookahead.
+      const leaf=leaves?.get(o.id);
+      if(leaf){
+        const pose=leafPose(leaf,Number(leaf.open));
+        cx=pose.x;cz=pose.z;
+        if(o.d>o.w)rz=2*leafScale;else rx=2*leafScale;
+      }
       if(o.d>o.w)rx=.16;else rz=.16;
     }else if(stair){
       if(o.d>o.w)rx+=stairLip;else rz+=stairLip;
@@ -216,7 +223,7 @@ export function createChase(doors) {
     distance=Infinity;tight=false;lowering=velocity=0;fixedSide=undefined;
   }
   function rebuild(stationary,targets=[]) {
-    blocks=obstacles(stationary,targets);
+    blocks=obstacles(stationary,targets,doors?.live);
     lining=stationary.some(o=>o.shape===364&&o.x===602&&o.y===1290);
   }
   function follow(eye,dx,dy,dz,pad,full,fraction,minimum,dt){
