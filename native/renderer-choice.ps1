@@ -14,7 +14,7 @@ function Set-PreferredPlayer([string]$Path, [ValidateSet('DirectX12','WebGL')][s
     [IO.File]::WriteAllText($Path, $Name + [Environment]::NewLine)
 }
 
-function New-UltimaPlayerChoice([string]$Root, [string]$Selected) {
+function New-UltimaPlayerChoice([string]$Root, [string]$Selected, [switch]$FirstRun) {
     Add-Type -AssemblyName PresentationFramework
     $window = [Windows.Markup.XamlReader]::Parse(
         [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'renderer-choice.xaml')))
@@ -32,6 +32,11 @@ function New-UltimaPlayerChoice([string]$Root, [string]$Selected) {
         $image.EndInit()
         $window.FindName('Britannia').Source = $image
     }
+    if ($FirstRun) {
+        $window.FindName('Prompt').Text = 'Which version would you prefer?'
+    }
+    $window.FindName('HowToChange').ToolTip = (Join-Path $Root 'renderer.txt') +
+        [Environment]::NewLine + 'Use one line containing WebGL or DirectX12.'
     $window.FindName($Selected).IsChecked = $true
     $window.Add_Loaded({ $window.FindName($Selected).Focus() | Out-Null }.GetNewClosure())
     $window.FindName('Play').Add_Click({ $window.DialogResult = $true }.GetNewClosure())
@@ -43,15 +48,18 @@ function Get-UltimaLaunchPlan {
           [switch]$Test, [switch]$InstallShortcut, [switch]$DryRun)
     $path = Join-Path $Root 'renderer.txt'
     $choose = $false
+    $first = $false
     if ($Test -or $InstallShortcut) {
         $choice = 'DirectX12'
     } elseif ($Renderer -eq 'WebGL' -or $Renderer -eq 'DirectX12') {
         $choice = $Renderer
     } else {
-        $choice = Get-PreferredPlayer $path $DefaultRenderer
-        $choose = $Renderer -ne 'Saved'
+        $choice = Get-PreferredPlayer $path ''
+        $first = !$choice
+        if ($first) { $choice = $DefaultRenderer }
+        $choose = $first -or $Renderer -ne 'Saved'
         if ($choose -and !$DryRun) {
-            $window = New-UltimaPlayerChoice $Root $choice
+            $window = New-UltimaPlayerChoice $Root $choice -FirstRun:$first
             if (!$window.ShowDialog()) { return }
             $choice = if ($window.FindName('WebGL').IsChecked) { 'WebGL' } else { 'DirectX12' }
             Set-PreferredPlayer $path $choice
@@ -63,7 +71,7 @@ function Get-UltimaLaunchPlan {
             'scripts\launch-3d.mjs'
         } else { 'Play Ultima VII 3D Mod.exe' }
     }
-    [pscustomobject]@{ Renderer=$choice; Chooser=$choose; Entry=(Join-Path $Root $entry); Preference=$path }
+    [pscustomobject]@{ Renderer=$choice; Chooser=$choose; FirstRun=$first; Entry=(Join-Path $Root $entry); Preference=$path }
 }
 
 function Get-UltimaStartupFailure([string]$Path) {

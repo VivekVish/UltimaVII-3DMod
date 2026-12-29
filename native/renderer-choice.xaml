@@ -90,16 +90,17 @@
             </LinearGradientBrush>
           </TextBlock.Foreground>
         </TextBlock>
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,3,0,30">
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,3,0,20">
           <Rectangle Height="1" Width="35" Fill="#BB9455"/>
           <TextBlock Text="T H E   B L A C K   G A T E" Foreground="#EBC783" FontSize="13" Margin="12,0"/>
           <Rectangle Height="1" Width="35" Fill="#BB9455"/>
         </StackPanel>
-        <TextBlock Text="Choose a version" FontSize="17" Margin="0,0,0,12"/>
+        <TextBlock Name="Prompt" Text="Choose a version" FontSize="17" Margin="0,0,0,12"/>
         <RadioButton Name="WebGL" Content="WebGL" Tag="Original" GroupName="Player"/>
         <RadioButton Name="DirectX12" Content="DirectX 12" Tag="Native preview" GroupName="Player" Margin="0,7,0,0"/>
-        <TextBlock Text="Each version has its own saves." FontFamily="Segoe UI" FontSize="14"
-                   Margin="0,11,0,25" Foreground="#E2D9C8"/>
+        <TextBlock Name="HowToChange" FontFamily="Segoe UI" FontSize="14" LineHeight="19" TextWrapping="Wrap"
+                   Margin="0,10,0,16" Foreground="#E2D9C8"
+                   Text="Each version has its own saves.&#10;Change your choice in this startup menu or edit renderer.txt in the game folder."/>
         <StackPanel Orientation="Horizontal" Height="44">
           <Button Name="Play" Content="P L A Y" FontSize="15" Width="196" IsDefault="True"
                   BorderBrush="#BB9455" Background="#E3152020"/>

@@ -2,7 +2,7 @@
 
 Run **Play Ultima VII 3D.cmd** or **Play Ultima VII DirectX 12.cmd** to choose **WebGL** (original) or **DirectX 12** (native preview). The DirectX desktop shortcut opens the same chooser. Press Enter to play or Esc to cancel. Each version keeps a separate campaign. Switching back restores access to that version's saves.
 
-Play remembers the choice in `renderer.txt` in the game folder. You can create or edit this file with a text editor. Use a single line containing `WebGL` or `DirectX12`. To skip the chooser, run `.\native\run.ps1 -Renderer Saved`. Use `-Renderer WebGL` or `-Renderer DirectX12` for a one-time override.
+On first launch the startup menu asks which version you prefer. Pressing Play remembers the choice in `renderer.txt` in the game folder. You can change it in the same menu or edit the file to contain a single line with `WebGL` or `DirectX12`. Once set, run `.\native\run.ps1 -Renderer Saved` to skip the chooser. Use `-Renderer WebGL` or `-Renderer DirectX12` for a one-time override.
 
 Run **Play Ultima VII DirectX 12.cmd** from the extracted game folder on 64-bit Windows 10 or 11 with a Direct3D 12 graphics driver. Press **Enter** to start, **F11** or **Alt + Enter** to toggle fullscreen, **H** for controls, **V** for third person, **F5** to quicksave and **F9** to manage saves.
 

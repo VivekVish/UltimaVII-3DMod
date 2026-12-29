@@ -48,7 +48,7 @@ try {
     if ($plan.Renderer -eq 'WebGL') {
         $title = 'Ultima VII 3D'
         if ($plan.Entry.EndsWith('.exe')) {
-            if ($GameDir) { & $plan.Entry $GameDir } else { & $plan.Entry }
+            if ($GameDir) { & $plan.Entry $GameDir } else { & $plan.Entry --webgl }
         } else {
             $node = Get-PlayerRuntime
             & $node $plan.Entry

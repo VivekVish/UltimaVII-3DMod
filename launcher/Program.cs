@@ -28,8 +28,26 @@ internal static class Program
             if (missing != null)
                 throw new FileNotFoundException("Missing mod file " + missing +
                     ".\nExtract the complete mod archive to a new folder before launching.");
+            // The portable EXE is the normal first-run entry. When the
+            // chooser starts this EXE for WebGL it supplies --webgl, so the
+            // game and its installation checks run exactly once. Shift,
+            // explicit paths and the verification commands stay independent.
+            string root = AppDomain.CurrentDomain.BaseDirectory;
+            string startup = Path.Combine(root, "native", "run.ps1");
+            if (args.Length == 0 && (Control.ModifierKeys & Keys.Shift) == 0 && File.Exists(startup))
+            {
+                string powershell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+                var start = new System.Diagnostics.ProcessStartInfo(powershell,
+                    "-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File \"" + startup +
+                    "\" -DefaultRenderer WebGL -Desktop -Fullscreen");
+                start.WorkingDirectory = root;
+                start.UseShellExecute = false;
+                start.CreateNoWindow = true;
+                System.Diagnostics.Process.Start(start);
+                return 0;
+            }
             bool choose = (Control.ModifierKeys & Keys.Shift) != 0 || (args.Length == 1 && args[0] == "--choose");
-            string initial = !choose && args.Length == 1 ? args[0] : null;
+            string initial = !choose && args.Length == 1 && args[0] != "--webgl" ? args[0] : null;
             byte[] data = FindGame(choose, initial);
             if (data == null) return 1;
             GameWindow.Play(data);

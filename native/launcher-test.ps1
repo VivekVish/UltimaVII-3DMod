@@ -22,7 +22,21 @@ try {
     Remove-Item -LiteralPath $file.FullName
 }
 
-$window = New-UltimaPlayerChoice $root 'WebGL'
+$scratch = New-Item -Type Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString()))
+try {
+    $uncertain = Get-UltimaLaunchPlan -Root $scratch.FullName -DefaultRenderer DirectX12 -Renderer Saved -DryRun
+    Assert-Launcher ($uncertain.FirstRun -and $uncertain.Chooser) 'Must ask before first play'
+    Set-PreferredPlayer $uncertain.Preference 'WebGL'
+    $again = Get-UltimaLaunchPlan -Root $scratch.FullName -DefaultRenderer DirectX12 -DryRun
+    Assert-Launcher (!$again.FirstRun -and $again.Chooser -and $again.Renderer -eq 'WebGL') 'Startup menu forgot choice'
+    Set-Content -LiteralPath $again.Preference -Value 'DirectX12' -Encoding Ascii
+    $edited = Get-UltimaLaunchPlan -Root $scratch.FullName -DefaultRenderer WebGL -Renderer Saved -DryRun
+    Assert-Launcher (!$edited.FirstRun -and !$edited.Chooser -and $edited.Renderer -eq 'DirectX12') 'Manual change ignored'
+} finally {
+    Remove-Item -LiteralPath (Join-Path $scratch.FullName 'renderer.txt') -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $scratch.FullName
+}
+$window = New-UltimaPlayerChoice $root 'WebGL' -FirstRun
 try {
     $panel = $window.Content
     $panel.Measure([Windows.Size]::new(760,424))
@@ -30,6 +44,9 @@ try {
     $panel.UpdateLayout()
     $web = $window.FindName('WebGL')
     $native = $window.FindName('DirectX12')
+    Assert-Launcher ($window.FindName('Prompt').Text.Contains('prefer')) 'Missing first-run question'
+    $how = $window.FindName('HowToChange').Text
+    Assert-Launcher ($how.Contains('startup menu') -and $how.Contains('renderer.txt')) 'Missing switching instructions'
     Assert-Launcher ($web.IsChecked -and !$native.IsChecked) 'Incorrect initial selection'
     $native.IsChecked = $true
     $panel.UpdateLayout()
@@ -62,5 +79,5 @@ Assert-Launcher $plan.Chooser 'Existing desktop shortcut must reach the chooser'
 $direct = & "$PSScriptRoot\run.ps1" -Renderer DirectX12 -DryRun | ConvertFrom-Json
 Assert-Launcher (!$direct.Chooser -and $direct.Entry.EndsWith('native\main.mjs')) 'DirectX bypass'
 $saved = & "$PSScriptRoot\run.ps1" -Renderer Saved -DryRun | ConvertFrom-Json
-Assert-Launcher (!$saved.Chooser -and $saved.Renderer -eq $plan.Renderer) 'Saved and preselected renderer differ'
+Assert-Launcher ($saved.Chooser -eq $plan.FirstRun -and $saved.Renderer -eq $plan.Renderer) 'Saved and preselected renderer differ'
 Write-Host 'Launcher checks passed'
