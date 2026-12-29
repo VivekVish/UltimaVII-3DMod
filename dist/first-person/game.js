@@ -6,7 +6,7 @@ import {isCurtain} from './curtain.js';
 import {lifeTree,ritualStone,ritualAction} from './castambre.js';
 import {castleStation,forgeAction,swordExchange} from './forge-trial.js';
 import {exhibitFocus,coreOffering} from './infinity.js';
-import {openingBarks} from './dialogue-voice.js';
+import {openingBarks,departureBark} from './dialogue-voice.js';
 import {addressPage} from './dialogue-address.js';
 import {correctSpelling} from './spelling.js';
 import {readInscriptions,penumbraPlaque,inscription,inscriptionReader} from './signs.js';
@@ -770,7 +770,11 @@ $('journalKey').onclick=openJournal;
 document.querySelectorAll('[data-help]').forEach(button=>button.onclick=help);
 function setNative(next) {
   if(native===next)return;
-  if(next){openingLines.clear();sound?.voice?.stop();stopQuake();}
+  if(next){
+    openingLines.clear();
+    if(classic||!sound?.voice?.departure)sound?.voice?.stop();
+    stopQuake();
+  }
   if(next)stopAdvance(true);
   native=next;
   if(next)menuCursor();else freeMouse();
@@ -930,6 +934,13 @@ engine.fpBark=(str,npc,shape)=>{
   showBark(text,npc,shape);
 };
 async function showBark(text,npc,shape){
+  // Reserve the subtitle and speaker as well as the recording. Let a
+  // second companion leave in turn, without replaying stale warnings.
+  while(dialogue.voice?.departure){
+    if(!departureBark(text,npc))return;
+    const resume=await dialogue.voice.departure;
+    if(!resume||dialogue.active)return;
+  }
   dialogue.bark=true;
   dialogue.lineId++;
   dialogue.barkText=text;
@@ -940,8 +951,10 @@ async function showBark(text,npc,shape){
   matchNotice();
   clearTimeout(barkTimer);
   const lineId=dialogue.lineId;
-  function hide(){
-    if(lineId===dialogue.lineId)dialogue.voice?.stop();
+  async function hide(){
+    if(dialogue.voice?.departure)await dialogue.voice.departure;
+    if(lineId!==dialogue.lineId||!dialogue.bark)return;
+    dialogue.voice?.stop();
     dialogue.bark=false;$('bark').textContent='';
   }
   barkTimer=setTimeout(hide,2900);

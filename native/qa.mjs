@@ -243,6 +243,13 @@ export async function createTest({engine,hud,window}){
   function* conversationCamera(){
     const mode=()=>$('world').dataset.view;
     assert.equal(mode(),'third');
+    // A theft warning can follow the goodbye in the same engine tick.
+    engine.fpBark('@I am leaving!@',4,488);
+    engine.fpBark('@Must we do this?@',4,488);
+    assert.equal($('bark').textContent,'I am leaving!');
+    yield;
+    engine.fpBark('@Avatar?!@',1,465);
+    assert.equal($('bark').textContent,'I am leaving!');
     for(const text of ['Hello.','Still here.']){
       engine.fpLine(1,text);
       engine.fpWaiting(true,true);

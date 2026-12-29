@@ -1,8 +1,78 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {OfflineAudioContext} from 'node-web-audio-api';
 import {dialogueVoice} from '../dist/first-person/dialogue-voice.js';
 import {conversationMotion} from '../dist/first-person/conversation-motion.js';
 import {voiceId} from '../dist/first-person/voice-lookup.js';
+
+const farewell={kind:'bark',lineId:1,face:4,line:'@I am leaving!@'};
+const warning={kind:'bark',lineId:2,face:4,line:'Must we do this?'};
+
+for(const [name,face] of [['Dupre',4],['Shamino',3],['Iolo',1]]){
+  test(name+' finishes leaving despite theft warnings and targeting',{timeout:5000},async t=>{
+    t.mock.method(globalThis,'fetch',async url=>new Response(await readFile(url)));
+    const ctx=new OfflineAudioContext(1,48000*3,48000);
+    const voice=dialogueVoice(ctx);
+    const playing=voice.play({...farewell,face});
+    const done=voice.departure;
+    assert.ok(done,'reserve the voice before the first lookup');
+    await voice.play({...warning,face}); // same speaker, during lookup
+    voice.advance(); // a targeting prompt opens
+    const duration=await playing;
+    assert.ok(duration>0&&duration<3);
+    await voice.play({...warning,lineId:3,face:2}); // a different party member
+    voice.advance(); // the prompt closes
+    assert.equal(voice.departure,done);
+    const samples=(await ctx.startRendering()).getChannelData(0);
+    assert.ok(samples.subarray(Math.floor(duration*24000)).some(x=>Math.abs(x)>.05),
+      'the second half of the shipped voice is audible');
+    assert.equal(await done,true);
+    assert.equal(voice.departure,undefined);
+  });
+}
+
+test('a departure delays only the current page and never resumes it after a reset',async t=>{
+  const sources=[];
+  const ctx={
+    currentTime:0,
+    decodeAudioData:async()=>({sampleRate:48000,getChannelData:()=>new Float32Array(48000).fill(.25)}),
+    createGain:()=>({connect(){},gain:{setValueAtTime(){},linearRampToValueAtTime(){}}}),
+    createBufferSource(){
+      const source={connect(){},start(){sources.push(source);},stop(){source.stopped=true;}};
+      return source;
+    }
+  };
+  const page={face:1,lineId:2,line:'Hello.'};
+  t.mock.method(globalThis,'fetch',async url=>{
+    if(!url.pathname.endsWith('manifest.json'))return new Response();
+    const lines=url.pathname.includes('/narrator/')?[]:[
+      {kind:'bark',face:4,id:voiceId('i am leaving!'),files:['exit.mp3']},
+      {face:1,id:voiceId('hello.'),files:['hello.mp3']}
+    ];
+    return Response.json({version:2,lines});
+  });
+  const voice=dialogueVoice(ctx);
+  await voice.play(farewell);
+  const skipped=voice.play(page);
+  voice.advance();
+  const next=voice.play({...page,lineId:3});
+  assert.equal(voice.level(),0,'do not animate the next portrait with the outgoing voice');
+  assert.equal(sources.length,1);
+  assert.ok(!sources[0].stopped);
+  sources[0].onended();
+  assert.equal(await skipped,undefined);
+  assert.equal(await next,1);
+  assert.equal(sources.length,2);
+
+  await voice.play({...farewell,lineId:4});
+  const pending=voice.play({...page,lineId:5});
+  voice.stop();
+  assert.equal(await pending,undefined);
+  assert.equal(sources.length,3);
+  assert.ok(sources[2].stopped);
+  assert.equal(voice.departure,undefined);
+});
 
 // Equal-volume tones on either side of a breath. The actor track is cut
 // during that breath to insert a narrator who must never move the lips.

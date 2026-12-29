@@ -324,12 +324,20 @@ function pageTurn(take){
   return turn;
 }
 
+// The theft script speaks before removing the companion. A scheduled
+// objection can arrive a few milliseconds later, even from the same NPC.
+// Match the shared remark, independent of who's still on the party list.
+export function departureBark(text,npc){
+  return npc>0&&voiceText(text)==='i am leaving!';
+}
+
 export function dialogueVoice(ctx){
   const load=recordings(ctx),lookup=castIndex('cast'),narrate=castIndex('narrator');
   let current,lastId;
-  function stop(){
+  function finish(resume){
     const take=current;
     current=null;
+    take?.release?.(resume);
     take?.controller.abort();
     if(take?.sources?.size){
       const now=ctx.currentTime;
@@ -338,9 +346,13 @@ export function dialogueVoice(ctx){
       for(const source of take.sources)source.stop(now+.012);
     }
   }
+  function stop(){finish(false);}
   // The engine drops its wait between pages of the very same recording.
   // Keep playing only until the reader advances past its final page.
   function advance(){
+    // Item targeting also releases a wait. Discard any page skipped
+    // during the farewell, but let the companion finish speaking.
+    if(current?.departure){lastId=current.lineId;return;}
     if(!current?.remaining)stop();
     else current.lineId=null;
   }
@@ -357,7 +369,14 @@ export function dialogueVoice(ctx){
   }
   async function play({lineId,face,line,portraitFrame,kind='speech',shape,captionOnly},statement){
     if(lastId===lineId)return;
+    if(current?.departure&&kind==='bark')return;
     lastId=lineId;
+    // A conversation may open immediately. Only play the page that is
+    // still on screen when the departure ends. A forced stop cancels it.
+    if(current?.departure){
+      const resume=await current.departure;
+      if(!resume||lastId!==lineId)return;
+    }
     const page=voiceText(line),full=voiceText(statement);
     if(kind==='speech'&&page&&current?.face===face&&current.frame===portraitFrame&&
        current.text===full&&current.remaining.startsWith(page)){
@@ -375,6 +394,8 @@ export function dialogueVoice(ctx){
     const text=full.startsWith(page)?full:page;
     const take=current={lineId,face,frame:portraitFrame,text,kind,shape,remaining:text.slice(page.length).trimStart(),
       controller:new AbortController(),holdUntil:0};
+    if(kind==='bark'&&departureBark(line,face))
+      take.departure=new Promise(resolve=>{take.release=resolve;});
     try{
       // Load both voices together. Repeated words and split actor takes
       // share one request. Losing the narrator must never silence the NPC.
@@ -401,7 +422,7 @@ export function dialogueVoice(ctx){
       // An actor-only fallback for failed narration leaves unread text.
       const reading=parts===undefined?actor:interleave(actor,parts);
       const audio=reading??actor;
-      if(!audio.length){stop();return;}
+      if(!audio.length){finish(true);return;}
       take.canAdvance=kind==='speech'&&!!reading;
       const gain=take.gain=ctx.createGain();
       gain.connect(ctx.destination);
@@ -436,7 +457,10 @@ export function dialogueVoice(ctx){
         take.sources.add(source);
         source.onended=()=>{
           take.sources.delete(source);
-          if(!take.sources.size)take.parts=[];
+          if(!take.sources.size){
+            take.parts=[];
+            if(current===take&&take.departure)finish(true);
+          }
         };
         source.start(start,offset,duration);
         start+=duration;
@@ -447,13 +471,14 @@ export function dialogueVoice(ctx){
       }
       return start-now;
     }catch{
-      if(current===take)stop(); // keep normal text and animation
+      if(current===take)finish(true); // keep normal text and animation
     }
   }
   // Sample the fitted face and the original voice level at the same instant,
   // including the offset when a narrator interrupts the actor's recording.
   function level(delivery){
     if(!current)return;
+    if(current.departure&&lastId!==current.lineId)return 0;
     const now=ctx.currentTime;
     const part=current.parts?.find(p=>now>=p.start&&now<p.end);
     if(!part||part.narrator)return 0;
@@ -479,6 +504,7 @@ export function dialogueVoice(ctx){
     if(run)return ctx.currentTime-(run.start+fraction*(run.end-run.start));
   }
   return {play,advance,stop,level,sinceSpeech,directionAge,pageRead,
+    get departure(){return current?.departure;},
     get statement(){if(current?.kind==='speech')return current.text;},
-    get reading(){return current?.kind==='speech';}};
+    get reading(){return current?.kind==='speech'||!!current?.departure;}};
 }
