@@ -199,6 +199,21 @@ Path_walking_actor_action* Path_walking_actor_action::create_path(
 	}
 }
 
+static int blocked_step_delay(Actor* actor, int speed) {
+#ifdef U7_FIRST_PERSON
+	// Party members cross each other's paths on the way to their seats.
+	// Retry at boarding speed instead of waiting up to 600 ms per attempt.
+	extern bool u7_fp_on_carpet(Game_object*);
+	if (speed > 0 && actor->get_schedule_type() == Schedule::sit
+		&& actor->is_in_party() && u7_fp_on_carpet(actor)) {
+		return speed;
+	}
+#else
+	ignore_unused_variable_warning(actor, speed);
+#endif
+	return 100 + std::rand() % 500;
+}
+
 /**
  *  Handle a time event.
  *
@@ -265,8 +280,8 @@ int Path_walking_actor_action::handle_event(Actor* actor) {
 				}
 			}
 			return 0;
-		} else {    // Wait up to 1.6 secs.
-			return 100 + std::rand() % 500;
+		} else {
+			return blocked_step_delay(actor, speed);
 		}
 	}
 	const int newspeed = actor->get_frame_time();    // Get time between frames.
@@ -358,7 +373,7 @@ int Path_walking_actor_action::handle_event(Actor* actor) {
 	blocked       = 1;
 	blocked_tile  = tile;
 	blocked_frame = frame;
-	return 100 + std::rand() % 500;    // Wait .1 to .6 seconds.
+	return blocked_step_delay(actor, speed);
 }
 
 /**

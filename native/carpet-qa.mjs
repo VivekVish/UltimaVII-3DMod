@@ -3,6 +3,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {root} from './engine-profile.mjs';
 import {sceneSnapshot} from '../dist/first-person/scene-snapshot.js';
 import {carpetRoute} from '../dist/first-person/carpet-route.js';
+import {shipMotion} from '../dist/first-person/voyage.js';
 
 export async function checkCarpet(game){
   // Replace Iolo's double-click in memory to visit the original carpet.
@@ -19,25 +20,51 @@ export async function checkCarpet(game){
   while(!world().ready||world().locked)await delay(20);
   use(o=>o.npc===1);
   while(world().x!==624||world().locked)await delay(20);
-  use(o=>o.shape===840&&o.x===624&&o.y===1049);
-  game.fpHurry=true;
-  while(!world().ship?.carpet||world().locked)await delay(20);
-  const home=world();
 
   // SDL reads Date.now. Advance it between engine polls so host load
-  // cannot change the number of tiles covered in each interval.
+  // cannot change boarding, flight or landing times.
   const clock=Date.now;
-  let now=clock(),polls=0;
+  let now=clock(),polls=0,home;
   Date.now=()=>now;
   Object.defineProperty(game,'fpHurry',{configurable:true,get(){polls++;return false;}});
-  async function advance(ms,dx,dy=0){
+  async function tick(ms){
     const before=polls;
     now+=ms;
     while(polls===before)await delay(5);
-    const {x,y}=world();
+    return world();
+  }
+  async function advance(ms,dx,dy=0){
+    const {x,y}=await tick(ms);
     assert.deepEqual([x-home.x,y-home.y],[dx,dy]);
   }
+  async function changeHeight(start,landing){
+    const motion=shipMotion(start.ship),deadline=now+1000;
+    let y=motion(start.ship,now/1000).y;
+    while(now<deadline){
+      const state=await tick(20);
+      if(!state.locked){
+        assert.ok(!state.boarding);
+        assert.equal(!!state.ship,!landing);
+        assert.ok(Math.abs(y-(landing?0:24))<.15,'camera settled before control returned');
+        return state;
+      }
+      assert.ok(state.ship?.carpet&&state.boarding);
+      assert.equal(!!state.ship.descending,landing);
+      const next=motion(state.ship,now/1000).y;
+      assert.ok(landing?next<=y:next>=y);
+      y=next;
+    }
+    assert.fail(landing?'Landing took over a second':'Takeoff took over a second');
+  }
   try{
+    use(o=>o.shape===840&&o.x===624&&o.y===1049);
+    const deadline=now+1200;
+    let seated;
+    do{seated=await tick(20);}while(!seated.ship&&now<deadline);
+    assert.ok(seated.ship?.carpet&&seated.boarding&&seated.ship.z===0);
+    home=await changeHeight(seated,false);
+    assert.equal(home.ship.z,10);
+
     // The first step is immediate. Each step schedules the next one.
     game._u7_fp_move(1,0,0,0);
     await advance(10,1);
@@ -67,6 +94,12 @@ export async function checkCarpet(game){
     }
     await advance(350,0); // A late frame must not overshoot the clearing.
     assert.match(route.update(world(),1,[]).message,/Clear ground/);
+    game._u7_fp_move(0,0,0,0);
+    const site=world();
+    assert.ok(site.ship.landable);
+    assert.equal(game._u7_fp_use(site.ship.sail),1);
+    const landed=await changeHeight(site,true);
+    assert.deepEqual([landed.x,landed.y,landed.z],[home.x,home.y,seated.z]);
   }finally{
     Date.now=clock;
     delete game.fpHurry;

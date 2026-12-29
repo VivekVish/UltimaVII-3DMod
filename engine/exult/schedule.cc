@@ -2792,8 +2792,8 @@ class Sit_actor_action : public Frames_actor_action, public Game_singletons {
 	}
 
 public:
-	Sit_actor_action(Game_object* o, Actor* actor)
-			: Frames_actor_action(init(o, actor), 2), chair(weak_from_obj(o)) {
+	Sit_actor_action(Game_object* o, Actor* actor, int speed)
+			: Frames_actor_action(init(o, actor), 2, speed), chair(weak_from_obj(o)) {
 		sitloc = chairloc = o->get_tile();
 		// Frame 0 faces N, 1 E, etc.
 		const int nsew = o->get_framenum() % 4;
@@ -2886,9 +2886,21 @@ bool Sit_schedule::set_action(
 	} else if (Sit_actor_action::is_occupied(chairobj, actor)) {
 		return false;    // Given chair is occupied.
 	}
-	auto* act = new Sit_actor_action(chairobj, actor);
+	int sit_speed = 200;
+#ifdef U7_FIRST_PERSON
+	// Keep the party's pathfinding and seat checks, but board the carpet briskly.
+	extern bool u7_fp_on_carpet(Game_object*);
+	const bool carpet = actor->is_in_party()
+			&& chairobj->get_info().get_barge_type() == Shape_info::barge_seat
+			&& u7_fp_on_carpet(chairobj);
+	if (carpet) sit_speed = 60;
+#endif
+	auto* act = new Sit_actor_action(chairobj, actor, sit_speed);
 	// Walk there, then sit.
 	set_action_sequence(actor, act->get_sitloc(), act, false, delay);
+#ifdef U7_FIRST_PERSON
+	if (carpet) actor->set_frame_time(sit_speed);
+#endif
 	if (chair_found) {
 		*chair_found = chairobj;
 	}

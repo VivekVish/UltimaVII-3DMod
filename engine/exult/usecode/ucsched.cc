@@ -372,6 +372,15 @@ static inline bool IsActorNear(Actor* avatar, Game_object* obj, int maxdist) {
 			   || obj->get_lift() == avatar->get_lift());
 }
 
+#ifdef U7_FIRST_PERSON
+// Both the boarding seats and the lift script belong to the same barge.
+bool u7_fp_on_carpet(Game_object* obj) {
+	const auto* barge = Get_barge(obj);
+	const auto* controls = barge ? barge->fp_controls() : nullptr;
+	return controls && controls->get_shapenum() == 840;
+}
+#endif
+
 /*
  *  Execute an array of usecode, generally one instruction per tick.
  *
@@ -500,18 +509,26 @@ int Usecode_script::exec(
 		case Ucscript::remove:    // Remove obj.
 			usecode->remove_item(optr.get());
 			break;
-		case rise: {    // (For flying carpet.
-			Tile_coord t = optr->get_tile();
-			if (t.tz < 10) {
-				t.tz++;
-			}
-			optr->move(t);
-			break;
-		}
+		case rise:
 		case descend: {
 			Tile_coord t = optr->get_tile();
-			if (t.tz > 0) {
-				t.tz--;
+			const bool up = opcode == rise;
+			const int remaining = up ? 10 - t.tz : t.tz;
+#ifdef U7_FIRST_PERSON
+			// The carpet pauses after every lift and keeps repeating past
+			// the limit. Keep one normal tick at the end for the 3D camera.
+			if (optr->as_barge() && u7_fp_on_carpet(optr.get())
+				&& i + 1 < cnt && code->get_elem(i + 1).get_int_value() == nop2) {
+				++i;
+				if (remaining <= 0) {
+					do_another = true;
+					break;
+				}
+				if (remaining > 1) delay = 35;
+			}
+#endif
+			if (remaining > 0) {
+				t.tz += up ? 1 : -1;
 			}
 			optr->move(t);
 			break;

@@ -51,7 +51,9 @@ export function shipMotion(initial) {
       const t=dt*18,decay=dt>=0&&dt<.4&&distance<=4?Math.exp(-t):0;
       pose.x=flight.x(target.x+(offset?.x??0),t,decay);
       pose.z=flight.z(target.z+(offset?.z??0),t,decay);
-      pose.y=flight.y(flightHeight(ship),t,decay);
+      // Settle vertically within the last 200 ms of the lift script,
+      // before the view switches back to the Avatar on touchdown.
+      pose.y=flight.y(flightHeight(ship),t*2,decay*decay);
       to=target;
     }else{
       // Sample the previous step before starting the next. During fast
