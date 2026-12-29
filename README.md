@@ -36,6 +36,7 @@ For a desktop shortcut, right-click the executable and select **Show more option
 | Advance dialogue or ask about the next topic | Space waits at decisions and selects **Bye** once you’ve tried every other visible reply in this conversation |
 | Choose a reply or revisit a topic | Click, press its shortcut, or use the arrows and Enter |
 | Switch first and third person | V |
+| Fly the carpet | Hold W or press Q to cruise. Steer in any direction with the mouse or arrow keys. A and D slide sideways, S backs up, and E lands. |
 | Inventory, spellbook | I, B |
 | Journal, world atlas, local or cave map | N, M, J |
 | Follow a waypoint or tracked quest on foot, by ship or by flying carpet | P to start or stop. Surface routes require a sextant |

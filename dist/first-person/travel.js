@@ -10,7 +10,7 @@ export function travelTurn(delta,dt,{fast=false,arriving=false}={}){
 // Exult accepts eight directions. Carry forward the fraction of a tile
 // left over from the last confirmed step so a long walk holds its bearing.
 // Never retry an old correction after a collision, turn or map transition.
-export function travelHeading() {
+export function travelHeading(maxSteps=1) {
   let previous=null,carryX=0,carryY=0;
   function steer(state,yaw){
     if(!state){previous=null;carryX=carryY=0;return;}
@@ -20,12 +20,17 @@ export function travelHeading() {
     if(!previous||state.map!==previous.map||Math.cos(yaw-previous.yaw)<.975){
       carryX=carryY=0;
     } else if(previous.x!==state.x||previous.y!==state.y){
-      if(state.x===previous.x+previous.moveX&&state.y===previous.y+previous.moveY){
-        carryX+=previous.dx-previous.moveX;
-        carryY+=previous.dy-previous.moveY;
+      // A fast carpet can repeat a command between frames. Count only
+      // confirmed steps in that direction, never a warp or a detour.
+      const x=state.x-previous.x,y=state.y-previous.y;
+      const steps=Math.max(Math.abs(x),Math.abs(y));
+      if(steps<=maxSteps&&x===steps*previous.moveX&&y===steps*previous.moveY){
+        carryX+=steps*(previous.dx-previous.moveX);
+        carryY+=steps*(previous.dy-previous.moveY);
       }else carryX=carryY=0;
     }
-    const axis=(v,error)=>Math.abs(v)===1?v:Math.round(v+error);
+    // Pay off any extra error over successive steps without reversing.
+    const axis=(v,error)=>Math.abs(v)===1?v:Math.round(v+Math.max(-.5,Math.min(.5,error)));
     const moveX=axis(dx,carryX),moveY=axis(dy,carryY);
     previous={x:state.x,y:state.y,map:state.map,yaw,dx,dy,moveX,moveY};
     return [moveX,moveY];

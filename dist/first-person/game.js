@@ -61,7 +61,7 @@ import {travelTime} from './travel-time.js';
 import {shipRoute} from './ship-route.js';
 import {nearPier,landingHint,dockingRoute,boardingStep} from './docking.js';
 import {createAutoEat} from './auto-eat.js';
-import {carpetRoute,carpetWarning,landingStatus,clearGround} from './carpet-route.js';
+import {carpetHelm,carpetRoute,carpetWarning,landingStatus,clearGround} from './carpet-route.js';
 import {boardingTile} from './carpet-marker.js';
 import {createRoads} from './roads.js';
 import {walkingRoute} from './footpath.js';
@@ -301,7 +301,7 @@ const jumpErrors=['','Not enough headroom.','No clear landing here.'];
 const settings=['volume','speed','ambience','fov','invert','autoEat','thirdCamera','resolution','difficulty','autosave'];
 const preferences='u7.3d.controls';
 let showCaveMap=true;
-const steer=travelHeading();
+const steer=travelHeading(),flight=carpetHelm();
 function applyPreferences() {
   $('degrees').textContent=$('fov').value+'°';
   view?.setFov(Number($('fov').value));
@@ -406,6 +406,7 @@ function release() {
   $('hud').classList.remove('navigating');
   autoWalk=false;
   steer(null);
+  flight.reset();
   $('travel').hidden=true;
   releaseControls();
 }
@@ -2248,8 +2249,13 @@ canvas.oncontextmenu=e=>e.preventDefault();
 engine.canvas.oncontextmenu=e=>e.preventDefault();
 const axis=(a,b)=>Number(input.has(a))-Number(input.has(b));
 function movement(jumping=false) {
-  if(routeStep)return [routeStep.dx,routeStep.dy,Number(!routeStep.slow&&(input.has('ShiftLeft')||input.has('ShiftRight'))),Number(!!routeStep.maneuver)];
+  const run=Number(input.has('ShiftLeft')||input.has('ShiftRight'));
+  if(routeStep)return [routeStep.dx,routeStep.dy,routeStep.slow?0:run,Number(!!routeStep.maneuver)];
   const forward=autoWalk?1:axis('KeyW','KeyS'),right=axis('KeyD','KeyA');
+  if(state.ship?.carpet){
+    const {dx,dy,maneuver}=flight.move(state,view.yaw,forward,right);
+    return [dx,dy,run,Number(maneuver)];
+  }
   const angle=round((view.yaw+Math.atan2(right,forward))*4/PI)*PI/4;
   const step=autoWalk&&!state.ship?steer(state,view.yaw):forward||right?[round(sin(angle)),round(-cos(angle))]:[0,0];
   if(!jumping&&!autoWalk&&!view.focused&&forward===1&&!right){
@@ -2259,7 +2265,7 @@ function movement(jumping=false) {
   const approach=!jumping&&!!view.focused&&!autoWalk&&forward===1&&!right&&!state.ranged&&!state.ship;
   const [x,y]=approach?
     approachStep(state,view.focused,step,engine._u7_fp_footing):step;
-  return [x,y,Number(input.has('ShiftLeft')||input.has('ShiftRight')),Number(approach||!!state.ship&&forward<=0)];
+  return [x,y,run,Number(approach||!!state.ship&&forward<=0)];
 }
 function jump() {
   if(take||state.loot)return;
@@ -3379,8 +3385,9 @@ function frame(now,prepared) {
         state.opening=opening;
         state.passingTime=travel.active;
         state.checkGround=!!state.ship?.carpet&&!state.boarding&&!state.locked&&input.has('Space');
-        state.flightOffset=vehicleRoute?routeStep?.offset:undefined;
-        state.sailingBearing=vehicleRoute?routeStep?.sailingBearing:undefined;
+        const helm=vehicleRoute?routeStep:flight;
+        state.flightOffset=helm?.offset;
+        state.sailingBearing=state.ship?.carpet?helm?.bearing:helm?.sailingBearing;
         if(entering)startup.step('Drawing the first frame');
         hover=view.render(targeting?{...state,locked:false,targeting:true}:state,elapsed,dt,dialogue,intro?Math.max(.001,elapsed-firstTime):0,input.has('KeyZ'),fight.charge,routeStep?.steps,journal.caveLeg);
         if(entering)engine.fpMusic.ready();

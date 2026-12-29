@@ -38,13 +38,17 @@ export function shipMotion(initial) {
   const pose={...to,y:flightHeight(initial),rotation:0,offset:0,wake:0};
   const flight=initial.carpet&&{x:flightAxis(to.x),z:flightAxis(to.z),y:flightAxis(pose.y)};
   let previous=-Infinity;
-  return (ship,time,offset,sailingBearing)=>{
+  return (ship,time,offset,bearing)=>{
     const target=hullCenter(ship);
     const distance=hypot(target.x-to.x,target.z-to.z);
     const dt=time-previous;
     const x=pose.x,z=pose.z;
-    const guided=!flight&&Number.isFinite(sailingBearing);
     if(flight){
+      // Stopping cruise or strafing leaves the rug facing the same way.
+      // Only the descent needs to line up with the native landing tiles.
+      if(ship.descending)flight.bearing=undefined;
+      else if(Number.isFinite(bearing))flight.bearing=bearing;
+      bearing=flight.bearing;
       // Keep camera, passengers and carpet on one pose, including the
       // scripted lift changes. Snap on restore or across a world seam.
       // About two fast helm steps of smoothing at cruising speed.
@@ -71,10 +75,11 @@ export function shipMotion(initial) {
         start=time;
       }
     }
+    const guided=Number.isFinite(bearing);
     if(guided){
-      // Steer continuously through diagonal legs, even if a correction
-      // arrives in the middle of a turn. Resume manual turns from here.
-      const delta=initial.dir*quarter-sailingBearing-pose.rotation;
+      // Follow the exact course through tile corrections and native
+      // quarter turns. Ease back to the landing footprint on descent.
+      const delta=initial.dir*quarter-bearing-pose.rotation;
       pose.rotation+=atan2(sin(delta),cos(delta))*(1-Math.exp(-dt*9));
       heading=null;
     }else{

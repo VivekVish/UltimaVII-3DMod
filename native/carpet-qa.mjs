@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
 import {root} from './engine-profile.mjs';
 import {sceneSnapshot} from '../dist/first-person/scene-snapshot.js';
-import {carpetRoute} from '../dist/first-person/carpet-route.js';
-import {shipMotion} from '../dist/first-person/voyage.js';
+import {carpetHelm,carpetRoute} from '../dist/first-person/carpet-route.js';
+import {hullCenter,shipMotion} from '../dist/first-person/voyage.js';
 
 export async function checkCarpet(game){
   // Replace Iolo's double-click in memory to visit the original carpet.
@@ -64,6 +64,30 @@ export async function checkCarpet(game){
     assert.ok(seated.ship?.carpet&&seated.boarding&&seated.ship.z===0);
     home=await changeHeight(seated,false);
     assert.equal(home.ship.z,10);
+
+    // Turn north once, then fly one tile east for every three north.
+    // The rider's tile changes during the turn. Track the carpet's center.
+    const helm=carpetHelm(),start=hullCenter(home.ship);
+    assert.equal(home.ship.dir,1);
+    for(let n=1;n<=6;n++){
+      const {dx,dy,maneuver}=helm.move(world(),Math.atan2(1,3),1,0);
+      assert.equal(maneuver,n>1);
+      game._u7_fp_move(dx,dy,0,Number(maneuver));
+      const {ship}=await tick(105),{x,z}=hullCenter(ship);
+      assert.equal(ship.dir,0);
+      assert.deepEqual([x-start.x,z-start.z],[Math.round(n/3),-n]);
+    }
+    // Back up to just west of the clearing and turn east into it.
+    for(let n=0;n<6;n++){
+      const {dx,dy,maneuver}=helm.move(world(),Math.atan2(1,2),-1,0);
+      game._u7_fp_move(dx,dy,0,Number(maneuver));
+      assert.equal((await tick(105)).ship.dir,0);
+    }
+    game._u7_fp_move(1,0,0,0);
+    await advance(105,0);
+    game._u7_fp_move(0,0,0,0);
+    await advance(105,0);
+    assert.equal(world().ship.dir,home.ship.dir);
 
     // The first step is immediate. Each step schedules the next one.
     game._u7_fp_move(1,0,0,0);
