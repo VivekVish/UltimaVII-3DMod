@@ -1364,20 +1364,24 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
       head.rotation.x+=.069;
       portrait.userData.pose(t,m,speaking,context);
     }else if (portrait) {
-      const opening=context?.delivery?.mouth??mouthOpening(t,speaking);
+      const delivery=context?.delivery;
+      const fitted=portrait.userData.fitted&&delivery?.jaw!=null;
+      const opening=fitted?delivery.jaw:delivery?.mouth??mouthOpening(t,speaking);
       // Laughter, gasps and the two narrated displays of teeth can open
       // the jaw in silence. Don't suppress a wider vowel as speech resumes.
       const grin=(style.blackTooth||style.missingTeeth) ? .88*smooth(.03,1,m.smile) : 0;
       const jaw=Math.max(grin,.88*m.laugh,.34*m.sob,.68*m.gasp,.22*m.sigh);
       portrait.morphTargetInfluences[0]=jaw>.005?Math.max(opening,jaw):opening;
       portrait.material[1].visible=portrait.morphTargetInfluences[0]>0;
-      const brow=speaking*(.32+.26*cos(t*3.1))+.34*m.smile;
+      const brow=(fitted?opening:speaking)*(.32+.26*cos(t*3.1))+.34*m.smile;
       portrait.morphTargetInfluences[1]=m.brow+(1-abs(m.brow))*brow;
       const blink=style.nervous?Math.max(m.blink,(1-m.wink)*Math.max(0,Math.cos(5.8*t))**24):m.blink;
       if(style.glance)portrait.userData.glance.value=.056*Math.tanh(2.4*sin(t*style.glance));
       portrait.userData.expression?.set(m.glance,m.roll,m.blush,m.eyebrow);
       portrait.morphTargetInfluences[2]=blink+.12*Math.max(0,m.smile)*(1-blink);
-      portrait.morphTargetInfluences[3]=portrait.userData.detailedSpeech?
+      // A recorded vowel already carries its own lip width. Reserve the
+      // smile key for the actor's expression while that track is present.
+      portrait.morphTargetInfluences[3]=portrait.userData.detailedSpeech&&!fitted?
         speechCorners(t,portrait.morphTargetInfluences[0],m.smile):m.smile;
       portrait.morphTargetInfluences[4]=m.wink*(1-portrait.morphTargetInfluences[2]);
       if(bells){

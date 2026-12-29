@@ -66,17 +66,50 @@ export function petreClip(face,page,statement){
   return clips.get(voiceId(text.match(/["“]([^"”]+)["”]/)?.[1]??text));
 }
 
-// Measure the vowel energy once at decode time. Use the audio clock for
-// playback so the mouth can close during a breath or while awaiting input.
-function envelope(buffer){
-  const pcm=buffer.getChannelData(0),step=Math.round(buffer.sampleRate/40);
+// Keep the original loudness track for page turns and body gestures. The
+// lips need the dynamics above its clipping point, and a second cue for
+// changing shape even when two vowels have the same volume.
+function envelope(buffer,narrator){
+  const pcm=buffer.getChannelData(0),step=buffer.sampleRate/40;
   const levels=new Float32Array(Math.ceil(pcm.length/step));
+  const jaw=narrator?null:new Float32Array(levels.length);
+  const spread=narrator?null:new Float32Array(levels.length);
+  const lag=Math.max(1,Math.round(buffer.sampleRate/4400));
   for(let i=0;i<levels.length;i++){
-    let sum=0;
-    for(let j=i*step;j<Math.min((i+1)*step,pcm.length);j++)sum+=pcm[j]*pcm[j];
-    levels[i]=Math.min(1,Math.max(0,(Math.sqrt(sum/step)-.009)*9));
+    let sum=0,slope=0,curve=0;
+    const end=Math.min(Math.round((i+1)*step),pcm.length);
+    for(let j=Math.round(i*step);j<end;j++){
+      const x=pcm[j];
+      sum+=x*x;
+      if(narrator||j<2*lag)continue;
+      // Relative high-frequency energy from two successive differences.
+      // Keep the time between samples comparable across audio devices.
+      const d=x-pcm[j-lag],dd=d-(pcm[j-lag]-pcm[j-2*lag]);
+      slope+=d*d;
+      curve+=dd*dd;
+    }
+    const energy=Math.max(0,Math.sqrt(sum/step)-.009);
+    levels[i]=Math.min(1,energy*9);
+    if(narrator||!energy)continue;
+    const brightness=slope>1e-8?curve/slope:1.55;
+    // Dark vowels draw the lips in, bright vowels spread them. Hisses
+    // and low hums can be loud with the teeth still close together.
+    const vowel=Math.min(1,brightness*2.5,Math.max(.3,3.65-brightness));
+    jaw[i]=Math.tanh(6.5*energy)*vowel;
+    spread[i]=.74*Math.tanh(10*energy)*Math.max(-1,Math.min(1,brightness-1.55));
   }
-  return levels;
+  return {levels,jaw,spread};
+}
+
+// Smooth on the recording's timeline so the lips can anticipate a vowel
+// and settle into pauses without lag or a dependence on render frame rate.
+function shapeAt(track,i,f){
+  let value=0;
+  for(let k=-2;k<=2;k++){
+    const a=track[i+k]||0,b=track[i+k+1]||0;
+    value+=(a+(b-a)*f)*(3-Math.abs(k));
+  }
+  return value/9;
 }
 
 // Older engines supplied -1 for objects as well as temporary actors.
@@ -163,11 +196,12 @@ function recordings(ctx){
       if(signal.aborted)throw error;
       return decode('reload');
     });
-    const levels=envelope(buffer);
+    const narrator=file.startsWith('narrator/');
+    const {levels,jaw,spread}=envelope(buffer,narrator);
     const pcm=buffer.getChannelData(0);
     const duration=pcm.length/buffer.sampleRate;
-    const bytes=pcm.byteLength*(buffer.numberOfChannels||1)+levels.byteLength;
-    const clip={buffer,duration,levels,bytes,narrator:file.startsWith('narrator/')};
+    const bytes=pcm.byteLength*(buffer.numberOfChannels||1)+levels.byteLength*(narrator?1:3);
+    const clip={buffer,duration,levels,jaw,spread,bytes,narrator};
     if(!cache.has(file)){
       cache.set(file,clip);
       size+=bytes;
@@ -369,9 +403,9 @@ export function dialogueVoice(ctx){
       const now=ctx.currentTime;
       let start=now+(audio.length>1 ? .015 : 0);
       take.speechEnd=start;
-      for(const {buffer,duration,levels,narrator,offset=0,cutEnd} of audio){
+      for(const {buffer,duration,levels,jaw,spread,narrator,offset=0,cutEnd} of audio){
         if(!narrator)take.speechEnd=start+duration;
-        take.parts.push({start,end:start+duration,levels,narrator,offset});
+        take.parts.push({start,end:start+duration,levels,jaw,spread,narrator,offset});
         if(!duration)continue;
         const source=ctx.createBufferSource();
         source.buffer=buffer;
@@ -407,12 +441,18 @@ export function dialogueVoice(ctx){
       if(current===take)stop(); // keep normal text and animation
     }
   }
-  function level(){
+  // Sample the fitted face and the original voice level at the same instant,
+  // including the offset when a narrator interrupts the actor's recording.
+  function level(delivery){
     if(!current)return;
     const now=ctx.currentTime;
     const part=current.parts?.find(p=>now>=p.start&&now<p.end);
     if(!part||part.narrator)return 0;
     const t=(now-part.start+part.offset)*40,i=Math.floor(t),a=part.levels;
+    if(delivery){
+      delivery.jaw=shapeAt(part.jaw,i,t-i);
+      delivery.spread=shapeAt(part.spread,i,t-i);
+    }
     return (a[i]||0)*(1-t+i)+(a[i+1]||0)*(t-i);
   }
   // A pause between words is silent too. Wait for the last spoken word,

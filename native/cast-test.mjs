@@ -122,7 +122,7 @@ function exercise(model,id,actor,shot){
   let seconds=0;
   function pose(frame,walking=false,voice=0,context={}){
     actor.frame=frame;
-    const cue={mouth:.46*voice,smile:.6*voice,nod:.35*voice};
+    const cue={mouth:voice,jaw:.46*voice,spread:-.5*voice,smile:.6*voice,nod:.35*voice};
     for(let i=0;i<6;i++){
       seconds+=.1;
       if(id==='time-lord')data.animate(seconds,eye,voice,cue);
@@ -136,7 +136,24 @@ function exercise(model,id,actor,shot){
   if(actor.shape===864)assert.ok(rest.max.y<1.1,id+' nursery scale');
   shot?.(model,id);
   pose(0,false,1);
-  assert.ok(model.getObjectByName('Cast face').morphTargetInfluences[0]>0,id+' speaking');
+  const face=model.getObjectByName('Cast face'),beard=model.getObjectByName('Cast beard');
+  const [jaw,,,,,spread]=face.morphTargetInfluences;
+  assert.ok(jaw>0&&spread<0,id+' speaking');
+  if([1,11,31,142].includes(actor.npc))
+    assert.equal(jaw,.46*(actor.shape===864?.3:.6),id+' follows the filtered jaw cue');
+  if(beard)assert.equal(beard.morphTargetInfluences[5],spread,id+' beard follows lips');
+  assert.ok(face.geometry.morphAttributes.position[5].array.some(x=>x!==0),id+' lip shape');
+  const teeth=model.getObjectByName('Cast teeth');
+  const [bite,,,smile]=teeth.geometry.morphAttributes.position;
+  assert.ok(!smile.array.some(x=>x!==0),id+' fixed bite when smiling');
+  // The two rows dominate the mesh. The tongue retains flexible weights.
+  let fixed=0,moving=0,drop=0;
+  for(let i=0;i<bite.count;i++)drop=Math.min(drop,bite.getY(i));
+  for(let i=0;i<bite.count;i++){
+    if(bite.getY(i)===0)fixed++;
+    if(bite.getY(i)===drop)moving++;
+  }
+  assert.ok(drop<0&&Math.min(fixed,moving)>bite.count/3,id+' rigid tooth rows');
   shot?.(model,id+'-portrait',true);
   if(id==='time-lord')return;
   if(actor.npc===131){
@@ -155,6 +172,7 @@ function exercise(model,id,actor,shot){
     shot?.(model,id+'-reunited',true);
   }
   pose(1,true);
+  assert.equal(face.morphTargetInfluences[5],0,id+' releases lips in silence');
   pose(10);
   pose(12);
   const lying=pose(13);

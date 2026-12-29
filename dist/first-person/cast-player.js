@@ -41,13 +41,14 @@ export function dressCast(actor,obj,portrait){
   });
   actor.add(wardrobe);
   data.castId=id;
-  const pieces=[],expression=[0,0,0,0,0];
+  const pieces=[],expression=[0,0,0,0,0,0];
   let lease,ready,rig,design,retired=false,active=false,last;
   const rest=new T.Matrix4();
   function show(enabled){
     if(active===enabled)return;
     active=enabled;
     wardrobe.visible=enabled;
+    if(portrait)portrait.userData.fitted=enabled;
     for(const [m,mask] of original)m.layers.mask=enabled?0:mask;
   }
   function fit(file){
@@ -111,7 +112,7 @@ export function dressCast(actor,obj,portrait){
       const src=portrait.morphTargetInfluences;
       for(let i=0;i<5;i++)expression[i]=src[i]||0;
     }else{
-      expression[0]=cue?.mouth??(spirit?(.059-bones[4].position.y)/.017:mouthOpening(time,speaking));
+      expression[0]=cue?.jaw??cue?.mouth??(spirit?(.059-bones[4].position.y)/.017:mouthOpening(time,speaking));
       expression[1]=cue?.brow||0;
       expression[2]=sleep?1:Math.max(cue?.blink||0,
         spirit?(.138-bones[5].position.z)/.009:Math.max(0,1-14*Math.abs(time%4.2-1.3)));
@@ -122,6 +123,7 @@ export function dressCast(actor,obj,portrait){
     // Dialogue amplitudes were authored for much smaller, stylized lips.
     // Keep the opening proportional to the shorter lower jaw of the children.
     expression[0]=T.MathUtils.clamp(expression[0],0,1)*(obj.shape===864?.30:.6);
+    expression[5]=(cue?.spread??0)*(1-.55*Math.min(1,Math.abs(expression[3])));
     if(obj.shape===864)expression[3]*=.55;
     for(const piece of pieces){
       const {mesh,slot,geometry}=piece;
@@ -134,7 +136,7 @@ export function dressCast(actor,obj,portrait){
       else if(slot==='body')mesh.visible=!special||spirit;
       const morph=mesh.morphTargetInfluences;
       if(morph){
-        const src=morph.length===5?expression:skin.morphTargetInfluences;
+        const src=faceParts.has(slot)?expression:skin.morphTargetInfluences;
         for(let i=0;i<morph.length;i++)morph[i]=src?.[i]||0;
       }
     }

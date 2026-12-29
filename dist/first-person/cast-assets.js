@@ -2,6 +2,7 @@
 // inverse joint matrices are measured through the same pose in the game.
 // Geometry and textures are shared by encounters, skeletons are per actor.
 import * as T from 'three';
+import {fitSpeech} from './cast-speech.js';
 
 function unpack(bytes,offset,count,channels,Type,delta=false){
   const values=new Type(count*channels),out=new Uint8Array(values.buffer);
@@ -106,6 +107,7 @@ async function load(id){
         metalness:part.metal,side:T.DoubleSide});
       parts.push({slot:part.slot,geometry:geometry(bytes,part),material});
     }
+    fitSpeech(parts);
     return {maps,parts,eye,origin,inverse:inverse.map(m=>new T.Matrix4().fromArray(m))};
   }catch(err){
     release({maps:maps.filter(Boolean),parts});

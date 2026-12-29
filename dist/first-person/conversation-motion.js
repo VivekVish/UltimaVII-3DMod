@@ -152,7 +152,8 @@ export function conversationMotion() {
     const age=time-start;
     // A quick attack and a soft release. Leave the lips still while the
     // reader waits to advance or chooses an answer.
-    const recorded=line?dialogue.voice?.level():undefined;
+    const result={shot};
+    const recorded=line?dialogue.voice?.level(result):undefined;
     let speech=recorded??0;
     if(recorded===undefined&&line&&!dialogue.choosing){
       let from=0,to=duration;
@@ -163,7 +164,7 @@ export function conversationMotion() {
       }
       speech=Math.max(0,Math.min(1,(age-from)/.12,(to-age)/.26));
     }
-    const result={shot,speech};
+    result.speech=speech;
     if(recorded!==undefined)result.mouth=recorded;
     if(portrait)result.chamber=true;
     if(prison)result.prison=true;
