@@ -648,7 +648,7 @@ export function createTextOverlay(g,hit,input,redraw){
       const size=clamp(18,W*.018,32),max=W*(W<=H?.85:.88);
       const rows=wrap(bark,max,size,'italic');
       const bottom=visible($('orbCompass'))&&(W<=1000||H<=590)?H*.22+rows.length*size*1.2:
-        message&&$('bark').matches('.guardian')?H*.77:
+        message&&$('bark').matches('.guardian,.defense')?H*.77:
         H*(notice.dataset.picks?.94:$('target').matches('.sailing')?.78:$('hud').matches('.wizard-eye')?.81:.88);
       rows.forEach((row,i)=>label(row,cx,bottom-(rows.length-i-.5)*size*1.2,size,ivory,{style:'italic',max}));
     }

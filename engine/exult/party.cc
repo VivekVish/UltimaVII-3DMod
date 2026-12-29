@@ -128,6 +128,11 @@ bool Party_manager::add_to_party(Actor* npc    // (Should not be the Avatar.)
 	if (!npc || party_count == maxparty || npc->is_in_party()) {
 		return false;
 	}
+#ifdef U7_FIRST_PERSON
+	if (npc->get_flag(Obj_flags::defended_child)) {
+		return false;
+	}
+#endif
 	// Resurrection retains the previous leader; a new invitation belongs to
 	// the Avatar whose conversation is executing.
 	const bool resurrecting = in_dead_party(npc) >= 0;

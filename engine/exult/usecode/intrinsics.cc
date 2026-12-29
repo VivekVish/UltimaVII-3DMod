@@ -1043,6 +1043,7 @@ USECODE_INTRINSIC(click_on_item) {
 #endif
 
 #ifdef U7_FIRST_PERSON
+	if (frame) frame->fp_picked_object.reset();
 	// Only a delayed event on the same tool can consume a queued
 	// selection. Ordinary inventory targeting stays manual.
 	extern Game_object* u7_fp_delayed_target(Game_object*, int);
@@ -1057,7 +1058,7 @@ USECODE_INTRINSIC(click_on_item) {
 	// targeted inventory item. Spellbook execution clears intercept_item.
 	extern bool u7_fp_spell_target(int, Game_object*&, Tile_coord&);
 	if (frame && u7_fp_spell_target(frame->function->id, obj, t)) {
-		// Already selected before the cast.
+		frame->fp_picked_object = weak_from_obj(obj);
 	} else
 #endif
 	if (intercept_item) {
@@ -1106,7 +1107,7 @@ USECODE_INTRINSIC(click_on_item) {
 		// overhead projection, or a point on a raised floor.
 		extern bool u7_fp_selected_target(Game_object*&, Tile_coord&);
 		if (u7_fp_selected_target(obj, t)) {
-			// Already resolved by the 3D picker.
+			frame->fp_picked_object = weak_from_obj(obj);
 		} else
 #endif
 		if (gump) {
@@ -1371,6 +1372,22 @@ USECODE_INTRINSIC(clear_item_say) {
 	return no_ret;
 }
 
+#ifdef U7_FIRST_PERSON
+// Black Gate also uses set_to_attack for Douse, Ignite and Telekinesis.
+// Include damaging and disabling spells and the two offensive wands only.
+static bool offensive_spell_weapon(int shape) {
+	switch (shape) {
+	case 856: case 807: case 527: case 287:    // Fire Blast, Lightning, Death Bolt, Swordstrike
+	case 281: case 408: case 424: case 72: case 80:    // Curse, Paralyze, Poison, Sleep, Charm
+	case 78: case 621: case 399: case 639:    // Explosion, Delayed Blast, Energy Mist, Death Vortex
+	case 629: case 630:    // Fire and lightning wands
+		return true;
+	default:
+		return false;
+	}
+}
+#endif
+
 USECODE_INTRINSIC(set_to_attack) {
 	ignore_unused_variable_warning(num_parms);
 	// set_to_attack(fromnpc, to, weaponshape).
@@ -1394,8 +1411,15 @@ USECODE_INTRINSIC(set_to_attack) {
 	Game_object*   to   = get_item(tval.get_elem0());
 	int            nelems;
 	if (to) {
-		// It is an object.
-		from->set_attack_target(to, shnum);
+		bool aimed = false;
+#ifdef U7_FIRST_PERSON
+		// Exclude automatic combat targets, objects created at a picked tile
+		// and any collateral victims. Only the exact actor clicked qualifies.
+		aimed = GAME_BG && from == gwin->get_main_actor() && to->as_actor()
+				&& frame && frame->fp_picked_object.lock().get() == to
+				&& offensive_spell_weapon(shnum);
+#endif
+		from->set_attack_target(to, shnum, aimed);
 		return Usecode_value(1);
 	} else if (tval.is_array() && (nelems = tval.get_array_size()) >= 3) {
 		// Tile return of click_on_item. Allowing size to be < 4 for safety.

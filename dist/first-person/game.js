@@ -8,6 +8,7 @@ import {lifeTree,ritualStone,ritualAction} from './castambre.js';
 import {castleStation,forgeAction,swordExchange} from './forge-trial.js';
 import {exhibitFocus,coreOffering} from './infinity.js';
 import {openingBarks,departureBark} from './dialogue-voice.js';
+import {childDefenseBark} from './child-defense.js';
 import {addressPage} from './dialogue-address.js';
 import {correctSpelling} from './spelling.js';
 import {readInscriptions,penumbraPlaque,inscription,inscriptionReader} from './signs.js';
@@ -330,12 +331,18 @@ const windedNotice='Winded · Release Shift to recover';
 const saveBlocked='Finish the conversation or action before saving.';
 let routeDoor;
 let picksBefore;
-let guardianLine='',guardianTimer;
-function updateBark(){
+let guardianLine='',guardianTimer,silentDefense;
+function updateBark(finished=false){
+  if(!dialogue.bark&&silentDefense){
+    silentDefense.release(finished);
+    silentDefense=null;
+  }
   const bark=$('bark'),notice=$('notice');
   const text=guardianLine||(dialogue.bark?correctSpelling(dialogue.barkText):'');
-  bark.textContent=text;
+  const speaker=!guardianLine&&dialogue.bark&&dialogue.barkSpeaker;
+  bark.textContent=speaker?speaker+' · '+text:text;
   bark.classList.toggle('guardian',!!guardianLine);
+  bark.classList.toggle('defense',!!speaker);
   // Keep one copy of a repeated system acknowledgement. An actual
   // line from a speaker is independent, even if the wording matches.
   bark.hidden=!guardianLine&&dialogue.face<0&&dialogue.bark&&!!text&&
@@ -981,6 +988,11 @@ engine.fpBark=(str,npc,shape)=>{
   // very same tick. Keep both visible, without changing the dialogue.
   const text=clean(str);
   if(text==='Game saved'||text==='Saving game failed!')return notice(text);
+  if(text==='!defend-child'||text==='!defend-toddler'){
+    const defense=childDefenseBark(npc,text==='!defend-toddler');
+    if(defense)return showBark(defense.line,npc,shape,defense);
+    return;
+  }
   // A passing dog or other bystander must not replace the opening
   // subtitle, interrupt its voice or consume the player's next click.
   if(intro&&npc!==1&&npc!==11)return;
@@ -989,17 +1001,18 @@ engine.fpBark=(str,npc,shape)=>{
     return openingLines.push(text,npc);
   showBark(text,npc,shape);
 };
-async function showBark(text,npc,shape){
+async function showBark(text,npc,shape,defense){
   // Reserve the subtitle and speaker as well as the recording. Let a
   // second companion leave in turn, without replaying stale warnings.
-  while(dialogue.voice?.departure){
-    if(!departureBark(text,npc))return;
-    const resume=await dialogue.voice.departure;
+  while(dialogue.voice?.departure||silentDefense){
+    if(!defense&&!departureBark(text,npc))return;
+    const resume=await (dialogue.voice?.departure??silentDefense.done);
     if(!resume||dialogue.active)return;
   }
   dialogue.bark=true;
   dialogue.lineId++;
   dialogue.barkText=text;
+  dialogue.barkSpeaker=defense?.speaker;
   dialogue.barkShape=shape;
   dialogue.choosing=false;
   dialogue.face=npc??-1;
@@ -1011,15 +1024,20 @@ async function showBark(text,npc,shape){
     if(lineId!==dialogue.lineId||!dialogue.bark)return;
     dialogue.voice?.stop();
     dialogue.bark=false;
-    updateBark();
+    updateBark(true);
   }
   barkTimer=setTimeout(hide,2900);
   if(!skipping&&!classic&&!document.hidden&&npc&&dialogue.voice){
-    const seconds=await dialogue.voice.play({lineId,face:npc,line:text,kind:'bark',shape});
+    const seconds=await dialogue.voice.play({lineId,face:npc,line:text,kind:'bark',shape,defense});
     if(!seconds||!dialogue.bark||lineId!==dialogue.lineId)return;
     clearTimeout(barkTimer);
     barkTimer=setTimeout(hide,Math.max(2900,seconds*1000+100));
     return seconds;
+  }else if(defense){
+    // Without Web Audio the caption timer still gives each speaker
+    // a turn. Restoring a game cancels any remaining subtitles.
+    silentDefense={};
+    silentDefense.done=new Promise(resolve=>silentDefense.release=resolve);
   }
 }
 engine.fpLine=(face,str)=>{
@@ -3361,7 +3379,7 @@ function frame(now,prepared) {
   try {
     // The journal keeps the speaker between pages. In the opening, hold
     // the quieter mix from the first timed line through the mayor's arrival.
-    if(dialogue.active||journal.speaking||guardianLine||opening&&dialogue.bark)engine.fpMusic.duck(true);
+    if(dialogue.active||journal.speaking||guardianLine||dialogue.bark&&(opening||dialogue.barkSpeaker))engine.fpMusic.duck(true);
     else if(!opening)engine.fpMusic.duck(false);
     const dt=Math.max(0,Math.min(.15,(now-lastTick)*.001));
     lastTick=now;

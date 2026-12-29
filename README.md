@@ -78,6 +78,8 @@ The world atlas, local map and cloth map show a ship or cart while someone in th
 
 Auto-eat is off by default. It shares carried rations with nearby hungry travellers outside combat, starting with the hungriest, and saves garlic for spells. Open **K** to feed someone manually.
 
+**Defending children** — Deliberately attacking a non-hostile child or toddler with a weapon, offensive spell or wand turns every current companion against the Avatar, even if the attack misses. They leave immediately, try to shield the child and refuse to rejoin. Each companion has a separate voiced reaction for a child and a toddler. The betrayal stays in that adventure's saves. Stray shots, nearby explosions and other incidental damage do not count.
+
 ## Installation help
 
 - **Stuck at the title screen** — If the button says **Enter Britannia** or **Continue adventure**, click it to begin. During loading, the player shows the current step. After 30 seconds without progress, a warning offers **Copy report**. You can keep waiting. If the page itself freezes, the Windows player can show the last step after 60 seconds.

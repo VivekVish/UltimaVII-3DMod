@@ -3,11 +3,61 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {OfflineAudioContext} from 'node-web-audio-api';
 import {dialogueVoice} from '../dist/first-person/dialogue-voice.js';
+import {childDefenseBark} from '../dist/first-person/child-defense.js';
+import {lipCues} from '../dist/first-person/lip-sync.js';
 import {conversationMotion} from '../dist/first-person/conversation-motion.js';
 import {voiceId} from '../dist/first-person/voice-lookup.js';
 
 const farewell={kind:'bark',lineId:1,face:4,line:'@I am leaving!@'};
 const warning={kind:'bark',lineId:2,face:4,line:'Must we do this?'};
+
+test('each companion has two distinct, audible child defense recordings', {timeout:15000},async t=>{
+  t.mock.method(globalThis,'fetch',async url=>new Response(await readFile(url)));
+  const lines=new Set(),tracks=new Set(),voices=new Set();
+  for(const face of [1,2,3,4,5,7,8,9,10])for(const toddler of [false,true]){
+    const defense=childDefenseBark(face,toddler);
+    const ctx=new OfflineAudioContext(1,48000*10,48000);
+    const voice=dialogueVoice(ctx);
+    const playing=voice.play({lineId:1,kind:'bark',face,line:defense.line,defense});
+    const done=voice.departure;
+    assert.ok(done);
+    await voice.play(warning);
+    voice.advance();
+    assert.equal(voice.departure,done);
+    const duration=await playing;
+    assert.ok(duration>0&&duration<10,defense.file);
+    const samples=(await ctx.startRendering()).getChannelData(0);
+    assert.ok(samples.subarray(Math.floor(duration*24000)).some(x=>Math.abs(x)>.05),defense.file);
+    assert.equal(await done,true);
+    lines.add(defense.line);
+    const file=new URL('../dist/first-person/sounds/'+defense.file,import.meta.url);
+    const poses=await lipCues(await readFile(file));
+    assert.ok(poses?.length,defense.file);
+    tracks.add(poses);
+    voices.add(defense.speaker);
+  }
+  assert.equal(lines.size,18);
+  assert.equal(tracks.size,18);
+  assert.equal(voices.size,9);
+  assert.equal(childDefenseBark(6,false),undefined);
+});
+
+test('a missing defense clip keeps its subtitle until a timeout or reset',async t=>{
+  t.mock.method(globalThis,'fetch',async ()=>new Response(null,{status:404}));
+  t.mock.timers.enable({apis:['setTimeout']});
+  const defense=childDefenseBark(4,false),voice=dialogueVoice({});
+  for(const lineId of [1,2]){
+    await voice.play({...farewell,lineId,defense,line:defense.line});
+    const done=voice.departure;
+    assert.ok(done);
+    t.mock.timers.tick(2800);
+    assert.equal(voice.departure,done);
+    if(lineId===1)voice.stop();
+    else t.mock.timers.tick(100);
+    assert.equal(await done,lineId===2);
+    assert.equal(voice.departure,undefined);
+  }
+});
 
 for(const [name,face] of [['Dupre',4],['Shamino',3],['Iolo',1]]){
   test(name+' finishes leaving despite theft warnings and targeting',{timeout:5000},async t=>{

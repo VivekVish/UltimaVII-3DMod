@@ -66,7 +66,8 @@ namespace Obj_flags {
 		petra     = 35,    // Guess
 		fly       = 36,    // Known (cheat screen). Get/set/clear fly type flag.
 		freeze    = 37,    // SI.  Pretty sure.
-		naked     = 38     // Exult. Makes the avatar naked given its skin.
+		naked     = 38,    // Exult. Makes the avatar naked given its skin.
+		defended_child = 39  // 3D mod. Saved with the individual NPC in flags2.
 	};
 }    // namespace Obj_flags
 

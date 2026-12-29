@@ -20,6 +20,7 @@ import {checkPawsSale} from './paws-qa.mjs';
 import {checkWand} from './wand-qa.mjs';
 import {checkSpellRange} from './spell-range-qa.mjs';
 import {checkCarpet} from './carpet-qa.mjs';
+import {checkChildDefense} from './child-defense-qa.mjs';
 import {checkGuardian} from './guardian-qa.mjs';
 
 const dist=resolve(import.meta.dirname,'../dist'),engine=join(dist,'engine-3d');
@@ -46,10 +47,11 @@ async function session(saveDir,mode) {
   assert.equal(game.resume,resume);
   assert.ok(installUsecodeFixes(game.FS,game.FS.readFile('/blackgate/static/usecode')));
   const saves=createSaveStore(game);
-  if(mode==='wand'||mode==='spells'||mode==='carpet'||mode.startsWith('guardian')||mode.startsWith('paws-')){
+  if(mode==='wand'||mode==='spells'||mode==='carpet'||mode==='child-defense'||mode.startsWith('guardian')||mode.startsWith('paws-')){
     if(mode==='wand')await checkWand(game);
     else if(mode==='spells')await checkSpellRange(game);
     else if(mode==='carpet')await checkCarpet(game);
+    else if(mode==='child-defense')await checkChildDefense(game,saves);
     else if(mode.startsWith('guardian'))await checkGuardian(game,!!audio);
     else await checkPawsSale(game,saves,mode);
     await game.close();
@@ -124,6 +126,11 @@ if(process.argv[2]==='--test-session') {
 
   test('Fire Blast lands at 24 tiles and Ignite lights a candle at 26 tiles',t=>{
     execFileSync(process.execPath,[import.meta.filename,'--test-session',temporary(t),'spells'],
+      {windowsHide:true,timeout:90000});
+  });
+
+  test('Companions defend a deliberately targeted innocent child or toddler and remember after a reload',t=>{
+    execFileSync(process.execPath,[import.meta.filename,'--test-session',temporary(t),'child-defense'],
       {windowsHide:true,timeout:90000});
   });
 

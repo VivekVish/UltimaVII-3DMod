@@ -439,6 +439,7 @@ int shield(Actor* avatar) {
 
 bool enemy(Actor* actor, Actor* avatar) {
     if (!actor || actor == avatar || actor->is_in_party() || actor->is_dead()) return false;
+    if (actor->get_flag(Obj_flags::defended_child)) return true;
     // Robin, Battles and Leavell already have hostile alignments when
     // asking for passage. Their boat dialogue (0486) puts all three in
     // combat. Until then they can be questioned like the other witnesses.
@@ -1280,6 +1281,65 @@ void u7_fp_sheathe(Actor* avatar) {
 bool u7_fp_direct_hit(Game_object* from, Game_object* to) {
     return manual_target && manual_target == to && from == Game_window::get_instance()->get_main_actor();
 }
+
+// Have the nearest able witness run into the line of attack. At point
+// blank range there is no intervening tile, so cover the child's flank.
+// Use normal collision and pathfinding, never swap or teleport actors.
+static void shield_child(Actor* avatar, Actor* child, Actor** witnesses, int count) {
+    const int facing = avatar->get_direction(child);
+    const auto here = avatar->get_tile();
+    for (int turn : {0, 1, 7}) {
+        auto spot = here.get_neighbor((facing + turn) % 8);
+        if (child->blocks(spot)) continue;
+        Actor* nearest = nullptr;
+        for (int i = 0; i < count; ++i) {
+            auto* ally = witnesses[i];
+            if (ally == child || !ally->get_chunk() || ally->get_map() != avatar->get_map()
+                || !ally->can_act() || ally->in_usecode_control()) continue;
+            if (ally->blocks(spot)) return;
+            if (ally->distance(spot) > 8 || (nearest && ally->distance(spot) >= nearest->distance(spot))) continue;
+            auto to = spot;
+            if (!ally->is_blocked(to) && to.tz == here.tz) nearest = ally;
+        }
+        if (nearest && nearest->walk_path_to_tile(spot, 100, 0, 0, 1)) return;
+    }
+}
+
+void u7_fp_defend_child(Actor* avatar, Actor* child, bool aimed_spell) {
+    if (classic || !ready || (!aimed_spell && !strike.force) || Game::get_game_type() != BLACK_GATE
+        || child == avatar || child->is_dead() || enemy(child, avatar)) return;
+    // The weapon picker excludes companions. A hostile spell can still be
+    // aimed directly at Spark while he is travelling with the Avatar.
+    if (child->is_in_party() && Combat_schedule::is_enemy(
+            avatar->get_effective_alignment(), child->get_effective_alignment())) return;
+    // Match the children and nursery models in people-wardrobe.js.
+    const int shape = child->get_shapenum();
+    if (shape != 471 && shape != 472 && shape != 489 && shape != 965 && shape != 864) return;
+    auto* window = Game_window::get_instance();
+    Actor* witnesses[EXULT_PARTY_MAX];
+    const int count = window->get_party(witnesses, 0);
+    if (!count) return;
+    // Snapshot first. Removal compacts the roster and a fresh combat
+    // schedule must not inherit the party's target or its queued swings.
+    for (int i = 0; i < count; ++i) {
+        auto* ally = witnesses[i];
+        window->get_party_man()->remove_from_party(ally);
+        ally->set_flag(Obj_flags::defended_child);
+        ally->set_alignment(Actor::neutral);
+        ally->set_attack_mode(Actor::berserk);
+    }
+    avatar->set_target(nullptr);
+    for (int i = 0; i < count; ++i) {
+        auto* ally = witnesses[i];
+        ally->set_target(avatar);
+        ally->set_schedule_type(Schedule::combat);
+        EM_ASM({
+            Module.fpBark($0 ? '!defend-toddler' : '!defend-child', $1, $2);
+        }, shape == 864, ally->get_npc_num(), ally->get_shapenum());
+    }
+    shield_child(avatar, child, witnesses, count);
+}
+
 void u7_fp_resisted(Actor* from, Actor* to, bool immune, int type) {
     if (!u7_fp_direct_hit(from, to)) return;
     strike.resisted = immune ? -7 : -8;

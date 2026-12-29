@@ -73,6 +73,7 @@ protected:
 	Game_object_weak target_object;
 	Tile_coord       target_tile;
 	int              attack_weapon;
+	bool             aimed_spell = false;    // Explicit pick for this scripted attack only.
 
 public:
 	enum Attack_mode {    // Setting from gump.+++++Save/restore.
@@ -547,13 +548,15 @@ public:
 		return obj || target_tile != invalidloc;
 	}
 
-	void set_attack_target(Game_object* t, int w) {
+	void set_attack_target(Game_object* t, int w, bool aimed = false) {
+		aimed_spell   = aimed;
 		target_tile   = Tile_coord(-1, -1, 0);
 		target_object = weak_from_obj(t);
 		attack_weapon = w;
 	}
 
 	void set_attack_target(const Tile_coord& t, int w) {
+		aimed_spell   = false;
 		target_object = Game_object_weak();
 		target_tile   = t;
 		target_tile.fixme();

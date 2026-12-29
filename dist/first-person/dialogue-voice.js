@@ -337,6 +337,7 @@ export function dialogueVoice(ctx){
   function finish(resume){
     const take=current;
     current=null;
+    clearTimeout(take?.captionTimer);
     take?.release?.(resume);
     take?.controller.abort();
     if(take?.sources?.size){
@@ -367,7 +368,7 @@ export function dialogueVoice(ctx){
     take.boundary??=pageTurn(take);
     return ctx.currentTime>=take.boundary;
   }
-  async function play({lineId,face,line,portraitFrame,kind='speech',shape,captionOnly},statement){
+  async function play({lineId,face,line,portraitFrame,kind='speech',shape,captionOnly,defense},statement){
     if(lastId===lineId)return;
     if(current?.departure&&kind==='bark')return;
     lastId=lineId;
@@ -394,7 +395,7 @@ export function dialogueVoice(ctx){
     const text=full.startsWith(page)?full:page;
     const take=current={lineId,face,frame:portraitFrame,text,kind,shape,remaining:text.slice(page.length).trimStart(),
       controller:new AbortController(),holdUntil:0};
-    if(kind==='bark'&&departureBark(line,face))
+    if(kind==='bark'&&(defense||departureBark(line,face)))
       take.departure=new Promise(resolve=>{take.release=resolve;});
     try{
       // Load both voices together. Repeated words and split actor takes
@@ -410,7 +411,8 @@ export function dialogueVoice(ctx){
       }).catch(()=>null):null;
       const pinned=kind==='speech'&&petreClip(face,line,statement);
       let files;
-      if(pinned)files=['petre/'+pinned+'.mp3'];
+      if(defense)files=[defense.file];
+      else if(pinned)files=['petre/'+pinned+'.mp3'];
       else if(face===281&&kind==='speech'&&growls.has(voiceId(text)))files=[growls.get(voiceId(text))];
       else{
         const row=await lookup(take);
@@ -471,7 +473,10 @@ export function dialogueVoice(ctx){
       }
       return start-now;
     }catch{
-      if(current===take)finish(true); // keep normal text and animation
+      // Even if a clip is missing, give its subtitle a full turn before
+      // releasing the other companions queued in this same engine tick.
+      if(current===take&&defense)take.captionTimer=setTimeout(()=>finish(true),2900);
+      else if(current===take)finish(true); // keep normal text and animation
     }
   }
   // Sample the fitted face and the original voice level at the same instant,

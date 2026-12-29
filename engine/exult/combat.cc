@@ -74,6 +74,7 @@ extern bool u7_fp_classic_mode();
 extern bool u7_fp_avoid_field(Actor*, const Tile_coord&);
 extern bool u7_fp_manual_combat(Actor*);
 extern bool u7_fp_direct_hit(Game_object*, Game_object*);
+extern void u7_fp_defend_child(Actor*, Actor*, bool);
 extern bool u7_fp_power_hit(Game_object*, Game_object*);
 extern bool u7_fp_counter_hit(Game_object*, Game_object*);
 extern bool u7_fp_parry(Actor*, Actor*);
@@ -349,6 +350,17 @@ void Combat_schedule::find_opponents() {
 	gwin->get_nearby_npcs(nearby);
 	Actor* avatar = gwin->get_main_actor();
 	nearby.push_back(avatar);    // Incl. Avatar!
+#ifdef U7_FIRST_PERSON
+	// A former companion's quarrel is personal. In particular, never
+	// acquire the child or a friendly bystander when reacquiring after load.
+	if (npc->get_flag(Obj_flags::defended_child) && !npc->get_flag(Obj_flags::charmed)) {
+		if (!avatar->is_dead() && npc->get_map() == avatar->get_map()
+			&& (npc->can_see_invisible() || !avatar->get_flag(Obj_flags::invisible))) {
+			opponents.push_back(avatar->weak_from_this());
+		}
+		return;
+	}
+#endif
 	const bool charmed_avatar
 			= Combat::charmed_more_difficult
 			  && avatar->get_effective_alignment() != Actor::good;
@@ -1327,8 +1339,12 @@ bool Combat_schedule::attack_target(
 		const Tile_coord& tile,        // What tile is under fire, if no target.
 		int               weapon,      // What is being used as weapon.
 		// or < 0 for none.
-		bool combat    // We got here from combat schedule.
+		bool combat,   // We got here from combat schedule.
+		bool aimed_spell
 ) {
+#ifndef U7_FIRST_PERSON
+	(void)aimed_spell;
+#endif
 	// Bail out if no attacker or if no target and no valid tile.
 	if (!attacker || (!target && tile.tx == -1)) {
 		return false;
@@ -1480,6 +1496,13 @@ bool Combat_schedule::attack_target(
 	}
 
 	Actor*     trg       = target ? target->as_actor() : nullptr;
+#ifdef U7_FIRST_PERSON
+	// Range and ammunition are settled. React before the melee roll or
+	// projectile launch, never from the damage or explosion callbacks.
+	if (trg && att == gwin->get_main_actor() && (aimed_spell || u7_fp_direct_hit(att, trg))) {
+		u7_fp_defend_child(att, trg, aimed_spell);
+	}
+#endif
 	const bool trg_party = trg ? trg->is_in_party() : false;
 	const bool att_party = att ? att->is_in_party() : false;
 	int attval = att ? att->get_effective_prop(static_cast<int>(Actor::combat))

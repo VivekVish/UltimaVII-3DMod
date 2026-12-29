@@ -118,7 +118,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('model', type=Path)
     args = parser.parse_args()
-    files = [p for folder in ('cast', 'petre') for p in (SOUNDS / folder).glob('*.mp3')]
+    files = [p for folder in ('cast', 'petre', 'child-defense') for p in (SOUNDS / folder).glob('*.mp3')]
     if not files:
         raise ValueError('No recordings found')
     with ThreadPoolExecutor(8) as pool:

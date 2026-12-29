@@ -3434,8 +3434,11 @@ bool Game_window::is_hostile_nearby() const {
 			continue;
 		}
 #endif
-		if (!actor->is_dead() && actor->get_schedule()
-			&& actor->get_effective_alignment() >= Actor::evil
+		bool hostile = actor->get_effective_alignment() >= Actor::evil;
+#ifdef U7_FIRST_PERSON
+		hostile = hostile || actor->get_flag(Obj_flags::defended_child);
+#endif
+		if (!actor->is_dead() && actor->get_schedule() && hostile
 			&& ((actor->get_schedule_type() == Schedule::combat
 				 && static_cast<Combat_schedule*>(actor->get_schedule())
 							->has_started_battle())

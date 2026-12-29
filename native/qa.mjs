@@ -365,6 +365,23 @@ export async function createTest({engine,hud,window}){
       assert.ok(performance.now()-end<2000,'Shoulder camera did not return');
       yield;
     }
+    // The entire party reacts on the same tick. A combat cry must not
+    // erase either caption, interrupt playback or move the camera.
+    engine.fpBark('!defend-toddler',2,489);
+    engine.fpBark('!defend-toddler',1,465);
+    engine.fpBark('@Avatar?!@',3,487);
+    for(const caption of ["Spark · It's just a baby! I HATE THEE!",'Iolo · A babe?! Damn thee! Damn thee to hell!']){
+      while($('bark').textContent!==caption){
+        assert.ok(performance.now()-end<12000,'Missing reaction from '+caption);
+        yield;
+      }
+      engine.fpBark('@Help!@',11,319);
+      assert.equal($('bark').textContent,caption);
+      assert.equal(mode(),'third');
+      assert.ok($('speech').hidden&&hud.capture());
+      yield;
+      if(caption.startsWith('Spark'))yield 'child-defense';
+    }
   }
   function* gallery(){
     const action=name=>find('#saves [data-action="'+name+'"]');

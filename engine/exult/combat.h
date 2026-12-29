@@ -123,7 +123,7 @@ public:
 
 	static bool attack_target(
 			Game_object* attacker, Game_object* target, const Tile_coord& tile,
-			int weapon, bool combat = false);
+			int weapon, bool combat = false, bool aimed_spell = false);
 	static bool is_enemy(int align, int other);
 };
 

@@ -59,6 +59,10 @@ public:
 
 	int                eventid;
 	Game_object_shared caller_item;
+#ifdef U7_FIRST_PERSON
+	// Only a manual click in this call may mark a scripted attack as aimed.
+	std::weak_ptr<Game_object> fp_picked_object;
+#endif
 
 	Usecode_value* save_sp;
 

@@ -63,6 +63,7 @@
 #include "objiter.h"
 #include "palette.h"
 #include "party.h"
+#include "paths.h"
 #include "ready.h"
 #include "spellbook.h"
 #include "ucmachine.h"
@@ -78,6 +79,7 @@
 #include <map>
 #include <memory>
 #include <set>
+#include <utility>
 
 #ifdef USE_EXULTSTUDIO
 #	include "mouse.h"
@@ -3720,7 +3722,8 @@ bool Actor::in_usecode_control() const {
 bool Actor::usecode_attack() {
 	const Game_object_shared tobj = target_object.lock();
 	return Combat_schedule::attack_target(
-			this, tobj.get(), target_tile, attack_weapon);
+			this, tobj.get(), target_tile, attack_weapon, false,
+			std::exchange(aimed_spell, false));
 }
 
 /*
@@ -5635,6 +5638,13 @@ void Npc_actor::activate(int event) {
 	if (is_dead() && !cheat.in_map_editor()) {
 		return;
 	}
+#ifdef U7_FIRST_PERSON
+	// Don't offer a conversation that promises a reunion after the NPC's
+	// daily schedule has taken over from combat.
+	if (event == 1 && get_flag(Obj_flags::defended_child)) {
+		return;
+	}
+#endif
 	// Converse, etc.
 	Actor::activate(event);
 }
@@ -5674,6 +5684,20 @@ void Npc_actor::handle_event(
 		return;
 	}
 
+#ifdef U7_FIRST_PERSON
+	// Resuming a timetable or being resurrected doesn't undo the feud.
+	// Restart combat only upon actually seeing the Avatar again.
+	if (schedule_type != Schedule::combat && get_flag(Obj_flags::defended_child)
+		&& can_act() && !in_usecode_control() && !get_flag(Obj_flags::charmed)) {
+		Actor* avatar = gwin->get_main_actor();
+		if (!avatar->is_dead() && avatar->get_map() == get_map() && distance(avatar) <= 12
+			&& (can_see_invisible() || !avatar->get_flag(Obj_flags::invisible))
+			&& Fast_pathfinder_client::is_straight_path(this, avatar)) {
+			set_target(avatar, true);
+			return;
+		}
+	}
+#endif
 	// Goblins in goblin village should be overly aggressive.
 	if (is_goblin() && in_goblin_village(this) && party_id < 0 && can_act()
 		&& schedule
