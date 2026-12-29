@@ -73,7 +73,7 @@ function envelope(buffer,narrator,cues){
   const pcm=buffer.getChannelData(0),step=buffer.sampleRate/40;
   const levels=new Float32Array(Math.ceil(pcm.length/step));
   const fallback=!narrator&&!cues;
-  const jaw=fallback?new Float32Array(levels.length):null;
+  const jaw=narrator?null:new Float32Array(levels.length);
   const spread=fallback?new Float32Array(levels.length):null;
   const lag=Math.max(1,Math.round(buffer.sampleRate/4400));
   for(let i=0;i<levels.length;i++){
@@ -91,17 +91,21 @@ function envelope(buffer,narrator,cues){
     }
     const energy=Math.max(0,Math.sqrt(sum/step)-.009);
     levels[i]=Math.min(1,energy*9);
-    if(!fallback||!energy)continue;
+    // Keep the soft compression of the audio-driven jaw. The gesture
+    // level above already saturates on many normally spoken vowels.
+    if(narrator||!energy)continue;
+    const opening=Math.tanh(6.5*energy);
+    if(!fallback){jaw[i]=opening;continue;}
     const brightness=slope>1e-8?curve/slope:1.55;
     // Dark vowels draw the lips in, bright vowels spread them. Hisses
     // and low hums can be loud with the teeth still close together.
     const vowel=Math.min(1,brightness*2.5,Math.max(.3,3.65-brightness));
-    jaw[i]=Math.tanh(6.5*energy)*vowel;
+    jaw[i]=opening*vowel;
     spread[i]=.74*Math.tanh(10*energy)*Math.max(-1,Math.min(1,brightness-1.55));
   }
-  const lips=lipTrack(cues,levels);
+  const lips=lipTrack(cues,levels,jaw);
   if(cues&&!lips)return envelope(buffer,narrator);
-  return {levels,jaw,spread,lips};
+  return {levels,jaw:lips?null:jaw,spread,lips};
 }
 
 // Smooth on the recording's timeline so the lips can anticipate a vowel

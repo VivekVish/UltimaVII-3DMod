@@ -68,7 +68,7 @@ function ease(t){
 
 // Expand only the current clip. Blend neighbouring sounds over 120 ms
 // for the jaw and 160 ms for the corners, which start rounding early.
-export function lipTrack(cues,levels){
+export function lipTrack(cues,levels,effort){
   if(!cues)return;
   let count=0,voiced=false;
   for(let i=0;i<cues.length;i+=2){
@@ -83,11 +83,19 @@ export function lipTrack(cues,levels){
   for(let i=0;i<cues.length;i+=2){
     const pose=cues[i],duration=cues[i+1];
     const [a,b,c=a,d=b]=poses[pose];
+    const vowel=pose>=11&&pose<=25;
     for(let j=0;j<duration;j++,k++){
       const glide=ease(((j+.5)/duration-.2)/.67);
-      // Emphasis changes the excursion, never the identity of the sound.
-      const strength=levels[Math.floor(k*.4)]||0;
-      open[k]=(a+(c-a)*glide)*(.61+.39*strength);
+      const frame=Math.floor(k*.4),strength=levels[frame]||0;
+      const aperture=a+(c-a)*glide;
+      let jaw=aperture*(.61+.39*strength);
+      // Recover up to 40% of the gap on stressed vowels before blending
+      // with adjacent sounds. Close vowels like EE and OO get less lift.
+      if(vowel){
+        const extra=Math.max(0,(effort?.[frame]??0)-jaw);
+        jaw+=.4*ease((aperture-.15)/.3)*extra;
+      }
+      open[k]=jaw;
       width[k]=(b+(d-b)*glide)*(.81+.19*strength);
       shape[k]=pose;
     }
@@ -118,10 +126,12 @@ export function sampleLips(track,seconds,delivery){
   // Mouth preparation slightly precedes the audible release. Sample on
   // the original clip clock even after an interleaved narration or a seek.
   const t=seconds*100+1.5,i=Math.floor(t),f=t-i,k=3*i;
-  // Some short calls have no leading or trailing silence.
-  const fade=ease(Math.min(seconds,track.length/300-seconds)/.035);
+  // Some calls start or end on a loud vowel. Give a full jaw opening
+  // twice as long as lip contact at these edges.
+  const edge=Math.min(seconds,track.length/300-seconds);
+  const fade=ease(edge/.035);
   const value=j=>fade*((track[k+j]||0)*(1-f)+(track[k+j+3]||0)*f);
-  delivery.jaw=value(0);
+  delivery.jaw=Math.min(value(0),ease(edge/.07));
   delivery.spread=value(1);
   delivery.contact=value(2);
 }

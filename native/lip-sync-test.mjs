@@ -15,6 +15,7 @@ test('distinct gestures at constant volume, including brief closures and vowel g
     return out;
   }
   assert.equal(at(0).jaw,0,'no snap at the start of a clip');
+  assert.ok(at(.03).jaw<.45,'a loud opening takes time even without leading silence');
   assert.ok(at(.06).jaw>.8);
   assert.equal(at(.13).jaw,0,'20 ms stop closes even between open vowels');
   assert.ok(at(.13).contact<-.7);
@@ -25,6 +26,25 @@ test('distinct gestures at constant volume, including brief closures and vowel g
   assert.equal(lipTrack([99,100],levels),undefined);
   assert.equal(lipTrack([0,100],levels),undefined,'a cry without recognized speech uses the audio fallback');
   assert.equal(lipTrack([15,10],levels),undefined,'wrong duration');
+});
+
+test('vocal effort adds bounded opening to vowels above the gesture volume ceiling',()=>{
+  function pose(id,effort,level=1){
+    const levels=new Float32Array(40).fill(level);
+    const track=lipTrack([15,10,id,90],levels,new Float32Array(40).fill(effort));
+    const out={};
+    sampleLips(track,.5,out);
+    return out;
+  }
+  const normal=pose(12,.65),loud=pose(12,.92); // UH in "look"
+  assert.ok(loud.jaw>normal.jaw+.05&&loud.jaw<.66);
+  assert.equal(loud.spread,normal.spread);
+  assert.equal(pose(12,.21,.3).jaw,pose(12,0,.3).jaw,'quiet vowel');
+  assert.ok(pose(19,.92).jaw<.45,'EE stays close');
+  assert.ok(pose(15,1).jaw<.96,'AA already has a wide opening');
+  for(const id of [0,1,2,7,10]){
+    assert.deepEqual(pose(id,.95),pose(id,.65),'silence or consonant '+id);
+  }
 });
 
 test('shipped Petre cues follow the recording across a narrator cut and reset on skip',async t=>{
@@ -58,6 +78,13 @@ test('shipped Petre cues follow the recording across a narrator cut and reset on
   assert.deepEqual(at(3),{});
   assert.ok(at(seconds+4.76).contact<-.65);
   assert.ok(at(seconds+4.99).contact>.8);
+  // The second "look" is louder. Both reach the same gesture ceiling.
+  const first=at(.65);
+  assert.equal(voice.level(),1);
+  const second=at(seconds+5.83);
+  assert.equal(voice.level(),1);
+  assert.ok(second.jaw>first.jaw+.06&&second.jaw<.66);
+  assert.ok(second.spread<-.4);
   voice.stop();
   assert.deepEqual(at(1.21),{});
   assert.equal(await lipCues(new Uint8Array([1,2,3])),undefined,'unknown take uses fallback');
