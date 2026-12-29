@@ -1,5 +1,5 @@
 // Run from the repository root with node --test native/engine-test.mjs.
-// Both runs use a temporary save profile, no display and no audio device.
+// All runs use temporary save profiles, no display and no audio device.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
@@ -16,6 +16,7 @@ import {installUsecodeFixes} from '../dist/first-person/usecode-fixes.js';
 import {sceneSnapshot} from '../dist/first-person/scene-snapshot.js';
 import {createSaveStore} from '../dist/first-person/save-store.js';
 import {createMusic} from '../dist/first-person/music.js';
+import {checkPawsSale} from './paws-qa.mjs';
 
 const dist=resolve(import.meta.dirname,'../dist'),engine=join(dist,'engine-3d');
 const gameDir=process.env.U7_TEST_GAME_DIR;
@@ -30,15 +31,21 @@ function temporary(t) {
 }
 
 // A new process per session also checks that the disk save survives exit.
-async function session(saveDir,resume) {
-  const options={saveDir,dist,gameDir,width:1280,height:720,audio:resume?false:'silent'};
+async function session(saveDir,mode) {
+  const resume=mode==='resume';
+  const options={saveDir,dist,gameDir,width:1280,height:720,audio:mode==='start'?'silent':false};
   setupDom(options);
   globalThis.requestAnimationFrame=callback=>setTimeout(()=>callback(performance.now()),16);
   const game=await loadEngine(options);
   assert.throws(()=>openProfile(saveDir),/already open/);
   assert.equal(game.resume,resume);
-  installUsecodeFixes(game.FS,game.FS.readFile('/blackgate/static/usecode'));
+  assert.ok(installUsecodeFixes(game.FS,game.FS.readFile('/blackgate/static/usecode')));
   const saves=createSaveStore(game);
+  if(mode.startsWith('paws-')){
+    await checkPawsSale(game,saves,mode);
+    await game.close();
+    return;
+  }
   game.fpMusic=createMusic(()=>game.SDL2?.audioContext);
   let choices=0,lines=0,waiting=false;
   game.fpWaiting=active=>{waiting=active;};
@@ -82,7 +89,7 @@ async function session(saveDir,resume) {
 }
 
 if(process.argv[2]==='--test-session') {
-  try {await session(process.argv[3],process.argv[4]==='resume');}
+  try {await session(process.argv[3],process.argv[4]);}
   catch(error){console.error(error);process.exit(1);}
   process.exit(0);
 } else {
@@ -93,6 +100,17 @@ if(process.argv[2]==='--test-session') {
         {windowsHide:true,timeout:90000});
     }
   });
+
+  for(const [mode,outcome] of [
+    ['paws-sale','one purchase survives a reload and retires the offer'],
+    ['paws-full','no charge when nobody can carry it'],
+    ['paws-short','19 gold leaves the stock and purse intact']
+  ]){
+    test('Beverlea’s sextant · '+outcome,t=>{
+      execFileSync(process.execPath,[import.meta.filename,'--test-session',temporary(t),mode],
+        {windowsHide:true,timeout:90000});
+    });
+  }
 
   test('failed startup releases the exclusive save lock',async t=>{
     const saveDir=temporary(t);

@@ -24,17 +24,17 @@ function rangerTitle(record,code,operands){
   return updatedRecord(record,code,body,'Avatar (my title)');
 }
 
-function jump(from,to){
+function jump(from,to,opcode=0x06){
   const distance=to-(from+3);
-  return [0x06,distance&255,(distance>>8)&255];
+  return [opcode,distance&255,(distance>>8)&255];
 }
 
-// Run each addition at the end of the function, then replay three bytes
-// of whole instructions. All original branch targets keep their offsets.
-function insertBefore(body,offset,extra){
+// Run each addition at the end of the function, then replay the displaced
+// whole instructions. All original branch targets keep their offsets.
+function insertBefore(body,offset,extra,size=3){
   const start=body.length;
-  body.push(...extra,...body.slice(offset,offset+3));
-  body.push(...jump(body.length,offset+3));
+  body.push(...extra,...body.slice(offset,offset+size));
+  body.push(...jump(body.length,offset+size));
   body.splice(offset,3,...jump(offset,start));
 }
 
@@ -55,6 +55,40 @@ function earlierMurder(record,code){
   // Only the original "ritualistic" response sets the referral at 0333.
   insertBefore(body,0x312,[...topic, 0x39,6,0,1]); // remove_answer
   return updatedRecord(record,code,body,'murder in Britain');
+}
+
+// Beverlea's self-service shop takes payment even after the sextant is
+// gone. Use the one ordinary sextant on the table as the stock record.
+function beverleaSextant(record,code){
+  const body=Array.from(record.subarray(code));
+  const push=n=>[0x1f,n&255,(n>>8)&255];
+  const stock=[0x21,17,0]; // payment result local, unused until 031c
+  const menu=body.length;
+  body.push(
+    ...body.slice(0x118,0x11f), // original add_answer for all seven wares
+    0x14,0x14,...push(650),     // mask 0, distance 0, sextant
+    0x14,0x14,...push(2),...push(1764),...push(947),0x1e,5,0,
+    0x38,0x35,0,4, 0x12,17,0, // find_nearby([947,1764,2,0,0],650,0,0)
+    ...stock,0x38,0x42,0,1,...push(2),0x1a, // get_lift != 2 (also true if absent)
+    0x05,7,0, ...body.slice(0x337,0x33e)    // remove_answer("sextant")
+  );
+  body.push(...jump(body.length,0x11f));
+  body.splice(0x118,3,...jump(0x118,menu));
+
+  const full=body.length;
+  body.push(0x1c,record[4],record[5],0x33,...jump(full+4,0x337));
+  // No dialogue or input between the gold check, delivery and original
+  // debit. A failed add_party_items leaves both gold and stock in place.
+  const sale=[
+    ...body.slice(0x30c,0x315),...push(-357),0x38,0x28,0,4, // count party gold
+    ...push(20),0x18                                      // >= 20
+  ];
+  sale.push(...jump(body.length+sale.length,0x32c,0x05)); // original insufficient funds
+  sale.push(0x14,0x14,0x14,...push(650),0x13,0x38,0x2c,0,5); // one permanent sextant
+  sale.push(...jump(body.length+sale.length,full,0x05));
+  sale.push(...stock,0x39,0x6f,0,1); // remove only the display item
+  insertBefore(body,0x30b,sale,4); // replay push true and pushi -359
+  return updatedRecord(record,code,body,'"Thou hast no room for the sextant. Come back when thou canst carry it."');
 }
 
 // Brion takes Addom's crystal before offering the viewer. If the party
@@ -103,7 +137,7 @@ const referenceChecks=new Map([
   [0x41a,[0x06c,0x076]],    // Older failed saves can finish by speaking to Batlin.
   [0x852,[0,0x265]]          // Original success code clears confusion and flag 0x38.
 ]);
-const patchedFunctions=new Set([0x40a,0x417,0x434,0x4f8,0x622,0x82c,0x8f2,0x948,...referenceChecks.keys()]);
+const patchedFunctions=new Set([0x40a,0x417,0x434,0x4ad,0x4f8,0x622,0x82c,0x8f2,0x948,...referenceChecks.keys()]);
 
 // Only the 3D tab installs this temporary overlay in MEMFS before
 // Exult opens its files. Never write to the installed game or saves.
@@ -128,6 +162,7 @@ export function installUsecodeFixes(fs,scripts){
       const offsets=id===0x40a?[0x270,0x277,0x27f]:id===0x8f2?[0x104,0x12d,0x135]:null;
       const bytes=offsets?rangerTitle(source,code-start,offsets):
         id===0x417?earlierMurder(source,code-start):
+        id===0x4ad?beverleaSextant(source,code-start):
         id===0x4f8?brionViewer(source,code-start):
         id===0x82c?gangplank(source,code-start):new Uint8Array(source);
       records.set(id,bytes);

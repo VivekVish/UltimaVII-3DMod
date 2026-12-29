@@ -1081,10 +1081,11 @@ function showChoices() {
   $('line').scrollTop=0;
   dialogue.foodOffer=foodSale(engine,dialogue,question||dialogue.line);
   const spell=journal.spellQuote(dialogue.face,engine.fpAnswers);
+  const sextant=journal.sextantSale(dialogue.face,engine.fpAnswers);
   const treatment=healerQuote(engine,dialogue.face,question||dialogue.line);
   const fare=dialogue.face===285&&passageFare(dialogue.face,engine.fpAnswers,question||dialogue.line,engine._u7_fp_party_count(644,-1,-1));
   let trade=$('foodTrade');
-  if(!trade&&(dialogue.foodOffer||spell||fare||treatment)){
+  if(!trade&&(dialogue.foodOffer||spell||fare||treatment||sextant)){
     trade=document.createElement('p');
     trade.id='foodTrade';trade.className='trade-note';
     $('answers').before(trade);
@@ -1093,13 +1094,13 @@ function showChoices() {
     const gold=engine._u7_fp_party_count(644,-1,-1);
     trade.textContent=spell.name+' · '+spell.cost+' gold  ·  Party has '+gold+
       (spell.cost>gold?'  ·  Short by '+(spell.cost-gold):'  ·  '+(gold-spell.cost)+' left after purchase');
-  }else if(trade)trade.textContent=fare||treatment||foodSummary(dialogue.foodOffer);
+  }else if(trade)trade.textContent=sextant?.note||fare||treatment||foodSummary(dialogue.foodOffer);
   const direction=lastDirections(dialogue.face,engine.fpAnswers);
   // Morfin accepts the vial even before the confession. His script
   // consumes the evidence that Garritt's "found venom" topic needs.
   const surrender=dialogue.face===172&&engine.fpAnswers.includes('return venom')&&!engine._u7_fp_flag(0x218);
   const choices=engine.fpAnswers.length?engine.fpAnswers:['Continue'];
-  const stale=journal.completedTopic(dialogue.face,choices);
+  const stale=sextant?.omit??journal.completedTopic(dialogue.face,choices);
   const lead=!direction&&!surrender&&journal.inquiry(dialogue.face,engine.fpAnswers,stale);
   let hint=$('lastDirections');
   if((direction||surrender||lead)&&!hint){

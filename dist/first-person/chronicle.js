@@ -285,6 +285,17 @@ export function createChronicle(engine,clean){
     },
     decisionPrompt:(face,answers,tail)=>decisionPrompt(active?.lines,face,answers,tail),
     spellQuote:(face,answers)=>spellQuote(active?.lines,face,answers),
+    sextantSale(face,answers){
+      if(face!==173)return;
+      const receipt=line=>line?.face===173&&!line.reply&&line.text.includes('Thou mayest take thy sextant!');
+      if(receipt(active?.lines.at(-1))&&engine._u7_fp_party_has(650,-1,-1))
+        return {note:'Sextant added to party inventory · 20 gold paid'};
+      // Older saves can have a receipt while the item is still on display.
+      // The shop script offers this topic only while the table has stock.
+      const omit=answers.indexOf('sextant');
+      if(omit>=0&&record.talks.some(t=>t.lines.some(receipt)))
+        return {omit,note:'Already paid. Aim at the sextant between the mirror and the bell and press R to take it.'};
+    },
     openedDocument(shape,frame,quality){
       const item=[shape,frame,quality];
       if(validDocument(item)&&!read(...item))record.documents.push(item);

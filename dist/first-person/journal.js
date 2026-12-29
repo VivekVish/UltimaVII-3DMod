@@ -591,6 +591,7 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
     connect(atlas){tracker=createTracker(history,atlas,readQuests,notify,speakerGuide);},
     decisionPrompt:history.decisionPrompt,
     spellQuote:history.spellQuote,
+    sextantSale:history.sextantSale,
     manualMark(){
       // F5 can close the atlas and write the save before the next frame.
       history.choose(null,null);
