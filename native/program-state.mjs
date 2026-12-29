@@ -102,7 +102,7 @@ function uniforms(program){
   }
   Object.assign(program,{bytes,uniformLocations:locations,samplerTypes,
     floats:new Float32Array(bytes.buffer),ints:new Int32Array(bytes.buffer),uints:new Uint32Array(bytes.buffer),
-    units:new Int32Array(samplerTypes.length),pairs:new Uint32Array(samplerTypes.length*2)});
+    units:new Int32Array(samplerTypes.length)});
 }
 
 export class ProgramState extends TextureState {
@@ -196,13 +196,9 @@ export class ProgramState extends TextureState {
     if(p&&!p.linked)throw p.error??Error('Unlinked shader program');
     this.program=p;
   }
-  samplerPairs(){
-    const {samplerTypes,units,pairs}=this.program;
-    for(let i=0;i<units.length;i++){
-      const [id,flags]=this.binding(units[i],samplerTypes[i]);
-      pairs[2*i]=id;
-      pairs[2*i+1]=flags;
-    }
+  samplerPairs(pairs=new Uint32Array(this.program.units.length*2),at=0){
+    const {samplerTypes,units}=this.program;
+    for(let i=0;i<units.length;i++)this.binding(units[i],samplerTypes[i],pairs,at+2*i);
     return pairs;
   }
 }

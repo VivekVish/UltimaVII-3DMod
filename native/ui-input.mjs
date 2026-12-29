@@ -1,7 +1,16 @@
 // Windows supplies client coordinates and physical key codes. Send events
 // through the original handlers so that game, inventory and conversation
 // controls continue to use the same bindings and input ownership rules.
-export const modal = () => [...document.querySelectorAll('dialog[open]')].at(-1);
+// Main panels are children of the body. Only an open panel can contain
+// an active subdialog (e.g. an item preview inside the inventory). Avoid
+// walking all the closed panels on each poll, mouse event and game frame.
+export function modal(){
+  const children=document.body.children;
+  for(let i=children.length-1;i>=0;i--){
+    const panel=children[i];
+    if(panel.tagName==='DIALOG'&&panel.open)return [...panel.querySelectorAll('dialog[open]')].at(-1)??panel;
+  }
+}
 const editable=el=>el?.matches('input[type=search],input:not([type]),input[type=text],input[type=number],textarea');
 
 function typeInto(field,event) {
@@ -205,7 +214,9 @@ export function inputBridge(hitTest,scroll,redraw,isDrawn=()=>true){
     }
   }
   function event(data){
-    if(data.type!=='mousemove')redraw();
+    // Holding a movement key still dispatches every repeat. The normal
+    // HUD snapshot handles any visible changes during mouse look.
+    if(data.type!=='mousemove'&&!(data.type==='keydown'&&data.repeat&&capture()))redraw();
     switch(data.type){
       case 'resize':
         window.happyDOM.setViewport({width:data.width,height:data.height});

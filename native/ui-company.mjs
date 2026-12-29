@@ -17,7 +17,8 @@ function meter({g,rect},bar,x,y,width,tone){
 
 export function paintCompanyHud(ui){
   const {g,W,H,hit}=ui;
-  const strip=document.querySelector('.company-strip'),waiting=document.querySelector('.time-lapse');
+  const hud=document.getElementById('hud');
+  const strip=hud.querySelector('.company-strip'),waiting=hud.querySelector('.time-lapse');
   const {rect,label,measure,gradient,key,hover}=chrome(ui);
   if(waiting&&!waiting.hidden){
     const title=waiting.textContent,w=Math.min(W,measure(title,22.4)+112);

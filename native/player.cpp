@@ -126,7 +126,7 @@ template<Op op> static napi_value run(napi_env e,napi_callback_info info) {
             UINT w=a.num(0),h=a.num(1);
             auto data=a.array(2,napi_uint8_array);
             if(!w||!h||w>16384||h>16384||data.length!=UINT64(w)*h*4)throw std::runtime_error("Invalid pixels");
-            player->raster->hud(w,h,(BYTE*)data.ptr);
+            player->raster->hud(w,h,(BYTE*)data.ptr,a.count>3?a.num(3):0);
         }
         if(op==Present) {
             // Mode 2 is an offscreen save thumbnail. The next game frame

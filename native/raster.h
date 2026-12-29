@@ -46,6 +46,7 @@ private:
     struct WorkingSet {
         UINT64 serial=~UINT64(0);
         std::vector<Arena> pages;
+        Arena hud{};
         std::vector<std::unique_ptr<Table>> heaps;
         UINT page=0,heap=0;
     } work[2];
@@ -73,6 +74,7 @@ private:
     std::unordered_map<UINT,Shader> shaders;
     ComPtr<ID3D12RootSignature> signature;
     UINT screen=0;
+    UINT hudLayers=0;
     bool cinema=false,menu=false;
     static void ensure(bool valid,const char* reason){if(!valid)throw std::runtime_error(reason);}
     static Surface surface(UINT type){
@@ -92,6 +94,7 @@ private:
         if(current->serial!=d.serial){
             current->serial=d.serial;
             current->page=current->heap=0;
+            current->hud.used=0;
             for(auto& p:current->pages)p.used=0;
             for(auto& h:current->heaps){
                 h->used=h->usedSamplers=0;
@@ -176,13 +179,25 @@ private:
         transition(t,D3D12_RESOURCE_STATE_COPY_DEST);
         for(UINT k=0;k<layers;k++){
             UINT total=pitch*h;
-            // Large, one-time images need not enlarge the permanent frame arena.
             Resource dedicated;
             Upload dest{};
-            if(total>1024*1024){
+            if(total<=1024*1024)dest=reserve(total,512);
+            else if(p[1]==Overlay&&!current->hud.used){
+                // Keep one mapped HUD buffer per fenced frame. Replace it on
+                // growth so resizing never retains a page per window size.
+                auto& slot=current->hud;
+                if(total>slot.size){
+                    auto buffer=d.buffer(total);
+                    slot={buffer,total,0,Device::map(buffer)};
+                }
+                slot.used=total;
+                dest={slot.upload.Get(),0,slot.ptr};
+            }else{
+                // One-off images and extra HUD copies in this submission
+                // must leave the earlier copy's source untouched.
                 dedicated=d.buffer(total);
                 dest={dedicated.Get(),0,Device::map(dedicated)};
-            }else dest=reserve(total,512);
+            }
             if(row==pitch)memcpy(dest.ptr,data,total);
             else for(UINT i=0;i<h;i++)memcpy(dest.ptr+i*pitch,data+i*row,row);
             auto from=Device::footprint(dest.resource,w,h,pitch,t.format);
@@ -526,7 +541,7 @@ private:
             cmd()->DrawIndexedInstanced(p[14],p[15],p[13]/p[17],0,0);
         }else cmd()->DrawInstanced(p[14],p[15],p[13],0);
     }
-    static constexpr UINT Overlay=UINT_MAX;
+    static constexpr UINT Overlay=UINT_MAX,Vignette=Overlay-1,Compass=Overlay-2;
     Shader mip,flip,depthResolve,overlay,blur,panel;
     ID3D12PipelineState* fullscreenState(Shader& shader,DXGI_FORMAT format,bool warm){
         const bool depth=format==Depth;
@@ -551,8 +566,11 @@ private:
     void fullscreen(Shader& shader,UINT source,DXGI_FORMAT format,UINT width,UINT height,int level=-1){
         cmd()->SetGraphicsRootSignature(signature.Get());
         cmd()->SetPipelineState(fullscreenState(shader,format,false));
-        UINT pair[]={source,10+16+32};
-        bindings(pair,1,level);
+        // Keep the shade and moving heading under the foreground art. A
+        // null SRV samples transparent black when a layer isn't visible.
+        constexpr UINT linearClamp=10+16+32;
+        UINT pairs[]={source,linearClamp,hudLayers>=1?Vignette:0,linearClamp,hudLayers>=2?Compass:0,linearClamp};
+        bindings(pairs,&shader==&overlay?3:1,level);
         float w=float(width),h=float(height);
         if(cinema && &shader==&flip){
             float scale=std::min(w/16,h/9);
@@ -737,19 +755,24 @@ public:
         case 7:draw(p,size,bytes,length);break;
         case 8:resolve(p[1],p[2]);break;
         case 9:generate(p[1]);break;
-        case 10:screen=p[1];cinema=p[2];menu=size>3&&p[3];break;
+        case 10:
+            screen=p[1];cinema=p[2];menu=size>3&&p[3];
+            hudLayers=size>4?p[4]:0;
+            break;
         case 11:return read(p[1],p[2]);
         }
         return {};
     }
-    void hud(UINT w,UINT h,const BYTE* pixels){
+    void hud(UINT w,UINT h,const BYTE* pixels,UINT layer){
+        ensure(layer<=2,"Invalid HUD layer");
         begin();
-        auto it=images.find(Overlay);
+        const UINT id=Overlay-layer;
+        auto it=images.find(id);
         if(it==images.end()||it->second.width!=w||it->second.height!=h){
-            UINT allocate[]={1,Overlay,w,h,1,0,1,1,0,0};
+            UINT allocate[]={1,id,w,h,1,0,1,1,0,0};
             create(allocate);
         }
-        UINT copy[]={2,Overlay,0,0,0,0,w,h,1};
+        UINT copy[]={2,id,0,0,0,0,w,h,1};
         upload(copy,pixels,4*w*h);
     }
     void compose(bool drawHud){

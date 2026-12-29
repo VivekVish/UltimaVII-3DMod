@@ -81,6 +81,32 @@ test('hardware rendering, depth, texture replacement, HUD and odd-sized resize',
   } finally {player.close();}
 });
 
+test('large HUD uploads survive frame reuse, repeated updates and resizing',t=>{
+  player.init(641,431,1,readFileSync(new URL('world.hlsl',import.meta.url),'utf8'));
+  t.after(()=>player.close());
+  // Each odd width needs row padding and every image exceeds the 1 MiB staging threshold.
+  for(const [w,h] of [[641,431],[963,577],[703,397]]){
+    player.resize(w,h);
+    const pixels=new Uint8Array(w*h*4);
+    for(let i=0;i<6;i++){
+      const first=[0,0,0,255],last=[0,0,0,255];
+      first[i%3]=255;last[(i+1)%3]=255;
+      if(i===5)player.hud(w,h,pixels); // Two uploads before the same present.
+      pixels.set(first);
+      pixels.set(last,pixels.length-4);
+      player.hud(w,h,pixels);
+      pixels.fill(0); // The canvas may change as soon as hud() returns.
+      if(i<3){
+        player.present(0); // Reuse both frame slots without a synchronous readback.
+        continue;
+      }
+      const frame=player.present(1);
+      assert.deepEqual([...frame.subarray(0,4)],first);
+      assert.deepEqual([...frame.subarray(-4)],last);
+    }
+  }
+});
+
 test('Win32 input keeps modifiers through clicks, resolves physical keys and releases focus',()=>{
   const events=[];
   const poll=()=>[4,17,2,0,0,0, 7,102,83,0,1,0, 4,87,2,0,17,0, 1,0,0,0,0,0, 8,102,83,0,0,0];

@@ -38,6 +38,39 @@ function click(el){
   pointer(el,'mousedown');pointer(el,'mouseup');
 }
 
+test('turning and holding a key update the compass without repainting the full HUD',async()=>{
+  const mark=document.createElement('span');
+  mark.textContent='N';
+  mark.style.left='50%';
+  $('scale').append(mark);
+  window.lookSession=true;
+  const uploads=[];
+  const upload=(layer,canvas)=>uploads.push({layer,width:canvas.width,height:canvas.height,pixels:Buffer.from(canvas.data())});
+  try{
+    paint();
+    assert.equal(hud.layers,2);
+    assert.ok(hud.drawLayers(upload));
+    assert.deepEqual(uploads.map(u=>u.layer),[1,2]);
+    assert.equal(hud.drawLayers(upload),false);
+    hud.event({type:'keydown',code:'KeyW',key:'w',repeat:true});
+    mark.style.left='35%';
+    await wait(40);
+    assert.equal(hud.draw(),null);
+    assert.ok(hud.drawLayers(upload));
+    const strip=uploads.at(-1);
+    assert.deepEqual([uploads.length,strip.layer,strip.width,strip.height],[3,2,512,64]);
+    assert.ok(!strip.pixels.equals(uploads[1].pixels));
+    $('hud').className='cinematic';
+    paint();
+    assert.equal(hud.layers,1);
+    assert.equal(hud.drawLayers(upload),false);
+  }finally{
+    mark.remove();
+    window.lookSession=false;
+    $('hud').className='';
+  }
+});
+
 test('dialogue uses a full-width fade, centered text and compact inline choices',()=>{
   $('hud').className='cinematic';
   $('speech').hidden=false;

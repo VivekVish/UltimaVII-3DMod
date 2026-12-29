@@ -5,7 +5,7 @@ import {noteLines} from './ui-note.mjs';
 const ink='#342317',sepia='#724025',accent='#883614',rule='#8e572462',green='#284538';
 
 export function paintTracker(ui){
-  const {W,H,g}=ui,cue=document.querySelector('.journal-cue');
+  const {W,H,g}=ui,cue=document.getElementById('hud').querySelector('.journal-cue');
   const {label,wrap,caps,rect,gradient}=chrome(ui);
   if(!cue||cue.hidden||!read(cue))return;
   const tracked=cue.matches('.tracked'),compact=tracked&&(W<=760||H<=530);

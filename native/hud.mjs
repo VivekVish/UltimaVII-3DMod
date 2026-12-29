@@ -161,9 +161,33 @@ export function createHud(){
     box(x,y,w,h,'#081419f7','#ad905b');
     rows.forEach((s,i)=>text(s,x+12,y+17+i*20,15,ivory,w-24,'left'));
   }
-  const overlay=createTextOverlay(g,hit,input,redraw);
+  let lastCheck=-Infinity,wake=Infinity,layers=0,shaded=false,heading;
+  const overlay=createTextOverlay(g,hit,input,at=>{if(at)wake=at;else redraw();});
+  const strip=createCanvas(512,64);
+  const dial=createTextOverlay(strip.getContext('2d'),hit,input,redraw);
+  // Upload the shade once. A turn changes only the small compass texture,
+  // even on frames where the rest of the interface needs no polling.
+  function drawLayers(upload){
+    let dirty=false;
+    if(layers&&!shaded){
+      upload(1,overlay.vignette());
+      shaded=dirty=true;
+    }
+    if(layers===2){
+      const mark=[...$('scale').children].find(el=>visible(el)&&el.textContent);
+      const key=[innerWidth,mark?.textContent,mark?.style.left,value('marker'),$('marker').style.left,
+        $('hud').classList.contains('engaged')].join('|');
+      if(key!==heading){
+        dial.compass();
+        upload(2,strip);
+        heading=key;
+        dirty=true;
+      }
+    }
+    return dirty;
+  }
   function play(now){
-    overlay.vignette();
+    layers=1;
     const hud=$('hud'),cinematic=hud.matches('.cinematic,.skipping');
     if(visible($('recovery'))){
       overlay.recovery();
@@ -171,13 +195,14 @@ export function createHud(){
       return;
     }
     if(!cinematic){
-      if(!hud.matches('.crystal-vision'))overlay.bearing();
+      if(!hud.matches('.crystal-vision')){layers=2;overlay.bearing();}
+      const waiting=hud.querySelector('.time-lapse');
       if(!hud.matches('.wizard-eye')){
-        if($('orbCompass').hidden||(W>1000&&H>590))overlay.vitals();
+        if($('orbCompass').hidden||(W>1000&&H>590))overlay.vitals(hud.querySelector('.quick-bar'),waiting);
         paintCompanyHud({g,W,H,hit,input});
         paintTracker({g,W,H,hit,input});
       }
-      if($('orbCompass').hidden&&!document.querySelector('.time-lapse:not([hidden])'))overlay.prompt();
+      if($('orbCompass').hidden&&!visible(waiting))overlay.prompt();
       paintNavigation({g,W,H,hit,input});
       paintCombat({g,W,H,hit,input});
       overlay.generator();
@@ -186,23 +211,21 @@ export function createHud(){
     overlay.notices(now,cinematic);
     overlay.advance();
   }
-  const status=['location','marker','notice','target','speaker','line','bark','skip','next','guidance',
+  const status=['location','notice','target','speaker','line','bark','skip','next','guidance',
     'checkpoint','place','recovery','foodTrade','lastDirections','failure','status','opponent','travel','combat','fireSource','orbCompass'];
   function snapshot(){
     const fields=status.map(value);
     fields.push($('title').hidden,$('speech').hidden,$('hud').className,$('reticle').hidden,
-      $('marker').style.left,$('answers').innerHTML,$('vitals').innerHTML,$('speech').className,
+      $('answers').innerHTML,$('vitals').innerHTML,$('speech').className,
       $('line').scrollTop,$('answers').scrollTop,$('notice').dataset.picks,$('target').className);
     if(!$('title').hidden)fields.push($('title').querySelector('.commands').innerHTML);
     if(dialog?.id==='introMovie')fields.push(dialog.className,dialog.textContent,$('introSeek').value,$('introCC').getAttribute('aria-pressed'));
     fields.push(!!$('endingFilm'));
     if(!dialog&&!$('hud').hidden){
-      const mark=[...$('scale').children].find(el=>visible(el)&&el.textContent);
-      const quick=document.querySelector('.quick-bar'),warning=$('generatorWarning');
-      fields.push(mark?.textContent,mark?.style.left,quick?.hidden,quick?.className,quick?.hidden?'':quick?.innerHTML,
-        warning.hidden,warning.style.getPropertyValue('--charge'));
+      const warning=$('generatorWarning');
+      fields.push(warning.hidden,warning.style.getPropertyValue('--charge'));
       fields.push(combatSnapshot(),navigationSnapshot());
-      for(const el of document.querySelectorAll('.company-strip,.time-lapse,.journal-cue'))
+      for(const el of $('hud').querySelectorAll('.quick-bar,.company-strip,.time-lapse,.journal-cue'))
         fields.push(el.hidden,el.className,el.hidden?'':el.innerHTML);
     }
     return fields.join('\0');
@@ -220,10 +243,13 @@ export function createHud(){
     // An engine response can replace a pack or finish writing a save
     // between input events. Refresh those controls on this frame.
     if(updates.takeRecords().length)changed=true;
-    if(!changed&&!original&&now-lastTime<32)return null;
+    if(now>=wake)changed=true;
+    if(!changed&&!original&&now-lastCheck<32)return null;
+    lastCheck=now;
     const state=snapshot();
     if(!changed&&!original&&last===state&&(!dialog||now-lastTime<120))return null;
     changed=false;last=state;lastTime=now;hits.length=0;
+    layers=0;wake=Infinity;
     // Bound the pixel transfer for ultrawide and 4K monitors. Hit testing
     // always uses the window coordinates, independent of the raster size.
     const density=Math.min(1,Math.sqrt(2560*1080/(innerWidth*innerHeight)));
@@ -301,6 +327,6 @@ export function createHud(){
     const top=Math.max(0,r.top,area.minY),bottom=Math.min(innerHeight,r.bottom,area.maxY);
     return right>left&&bottom>top&&hitTest((left+right)/2,(top+bottom)/2)===el;
   }
-  return {draw,reachable,capture:input.capture,event,menu:()=>!!dialog&&dialog.id!=='introMovie'||
+  return {draw,drawLayers,get layers(){return layers;},reachable,capture:input.capture,event,menu:()=>!!dialog&&dialog.id!=='introMovie'||
     $('native').matches('.open:not(.ending)')};
 }

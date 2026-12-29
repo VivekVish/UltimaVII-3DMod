@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {join,relative,isAbsolute,resolve,extname} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {parseArgs} from 'node:util';
-import {setTimeout as sleep} from 'node:timers/promises';
+import {setImmediate as yieldFrame,setTimeout as sleep} from 'node:timers/promises';
 import {createCanvas,ImageData} from '@napi-rs/canvas';
 import {registerModules} from './modules.mjs';
 import {installWorkers} from './scene-worker.mjs';
@@ -111,13 +111,11 @@ async function run(){
   });
   window.captureFrame=()=>{renderer.display();return player.present(2);};
   const hud=createHud();
+  const uploadLayer=(layer,surface)=>player.hud(surface.width,surface.height,surface.data(),layer);
   const drawHud=()=>{
     const surface=hud.draw();
-    if(surface){
-      const {width,height}=surface;
-      player.hud(width,height,surface.data());
-    }
-    return !!surface;
+    if(surface)uploadLayer(0,surface);
+    return hud.drawLayers(uploadLayer)||!!surface;
   };
   drawHud();
   player.present(0);
@@ -169,7 +167,7 @@ async function run(){
       break;
     }
     if(mark||dirty||sceneCount!==before||now-lastDraw>250){
-      renderer.display(hud.menu());
+      renderer.display(hud.menu(),hud.layers);
       const pixels=player.present(+!!mark);
       if(testing&&sceneCount!==before&&!mark){
         const end=performance.now();
@@ -186,7 +184,10 @@ async function run(){
       lastDraw=now;
     }
     index++;
-    await sleep(testing?10:sceneCount===before?12:0);
+    // Present already synchronizes visible gameplay to the monitor. Yield
+    // for engine timers and worker messages without waiting on another timer.
+    if(!testing&&sceneCount!==before)await yieldFrame();
+    else await sleep(testing?10:12);
   }
 }
 

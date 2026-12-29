@@ -25,6 +25,7 @@ const dataTypes={
 };
 const bytes=data=>new Uint8Array(data.buffer,data.byteOffset,data.byteLength);
 const attributes=()=>({inputs:[],indices:null});
+const fullClip=[0,0,16384,16384];
 
 export class DirectContext extends ProgramState {
   constructor(options){
@@ -39,6 +40,7 @@ export class DirectContext extends ProgramState {
     this.defaultVAO=this.vao=attributes();
     this.constants=[];
     this.boundBuffers={};
+    this.retired=options.canvas.id==='world'?new Map():null;
     this.scissor(0,0,this.drawingBufferWidth,this.drawingBufferHeight);
     this.viewport(...this.clip);
     this.clearDepth(1);
@@ -157,6 +159,14 @@ export class DirectContext extends ProgramState {
     return this.targets;
   }
   resolveSurface(){
+    // A replacement layer has had one frame to claim matching geometry.
+    // The device fence keeps unclaimed buffers alive for any pending draws.
+    if(this.retired?.size){
+      for(const entries of this.retired.values()){
+        for(const {id} of entries)this.send(Uint32Array.of(5,id));
+      }
+      this.retired.clear();
+    }
     if(!this.output)return 0;
     if(this.dirty&&this.targets.color!==this.output)this.send(Uint32Array.of(8,this.targets.color.id,this.output.id));
     this.dirty=false;
@@ -185,8 +195,16 @@ export class DirectContext extends ProgramState {
   deleteVertexArray(vao){if(this.vao===vao)this.bindVertexArray(null);}
   createBuffer(){return {id:this.alloc(),variants:new Map()};}
   deleteBuffer(buffer){
-    if(!buffer)return;
-    this.send(Uint32Array.of(5,buffer.id));
+    if(!buffer?.id)return;
+    // The scenery worker replaces a whole street even when only one
+    // fixture changes. Keep large static streams until the next resolve.
+    const {id,data}=buffer;
+    buffer.id=0; // A stale binding must not follow ownership of a recycled ID.
+    if(this.retired&&!buffer.dynamic&&data?.byteLength>=65536){
+      const size=data.byteLength;
+      if(!this.retired.has(size))this.retired.set(size,[]);
+      this.retired.get(size).push({id,data});
+    }else this.send(Uint32Array.of(5,id));
     for(const id of buffer.variants.values())this.send(Uint32Array.of(5,id));
     buffer.variants.clear();
     buffer.data=null;
@@ -204,7 +222,19 @@ export class DirectContext extends ProgramState {
   bufferData(target,data,usage){
     const buffer=this.bound(target);
     buffer.dynamic=usage!==GL.STATIC_DRAW;
-    buffer.data=typeof data==='number'?new Uint8Array(data):bytes(data).slice();
+    const source=typeof data==='number'?null:bytes(data);
+    if(!buffer.data&&!buffer.dynamic&&source&&this.retired?.has(source.byteLength)){
+      const entries=this.retired.get(source.byteLength);
+      const index=entries.findIndex(entry=>Buffer.compare(source,entry.data)===0);
+      if(index>=0){
+        // Transfer ownership, never share a mutable buffer between VAOs.
+        const [match]=entries.splice(index,1);
+        buffer.id=match.id;
+        buffer.data=match.data;
+        return;
+      }
+    }
+    buffer.data=source?source.slice():new Uint8Array(data);
     this.update(buffer);
   }
   bufferSubData(target,offset,source,start=0,count=0){
@@ -220,7 +250,7 @@ export class DirectContext extends ProgramState {
   vertexAttribIPointer(i,size,type,stride,offset){this.vertexAttribPointer(i,size,type,false,stride,offset,true);}
   vertexAttribPointer(i,size,type,normalized,stride,offset,integer=false){
     const buffer=this.bound(GL.ARRAY_BUFFER),step=dataTypes[type].BYTES_PER_ELEMENT;
-    Object.assign(this.input(i),{buffer,size,type,normalized,stride:stride||size*step,offset,integer});
+    Object.assign(this.input(i),{buffer,size,type,normalized,stride:stride||size*step,offset,integer,variant:null});
   }
   vertexAttrib1fv(i,v){this.constant(i,v);}
   vertexAttrib2fv(i,v){this.constant(i,v);}
@@ -242,7 +272,7 @@ export class DirectContext extends ProgramState {
     // D3D's input assembler has no three-component byte/short format,
     // and non-normalized integer data for floating inputs needs widening.
     if(type!==GL.FLOAT&&type!==GL.HALF_FLOAT&&!integer&&(!normalized||size===3)){
-      const variant=[type,size,normalized,stride,offset].join('/');
+      const variant=input.variant??=[type,size,normalized,stride,offset].join('/');
       id=buffer.variants.get(variant);
       if(!id){
         const ArrayType=dataTypes[type],step=ArrayType.BYTES_PER_ELEMENT;
@@ -259,37 +289,48 @@ export class DirectContext extends ProgramState {
       }
       type=GL.FLOAT;normalized=false;stride=size*4;offset=0;
     }
-    packet.set([i,id,type,size,normalized,stride,offset,divisor],at);
+    packet[at]=i;packet[at+1]=id;packet[at+2]=type;packet[at+3]=size;
+    packet[at+4]=normalized;packet[at+5]=stride;packet[at+6]=offset;packet[at+7]=divisor;
   }
   draw(mode,start,count,instances,indexType){
     if(!count||!instances)return;
     const {color,depth}=this.drawTarget??this.surface();
     const program=this.program;
-    const samplers=this.samplerPairs();
     const indices=indexType?this.vao.indices:null;
     const attrs=program.inputLocations??=program.attributes.flatMap(({location,type})=>
       type===GL.FLOAT_MAT4?[location,location+1,location+2,location+3]:
       type===GL.FLOAT_MAT3?[location,location+1,location+2]:
       type===GL.FLOAT_MAT2?[location,location+1]:[location]);
-    const size=33+attrs.length*8+samplers.length;
-    if(program.packet?.length!==size)program.packet=new Uint32Array(size);
-    const packet=program.packet;
-    packet.set([7,program.id,color?.id,depth?.id,...this.vp,
-      ...this.isEnabled(GL.SCISSOR_TEST)?this.clip:[0,0,16384,16384],mode,start,count,instances,
-      indices?.id,indexType?dataTypes[indexType].BYTES_PER_ELEMENT:0,
-      this.isEnabled(GL.DEPTH_TEST)?this.depthMode:0,this.writeZ,this.writeColor,
-      mode!==GL.POINTS&&this.isEnabled(GL.CULL_FACE)?this.cull:0,this.clockwise,...this.mix,
-      this.isEnabled(GL.BLEND)?this.operation:0,this.alphaOperation,0,0,attrs.length,samplers.length/2]);
-    if(this.isEnabled(GL.POLYGON_OFFSET_FILL)){
-      const fp=new Float32Array(packet.buffer);
-      fp[29]=this.factor;fp[30]=this.units;
+    // Raster::draw consumes the packet synchronously. Fill the same storage
+    // directly, including the sampler pairs after the vertex attributes.
+    const samplerStart=33+attrs.length*8,size=samplerStart+program.units.length*2;
+    if(program.packet?.length!==size){
+      program.packet=new Uint32Array(size);
+      program.packetFloats=new Float32Array(program.packet.buffer);
     }
+    const packet=program.packet;
+    packet[0]=7;packet[1]=program.id;packet[2]=color?.id;packet[3]=depth?.id;
+    packet.set(this.vp,4);
+    packet.set(this.isEnabled(GL.SCISSOR_TEST)?this.clip:fullClip,8);
+    packet[12]=mode;packet[13]=start;packet[14]=count;packet[15]=instances;
+    packet[16]=indices?.id;packet[17]=indexType?dataTypes[indexType].BYTES_PER_ELEMENT:0;
+    packet[18]=this.isEnabled(GL.DEPTH_TEST)?this.depthMode:0;
+    packet[19]=this.writeZ;packet[20]=this.writeColor;
+    packet[21]=mode!==GL.POINTS&&this.isEnabled(GL.CULL_FACE)?this.cull:0;
+    packet[22]=this.clockwise;
+    packet.set(this.mix,23);
+    packet[27]=this.isEnabled(GL.BLEND)?this.operation:0;packet[28]=this.alphaOperation;
+    if(this.isEnabled(GL.POLYGON_OFFSET_FILL)){
+      const fp=program.packetFloats;
+      fp[29]=this.factor;fp[30]=this.units;
+    }else packet[29]=packet[30]=0;
+    packet[31]=attrs.length;packet[32]=program.units.length;
     if(program.viewportOffset!=null){
       const index=program.viewportOffset/4;
       program.floats[index]=this.vp[2];program.floats[index+1]=this.vp[3];
     }
     for(let j=0;j<attrs.length;j++)this.attribute(packet,33+j*8,attrs[j]);
-    packet.set(samplers,33+attrs.length*8);
+    this.samplerPairs(packet,samplerStart);
     this.library?.capture?.draw(packet,color,depth);
     if(this.send(packet,program.bytes)===true)this.library?.learn(program.key,packet,color,depth);
     if(!this.drawTarget){this.dirty=true;this.notify();}

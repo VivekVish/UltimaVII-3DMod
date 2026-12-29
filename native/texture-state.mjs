@@ -175,9 +175,11 @@ export class TextureState {
   boundTexture(target){
     return this.textureUnits[this.textureUnit]?.[isFace(target)?GL.TEXTURE_CUBE_MAP:target]??null;
   }
-  binding(unit,sampler){
+  binding(unit,sampler,pairs=[],at=0){
     const t=this.textureUnits[unit]?.[targets[sampler]??GL.TEXTURE_2D];
-    return t?.width?[t.id,t.flags]:[0,0];
+    pairs[at]=t?.width?t.id:0;
+    pairs[at+1]=t?.width?t.flags:0;
+    return pairs;
   }
   texParameteri(target,name,value){
     const t=this.boundTexture(target);

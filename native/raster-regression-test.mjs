@@ -32,6 +32,36 @@ test('save previews read the world without displaying a HUD-free frame',t=>{
   assert.equal(presented(),2);
 });
 
+test('the compass stays centered above the vignette and behind the foreground HUD',t=>{
+  setup(t);
+  const clear=new Uint8Array(4),green=Uint8Array.of(0,255,0,255);
+  const strip=new Uint8Array(512*64*4);
+  for(let y=16;y<24;y++)for(let x=252;x<260;x++)strip.set(green,(y*512+x)*4);
+  player.hud(1,1,clear);
+  player.hud(1,1,red,1);
+  player.hud(512,64,strip,2);
+  const show=layers=>player.stream(Uint32Array.of(10,1,0,0,layers));
+  for(const [w,h] of [[640,360],[1279,535]]){
+    player.resize(w,h);
+    const pixel=(image,x=w>>1,y=Math.round(.04*h)+3)=>{
+      const i=(y*w+x)*4;
+      return [...image.subarray(i,i+4)];
+    };
+    show(2);
+    const frame=player.present(1);
+    assert.deepEqual(pixel(frame),[...green]);
+    assert.deepEqual(pixel(frame,4,4),[...red]);
+    assert.deepEqual(pixel(player.present(2)),[...blue]);
+    player.hud(1,1,blue);
+    assert.deepEqual(pixel(player.present(1)),[...blue]);
+    player.hud(1,1,clear);
+    show(1);
+    assert.deepEqual(pixel(player.present(1)),[...red]);
+    show(0);
+    assert.deepEqual(pixel(player.present(1)),[...blue]);
+  }
+});
+
 test('resize submits pending uploads without displaying an unfinished frame',t=>{
   setup(t);
   const green=Uint8Array.of(0,255,0,255);

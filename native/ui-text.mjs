@@ -407,8 +407,8 @@ export function createTextOverlay(g,hit,input,redraw){
   }
   let edges;
   function vignette(){
-    // Both gradients use normalized coordinates. Rasterize once, even when
-    // a camera turn forces a compass update every frame.
+    // Both gradients use normalized coordinates. The compositor scales
+    // this texture to the window, independently of the other HUD layers.
     if(!edges){
       edges=createCanvas(512,512);
       const brush=edges.getContext('2d');
@@ -421,7 +421,7 @@ export function createTextOverlay(g,hit,input,redraw){
       shade.addColorStop(.77,'#02091500');shade.addColorStop(1,'#02091565');
       brush.fillStyle=shade;brush.fillRect(0,0,1,1);
     }
-    g.drawImage(edges,0,0,innerWidth,innerHeight);
+    return edges;
   }
   function recovery(){
     const stage=$('recovery').dataset.stage,W=innerWidth,H=innerHeight;
@@ -466,9 +466,11 @@ export function createTextOverlay(g,hit,input,redraw){
     rect(cx-bar/2,y+size*1.9,bar,3,'#3e5c72');
     if(f)gradient(cx-bar/2,y+size*1.9,bar*f,3,[[0,'#7fd5ff'],[1,'#eefcff']]);
   }
-  function bearing(){
-    const W=innerWidth,H=innerHeight,cx=W/2;
-    const w=Math.min(425,W*.5),left=cx-w/2,y=H*.04;
+  function compass(){
+    // world.hlsl positions (256,16) at the top center of the scale.
+    const cx=256,y=16,w=Math.min(425,innerWidth*.5),left=cx-w/2;
+    g.clearRect(0,0,512,64);
+    g.textBaseline='middle';
     fade(left,y,w,31,'#06141677',.15);
     for(const py of [y,y+30])fade(left,py,w,1,'#f7daa881',.1);
     for(const mark of $('scale').children)if(visible(mark)){
@@ -479,13 +481,16 @@ export function createTextOverlay(g,hit,input,redraw){
       g.restore();
     }
     if(visible($('marker')))label(value('marker'),left+w*parseFloat($('marker').style.left)/100,y+15,24,gold);
+    if(!$('hud').classList.contains('engaged'))diamond(cx,y+30,6,ivory);
+  }
+  function bearing(){
+    const W=innerWidth,cx=W/2,y=innerHeight*.04;
     if(!$('hud').classList.contains('engaged')){
-      diamond(cx,y+30,6,ivory);
       label(value('location').toUpperCase().replace(/\s+/g,' '),cx,y+52,12,'#fff5d9',{space:2.4,max:W*.94});
       if(!$('hud').classList.contains('wizard-eye'))label(value('guidance'),cx,y+76,14,$('guidance').classList.contains('span')?'#bcf6ff':'#ffe1a5',{max:W*.84});
     }
   }
-  function vitals(){
+  function vitals(bar,waiting){
     const W=innerWidth,H=innerHeight;
     const hp=$('vitals').querySelector('.hp'),mp=$('vitals').querySelector('.mp'),stamina=$('stamina');
     const critical=hp.classList.contains('critical');
@@ -516,7 +521,6 @@ export function createTextOverlay(g,hit,input,redraw){
     meter(stamina,base+8,manaW,7,winded?'#db9d51':'#78b97f',winded?'#e5aa62':undefined);
     label(hp.dataset.score,x+healthW,base-43,15,critical?'#ffbb9b':'#fff2d3',{style:'bold',align:'right'});
     if(mp.classList.contains('recovering'))label(mp.dataset.mana,x+manaW+10,base-5,14,'#ceeaff',{style:'bold',align:'left'});
-    const bar=document.querySelector('.quick-bar');
     const quick=visible(bar);
     let slotRight=0,slotTop=H;
     if(quick){
@@ -551,7 +555,7 @@ export function createTextOverlay(g,hit,input,redraw){
       g.restore();
     }
     if(visible($('orbCompass')))return;
-    if(document.querySelector('.time-lapse:not([hidden])'))return;
+    if(visible(waiting))return;
     const compact=W<=900||H<=625||quick&&W<=1580;
     const size=W<=700?12:compact?14:16,gap=W<=700?4:compact?9:22;
     const keysOnly=W<=570||W<=800&&quick;
@@ -625,7 +629,8 @@ export function createTextOverlay(g,hit,input,redraw){
       const rule=Math.min(W*.94,width(name.toUpperCase(),size)+size*.14*name.length+size*.8);
       rect(cx-rule/2,y+19+size*1.35,rule,1,'#ffe5bb80');
       g.restore();
-      if(t<1)redraw();
+      // The banner is stationary at full opacity between the fades.
+      if(t<1)redraw(t>=.2&&t<.75?placeSince+3750:0);
     }else placeName=null;
     const message=value('notice');
     if(message&&!$('hud').matches('.crystal-vision')){
@@ -647,5 +652,5 @@ export function createTextOverlay(g,hit,input,redraw){
       rows.forEach((row,i)=>label(row,cx,bottom-(rows.length-i-.5)*size*1.2,size,ivory,{style:'italic',max}));
     }
   }
-  return {speech,advance,movie,title,vignette,bearing,vitals,prompt,notices,recovery,generator};
+  return {speech,advance,movie,title,vignette,compass,bearing,vitals,prompt,notices,recovery,generator};
 }
