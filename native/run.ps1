@@ -1,11 +1,14 @@
 # The native player owns its own process, rendering device and campaign.
-# It never starts a server or contacts an existing game session.
+# The original WebGL player keeps its existing launch and installation checks.
 param(
     [string]$GameDir,
     [switch]$Fullscreen,
     [switch]$Test,
     [switch]$InstallShortcut,
-    [switch]$Desktop
+    [switch]$Desktop,
+    [ValidateSet('WebGL','DirectX12','Saved')][string]$Renderer,
+    [ValidateSet('WebGL','DirectX12')][string]$DefaultRenderer='DirectX12',
+    [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -38,6 +41,21 @@ function Get-PlayerRuntime {
 
 try {
     Set-Location -LiteralPath $root
+    . "$PSScriptRoot\renderer-choice.ps1"
+    $plan = Get-UltimaLaunchPlan -Root $root -Renderer $Renderer -DefaultRenderer $DefaultRenderer -Test:$Test -InstallShortcut:$InstallShortcut -DryRun:$DryRun
+    if ($DryRun) { $plan | ConvertTo-Json -Compress; return }
+    if (!$plan) { return }
+    if ($plan.Renderer -eq 'WebGL') {
+        $title = 'Ultima VII 3D'
+        if ($plan.Entry.EndsWith('.exe')) {
+            if ($GameDir) { & $plan.Entry $GameDir } else { & $plan.Entry }
+        } else {
+            $node = Get-PlayerRuntime
+            & $node $plan.Entry
+            if ($LASTEXITCODE) { throw 'Could not start the original WebGL player.' }
+        }
+        return
+    }
     $node = Get-PlayerRuntime
     $env:Path = (Split-Path -Parent $node) + ';' + $env:Path
     $revision = & $node "$PSScriptRoot\binaries.mjs"
@@ -65,12 +83,12 @@ try {
         $link.Arguments = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $PSCommandPath + '" -Desktop -Fullscreen'
         $link.WorkingDirectory = $root
         $link.IconLocation = (Join-Path $root 'engine\exult\win32\exult.ico') + ',0'
-        $link.Description = 'Play The Black Gate using Direct3D 12'
+        $link.Description = 'Play The Black Gate using DirectX 12 or WebGL'
         $link.Save()
         Write-Host "Installed $path"
         return
     }
-    $launch = @((Join-Path $PSScriptRoot 'main.mjs'))
+    $launch = @($plan.Entry)
     if ($Test) { $launch += '--test' }
     if ($GameDir) { $launch += @('--game-dir',$GameDir) }
     if ($Fullscreen) { $launch += '--fullscreen' }
@@ -78,13 +96,13 @@ try {
         $ErrorActionPreference = 'Continue'
         & $node @launch *> $log
         $ErrorActionPreference = 'Stop'
-        if ($LASTEXITCODE) { throw "The DirectX 12 player stopped. See $log" }
+        if ($LASTEXITCODE) { throw (Get-UltimaStartupFailure $log) }
     } else {
         & $node @launch
         if ($LASTEXITCODE) { throw 'The DirectX 12 player stopped.' }
     }
 } catch {
-    if ($Desktop -and !$Test) {
+    if ($Desktop -and !$Test -and !$DryRun) {
         Add-Type -AssemblyName System.Windows.Forms
         [System.Windows.Forms.MessageBox]::Show($_.Exception.Message,$title) | Out-Null
         exit 1

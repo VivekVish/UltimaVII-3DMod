@@ -1,6 +1,7 @@
 # Compiler, local installation copies, QA profiles and diagnostics
 /build/
 /.tools/
+/renderer.txt
 __pycache__/
 *.pyc
 *.pdb

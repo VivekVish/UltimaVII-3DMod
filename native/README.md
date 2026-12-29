@@ -1,5 +1,9 @@
 # DirectX 12 player
 
+Run **Play Ultima VII 3D.cmd** or **Play Ultima VII DirectX 12.cmd** to choose **WebGL** (original) or **DirectX 12** (native preview). The DirectX desktop shortcut opens the same chooser. Press Enter to play or Esc to cancel. Each version keeps a separate campaign. Switching back restores access to that version's saves.
+
+Play remembers the choice in `renderer.txt` in the game folder. You can create or edit this file with a text editor. Use a single line containing `WebGL` or `DirectX12`. To skip the chooser, run `.\native\run.ps1 -Renderer Saved`. Use `-Renderer WebGL` or `-Renderer DirectX12` for a one-time override.
+
 Run **Play Ultima VII DirectX 12.cmd** from the extracted game folder on 64-bit Windows 10 or 11 with a Direct3D 12 graphics driver. Press **Enter** to start, **F11** or **Alt + Enter** to toggle fullscreen, **H** for controls, **V** for third person, **F5** to quicksave and **F9** to manage saves.
 
 The first launch needs an internet connection, a writable project folder and space for the local compiler and runtime. It uses x64 Node.js 24 or newer when available. Otherwise it downloads Node.js into `.tools`. The build script downloads LLVM-MinGW and SPIRV-Cross, verifies their checksums, obtains matching Node headers and installs the locked dependencies. Further launches use the local build in `build/dx12`. No administrator privileges, WebView2 runtime or local server are required.
