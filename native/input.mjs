@@ -36,7 +36,10 @@ export function pollInput(player,hud,quit) {
       hud.event(key);
     }
     else if(id===10){dx+=a;dy+=b;}
-    else if(id>=6)hud.event({type,x:a,y:b,button:c,buttons:d,deltaY:e,...modifiers});
+    else if(id>=6){
+      const ratio=globalThis.devicePixelRatio||1;
+      hud.event({type,x:a/ratio,y:b/ratio,button:c,buttons:d,deltaY:e,...modifiers});
+    }
     else {modifiers={};hud.event({type});}
   }
   if(resize){

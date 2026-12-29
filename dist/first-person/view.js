@@ -463,7 +463,8 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
   let yaw=-1.16,pitch=.045,first=true,quality=1,automatic=true,looking=false,fieldOfView=65;
   function resize() {
     camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
-    const density=automatic?Math.min(devicePixelRatio,1.5):devicePixelRatio;
+    // In DirectX the ratio converts the UI layout back to the full window.
+    const density=automatic&&!renderer.isDirectX12?Math.min(devicePixelRatio,1.5):devicePixelRatio;
     renderer.setPixelRatio(Math.min(density*quality,(compact?800:3840)/innerWidth,3840/innerHeight));
     renderer.setSize(innerWidth,innerHeight,false);
   }

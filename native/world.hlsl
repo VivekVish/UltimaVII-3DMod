@@ -8,7 +8,10 @@ float4 main(float4 pos:SV_Position,float2 uv:TEXCOORD0):SV_TARGET {
     // The heading strip has transparent padding on all sides. Clamp to
     // that padding outside the strip, pinned at 4% of the window height.
     float2 offset=(uv-float2(.5,.04))/float2(ddx(uv.x),ddy(uv.y));
-    float4 dial=compass.SampleLevel(screenSampler,(offset+float2(256,16))/float2(512,64),0);
+    uint w,h;
+    compass.GetDimensions(w,h);
+    float2 stripSize=max(float2(w,h),1); // Null texture when the compass is hidden.
+    float4 dial=compass.SampleLevel(screenSampler,offset/stripSize+float2(.5,.25),0);
     float4 under=dial+(1-dial.a)*vignette.SampleLevel(screenSampler,uv,0);
     float4 hud=albedo.SampleLevel(screenSampler,uv,0);
     hud+=(1-hud.a)*under;

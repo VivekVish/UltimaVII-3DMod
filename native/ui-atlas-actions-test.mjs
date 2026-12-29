@@ -68,6 +68,7 @@ async function legend(){
   }
 }
 test('panning the local atlas moves the sextant route without leaving copies',async t=>{
+  hud.event({type:'resize',width:1920,height:1080});
   map.pin({x:here.x+24,y:here.y});
   map.open(here,0,true);
   t.after(()=>{$('atlas').close();map.pin(null);});
@@ -86,6 +87,16 @@ test('panning the local atlas moves the sextant route without leaving copies',as
   drag('mouseup',.5);
   await paint();
   assert.deepEqual(rows.map(ink),[false,false,true]);
+  hud.event({type:'resize',width:3840,height:2160});
+  await paint();
+  const chart=bounds($('chart'));
+  assert.equal(chart.width,r.width);
+  assert.equal(trail.width,chart.width*2);
+  assert.ok(ink(.75));
+  hud.event({type:'wheel',x:chart.left+chart.width/2,y:chart.top+chart.height/2,deltaY:120});
+  await paint();
+  assert.ok(!ink(.75)&&ink(.5+.25/1.35));
+  hud.event({type:'resize',width:1280,height:720});
 });
 test('local floor selection, carpet detour, original route and walking handoff',async()=>{
   map.open(here,0,true);

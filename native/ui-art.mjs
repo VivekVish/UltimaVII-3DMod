@@ -4,12 +4,13 @@ export function capturePreview(){
   if(!window.captureFrame)return null;
   try{
     const rgba=window.captureFrame();
-    if(rgba?.length!==innerWidth*innerHeight*4)return null;
+    const {width,height}=window.nativeFrame;
+    if(rgba?.length!==width*height*4)return null;
     const pixels=new Uint8ClampedArray(rgba.buffer,rgba.byteOffset,rgba.byteLength);
-    const source=createCanvas(innerWidth,innerHeight),thumbnail=createCanvas(640,360);
-    source.getContext('2d').putImageData(new ImageData(pixels,innerWidth,innerHeight),0,0);
-    const scale=Math.min(innerWidth/640,innerHeight/360),w=640*scale,h=360*scale;
-    thumbnail.getContext('2d').drawImage(source,(innerWidth-w)/2,(innerHeight-h)/2,w,h,0,0,640,360);
+    const source=createCanvas(width,height),thumbnail=createCanvas(640,360);
+    source.getContext('2d').putImageData(new ImageData(pixels,width,height),0,0);
+    const scale=Math.min(width/640,height/360),w=640*scale,h=360*scale;
+    thumbnail.getContext('2d').drawImage(source,(width-w)/2,(height-h)/2,w,h,0,0,640,360);
     return thumbnail.toDataURL('image/jpeg',.8);
   }catch(error){
     console.warn('Could not capture the save preview',error.message);

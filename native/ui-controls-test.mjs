@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {setupDom} from './dom.mjs';
 import {createHud} from './hud.mjs';
+import {pollInput} from './input.mjs';
 
 const find=selector=>document.querySelector(selector);
 let hud,profile,help;
@@ -45,12 +46,14 @@ function press(code){
 }
 
 test('Esc guide layout tracks viewport dimensions while the footer stays visible',()=>{
-  for(const [width,height] of [[920,540],[1280,760],[1440,900],[2560,1440],[390,844],[320,480]]){
+  for(const [width,height,scale=1] of [[920,540],[1280,760],[1440,900],[2560,1440,4/3],
+      [3840,2160,2],[3840,1080],[390,844],[320,480]]){
     resize(width,height);
     const r=help.nativeRect;
-    const narrow=width<=760;
-    assert.equal(r.width,Math.min(width*(narrow?.96:.94),1100));
-    assert.ok(Math.abs(r.x*2+r.width-width)<1);
+    assert.equal(devicePixelRatio,scale);
+    const narrow=innerWidth<=760;
+    assert.equal(r.width,Math.min(innerWidth*(narrow?.96:.94),1100));
+    assert.ok(Math.abs((r.x*2+r.width)*scale-width)<1);
     const close=find('#help header button').nativeRect;
     const back=find('#help form button').nativeRect;
     const exit=find('#exitGame').nativeRect,saves=find('#manageSaves').nativeRect;
@@ -75,6 +78,27 @@ test('Esc guide layout tracks viewport dimensions while the footer stays visible
       assert.ok(guide.bottom<=back.top&&settings.bottom<=back.top);
     }
   }
+});
+test('Win32 keeps the full frame and hits the same slider after switching to 4K and back',()=>{
+  const volume=find('#volume');
+  const before=volume.value,{width,height}=window.nativeFrame;
+  let frame;
+  const send=(...packet)=>pollInput({poll:()=>packet,resize:(w,h)=>{frame=[w,h];}},hud);
+  for(const scale of [1,2,1]){
+    const w=1920*scale,h=1080*scale;
+    send(3,w,h,0,0,0);
+    hud.draw();
+    assert.deepEqual(frame,[w,h]);
+    assert.deepEqual([innerWidth,innerHeight],[1920,1080]);
+    assert.equal(help.nativeRect.width*devicePixelRatio,1100*scale);
+    const r=volume.nativeRect;
+    const x=Math.round((r.left+r.width*.75)*scale),y=Math.round((r.top+r.height/2)*scale);
+    volume.value='0';
+    send(7,x,y,0,1,0, 8,x,y,0,0,0);
+    assert.ok(Math.abs(Number(volume.value)-75)<=1);
+  }
+  volume.value=before;
+  resize(width,height);
 });
 test('Exit stays clickable without Saved games, supports keyboard and defaults to cancel',()=>{
   const leave=find('#exitGame');

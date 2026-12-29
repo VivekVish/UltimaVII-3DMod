@@ -73,9 +73,10 @@ function animationClock(){
   };
 }
 function saveFrame(name,rgba) {
-  const output=createCanvas(innerWidth,innerHeight);
+  const {width,height}=window.nativeFrame;
+  const output=createCanvas(width,height);
   const pixels=new Uint8ClampedArray(rgba.buffer,rgba.byteOffset,rgba.byteLength);
-  const image=new ImageData(pixels,innerWidth,innerHeight);
+  const image=new ImageData(pixels,width,height);
   output.getContext('2d').putImageData(image,0,0);
   writeFileSync(join(sandbox,name+'.png'),output.toBuffer('image/png'));
   log('Captured',name);

@@ -60,6 +60,13 @@ test('turning and holding a key update the compass without repainting the full H
     const strip=uploads.at(-1);
     assert.deepEqual([uploads.length,strip.layer,strip.width,strip.height],[3,2,512,64]);
     assert.ok(!strip.pixels.equals(uploads[1].pixels));
+    for(const scale of [1,2,1]){
+      hud.event({type:'resize',width:1920*scale,height:1080*scale});
+      paint();
+      assert.ok(hud.drawLayers(upload));
+      const {layer,width,height}=uploads.at(-1);
+      assert.deepEqual([layer,width,height],[2,512*scale,64*scale]);
+    }
     $('hud').className='cinematic';
     paint();
     assert.equal(hud.layers,1);
@@ -68,6 +75,7 @@ test('turning and holding a key update the compass without repainting the full H
     mark.remove();
     window.lookSession=false;
     $('hud').className='';
+    hud.event({type:'resize',width:1280,height:760});
   }
 });
 
@@ -245,7 +253,11 @@ test('resizing reflows the highlighted reply without cancelling manual scrolling
     assert.ok(last.nativeRect.top>=answers.nativeRect.top);
     assert.ok(last.nativeRect.bottom<=answers.nativeRect.bottom);
   }
+  // The scaled ultrawide layout wraps the list. A wider 32:9 window
+  // fits every row and should reset the previous scroll offset.
   resize(3440,1440);
+  assert.ok(answers.nativeScrollMax>0);
+  resize(3840,1080);
   assert.equal(answers.nativeScrollMax,0);
   resize(1440,900);
   resize(920,540);
@@ -256,6 +268,7 @@ test('resizing reflows the highlighted reply without cancelling manual scrolling
   assert.equal(answers.scrollTop,previous-120);
   resize(640,360);
   resize(3440,1440);
+  resize(3840,1080);
   assert.equal(answers.scrollTop,0);
   let selected=false;
   last.onclick=()=>{selected=true;};

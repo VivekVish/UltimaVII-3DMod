@@ -133,10 +133,18 @@ function preferences(saveDir) {
 }
 
 export function setupDom({dist,saveDir,width,height,onFullscreen,onQuit,onTitle,confirmQuit}) {
-  const w=new Window({width,height,url:'https://game.invalid/',settings:{
+  const w=new Window({url:'https://game.invalid/',settings:{
     disableJavaScriptEvaluation:true,disableJavaScriptFileLoading:true,
     disableCSSFileLoading:true,disableIframePageLoading:true
   }});
+  // Win32 reports physical pixels. Lay out the UI in the same space as
+  // 1080p at 4K, while leaving small and short windows at their normal size.
+  w.resizeViewport=(width,height)=>{
+    const ratio=Math.max(1,Math.min(width/1920,height/1080));
+    w.nativeFrame={width,height};
+    w.happyDOM.setViewport({width:width/ratio,height:height/ratio,devicePixelRatio:ratio});
+  };
+  w.resizeViewport(width,height);
   const doc=w.document;
   doc.write(readFileSync(join(dist,'3d.html'),'utf8')
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<link\b[^>]*>/gi,''));
@@ -159,10 +167,10 @@ export function setupDom({dist,saveDir,width,height,onFullscreen,onQuit,onTitle,
     if(!$('title').hidden||confirmQuit?.())onQuit?.();
   };
   Object.assign(globalThis,{window:w,self:w,document:doc,location,screen:w.screen,
-    localStorage:preferences(saveDir),devicePixelRatio:1});
+    localStorage:preferences(saveDir)});
   property(globalThis,'navigator',{get:()=>w.navigator});
   property(w,'localStorage',{get:()=>globalThis.localStorage});
-  for(const name of ['innerWidth','innerHeight'])property(globalThis,name,{get:()=>w[name]});
+  for(const name of ['innerWidth','innerHeight','devicePixelRatio'])property(globalThis,name,{get:()=>w[name]});
   for(const name of ['matchMedia','getComputedStyle','addEventListener','removeEventListener','dispatchEvent'])
     globalThis[name]=w[name].bind(w);
   for(const name of ['CustomEvent','MouseEvent','PointerEvent','WheelEvent','KeyboardEvent',
@@ -302,7 +310,11 @@ export function setupDom({dist,saveDir,width,height,onFullscreen,onQuit,onTitle,
       else if(message==='quit')w.requestQuit();
     }
   }};
-  w.moveRelative=(dx,dy)=>events.dispatchEvent(new w.MessageEvent('message',{data:{look:w.lookSession,dx,dy}}));
+  // Raw mouse counts are independent of UI scale. The shared mouse-look
+  // handler expects pixel deltas and divides them by the device ratio.
+  w.moveRelative=(dx,dy)=>events.dispatchEvent(new w.MessageEvent('message',{
+    data:{look:w.lookSession,dx:dx*w.devicePixelRatio,dy:dy*w.devicePixelRatio}
+  }));
   w.titleArt=loadImage(join(dist,'first-person','britannia.png')).catch(()=>null);
   w.panelArt={};
   w.titleArt.then(img=>w.panelArt.title=img);

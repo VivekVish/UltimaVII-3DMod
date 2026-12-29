@@ -219,7 +219,7 @@ export function inputBridge(hitTest,scroll,redraw,isDrawn=()=>true){
     if(data.type!=='mousemove'&&!(data.type==='keydown'&&data.repeat&&capture()))redraw();
     switch(data.type){
       case 'resize':
-        window.happyDOM.setViewport({width:data.width,height:data.height});
+        window.resizeViewport(data.width,data.height);
         break;
       case 'blur':
       case 'focus':

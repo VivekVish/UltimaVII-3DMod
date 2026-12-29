@@ -455,7 +455,12 @@ function mapLayers(ui,field,x,y,size,cloth){
   const prev=field.nativeRect;
   field.nativeRect=new DOMRect(x,y,size,size);
   hit(field,x,y,size,size);
-  if(!prev||prev.width!==size)field.nativeResize?.();
+  // Switching from 1080p to 4K changes the backing canvases even when
+  // the chart occupies the same number of logical pixels.
+  if(!prev||prev.width!==size||field.nativeRatio!==devicePixelRatio){
+    field.nativeRatio=devicePixelRatio;
+    field.nativeResize?.();
+  }
   g.save();
   g.beginPath();g.rect(x,y,size,size);g.clip();
   fill(g,x,y,size,size,cloth?'#365653':'#22403f');

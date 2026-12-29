@@ -164,7 +164,8 @@ export function createHud(){
   let lastCheck=-Infinity,wake=Infinity,layers=0,shaded=false,heading;
   const overlay=createTextOverlay(g,hit,input,at=>{if(at)wake=at;else redraw();});
   const strip=createCanvas(512,64);
-  const dial=createTextOverlay(strip.getContext('2d'),hit,input,redraw);
+  const brush=strip.getContext('2d');
+  const dial=createTextOverlay(brush,hit,input,redraw);
   // Upload the shade once. A turn changes only the small compass texture,
   // even on frames where the rest of the interface needs no polling.
   function drawLayers(upload){
@@ -175,9 +176,13 @@ export function createHud(){
     }
     if(layers===2){
       const mark=[...$('scale').children].find(el=>visible(el)&&el.textContent);
-      const key=[innerWidth,mark?.textContent,mark?.style.left,value('marker'),$('marker').style.left,
+      const key=[innerWidth,devicePixelRatio,mark?.textContent,mark?.style.left,value('marker'),$('marker').style.left,
         $('hud').classList.contains('engaged')].join('|');
       if(key!==heading){
+        const w=Math.round(512*devicePixelRatio),h=Math.round(64*devicePixelRatio);
+        if(strip.width!==w)strip.width=w;
+        if(strip.height!==h)strip.height=h;
+        brush.setTransform(w/512,0,0,h/64,0,0);
         dial.compass();
         upload(2,strip);
         heading=key;
@@ -250,9 +255,8 @@ export function createHud(){
     if(!changed&&!original&&last===state&&(!dialog||now-lastTime<120))return null;
     changed=false;last=state;lastTime=now;hits.length=0;
     layers=0;wake=Infinity;
-    // Bound the pixel transfer for ultrawide and 4K monitors. Hit testing
-    // always uses the window coordinates, independent of the raster size.
-    const density=Math.min(1,Math.sqrt(2560*1080/(innerWidth*innerHeight)));
+    // Cap the pixel transfer independently of layout and pointer coordinates.
+    const density=Math.min(devicePixelRatio,Math.sqrt(2560*1080/(innerWidth*innerHeight)));
     const width=Math.round(innerWidth*density),height=Math.round(innerHeight*density);
     if(surface.width!==width)surface.width=width;
     if(surface.height!==height)surface.height=height;
