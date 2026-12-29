@@ -243,6 +243,23 @@ export async function createTest({engine,hud,window}){
   function* conversationCamera(){
     const mode=()=>$('world').dataset.view;
     assert.equal(mode(),'third');
+    // A voice-over keeps mouse look and the current camera. A passing
+    // remark can't replace its subtitle or make it wait for a click.
+    const start=performance.now();
+    engine.fpGuardian('"Keep walking."*',0);
+    engine.fpBark('@Passing remark@');
+    while(performance.now()-start<100)yield; // Allow a full HUD refresh.
+    assert.equal($('bark').textContent,'The Guardian · "Keep walking."');
+    assert.ok(!$('bark').hidden&&$('speech').hidden&&$('next').hidden&&hud.capture());
+    assert.equal(mode(),'third');
+    yield 'guardian-caption';
+    press('Space',' ');
+    assert.ok(read().jump,'Space should still jump during the voice-over');
+    assert.ok($('bark').matches('.guardian'));
+    while($('bark').matches('.guardian')){
+      assert.ok(performance.now()-start<5000,'Guardian subtitle failed to clear');
+      yield;
+    }
     // A theft warning can follow the goodbye in the same engine tick.
     engine.fpBark('@I am leaving!@',4,488);
     engine.fpBark('@Must we do this?@',4,488);

@@ -641,6 +641,19 @@ void Usecode_internal::show_book() {
 	String = nullptr;
 }
 
+#ifdef U7_FIRST_PERSON
+// Black Gate's speech script selects the Guardian's text for voice eggs,
+// party deaths and the nonblocking speech helper (0x940) when audio fails.
+// The staged exchange at the Black Gate uses a separate blocking helper.
+static bool guardian_caption(const std::deque<Stack_frame*>& stack) {
+	extern bool u7_fp_classic_mode();
+	const auto* frame = stack.empty() ? nullptr : stack.front();
+	return frame && frame->function->id == SpeechUsecode && !frame->function->orig
+		   && GAME_BG && !u7_fp_classic_mode()
+		   && (frame->call_depth == 0 || stack[1]->function->id == 0x940);
+}
+#endif
+
 /*
  *  Say the current string and empty it.
  */
@@ -650,6 +663,20 @@ void Usecode_internal::say_string() {
 	if (!String) {
 		return;
 	}
+#ifdef U7_FIRST_PERSON
+	if (guardian_caption(call_stack)) {
+		// Let the original recording continue. Send one complete line to
+		// the journal and HUD before pagination can request a click.
+		extern void u7_fp_statement(int, const char*);
+		u7_fp_statement(277, String);
+		auto* mixer = Pentagram::AudioMixer::get_instance();
+		const auto ms = mixer ? mixer->GetPlaybackLength(Audio::get_ptr()->get_speech_id()) : 0;
+		EM_ASM({ Module.fpGuardian?.(UTF8ToString($0), $1); }, String, ms == UINT32_MAX ? 0 : ms);
+		delete[] String;
+		String = nullptr;
+		return;
+	}
+#endif
 	if (book) {    // Displaying a book?
 		show_book();
 		return;
@@ -749,6 +776,10 @@ void Usecode_internal::show_npc_face(
 		Usecode_value& arg2,    // Frame.
 		int            slot     // 0, 1, or -1 to find free spot.
 ) {
+#ifdef U7_FIRST_PERSON
+	// Showing a portrait also closes open panels and removes world text.
+	if (guardian_caption(call_stack)) return;
+#endif
 	show_pending_text();
 	Actor*    npc;
 	int       frame = arg2.get_int_value();
@@ -786,6 +817,9 @@ void Usecode_internal::show_npc_face(
 
 void Usecode_internal::remove_npc_face(Usecode_value& arg1    // Shape (NPC #).
 ) {
+#ifdef U7_FIRST_PERSON
+	if (guardian_caption(call_stack)) return;
+#endif
 	show_pending_text();
 	Actor*    npc;
 	const int shape = get_face_shape(arg1, npc);

@@ -94,6 +94,8 @@ The mod ships the 3D renderer, a WebAssembly build of Exult, supplemental resour
 
 The voice indexes use identifiers derived from the game's dialogue, including variable lines such as prices. Characters speak their own lines. Fir narrates the descriptions and stage directions between them. Dialogue advances as you listen and waits for you to choose a reply. Press **Space** to skip ahead or continue if a recording is missing.
 
+You can keep moving and fighting while the Guardian speaks during exploration. His subtitles disappear automatically. Press **N** to reread them in the journal.
+
 ## Build and test
 
 The included Windows player and updater are ready to run. To rebuild both, use Windows PowerShell from the repository root. The build uses the .NET Framework C# compiler and downloads a checksum-verified WebView2 SDK.

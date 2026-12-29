@@ -2791,9 +2791,8 @@ void u7_fp_wait(bool waiting, bool conversation) {
         disengage();
     }
     wait_depth = waiting ? wait_depth + 1 : std::max(0, wait_depth - 1);
-    // The Guardian can speak while the Avatar stands on a burning grate.
-    // Resume the interval between burns when control returns, so the time
-    // spent reading never consumes the opportunity to turn back.
+    // Only a conversation that took control suspends the interval between
+    // burns on a grate. The Guardian's passing remarks leave movement live.
     if (!waiting && !wait_depth && conversation && ready && !classic && combat_level != 2
         && !last_burn.empty() && Game::get_game_type() == BLACK_GATE) {
         auto* window = Game_window::get_instance();

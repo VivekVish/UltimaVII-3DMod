@@ -320,13 +320,31 @@ const windedNotice='Winded · Release Shift to recover';
 const saveBlocked='Finish the conversation or action before saving.';
 let routeDoor;
 let picksBefore;
-function matchNotice(){
+let guardianLine='',guardianTimer;
+function updateBark(){
+  const bark=$('bark'),notice=$('notice');
+  const text=guardianLine||(dialogue.bark?correctSpelling(dialogue.barkText):'');
+  bark.textContent=text;
+  bark.classList.toggle('guardian',!!guardianLine);
   // Keep one copy of a repeated system acknowledgement. An actual
   // line from a speaker is independent, even if the wording matches.
-  const notice=$('notice'),text=$('bark').textContent;
-  $('bark').hidden=dialogue.face<0&&dialogue.bark&&!!text&&
+  bark.hidden=!guardianLine&&dialogue.face<0&&dialogue.bark&&!!text&&
     (notice.textContent===text||!!notice.dataset.picks?.startsWith(text+' · '));
 }
+function clearGuardian(){
+  clearTimeout(guardianTimer);
+  guardianLine='';
+  updateBark();
+}
+// Exult is already playing the voice. Share the passive subtitle area
+// without taking over the camera, input or another speaker's voice player.
+engine.fpGuardian=(words,ms)=>{
+  const text=clean(words);
+  guardianLine='The Guardian · '+correctSpelling(text);
+  updateBark();
+  clearTimeout(guardianTimer);
+  guardianTimer=setTimeout(clearGuardian,Math.max(2900,ms?ms+200:text.length*65));
+};
 function clearLockFeedback(){
   if(!$('notice').hasAttribute('data-picks'))return;
   delete $('notice').dataset.picks;
@@ -338,12 +356,12 @@ function notice(message,doorId) {
   clearTimeout(noticeTimer);
   clearLockFeedback();
   $('notice').textContent=message;
-  matchNotice();
+  updateBark();
   noticeTimer=setTimeout(()=>{
     routeDoor=undefined;
     clearLockFeedback();
     $('notice').textContent='';
-    matchNotice();
+    updateBark();
   },2900);
 }
 function doorSwing(event){
@@ -817,7 +835,7 @@ function advanceOpening(all=false) {
     dialogue.voice?.stop();
     clearTimeout(barkTimer);
     dialogue.bark=false;
-    $('bark').textContent='';
+    updateBark();
   }
   if(all) {
     openingLines.clear();
@@ -947,15 +965,15 @@ async function showBark(text,npc,shape){
   dialogue.barkShape=shape;
   dialogue.choosing=false;
   dialogue.face=npc??-1;
-  $('bark').textContent=correctSpelling(text);
-  matchNotice();
+  updateBark();
   clearTimeout(barkTimer);
   const lineId=dialogue.lineId;
   async function hide(){
     if(dialogue.voice?.departure)await dialogue.voice.departure;
     if(lineId!==dialogue.lineId||!dialogue.bark)return;
     dialogue.voice?.stop();
-    dialogue.bark=false;$('bark').textContent='';
+    dialogue.bark=false;
+    updateBark();
   }
   barkTimer=setTimeout(hide,2900);
   if(!skipping&&!classic&&!document.hidden&&npc&&dialogue.voice){
@@ -1050,7 +1068,7 @@ engine.fpWaiting=(active,conversation,x,y,w,h,selecting=false)=>{
     clearTimeout(barkTimer);
     dialogue.bark=false;
     dialogue.choosing=engine.fpAnswers.length>0;
-    $('bark').textContent='';
+    clearGuardian();
     showChoices();
     playPage();
     if(skipping) {
@@ -1201,7 +1219,7 @@ engine.fpCast=id=>{
   if(dialogue.barkText&&spellWords?.includes(dialogue.barkText)) {
     clearTimeout(barkTimer);
     dialogue.bark=false;
-    $('bark').textContent='';
+    updateBark();
   }
   castId=id;castAt=elapsed;
   if(id<0)notice('Cannot cast now.');
@@ -2987,7 +3005,7 @@ function sample(now,light) {
       openingLines.clear();
       dialogue.voice?.stop();
       clearTimeout(barkTimer);clearTimeout(arrivalTimer);
-      dialogue.bark=false;$('bark').textContent='';$('place').hidden=true;
+      dialogue.bark=false;clearGuardian();$('place').hidden=true;
       hover=take=placementPending=plaquePose=state=lastScene=null;
       aimedSpell=castId=-1;tryingLock=saveWhenReady=intro=usingOrb=usingWand=false;
       picksBefore=undefined;
@@ -3218,7 +3236,7 @@ function sample(now,light) {
       picksBefore=undefined;
       if(outcome){
         $('notice').dataset.picks=outcome.detail;
-        matchNotice();
+        updateBark();
         view.lockFeedback.show(outcome,elapsed);
       }
     }
@@ -3286,7 +3304,7 @@ function frame(now,prepared) {
   try {
     // The journal keeps the speaker between pages. In the opening, hold
     // the quieter mix from the first timed line through the mayor's arrival.
-    if(dialogue.active||journal.speaking||opening&&dialogue.bark)engine.fpMusic.duck(true);
+    if(dialogue.active||journal.speaking||guardianLine||opening&&dialogue.bark)engine.fpMusic.duck(true);
     else if(!opening)engine.fpMusic.duck(false);
     const dt=Math.max(0,Math.min(.15,(now-lastTick)*.001));
     lastTick=now;

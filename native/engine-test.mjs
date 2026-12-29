@@ -20,6 +20,7 @@ import {checkPawsSale} from './paws-qa.mjs';
 import {checkWand} from './wand-qa.mjs';
 import {checkSpellRange} from './spell-range-qa.mjs';
 import {checkCarpet} from './carpet-qa.mjs';
+import {checkGuardian} from './guardian-qa.mjs';
 
 const dist=resolve(import.meta.dirname,'../dist'),engine=join(dist,'engine-3d');
 const gameDir=process.env.U7_TEST_GAME_DIR;
@@ -36,7 +37,8 @@ function temporary(t) {
 // A new process per session also checks that the disk save survives exit.
 async function session(saveDir,mode) {
   const resume=mode==='resume';
-  const options={saveDir,dist,gameDir,width:1280,height:720,audio:mode==='start'?'silent':false};
+  const audio=mode==='start'||mode==='guardian'?'silent':false;
+  const options={saveDir,dist,gameDir,width:1280,height:720,audio};
   setupDom(options);
   globalThis.requestAnimationFrame=callback=>setTimeout(()=>callback(performance.now()),16);
   const game=await loadEngine(options);
@@ -44,10 +46,11 @@ async function session(saveDir,mode) {
   assert.equal(game.resume,resume);
   assert.ok(installUsecodeFixes(game.FS,game.FS.readFile('/blackgate/static/usecode')));
   const saves=createSaveStore(game);
-  if(mode==='wand'||mode==='spells'||mode==='carpet'||mode.startsWith('paws-')){
+  if(mode==='wand'||mode==='spells'||mode==='carpet'||mode.startsWith('guardian')||mode.startsWith('paws-')){
     if(mode==='wand')await checkWand(game);
     else if(mode==='spells')await checkSpellRange(game);
     else if(mode==='carpet')await checkCarpet(game);
+    else if(mode.startsWith('guardian'))await checkGuardian(game,!!audio);
     else await checkPawsSale(game,saves,mode);
     await game.close();
     return;
@@ -106,6 +109,13 @@ if(process.argv[2]==='--test-session') {
         {windowsHide:true,timeout:90000});
     }
   });
+
+  for(const mode of ['guardian','guardian-muted']){
+    test('Guardian speech keeps the Avatar walking '+(mode==='guardian'?'with audio':'without audio'),t=>{
+      execFileSync(process.execPath,[import.meta.filename,'--test-session',temporary(t),mode],
+        {windowsHide:true,timeout:90000});
+    });
+  }
 
   test('Rudyom’s wand detonates blackrock 20 tiles away without hurting the Avatar',t=>{
     execFileSync(process.execPath,[import.meta.filename,'--test-session',temporary(t),'wand'],
