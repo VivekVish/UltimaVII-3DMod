@@ -1,17 +1,19 @@
 import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
 import {root} from './engine-profile.mjs';
-import {sceneSnapshot} from '../dist/first-person/scene-snapshot.js';
+import {sceneSnapshot,explosionSource} from '../dist/first-person/scene-snapshot.js';
 
 // Replace only Iolo’s double-click in memory. Give the Avatar three wands
-// and a potion, and put blackrock in the open lane west of the Trinsic start.
+// and a potion. Place two powder kegs just beyond the blackrock west of Trinsic.
 function prepareRange(fs){
   const cfg=root+'/exult.cfg',patch='/blackgate/patch/usecode';
   fs.writeFile(cfg,fs.readFile(cfg,{encoding:'utf8'}).replace('<gameplay>','<gameplay><skip_intro>yes</skip_intro>'));
   const push=n=>[0x1f,n&255,(n>>8)&255];
   const give=shape=>[0x14,0x14,...push(-359),...push(shape),0x13,0x39,0x2c,0,5];
-  const setup=[...give(771),...give(629),...give(630),...give(340),...push(914),0x39,0x24,0,1,
-    0x14,...push(2214),...push(1059),0x1e,3,0,0x39,0x26,0,1];
+  const place=(shape,x)=>[...push(shape),0x39,0x24,0,1,
+    0x14,...push(2214),...push(x),0x1e,3,0,0x39,0x26,0,1];
+  const setup=[...give(771),...give(629),...give(630),...give(340),
+    ...place(914,1059),...place(704,1055),...place(704,1051)];
   const body=[0x48,0x13,0x22,0x05,setup.length,0,...setup,0x25];
   fs.writeFile(patch,new Uint8Array([...fs.readFile(patch),1,4,8+body.length,0,0,0,1,0,0,0,0,0,...body]));
 }
@@ -59,12 +61,25 @@ export async function checkWand(game){
   await aim(771);
   assert.equal(world().blackrockRange,31);
   assert.equal(game._u7_fp_target(0,-20,0),0,'the extra range is only for blackrock');
-  let exploded=false;
-  game.fpSpark=(id,x,y)=>{if(id===4&&x===target.x&&y===target.y)exploded=true;};
+  const scene=objects();
+  const kegs=scene.filter(o=>o.shape===704&&o.y===target.y&&[1051,1055].includes(o.x));
+  assert.equal(kegs.length,2);
+  const blasts=new Set();
+  game.fpSpark=(id,x,y,z)=>{
+    if(id===4){
+      const source=explosionSource(scene,x,y,z);
+      if(source)blasts.add(source.x);
+    }
+  };
   assert.equal(game._u7_fp_target(target.id,0,0),1,'the wand should reach the rock');
   // The script also removes the rock on a timer, even if the attack fails.
-  while(rock()||world().locked)await delay(50);
-  assert.ok(exploded,'the original attack must explode at the selected rock');
+  // Check the blast at each object's mid-lift as well as its disappearance.
+  const targets=[target,...kegs],deadline=Date.now()+10000;
+  while(world().locked||objects().some(o=>targets.some(t=>t.id===o.id))){
+    assert.ok(Date.now()<deadline,'blackrock and both kegs should disappear');
+    await delay(50);
+  }
+  assert.deepEqual([...blasts],[1059,1055,1051],'the last keg is only in range of the first keg');
   const after=world();
   assert.deepEqual([after.x,after.y,after.hp],[x,y,hp]);
 }

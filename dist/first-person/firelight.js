@@ -4,7 +4,7 @@ import * as T from 'three';
 // low-frequency draft bends the taller ones together. The noise is
 // seamless so the same map can advect both flame and steam.
 let eddies;
-function noise(){
+export function fireNoise(){
   if(eddies)return eddies;
   const size=128,data=new Uint8Array(size*size*4);
   let seed=8217;
@@ -126,7 +126,7 @@ function cloud(kind,count,uniforms){
 
 export function firelight(source,compact){
   const group=new T.Group(),open=source.depth>1;
-  const uniforms={clock:{value:0},heat:{value:source.heat},eddies:{value:noise()},
+  const uniforms={clock:{value:0},heat:{value:source.heat},eddies:{value:fireNoise()},
     span:{value:new T.Vector3(source.width,source.height,source.depth)}};
   group.position.set(source.x,source.y,source.z);
   group.add(cloud('FLAMES',open?(compact?19:38):10,uniforms));
@@ -141,7 +141,7 @@ export function firelight(source,compact){
 // One short-lived plume per contact. Reuse its geometry on later cycles.
 export function contactBurst(type){
   const steam=type==='steam';
-  const uniforms={clock:{value:0},heat:{value:1},eddies:{value:noise()},span:{value:new T.Vector3(1,1,1)}};
+  const uniforms={clock:{value:0},heat:{value:1},eddies:{value:fireNoise()},span:{value:new T.Vector3(1,1,1)}};
   const mesh=cloud(steam?'STEAM':'SPARKS',steam?21:32,uniforms);
   mesh.visible=false;
   mesh.userData.age=Infinity;

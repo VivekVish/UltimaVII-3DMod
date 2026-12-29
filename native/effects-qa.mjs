@@ -12,6 +12,7 @@ import {weatherSnapshot} from '../dist/first-person/weather-cycle.js'
 import {optics} from '../dist/first-person/optics.js'
 import {hourglassVision} from '../dist/first-person/hourglass-vision.js'
 import {moongates} from '../dist/first-person/moongates.js'
+import {magicEffects} from '../dist/first-person/magic-effects.js'
 import {addMirrors,visibleMirrors,reflectMirrors} from '../dist/first-person/mirrors.js'
 
 // Like first-person-coast.test.mjs, give the production terrain builder a
@@ -180,6 +181,18 @@ function fixture(renderer,width,height){
     scene.add(second)
     render()
     yield 'street-after'
+
+    // Freeze the street and compare simultaneous blasts at the same age.
+    const magic=magicEffects(scene,camera,renderer,false)
+    magic.update(state,17)
+    magic.blast(914,x-3,y-12,0,17)
+    magic.blast(704,x+3,y-12,0,17)
+    for(const [t,name] of [[.28,'blasts'],[.97,'debris'],[3.4,'cleared']]){
+      magic.update(state,17+t)
+      assert.equal(scene.children.filter(o=>o.name==='Explosion'&&o.visible).length,t>3?0:2)
+      render()
+      yield name
+    }
     scene.remove(second)
 
     // Match the extended outdoor handoff even without a world atlas.
@@ -269,8 +282,18 @@ async function inspect(directory,width,height){
   }
   const coast=await pixels('coast'),rain=await pixels('rain')
   const trees=await pixels('trees-before')
+  const street=await pixels('street-after'),blasts=await pixels('blasts')
+  let violet=0,orange=0
+  for(let i=0;i<blasts.length;i+=4){
+    const r=blasts[i],g=blasts[i+1],b=blasts[i+2]
+    if((i/4)%width<width/2){
+      if(b>street[i+2]+40&&b>g+32)violet++
+    }else if(r>street[i]+40&&r>b+55)orange++
+  }
   const metrics={
-    street:changed(await pixels('street-before'),await pixels('street-after'),24,(_,y)=>y>height*.45),
+    street:changed(await pixels('street-before'),street,24,(_,y)=>y>height*.45),
+    violet,orange,debris:changed(blasts,await pixels('debris'),45),
+    cleared:changed(street,await pixels('cleared'),24),
     sea:changed(await pixels('sea-before'),await pixels('sea-after'),24),
     rebuilt:changed(await pixels('trees-partway'),await pixels('trees-rebuilt'),24),
     pending:changed(trees,await pixels('trees-building'),24),
@@ -291,6 +314,8 @@ async function inspect(directory,width,height){
   }
   console.log('DirectX effects measurements',metrics)
   assert.ok(metrics.street<100,'Ground detail popped on a survey change')
+  assert.ok(violet>500&&orange>500,'Missing blackrock or powder keg flash')
+  assert.ok(metrics.debris>2000&&metrics.cleared<100,'Explosions did not animate and clear')
   assert.ok(metrics.sea<50,'A false shoreline shimmered at the survey edge')
   assert.ok(metrics.pending<100&&metrics.installed<100&&metrics.rebuilt<100,'Canopy popped during a streamed replacement')
   assert.ok(metrics.settled>1000,'Foliage never animated after the handoff')

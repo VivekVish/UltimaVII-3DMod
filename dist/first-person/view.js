@@ -60,6 +60,7 @@ import {isBed,bedSleeper,turnedDown} from './arch-bed.js';
 import {stairSurfaces} from './stairs.js';
 import {optics} from './optics.js';
 import {magicEffects} from './magic-effects.js';
+import {explosionSource} from './scene-snapshot.js';
 import {createStillFlow} from './still-flow.js';
 import {createKeepsakes,reunionShot} from './rowena-keepsakes.js';
 import {createForging} from './zorn-forge.js';
@@ -413,6 +414,8 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
   const weather=atmosphere(scene,compact,readTerrain,towns);
   const workshop=createWorkshop(scene,compact);
   const magic=magicEffects(scene,camera,renderer,compact);
+  const detonating=new Map();
+  let blastChanged=false;
   const still=createStillFlow(scene);
   const keepsakes=createKeepsakes(renderer,scene,addGeometry);
   const forging=createForging(renderer,scene,compact);
@@ -493,6 +496,10 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
   const bridgeState=state=>state.objects.filter(o=>o.shape===870&&!o.actor)
     .map(o=>[o.x,o.y,o.z].join(',')).sort().join('|');
   function rebuild(state,shifts,time) {
+    // The static batches would otherwise still show the intact object
+    // through its own debris until Exult applies damage and removes it.
+    blastChanged=false;
+    if(detonating.size)state={...state,objects:state.objects.filter(o=>!detonating.get(o.id)?.hidden)};
     const boarding=state.ship?.id!==fixed?.ship?.id;
     const immediate=!fixed||boarding||state.map!==fixed.map||state.dungeon!==fixed.dungeon||state.vision!==fixed.vision||
       Math.max(Math.abs(state.x-fixed.x),Math.abs(state.y-fixed.y))>14;
@@ -1484,6 +1491,14 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     }):[]
     const nearby=lamps.concat(architecture.userData.lights,windows,spiritLights).filter(p=>p.distanceToSquared(camera.position)<180)
       .sort((a,b)=>a.distanceToSquared(camera.position)-b.distanceToSquared(camera.position));
+    for(const [id,blast] of detonating){
+      if(time>=blast.start+1.2||state.map!==blast.map){
+        detonating.delete(id);
+        blastChanged=true;
+      }else if(time>=blast.start&&!blast.hidden){
+        blast.hidden=blastChanged=true;
+      }
+    }
     const spellLight=magic.update(state,time,hero);
     still.update(time,reduceMotion.matches);
     if(spellLight)nearby.push(spellLight);
@@ -1604,8 +1619,16 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       if(entry&&entry.o.shape===o.shape)entry.greeted??=time;
     },
     rebuild,updatePeople,render,contactPosition,canApproach,clearTo,previewGate,
-    mechanismsChanged:objects=>doors.changed(objects)||bridges.changed(objects),
-    cast:magic.cast,spark:magic.spark,bless:magic.bless,flights:magic.flights,
+    mechanismsChanged:objects=>blastChanged||doors.changed(objects)||bridges.changed(objects),
+    cast:magic.cast,bless:magic.bless,flights:magic.flights,
+    spark(id,x,y,z,start){
+      if(id!==4)return magic.spark(id,x,y,z,start);
+      const o=fixed&&explosionSource(fixed.objects,x,y,z);
+      if(!o||detonating.has(o.id))return;
+      detonating.set(o.id,{start,map:fixed.map,hidden:false});
+      const p=center(o);
+      magic.blast(o.shape,p.x,p.z,o.z,start,reduceMotion.matches);
+    },
     soulCage(well,time){if(!reduceMotion.matches)magic.soulCage(well,time);},
     freeSouls(time){if(!reduceMotion.matches)magic.freeSouls(time);},
     preview(rendered=false){
@@ -1639,6 +1662,8 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       jewel.clear();
       bonded.clear();
       magic.clear();
+      detonating.clear();
+      blastChanged=false;
       lastStage=freeLook=looking=deckView=false;
       incantation=undefined;raise=point=rise=0;
       stepped=-1;cadence=period=.2;first=true;fastStride=false;

@@ -1,3 +1,11 @@
+// Sprite 4 also belongs to cannon and spell impacts. Identify the object
+// before Exult removes it, using the same half-height offset as combat.cc.
+// Scenery near a map edge can be in the neighbouring copy of the world.
+export function explosionSource(objects,x,y,z){
+  return objects.find(o=>(o.shape===914||o.shape===704)&&
+    (o.x-x)%3072===0&&(o.y-y)%3072===0&&o.z+Math.floor(o.h/2)===z);
+}
+
 // Older engines provide the same scene via the regular detail-2 snapshot.
 export function sceneSnapshot(engine){
   if(!engine._u7_fp_scene)

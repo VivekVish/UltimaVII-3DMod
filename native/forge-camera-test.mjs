@@ -20,14 +20,17 @@ globalThis.requestAnimationFrame=()=>1
 globalThis.ProgressEvent=ui.ProgressEvent
 globalThis.fetch=async url=>new Response(readFileSync(new URL(url.url??url)))
 
-let position
+let position,world
 globalThis[Symbol.for('u7.dx12')]=canvas=>({
   domElement:canvas,shadowMap:{},
   getContext(){return {getExtension(){return {}},getParameter(){return 'software'}}},
   extensions:{has(){return false}},
   setSize(){},setPixelRatio(){},initTexture(){},setRenderTarget(){},getRenderTarget(){return null},
   render(scene,lens){
-    if(lens.isPerspectiveCamera)position=lens.position.toArray()
+    if(lens.isPerspectiveCamera){
+      position=lens.position.toArray()
+      world=scene
+    }
   }
 })
 const {createView}=await import('../dist/first-person/view.js')
@@ -57,6 +60,34 @@ test('wand targeting reaches distant blackrock but respects intervening walls an
   view.rebuild(state)
   assert.equal(aim(wand),null)
   view.reset()
+})
+
+test('object blasts follow their source, coalesce repeated hits and clear on restore',()=>{
+  const view=createView(document.getElementById('world'),()=>10)
+  const rock={id:1,shape:914,frame:0,name:'blackrock',x:1080,y:2204,z:2,w:2,d:1,h:1,movable:1}
+  const keg={...rock,id:2,shape:704,x:1084,w:1,h:2,name:'powder keg'}
+  const state={x:1079,y:2214,z:0,objects:[rock,keg],map:0,radius:16,
+    cells:new Uint16Array(33*33).fill(10),skipLift:16,day:3,hour:12,minute:15,
+    weather:0,inside:0,dungeon:0,hp:30,outfit:[]}
+  view.rebuild(state)
+  view.updatePeople(state)
+  function frame(time){
+    view.render(state,time,1/60,{},false)
+    return world.children.filter(m=>m.visible&&m.name==='Explosion').map(m=>m.position.toArray())
+  }
+  frame(1)
+  view.spark(4,1078,2204,2,1)
+  view.spark(4,1084,2204,2,1) // floor below the middle of the keg
+  assert.deepEqual(frame(1.1),[])
+  for(const t of [1.2,1.24,1.28])view.spark(4,1080,2204,2,t)
+  assert.deepEqual(frame(1.18),[])
+  assert.deepEqual(frame(1.38),[[1079.5,1,2204]])
+  assert.ok(view.mechanismsChanged(state.objects))
+  view.rebuild(state)
+  view.spark(4,1084,2204,3,1.8)
+  assert.deepEqual(frame(2),[[1079.5,1,2204],[1084,1,2204]])
+  view.reset()
+  assert.equal(world.children.some(m=>m.visible&&m.name==='Explosion'),false)
 })
 
 test('spell aiming reaches the last ground tile and distant objects in clear sight',()=>{

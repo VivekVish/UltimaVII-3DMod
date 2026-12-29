@@ -28,7 +28,7 @@ export function optics(renderer,scene,camera,compact) {
     ...scene.userData.cloudLight,...coverUniforms,
     beauty:{value:rt.texture},depthMap:{value:rt.depthTexture},
     highlights:{value:highlights.texture},
-    backdrop:{value:sky.texture},edge:{value:0},landVisibility:{value:1},
+    backdrop:{value:sky.texture},edge:{value:0},landVisibility:{value:1},blasting:{value:false},
     flight:{value:new T.Vector3()},world:{value:camera.matrixWorld},
     res:{value:pixels},focus:{value:0},aperture:{value:0},lens:{value:new T.Vector2()},
     sunDepth:{value:null},viewToLight:{value:new T.Matrix4()},
@@ -65,6 +65,7 @@ export function optics(renderer,scene,camera,compact) {
       #include <packing>
       uniform vec2 res,lens;
       uniform float focus,aperture,near,far,edge,landVisibility,reflectionEnabled;
+      uniform bool blasting;
 
       float distanceAt(vec2 uv){
         float z=textureLod(depthMap,uv,0.).x;
@@ -178,6 +179,9 @@ export function optics(renderer,scene,camera,compact) {
           float height=world[3].y+offset.y;
           float lead=mix(12.,6.,smoothstep(.05,1.2,height));
           fade=landVisibility*smoothstep(edge-mix(lead,11.,flight.z),edge+1.,range);
+          // The depth can belong to far terrain behind a foreground
+          // explosion. Fade only what is still visible through the plume.
+          if(blasting)fade*=1.-smoothstep(1.,1.06,surface.a);
           if(fade>0.)original=mix(original,texture2D(backdrop,coord).rgb,fade);
         }
         vec3 n=normalAt(center);
@@ -231,6 +235,7 @@ export function optics(renderer,scene,camera,compact) {
     uniforms.aperture.value=T.MathUtils.damp(uniforms.aperture.value,focus>0?1:0,9,dt);
     const background=scene.userData.backdrop;
     uniforms.edge.value=0;
+    uniforms.blasting.value=!!scene.userData.blasting;
     if(background?.visible){
       const scale=Math.min(1,1536/Math.max(pixels.x,pixels.y));
       sky.setSize(Math.ceil(scale*pixels.x),Math.ceil(scale*pixels.y));

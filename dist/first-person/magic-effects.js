@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {missiles} from './missiles.js';
+import {explosions} from './explosions.js';
 
 const {sin,cos,PI}=Math;
 const mint=new T.Color(0x49ffb5),gold=new T.Color(0xffbd42),ice=new T.Color(0x69d8ff);
@@ -109,6 +110,7 @@ export function spellGesture(age){
 export function magicEffects(scene,camera,renderer,compact) {
   const flights=missiles(scene,compact);
   const smoke=smokeClouds(scene,compact);
+  const blasts=explosions(scene,compact);
   const limit=compact?640:1536;
   const geometry=new T.BufferGeometry();
   function buffer(name,width) {
@@ -297,7 +299,8 @@ export function magicEffects(scene,camera,renderer,compact) {
   }
   return {
     flights,
-    clear(){flights.clear();smoke.clear();events.length=0;recent=null;particles.visible=false;previousMap=undefined;glow.spellPower=0;},
+    blast:blasts.add,
+    clear(){flights.clear();smoke.clear();blasts.clear();events.length=0;recent=null;particles.visible=false;previousMap=undefined;glow.spellPower=0;},
     gesture(time){
       for(let i=events.length-1;i>=0;i--)
         if(events[i].color)return spellGesture(time-events[i].start);
@@ -325,7 +328,7 @@ export function magicEffects(scene,camera,renderer,compact) {
       glow.spellPower=0;
       if(state.map!==previousMap) {
         previousMap=state.map;previousHp=state.hp;
-        smoke.clear();events.length=0;recent=null;particles.visible=false;
+        smoke.clear();blasts.clear();events.length=0;recent=null;particles.visible=false;
       }
       smoke.draw(time,renderer.domElement.height);
       if(recent&&state.targeting)recent.start=time;
@@ -335,7 +338,7 @@ export function magicEffects(scene,camera,renderer,compact) {
         recent=null;
       }
       previousHp=state.hp;
-      if(!events.length&&!flights.active)return;
+      if(!events.length&&!flights.active&&!blasts.active)return;
       count=0;
       flights.draw(state,time,dot);
       let hands;
@@ -354,11 +357,13 @@ export function magicEffects(scene,camera,renderer,compact) {
         }
         else marker(e,age);
       }
+      blasts.draw(state,time,glow,dot);
       particles.visible=count>0;
-      if(!count)return;
-      screen.value=renderer.domElement.height*.5;
-      geometry.setDrawRange(0,count);
-      xyz.needsUpdate=ink.needsUpdate=scale.needsUpdate=true;
+      if(count){
+        screen.value=renderer.domElement.height*.5;
+        geometry.setDrawRange(0,count);
+        xyz.needsUpdate=ink.needsUpdate=scale.needsUpdate=true;
+      }
       if(glow.spellPower>0)return glow;
     }
   };
