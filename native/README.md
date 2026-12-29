@@ -42,7 +42,9 @@ World and movie frames stay on the GPU. Inventory models render to transparent o
 
 ## Preview limits
 
-The title screen checks for updates only when you choose **Check for updates**. The download opens in your default browser. The startup menu and desktop shortcuts handle returning to the title after a save. Running the Node entry point directly offers save and exit only. Font spacing can differ from WebGL. Image details can vary with the GPU, driver and supported sample count. The tests cover selected scenes and engine transitions. They do not run the entire campaign.
+Choose **Check for updates** on the title screen, then **Update and restart** to close the player, install changes and return to the startup menu. The [update instructions](../README.md#update-the-mod) cover older copies and the full ZIP fallback. The launcher rebuilds native code or refreshes dependencies on the next DirectX launch when needed.
+
+The startup menu and desktop shortcuts handle returning to the title after a save. Running the Node entry point directly offers save and exit only. Font spacing can differ from WebGL. Image details can vary with the GPU, driver and supported sample count. The tests cover selected scenes and engine transitions. They do not run the entire campaign.
 
 ## Rebuild and verify
 

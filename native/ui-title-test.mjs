@@ -11,21 +11,21 @@ import {createSaveGallery} from '../dist/first-person/saves.js';
 const $=s=>document.querySelector(s);
 const root=mkdtempSync(join(tmpdir(),'dx12-title-'));
 const revision='a'.repeat(40);
-let hud,quit,opened=0,lookups=0,latest;
-const departures=[];
+let hud,quit,finishTitleTools,opened=0,lookups=0,latest;
+const departures=[],launches=[];
 before(async()=>{
   const w=setupDom({dist:resolve(import.meta.dirname,'../dist'),saveDir:root,width:1280,height:720,
     onQuit:()=>departures.push('quit'),onTitle:()=>departures.push('title')});
   await w.titleArt;
   $('#checkUpdates').dataset.revision=revision;
-  await installTitleTools(root,async (url,opts)=>{
+  finishTitleTools=await installTitleTools(root,async (url,opts)=>{
     assert.equal(url,'https://api.github.com/repos/VivekVish/UltimaVII-3DMod/git/ref/heads/main');
     assert.equal(opts.redirect,'error');
     assert.equal(opts.credentials,'omit');
     lookups++;
     if(!latest)throw Error('Offline');
     return Response.json({object:{sha:latest}});
-  },async()=>{opened++;});
+  },async()=>{opened++;},async (folder,sha)=>{launches.push({folder,sha});});
   quit=document.createElement('button');
   quit.textContent='Exit game';
   $('#title footer').append(quit);
@@ -89,7 +89,7 @@ test('all title commands, including replay, updates and exit, keep their own are
 
 test('update checks run only on request and download requires a separate click',async()=>{
   assert.throws(()=>window.ultimaUpdateRequest('https://example.invalid/'));
-  const status=$('#updateStatus'),link=$('#downloadUpdate'),close=$('#updates button');
+  const status=$('#updateStatus'),link=$('#downloadUpdate'),close=$('#closeUpdates');
   for(const [sha,msg] of [[null,/reach GitHub/],[revision,/up to date/],['b'.repeat(40),/available/]]){
     latest=sha;
     click($('#checkUpdates'));
@@ -108,6 +108,66 @@ test('update checks run only on request and download requires a separate click',
     assert.ok(!$('#updates').open);
   }
   assert.equal(lookups,3);
+});
+
+test('the update action fits small screens, supports keyboard use and allows retry after a failed handoff',async()=>{
+  const install=$('#installUpdate'),link=$('#downloadUpdate'),close=$('#closeUpdates'),dialog=$('#updates');
+  const attempts=[],original=window.ultimaInstallUpdate;
+  window.ultimaInstallUpdate=sha=>{
+    const job=Promise.withResolvers();
+    attempts.push({sha,...job});
+    return job.promise;
+  };
+  try{
+    latest='b'.repeat(40);
+    click($('#checkUpdates'));
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(install.hidden,false);
+    for(const [w,h] of [[3840,2160],[1280,720],[1920,390],[640,360],[390,844],[320,480]]){
+      resize(w,h);
+      checkBounds([dialog]);
+      checkBounds([install,link,close]);
+    }
+    assert.equal(attempts.length,0);
+    close.focus();
+    key('Tab');
+    assert.equal(document.activeElement===install,true);
+    key('Enter');
+    assert.equal(attempts.length,1);
+    assert.equal(attempts[0].sha,latest);
+    key('Escape');
+    assert.ok(dialog.open);
+    attempts[0].reject(Error('Cannot start'));
+    await new Promise(resolve=>setImmediate(resolve));
+    redraw();
+    checkBounds([install,link,close]);
+    click(install);
+    assert.equal(attempts.length,2);
+    attempts[1].reject(Error('Cannot start'));
+    await new Promise(resolve=>setImmediate(resolve));
+    key('Escape');
+    assert.equal(dialog.open,false);
+  }finally{
+    window.ultimaInstallUpdate=original;
+  }
+});
+
+test('only an open title dialog can start the desktop updater and request a normal exit',async()=>{
+  const dialog=$('#updates');
+  await assert.rejects(window.ultimaInstallUpdate(latest));
+  dialog.showModal();
+  await assert.rejects(window.ultimaInstallUpdate('bad argument'));
+  $('#title').hidden=true;
+  await assert.rejects(window.ultimaInstallUpdate(latest));
+  $('#title').hidden=false;
+  assert.deepEqual(launches,[]);
+  assert.deepEqual(departures,[]);
+  await window.ultimaInstallUpdate(latest);
+  assert.deepEqual(departures.splice(0),['quit']);
+  assert.deepEqual(launches,[]);
+  await finishTitleTools();
+  assert.deepEqual(launches,[{folder:root,sha:latest}]);
+  dialog.close();
 });
 
 test('checkout versions support packed main, loose main and detached HEAD',()=>{

@@ -33,7 +33,7 @@ const saveDir=testing?join(sandbox,'profile'):campaignDirectory(join(process.env
 const start=performance.now();
 const log=(...args)=>console.log(Math.round(performance.now()-start)+' ms',...args);
 if(testing)log('Test output',sandbox);
-let engine,library,quit=false;
+let engine,library,finishTitleTools,quit=false;
 const stop=()=>{quit=true;};
 
 function assets(){
@@ -93,7 +93,7 @@ async function run(){
     onTitle:options.launcher||testing?()=>{process.exitCode=42;stop();}:null,
     confirmQuit:()=>player.confirmQuit(),onFullscreen:()=>player.toggle()});
   globalThis.ProgressEvent=window.ProgressEvent;
-  await installTitleTools(root);
+  finishTitleTools=await installTitleTools(root);
   assets();
   installWorkers();
   const tick=animationClock();
@@ -202,5 +202,6 @@ try {
   await library?.close();
   player.close();
 }
+if(!process.exitCode)await finishTitleTools?.();
 // Emscripten's suspended main loop and game timers have process lifetime.
 process.exit(process.exitCode||0);

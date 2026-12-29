@@ -41,3 +41,10 @@ foreach ($file in @('LICENSE.txt', 'NOTICE.txt')) {
     Copy-Item -LiteralPath (Join-Path $sdk $file) -Destination (Join-Path $credits "WebView2-$file") -Force
 }
 Write-Host "Built $exe"
+
+$updater = Join-Path $root 'Update Ultima VII 3D Mod.exe'
+$sources = (Get-ChildItem -LiteralPath "$PSScriptRoot\updater" -File -Filter '*.cs').FullName
+& $compiler /nologo /target:winexe /platform:x64 /optimize+ "/out:$updater" "/win32icon:$icon" `
+    /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll @sources
+if ($LASTEXITCODE -ne 0) { throw 'The mod updater did not compile.' }
+Write-Host "Built $updater"

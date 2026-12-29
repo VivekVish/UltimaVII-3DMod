@@ -71,7 +71,16 @@ Auto-eat is off by default. It shares carried rations with nearby hungry travell
 - **Wrong folder or missing file** — Select the installed Black Gate files. A GOG installer download, Serpent Isle directory, DOSBox folder, and saved games are insufficient. Hold **Shift** while launching to choose another location.
 - **File does not match** — The launcher checks all 193 required files for the supported release. Use an unmodified installation and verify or repair the original files in GOG if needed. Other releases, translations, and edited data can fail the check.
 - **Player does not open** — Confirm the ZIP finished extracting and the three WebView2 DLLs are beside the executable. Install the [Microsoft Edge WebView2 Evergreen Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download) if missing. The renderer needs WebGL 2 and a working graphics driver. Start the executable directly. Opening `dist/3d.html` in a browser cannot supply the game data.
-- **Updating** — Choose **Check for updates** on the title screen to check the latest mod version on GitHub. If an update is available, **Download mod ZIP** opens the download in your default browser. Close the game and extract the new mod to a clean folder. Your saved location and the player's save profile stay under `%LOCALAPPDATA%\UltimaVII-3DMod`. To back them up, close the player and copy that directory. Both renderers share the mod’s saves. The original DOS game and standalone browser tabs remain separate.
+
+## Update the mod
+
+Choose **Check for updates** on the title screen in WebGL or DirectX 12. When a new version is available, choose **Update and restart**. The player closes and the updater compares the two versions on GitHub. It downloads only new or changed files, verifies them before installing, removes obsolete mod files and reopens the startup menu. Keep the mod folder writable and wait for the updater to finish.
+
+**Older copies with only a ZIP button** can use the [standalone Windows updater](https://raw.githubusercontent.com/VivekVish/UltimaVII-3DMod/main/Update%20Ultima%20VII%203D%20Mod.exe). Close the game, save the updater beside `Play Ultima VII 3D Mod.exe` and run it once. If your copy has no version stamp, choose **Download mod ZIP** and extract it to a clean folder.
+
+If a local edit would be overwritten, the updater stops. Back up the edit and restore the original file, or extract the full ZIP into a new folder. Saves and your installation path remain in `%LOCALAPPDATA%\UltimaVII-3DMod`. To back them up, close the game and copy that directory. The updater leaves your original game installation and `renderer.txt` alone.
+
+Git users need a clean `main` branch with the official HTTPS origin and Git on the Windows PATH. The updater only fast-forwards and stops if there are local changes or conflicting commits.
 
 ## How the game dependency works
 
@@ -81,10 +90,13 @@ The voice indexes use identifiers derived from the game's dialogue, including va
 
 ## Build and test
 
-The included Windows player is ready to run. To rebuild just the player, use Windows PowerShell from the repository root. The build uses the .NET Framework C# compiler and downloads a checksum-verified WebView2 SDK.
+The included Windows player and updater are ready to run. To rebuild both, use Windows PowerShell from the repository root. The build uses the .NET Framework C# compiler and downloads a checksum-verified WebView2 SDK.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launcher\build.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launcher\updater-test.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launcher\checkout-update-test.ps1
+node --test scripts/updates.test.mjs native/ui-title-test.mjs
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launcher\test.ps1 -GamePath "C:\Program Files\GOG Galaxy\Games\Ultima 7" -Launch -StartupFailures
 ```
 

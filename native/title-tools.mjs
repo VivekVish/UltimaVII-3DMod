@@ -1,10 +1,11 @@
-import {execFile} from 'node:child_process';
-import {readFileSync} from 'node:fs';
+import {execFile,spawn} from 'node:child_process';
+import {existsSync,readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {promisify} from 'node:util';
 
 const revisionUrl='https://api.github.com/repos/VivekVish/UltimaVII-3DMod/git/ref/heads/main';
 const archiveUrl='https://github.com/VivekVish/UltimaVII-3DMod/archive/refs/heads/main.zip';
+const updater='Update Ultima VII 3D Mod.exe';
 
 // Mirror GameWindow.CheckoutRevision. ZIPs already have the revision in
 // 3d.html. A checkout can have a detached HEAD, a loose ref or packed refs.
@@ -25,10 +26,26 @@ function openArchive(){
     ['url.dll,FileProtocolHandler',archiveUrl],{windowsHide:true});
 }
 
+function startUpdater(root,sha){
+  return new Promise((resolve,reject)=>{
+    const worker=spawn(join(root,updater),[sha,String(process.pid)],{cwd:root,stdio:'ignore',detached:true});
+    worker.once('error',reject);
+    worker.once('spawn',()=>{worker.unref();resolve();});
+  });
+}
+
 // Retain the platform request function before the local-only asset loader
 // takes over fetch. Only an explicit click can request this public revision.
-export async function installTitleTools(root,request=globalThis.fetch,open=openArchive){
+export async function installTitleTools(root,request=globalThis.fetch,open=openArchive,
+  start=existsSync(join(root,updater))?startUpdater:null){
   window.ultimaCheckoutRevision=checkoutRevision(root);
+  let pending;
+  if(start)window.ultimaInstallUpdate=async sha=>{
+    if(pending||typeof sha!=='string'||!/^[a-f0-9]{40}$/.test(sha)||document.getElementById('title').hidden||
+      !document.getElementById('updates').open)throw Error('Invalid update request');
+    pending=sha;
+    window.requestQuit();
+  };
   window.ultimaUpdateRequest=(url,options)=>{
     if(url!==revisionUrl)throw Error('Unexpected update URL');
     return request(revisionUrl,{...options,redirect:'error'});
@@ -44,4 +61,6 @@ export async function installTitleTools(root,request=globalThis.fetch,open=openA
         'Could not open your browser. Download the ZIP from GitHub at VivekVish/UltimaVII-3DMod.';
     }
   };
+  // main.mjs calls this only after the engine flushed saves and closed cleanly.
+  return ()=>pending&&start(root,pending);
 }

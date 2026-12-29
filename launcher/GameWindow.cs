@@ -20,6 +20,8 @@ internal sealed class GameWindow : Form
     private const string Origin = "https://" + Host;
     internal const string Url = Origin + "/3d.html";
     private const string UpdateUrl = "https://github.com/VivekVish/UltimaVII-3DMod/archive/refs/heads/main.zip";
+    private static readonly string Updater = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Update Ultima VII 3D Mod.exe");
+    private string updateRevision;
     private const string PackageUrl = "https://data.u7mod.invalid/exult.data";
     private readonly byte[] package;
     private readonly string profile;
@@ -263,6 +265,12 @@ internal sealed class GameWindow : Form
                 catch (ArgumentException) { return; }
                 if (campaign.Handle(web, Url, message)) return;
                 if (startup.HandleMessage(message) || mouse.HandleMessage(message) || smoke) return;
+                if (Regex.IsMatch(message, @"\Aupdate:[0-9a-f]{40}\z") && !closing && updateRevision == null)
+                {
+                    updateRevision = message.Substring(7);
+                    BeginInvoke(new Action(Close));
+                    return;
+                }
                 switch (message)
                 {
                     case "fullscreen": ToggleFullscreen(); break;
@@ -273,6 +281,18 @@ internal sealed class GameWindow : Form
             };
             string revision = CheckoutRevision(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, ".git"));
             string stamp = revision == null ? "" : "window.ultimaCheckoutRevision = '" + revision + "';";
+            if (!smoke && File.Exists(Updater))
+                stamp += @"if (window === top) window.ultimaInstallUpdate = sha => new Promise((resolve, reject) => {
+                    if (!navigator.userActivation.isActive || !/^[a-f0-9]{40}$/.test(sha)) return reject();
+                    const host = chrome.webview;
+                    const failed = event => {
+                        if (event.data !== 'update-failed') return;
+                        host.removeEventListener('message', failed);
+                        reject();
+                    };
+                    host.addEventListener('message', failed);
+                    host.postMessage('update:' + sha);
+                });";
             await web.AddScriptToExecuteOnDocumentCreatedAsync("window.ultimaPlayer = true; window.ultimaRelativeMouse = true; window.ultimaSharedSaves = true;" + stamp + startup.Script);
             web.Navigate(Url);
             if (smoke) await TestPlayer(web);
@@ -361,7 +381,12 @@ internal sealed class GameWindow : Form
             // Finish pending disk writes without replacing the player's
             // quicksave. Closing the title screen needs no confirmation.
             var web = view.CoreWebView2;
-            if (await ExitScript(web, "!!document.getElementById('title')?.hidden") == "true"
+            if (updateRevision != null)
+            {
+                if (await ExitScript(web, "document.getElementById('title')?.hidden === false && document.getElementById('updates')?.open") != "true")
+                    throw new IOException("Update from the title screen only.");
+            }
+            else if (await ExitScript(web, "!!document.getElementById('title')?.hidden") == "true"
                 && MessageBox.Show(this, "Quit to the desktop? Progress since your last save will be lost.", Text,
                     MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
             flushed = new TaskCompletionSource<bool>();
@@ -371,9 +396,21 @@ internal sealed class GameWindow : Form
             } else chrome.webview.postMessage('flushed');");
             if (await Task.WhenAny(flushed.Task, Task.Delay(6000)) != flushed.Task || !flushed.Task.Result)
                 throw new IOException("Could not confirm the last save finished writing.");
+            if (updateRevision != null)
+            {
+                using (var player = Process.GetCurrentProcess())
+                    Process.Start(new ProcessStartInfo(Updater, updateRevision + " " + player.Id) {
+                        WorkingDirectory = AppDomain.CurrentDomain.BaseDirectory, UseShellExecute = false });
+            }
         }
         catch (Exception error)
         {
+            if (updateRevision != null)
+            {
+                updateRevision = null;
+                if (!IsDisposed) view.CoreWebView2.PostWebMessageAsString("update-failed");
+                return;
+            }
             if (MessageBox.Show(this, error.Message + "\n\nQuit anyway?", Text, MessageBoxButtons.YesNo,
                 MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
         }

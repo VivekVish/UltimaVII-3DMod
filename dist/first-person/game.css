@@ -35,7 +35,18 @@ progress{accent-color:var(--gold);height:4px;border:0;width:36%}
 #checkUpdates:hover{background:#233131}
 #updates{text-align:center;width:min(92vw,490px)}
 #updateStatus{font:clamp(16px,1.08vw,20px)/1.6 Georgia,serif;text-wrap:balance}
+#installUpdate{display:block;margin:0 auto .6em;padding:1em 1.3em;font-size:clamp(13px,1.06vw,16px);letter-spacing:.12em}
+#installUpdate:not(:hover){background-color:#965f1d}
+#updates form{margin-top:.75em}
+:where(#installUpdate:not([hidden])) ~ form #closeUpdates{padding:.65em 1.3em;border-color:#bb94558c;outline:none}
+#closeUpdates:focus-visible,#installUpdate:focus-visible{outline:1px solid var(--gold);outline-offset:3px}
 #downloadUpdate{display:inline-block;color:var(--gold);padding:.5em;text-decoration:underline;text-underline-offset:.25em}
+@media(max-height:410px){
+  #updates h2{font-size:23px;margin-bottom:.5em}
+  #updates form{margin-top:.25em}
+  #updateStatus{font-size:15px;line-height:1.4;margin:.5em auto}
+  #installUpdate{margin-bottom:.25em;padding-block:.7em}
+}
 @media(max-width:680px){#title footer span{display:none}#checkUpdates{margin-left:0}}
 @media(max-height:410px) and (orientation:landscape){
   #title footer{width:auto;right:0;flex-direction:column;align-items:flex-end;gap:12px}
