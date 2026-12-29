@@ -1,0 +1,124 @@
+// node native/architecture-visibility-test.mjs. Submit the real architecture
+// batches to an isolated, hidden DX12 device. Unique flat colours make two
+// finishes competing for the same depth visible when draw order is reversed.
+import test,{before,after} from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {resolve} from 'node:path'
+import {Window} from 'happy-dom'
+import {registerModules} from './modules.mjs'
+import {loadBinary} from './binaries.mjs'
+
+registerModules(resolve(import.meta.dirname,'../dist'))
+const side=256
+const ui=new Window({width:side,height:side})
+Object.assign(globalThis,{window:ui,self:ui,document:ui.document})
+const T=await import('./three.mjs')
+const {installRenderer}=await import('./renderer.mjs')
+const {planArchitecture}=await import('../dist/first-person/arch-layout.js')
+const {batchGeometry}=await import('../dist/first-person/arch-geometry.js')
+const player=loadBinary('player.node')
+let renderer,device
+before(()=>{
+  const deviceName=player.init(side,side,1,readFileSync(new URL('world.hlsl',import.meta.url),'utf8'))
+  device=installRenderer(player,{deviceName,onFrame(){}})
+  const canvas=document.createElement('canvas')
+  canvas.id='world'
+  canvas.width=canvas.height=side
+  renderer=new T.WebGLRenderer({canvas,antialias:false})
+  assert.ok(renderer.isDirectX12)
+})
+after(async()=>{
+  renderer.dispose()
+  player.close()
+  await ui.happyDOM.close()
+})
+
+function compare(scene,camera){
+  function draw(order){
+    scene.children.forEach((mesh,i)=>mesh.renderOrder=order*i)
+    renderer.render(scene,camera)
+    device.display()
+    return player.present(1)
+  }
+  const a=draw(1),b=draw(-1)
+  let changed=0
+  for(let i=0;i<a.length;i+=4)
+    if(a[i]!==b[i]||a[i+1]!==b[i+1]||a[i+2]!==b[i+2])changed++
+  return {changed,pixels:a}
+}
+function dispose(scene){
+  for(const mesh of scene.children){
+    mesh.geometry.dispose()
+    mesh.material.dispose()
+  }
+}
+const orthographic=()=>new T.OrthographicCamera(-2.4,2.4,2.4,-2.4,.045,135)
+
+test('The order comparison detects a pair of overlapping faces',()=>{
+  const scene=new T.Scene(),camera=orthographic()
+  camera.position.z=3
+  for(const color of [0xff0000,0x00ff00])
+    scene.add(new T.Mesh(new T.PlaneGeometry(4,4),new T.MeshBasicMaterial({color})))
+  assert.ok(compare(scene,camera).changed>side*side/2)
+  dispose(scene)
+})
+
+const piece=(shape,w=4,h=5,d=1,x=1620,y=1232,z=0)=>({shape,w,d,h,x,y,z,frame:0,name:'',solid:1})
+function inspect(label,o,roof){
+  const {x,y,z,w,d,h}=o,objects=[o]
+  if(roof)objects.push(piece(roof,4,1,4,x,y,5))
+  const centre=new T.Vector3(x-(w-1)/2,z/2+h/4,y-(d-1)/2)
+  // Both the near bevels and the square-ended distant meshes need to
+  // work. Generate at each detail level, then inspect at the same scale.
+  for(const distance of [0,30]){
+    const scene=new T.Scene()
+    const state={x:x+distance,y,z:0,map:0,radius:52,objects}
+    for(const batch of planArchitecture(objects,state).batches){
+      if(batch.finish==='shadow'||batch.finish==='aura')continue
+      const color=new T.Color().setHSL(scene.children.length*.618%1,1,.5)
+      scene.add(new T.Mesh(batchGeometry(batch),new T.MeshBasicMaterial({color})))
+    }
+    assert.ok(scene.children.length>=2,label)
+    for(const [face,v] of Object.entries({top:[0,1,0],base:[0,-1,0],end:[1,0,0],front:[0,0,1],angle:[1,1,2]})){
+      const camera=face==='angle'?new T.PerspectiveCamera(65,1,.045,135):orthographic()
+      camera.position.copy(centre).addScaledVector(new T.Vector3(...v).normalize(),6)
+      if(!v[0]&&!v[2])camera.up.set(0,0,-1)
+      camera.lookAt(centre)
+      const {changed,pixels}=compare(scene,camera)
+      const view=label+' at '+distance+' tiles, '+face
+      // A bevel touching a rail can share a raster sample at an angle.
+      assert.ok(changed<=(face==='angle'?3:0),view+' changed '+changed+' pixels')
+      // Shortened cores must still join their caps without holes.
+      if(face==='front'&&o.shape!==852){
+        const marginX=Math.ceil(side*(.5-(w-.25)/9.6)),marginY=Math.ceil(side*(.5-(h/2-.12)/9.6))
+        for(let j=marginY;j<side-marginY;j++)for(let i=marginX;i<side-marginX;i++){
+          const k=4*(j*side+i)
+          assert.ok(pixels[k]+pixels[k+1]+pixels[k+2]>0,view)
+        }
+      }
+    }
+    dispose(scene)
+  }
+}
+
+test('Stone walls, stairs and fortress caps keep a single visible finish',()=>{
+  inspect('wall',piece(151))
+  inspect('pier',piece(151,1))
+  inspect('stairs',piece(385,4,1))
+  inspect('battlement',piece(852,4,3))
+  inspect('fortress',piece(191,4,5,4))
+})
+test('Timber bays, closed doors and window frames hide their panel edges',()=>{
+  inspect('timber',piece(355))
+  inspect('post',piece(355,1))
+  inspect('door',piece(211))
+  inspect('stone window',piece(732,4,3))
+  inspect('Trinsic window',piece(732,4,3,1,1065,2180))
+})
+test('Roof-specific facades leave no competing trim at wall ends',()=>{
+  for(const roof of [156,170]){
+    inspect('wall under roof '+roof,piece(151),roof)
+    inspect('pier under roof '+roof,piece(151,1),roof)
+  }
+})

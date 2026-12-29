@@ -153,7 +153,7 @@ function wall(b, span, height, wood, pillar, boarded=false) {
   const width = pillar ? 1.005 : .79
   shade(0,0,0,span+2,2.9)
   if (wood && pillar) {
-    box('wood',dark,0,height/2,0,.98,height,.98)
+    box('wood',dark,0,(height+.21)/2,0,.98,height-.21,.98)
     box('stone',rock,0,.21,0,1.05,.42,1.05)
     for (const level of [.46,height-.25]) {
       box('iron',iron,0,level,0,1.015,.087,1.015)
@@ -164,8 +164,12 @@ function wall(b, span, height, wood, pillar, boarded=false) {
     return
   }
   if (wood) {
-    box('boards',0xc9a073,0,height*.5,0,span,height,width)
-    box('stone',rock,0,.17,0,span,.34,.95)
+    // The rails run to both ends of the bay. Stop the boards where
+    // each rail begins so exposed end grain has a single visible finish.
+    const sill=.39+.075,plate=height-.15-.075
+    box('boards',0xc9a073,0,(sill+plate)/2,0,span,plate-sill,width)
+    box('boards',0xc9a073,0,height-.0375,0,span,.075,width)
+    box('stone',rock,0,.315/2,0,span,.315,.95)
     for (const level of [.39,height-.15]) box('wood',dark,0,level,0,span,.15,.96)
     if (boarded) return
     if (span > 3) {
@@ -181,7 +185,10 @@ function wall(b, span, height, wood, pillar, boarded=false) {
     }
     return
   }
-  box('stone',pillar ? 0xaba08c : rock,0,height*.5,0,span,height,width)
+  // Fit the courses between plinth and cap. Running the body through
+  // the cap gives both finishes exactly the same depth from above.
+  const base=.26,cap=height-.17
+  box('stone',pillar ? 0xaba08c : rock,0,(base+cap)/2,0,span,cap-base,width)
   box('stone',0x867965,0,.13,0,span,.26,width+.12)
   box('plaster',trim,0,height-.085,0,span,.17,width+.13)
   if (pillar) {
@@ -190,13 +197,15 @@ function wall(b, span, height, wood, pillar, boarded=false) {
 }
 
 function glass(b, w, h) {
-  b.box('glass',0xffedc7,0,h/2,0,w,h,.22)
+  // Bury the glass edges in the frame, away from its outer faces.
+  b.box('glass',0xffedc7,0,h/2,0,w-.98,h-.2,.22)
   for (const s of sides) {
-    b.box('stone',trim,s*(w/2-.23),h/2,0,.46,h,.84)
-    b.box('wood',dark,s*(w/2-.49),h/2,0,.11,h,.59)
-    b.box('wood',ash,0,h/2+s*(h/2-.07),0,w-.82,.14,.62)
+    b.box('stone',trim,s*(w/2-.23),(h+.035)/2,0,.46,h-.035,.84)
+    b.box('wood',dark,s*(w/2-.49),h/2,0,.11,h-.2,.59)
   }
-  for (let x = .94-w/2; x<=w/2-.9; x+=.52) b.box('wood',dark,x,h*.5,0,.075,h,.31)
+  b.box('wood',ash,0,.105,0,w-.92,.07,.62)
+  b.box('wood',ash,0,h-.07,0,w-.92,.14,.62)
+  for (let x = .94-w/2; x<=w/2-.9; x+=.52) b.box('wood',dark,x,h*.5,0,.075,h-.2,.31)
   b.box('wood',ash,0,h*.57,0,w-.8,.078,.33)
   b.box('stone',trim,0,.035,0,w,.07,1.07)
 }
@@ -204,7 +213,7 @@ function glass(b, w, h) {
 function fortress(b, w, h, d, parapet) {
   const {box} = b
   if (parapet) {
-    box('masonry',rock,0,.27,0,w,.54,.81)
+    box('masonry',rock,0,.24,0,w,.48,.81)
     box('plaster',trim,0,.55,0,w,.14,.92)
     const blocks = Math.ceil(w/2)
     for (let i=0; i<blocks; i++) {
@@ -215,7 +224,7 @@ function fortress(b, w, h, d, parapet) {
     return
   }
   b.shade(0,0,0,w+3,d+3)
-  box('masonry',0xa09f9c,0,h/2,0,w,h,d)
+  box('masonry',0xa09f9c,0,(h-.09)/2,0,w,h-.09,d)
   for (const y of [.2,h-.32]) box('stone',rock,0,y,0,w+.1,.29,d+.1)
   box('plaster',trim,0,h-.09,0,w+.22,.18,d+.22)
 }
@@ -251,7 +260,7 @@ function jamb(b,o,w,h){
 }
 
 function door(b, w, h) {
-  b.box('boards',0xa98661,0,h/2,0,w-.04,h-.02,.19)
+  b.box('boards',0xa98661,0,h/2,0,w-.2,h-.02,.19)
   for (const s of sides) {
     b.box('wood',ash,s*(w/2-.1),h/2,0,.16,h,.26)
     for (const t of sides) {
@@ -277,7 +286,7 @@ function fence(b, w, h) {
 
 function stairs(b, w, h) {
   const stone = 0xb0a38e
-  b.box('stone',stone,0,h/2,0,w,h,.995)
+  b.box('stone',stone,0,(h-.11)/2,0,w,h-.11,.995)
   b.box('plaster',trim,0,h-.055,0,w,.11,1+2*stairLip)
 }
 

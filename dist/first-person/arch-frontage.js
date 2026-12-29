@@ -7,12 +7,14 @@ const pigments = [0x994736,0x405e62,0x486044,0x926534,0x534857,0x4e6a85]
 
 export function facade(b,o,w,h,timber) {
   const {block,box} = b
+  // Keep the facing inside the ends of the underlying wall. A corner
+  // or a doorway can leave the ends and the underside of a post exposed.
   if (w===1) {
     if (timber) {
-      box('wood',walnut,0,h*.5,0,1.042,h,1.042)
+      box('wood',walnut,0,h*.5,0,1.042,h-.08,1.042)
       for(const t of [.23,h-.18]) block('forged',iron,0,t,0,1.063,.088,1.063)
     } else {
-      box('masonry',stone,0,.235,0,1.1,.47,1.1)
+      box('masonry',stone,0,.255,0,1.1,.43,1.1)
       box('plaster',trim,0,h-.193,0,1.12,.173,1.12)
     }
     return
@@ -21,16 +23,16 @@ export function facade(b,o,w,h,timber) {
     // Limewash panels between the sill and wall plate, with diagonal braces.
     block('plaster',0xe4cda3,0,h*.53,0,w-.025,h-.44,.806)
     for (const s of sides) {
-      block('wood',walnut,s*(w*.5-.085),h*.5,0,.157,h,.951)
-      block('wood',walnut,0,s<0?.336:h-.13,0,w,.176,.949)
+      block('wood',walnut,s*(w*.5-.085),h*.5,0,.157,h-.08,.951)
+      block('wood',walnut,0,s<0?.336:h-.13,0,w-.327,.176,.949)
       const run=w/2-.17,rise=h-.6
       block('wood',oak,s*run*.5,h*.54,0,.116,Math.hypot(run,rise),.893,-s*Math.atan(run/rise))
     }
     block('wood',walnut,0,h*.54,0,.117,h-.38,.937)
   } else {
-    block('masonry',0x9f988b,0,.268,0,w,.49,.891)
-    block('plaster',trim,0,.517,0,w,.127,.933)
-    block('wood',walnut,0,h-.22,0,w,.133,.864)
+    block('masonry',0x9f988b,0,.268,0,w-.08,.49,.891)
+    block('plaster',trim,0,.517,0,w-.04,.127,.933)
+    block('wood',walnut,0,h-.22,0,w-.06,.133,.864)
     if (!b.near) return
     for (let x=.33; x<w-.14; x+=.83) {
       block('plaster',stone,x-w/2,h-.281,0,.19,.294,.951)
@@ -52,7 +54,8 @@ export function windowCasement(b,o,w,h) {
     box('plaster',trim,x-s*.172,h/2,0,.142,h,.649)
     block('wood',walnut,x-s*.249,h/2,0,.091,h,.322)
     const y=s<0?.072:h-.074
-    box('plaster',trim,0,y,0,w,border,.94)
+    const reveal=(s<0?.072:.074)+border/2-.05
+    box('plaster',trim,0,s<0?.05+reveal/2:h-.05-reveal/2,0,w,reveal,.94)
     block('stone',stone,0,s<0?.024:h-.024,0,w,.052,1.081)
     if (b.near) {
       for (const t of sides) {
