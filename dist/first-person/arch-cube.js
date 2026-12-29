@@ -395,6 +395,7 @@ export function addCubeFields(group,o) {
       crestsMaterial=resonance(crestFragment,{...additive,side:T.DoubleSide,forceSinglePass:true})
     }
     const body=add('Cube Generator',new T.BoxGeometry(H*2,H*2,H*2,30,24,30),shell,X,H,Z)
+    body.userData.cinematicFrame=o.frame
     body.onBeforeRender=()=>{shell.uniforms.stage.value=o.frame}
     if(o.frame>=5) {
       // Let the cracked metal subside unevenly, exposing the broken

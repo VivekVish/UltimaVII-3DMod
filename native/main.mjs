@@ -18,12 +18,14 @@ import {installTitleTools} from './title-tools.mjs';
 
 const {values:options}=parseArgs({options:{
   launcher:{type:'boolean'},test:{type:'boolean'},'test-movies':{type:'boolean'},'test-effects':{type:'boolean'},
+  'test-cinematics':{type:'boolean'},'test-greeting':{type:'boolean'},'test-stables':{type:'boolean'},
   'test-variants':{type:'boolean'},'record-shaders':{type:'boolean'},'verify-shaders':{type:'boolean'},
   'game-dir':{type:'string'},silent:{type:'boolean'},fullscreen:{type:'boolean'}
 }});
 const root=resolve(import.meta.dirname,'..'),dist=join(root,'dist'),build=join(root,'build','dx12');
 const player=loadBinary('player.node');
-const testModule=options['test-movies']?'./movie-qa.mjs':options['test-effects']?'./effects-qa.mjs':
+const mode=options['test-stables']?'walk':options['test-greeting']?'smoke':options['test-cinematics']?'qa':null;
+const testModule=mode?'./cinematic-qa.mjs':options['test-movies']?'./movie-qa.mjs':options['test-effects']?'./effects-qa.mjs':
   options['test-variants']?'./variants-qa.mjs':options.test?'./qa.mjs':null;
 const testing=!!testModule;
 const record=!!options['record-shaders'],verify=!!options['verify-shaders'];
@@ -140,9 +142,9 @@ async function run(){
   console.log('Startup step Loading game data and engine');
   engine=await loadEngine({dist,saveDir,gameDir:options['game-dir'],onExit:stop,
     audio:testing||options.silent?'silent':true});
-  await import('../dist/first-person/game.js');
+  const {cinematics}=await import('../dist/first-person/game.js');
   await window.titleArt;
-  const qa=testing?await (await import(testModule)).createTest({engine,hud,window,saveDir,renderer,sandbox}):null;
+  const qa=testing?await (await import(testModule)).createTest({engine,hud,window,saveDir,renderer,sandbox,cinematics,mode}):null;
   let index=0,lastDraw=0;
   let total=0,game=0,ui=0,gpu=0,n=0;
   while(!quit){
@@ -169,6 +171,8 @@ async function run(){
     if(mark||dirty||sceneCount!==before||now-lastDraw>250){
       renderer.display(hud.menu(),hud.layers);
       const pixels=player.present(+!!mark);
+      // The renderer submits the world before the player presents it.
+      cinematics.presented();
       if(testing&&sceneCount!==before&&!mark){
         const end=performance.now();
         total+=end-now;

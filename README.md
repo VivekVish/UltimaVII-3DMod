@@ -20,6 +20,10 @@ Both modes check the installed game. DirectX 12 downloads its build tools on fir
 
 Choose **Watch intro** on the title screen for the full 3D opening at up to 4K, from the Lord British credit and butterfly through the Guardian’s speech, the computer desk and the red moongate. The Guardian’s face emerges from the plasma in three stages. His lips follow the original voice recording. The mod reads the reveal masks, voice, butterfly’s wing markings, map and story lettering from your installed game. Press **Space** to pause or resume, **←** or **→** to jump five seconds, and **Esc** to return to the title screen. **Captions** toggles the Guardian’s dialogue. The story text always appears.
 
+**Cinematic camera** — During 17 discoveries, conversations and journeys, the camera can briefly follow the action from a different angle. Both graphics modes render these views in real time with the current party, lighting, dialogue and sound. Press **F8** to return to your view without advancing the conversation.
+
+Each save remembers which shots you finished or skipped. Combat, a blocked view or a missing character can prevent or interrupt a shot without marking it seen. The story still moves on. For example, meeting Lord British elsewhere means his first greeting will not play again at the throne. Loading a save from before the meeting restores the opportunity.
+
 Both endings play in 3D at up to 4K. In the victory sequence, the Guardian tries to pull himself through the Black Gate before it shatters. The scene uses all three original Guardian recordings. Victory unlocks **Replay ending** on the title screen. The replay has the same controls as the intro and leaves your saves untouched. During play, **Esc** skips the film. The original ending plays automatically if the 3D renderer is unavailable.
 
 The installation check replaces the cloth-map and printed-book quizzes. You still need to investigate the murders, report to Finnigan, and give the gate guard the password. Batlin’s personality questions and Fellowship missions remain. If you failed the book quiz in an older save, speak to Batlin again to finish the ceremony.
@@ -44,6 +48,7 @@ For a desktop shortcut, right-click the executable and select **Show more option
 | Disembark near a pier or shore | L to start or stop |
 | Share food automatically | H → Settings → Auto-eat when hungry |
 | Pause and open the game menu | Esc or H. Press Esc again to resume mouse look |
+| Return from a cinematic camera angle | F8 |
 | Quicksave, load menu | F5, F9 |
 | Toggle fullscreen | F11 or Alt + Enter |
 

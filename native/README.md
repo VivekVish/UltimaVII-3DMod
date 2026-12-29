@@ -55,19 +55,23 @@ Use these commands from the project root with x64 Node.js 24 or newer and a prep
 ```powershell
 .\native\build.ps1
 .\native\launcher-test.ps1
-node --test --test-concurrency=1 (Get-ChildItem native/*-test.mjs).FullName
+node --test --test-concurrency=1 (Get-ChildItem native/*-test.mjs,native/cinematics/*.test.mjs).FullName
 .\native\run.ps1 -Test
-foreach ($suite in '--test','--test-effects','--test-movies','--test-variants') {
+foreach ($suite in '--test','--test-effects','--test-movies','--test-variants','--test-cinematics') {
     node native/main.mjs $suite --verify-shaders
     if ($LASTEXITCODE) { throw "Shader check failed for $suite" }
 }
+node native/main.mjs --test-stables
+node native/main.mjs --test-greeting
 ```
 
 The integrated tests use a hidden window, silent audio and fresh profiles under `build/dx12/test-*`. They leave screenshots there for inspection. The gameplay test checks character creation, dialogue, walking, both camera modes, Esc tabs and settings, inventory controls, maps, journal notes and the save gallery. Each gameplay panel also checks its enabled controls against the actual pointer targets, including controls outside the scripted play path. The effects test compares fixed-camera frames for moving water, weather, lightning, night, particles, reflections and glow. The movie test checks playback controls, captions, key frames of both endings and the return to the title.
 
+The cinematic camera test renders all 17 views against controlled events. The stables test walks from Finnigan to the discovery during a new adventure. The greeting test simulates a first meeting away from the throne. Both check quicksave, Continue and a manual save and reload using the game's own controls. The camera history lives in each slot’s pose metadata. A missed first meeting is stored separately from completed shots.
+
 The variants test draws additional scenery, spells, creatures, vehicles and equipment. The `--verify-shaders` flag starts each test with an empty local cache and fails if rendering needs extra shader compilation, a local cache read or a new pipeline.
 
-After changing shaders or the translator, rebuild the library with `node native/bake-shaders.mjs` and rerun the checks. This records all four hidden suites and packs only shader bytecode, reflection metadata and graphics pipeline descriptions. To combine more runs, pass the paths of their `materials.json` files as arguments to the same command. Create those files by replacing `--verify-shaders` with `--record-shaders`. Keep the test profiles and recordings local.
+After changing shaders or the translator, rebuild the library with `node native/bake-shaders.mjs` and rerun the checks. This records all five rendering suites and packs only shader bytecode, reflection metadata and graphics pipeline descriptions. To combine more runs, pass the paths of their `materials.json` files as arguments to the same command. Create those files by replacing `--verify-shaders` with `--record-shaders`. Keep the test profiles and recordings local.
 
 Device and engine tests cover shader compilation, textures, depth, hardware animation, resizing, the stereo mixer, quicksave, resume and the exclusive save lock. For graphics diagnostics on systems with the Windows Graphics Tools installed, set `$env:U7_DX12_DEBUG=1` before running a test.
 

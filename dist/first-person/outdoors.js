@@ -358,6 +358,7 @@ export function atmosphere(scene,compact,readTerrain,towns) {
     }
   }
   update.lantern=lantern;
+  update.backdrop=background;
   update.deck=particles.deck;
   update.survey=(state,structures)=>{
     particles.survey(state,structures);

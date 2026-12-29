@@ -52,7 +52,7 @@ export function bake(paths,output){
 
 if(process.argv[1]&&resolve(process.argv[1])===import.meta.filename){
   const paths=process.argv.slice(2);
-  if(!paths.length)for(const suite of ['--test','--test-effects','--test-movies','--test-variants']){
+  if(!paths.length)for(const suite of ['--test','--test-effects','--test-movies','--test-variants','--test-cinematics']){
     paths.push(exercise(suite));
   }
   bake(paths,fileURLToPath(libraryFile));

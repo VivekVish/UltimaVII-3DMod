@@ -1,4 +1,5 @@
 import {createView} from './view.js';
+import {createDirector} from './cinematics/controller.js';
 import {installMovies} from './intro-player.js';
 import {sceneSnapshot} from './scene-snapshot.js';
 import {questAppearances} from './people-descriptions.js';
@@ -132,6 +133,8 @@ let placing=null,placementPending=null,plaquePose=null;
 let shutterUntil=0;
 let jumping=false,saveWhenReady=false;
 const saves=createSaveStore(engine,notice);
+export const cinematics=createDirector();
+let statement,pendingPage;
 const checkpoints=checkpointPlan(),checkpointStatus=checkpointIndicator($('checkpoint'));
 let lastCheckpointSample,openAfterCheckpoint=false,arriving=false,hasRecovery=false;
 function packOf(id=0){
@@ -679,7 +682,7 @@ function pauseForMenu(){
 function snapshot() {
   const {day,hour,minute}=state,location=localPlace(state);
   const pack=JSON.parse(engine.ccall('u7_fp_pack','string',['number'],[0]));
-  return {...view.preview(),day,hour,minute,location,name:location+' · Day '+(day+1),
+  return {...cinematics.capture(view.preview()),day,hour,minute,location,name:location+' · Day '+(day+1),
     level:pack.level,party:pack.party.map(p=>p.name),shortcuts:shortcuts.snapshot()};
 }
 function canLoad(){
@@ -725,7 +728,7 @@ function automaticSave(){
   const captured=state,location=region,time=elapsed;
   const {day,hour,minute,companions}=captured;
   checkpointStatus('writing');
-  saves.checkpoint({...view.preview(true),location,reason,day,hour,minute,level:captured.level,
+  saves.checkpoint({...cinematics.capture(view.preview(true)),location,reason,day,hour,minute,level:captured.level,
     party:companions.map(p=>p.name),shortcuts:shortcuts.snapshot()}).then(()=>{
     checkpoints.committed(captured,location,time);
     checkpointStatus('done');
@@ -821,6 +824,7 @@ document.querySelectorAll('[data-help]').forEach(button=>button.onclick=help);
 function setNative(next) {
   if(native===next)return;
   if(next){
+    cinematics.cancel();
     openingLines.clear();
     if(classic||!sound?.voice?.departure)sound?.voice?.stop();
     stopQuake();
@@ -1032,6 +1036,8 @@ engine.fpLine=(face,str)=>{
   const exchange=dialogue.multiple&&swordExchange(face,line,clean(engine.fpQuestion),dialogue.line);
   dialogue.line=exchange?.line??line;
   dialogue.captionOnly=exchange?.captionOnly;
+  // Match the current script line even when the player splits it into pages.
+  statement={face:dialogue.face,lineId:dialogue.lineId,text:clean(engine.fpQuestion)};
 };
 // Exult releases the input wait between pages and after each reply. Keep
 // the HUD and cursor in dialogue mode until the exchange ends, but let
@@ -1046,6 +1052,7 @@ function playPage(){
 // An answer can arrive while the tab is hidden. Only the current page
 // can start on return. The voice player ignores an already started line.
 document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)cinematics.cancel();
   if(!document.hidden&&dialogue.active&&!dialogue.choosing&&submitted!==dialogSerial)playPage();
 });
 engine.fpWaiting=(active,conversation,x,y,w,h,selecting=false)=>{
@@ -1124,6 +1131,11 @@ function highlight(n) {
 }
 function answer(i) {
   if(!dialogue.active||submitted===dialogSerial)return;
+  // Keep Forsythe in the world through the vault. Never buffer a topic choice.
+  if(!engine.fpAnswers.length&&cinematics.vaulting){
+    pendingPage=dialogSerial;
+    return;
+  }
   const button=$('answers').children[i];
   if(!button)return;
   submitted=dialogSerial;
@@ -1826,6 +1838,11 @@ function gameKeyDown(event) {
     return;
   }
   if(saves.blocking){event.stopImmediatePropagation();event.preventDefault();return;}
+  if(code==='F8'&&cinematics.active&&!paused&&!inventory&&!native){
+    event.preventDefault();
+    if(!event.repeat)cinematics.skip();
+    return;
+  }
   if(deskViewer?.open){
     if(code!=='F5'&&code!=='KeyE')return deskViewer.keydown(event);
     event.stopImmediatePropagation();event.preventDefault();
@@ -2406,7 +2423,7 @@ function hud() {
   shortcuts.update(elapsed,!locked&&!targeting&&!placing&&!opening&&!conversing&&
     !state.ship&&!state.wizardEye&&!company.advancing&&!state.loot&&!state.spellbook,state.combat);
   $('next').hidden=!opening||conversing||skipping;
-  $('hud').classList.toggle('cinematic',!!intro||!!quake?.opening||conversing||!!locked&&!targeting&&!state.wizardEye);
+  $('hud').classList.toggle('cinematic',cinematics.active||!!intro||!!quake?.opening||conversing||!!locked&&!targeting&&!state.wizardEye);
   $('hud').classList.toggle('wizard-eye',!!state.wizardEye);
   $('hud').classList.toggle('crystal-vision',!!state.vision);
   const degrees=(view.yaw*180/PI%360+360)%360;
@@ -3033,6 +3050,8 @@ function sample(now,light) {
     meals.reset();
     confirmSpell=null;
     shortcuts.restore(saves.shortcuts());
+    statement=pendingPage=null;
+    cinematics.restore(saves.pose(),journal.talks,journal.carpet.parked);
     carpetUse=crossing=null;
     walker.reset();
     journal.reset();
@@ -3141,7 +3160,7 @@ function sample(now,light) {
   }
   // Only the detailed snapshot includes the five stages of the
   // storeroom shutter. Sample briefly while its switch is moving.
-  if(now<shutterUntil&&now-lastWorld>150)refresh=1;
+  if(now-lastWorld>150&&(now<shutterUntil||cinematics.survey(light,lastScene?.objects??[],engine._u7_fp_flag)))refresh=1;
   // Products appear at the end of a scripted walk. Refresh the floor
   // when control returns, even if the player hasn't moved the camera.
   if(clothWork&&!clothWork.result){
@@ -3227,6 +3246,7 @@ function sample(now,light) {
       light.releaseScene=false;
       if(!dialogue.lookAround)focusExhibit({name:'Well of Souls',x:167,y:1367});
       view.freeSouls(elapsed);
+      cinematics.cue.well++;
       refresh=1;
     }
   }
@@ -3364,6 +3384,11 @@ function frame(now,prepared) {
         sample(now,light);
       }
       if(state&&!native&&!paused&&!inventory) {
+        if(pendingPage!=null&&!cinematics.vaulting){
+          const pending=pendingPage;
+          pendingPage=null;
+          if(dialogSerial===pending)continuePage();
+        }
         // Use Continue only. Space can also select a topic on a reply menu.
         if(dialogue.active&&!dialogue.choosing&&!skipping&&!classic&&!document.hidden&&
            dialogue.voice?.pageRead(dialogue.lineId))continuePage();
@@ -3389,7 +3414,10 @@ function frame(now,prepared) {
         state.flightOffset=helm?.offset;
         state.sailingBearing=state.ship?.carpet?helm?.bearing:helm?.sailingBearing;
         if(entering)startup.step('Drawing the first frame');
-        hover=view.render(targeting?{...state,locked:false,targeting:true}:state,elapsed,dt,dialogue,intro?Math.max(.001,elapsed-firstTime):0,input.has('KeyZ'),fight.charge,routeStep?.steps,journal.caveLeg);
+        hover=view.render(targeting?{...state,locked:false,targeting:true}:state,elapsed,dt,dialogue,intro?Math.max(.001,elapsed-firstTime):0,input.has('KeyZ'),fight.charge,routeStep?.steps,journal.caveLeg,{
+          flag:engine._u7_fp_flag,statement,autoWalk,travelActive:travel.active,
+          blocked:!!(skipping||classic||numbers.open||document.hidden||company.advancing)
+        });
         if(entering)engine.fpMusic.ready();
         const mode=view.shoulder?'third':view.thirdPerson?'close':'first';
         if(canvas.dataset.view!==mode)canvas.dataset.view=mode;
@@ -3470,7 +3498,7 @@ $('start').onclick=()=>{
     const surface=terrainReader(engine.FS);
     planSailing=(from,to)=>shipRoute(from,to,elapsed,surface,engine.FS,lastScene?.objects);
     startup.step('Starting WebGL 2');
-    view=createView(canvas,surface,signs,doorSwing,engine.FS);
+    view=createView(canvas,surface,signs,doorSwing,engine.FS,cinematics);
     startup.step('Preparing maps and sound');
     view.resolution($('resolution').value);
     $('difficulty').onchange();

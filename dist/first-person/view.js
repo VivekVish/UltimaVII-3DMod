@@ -402,7 +402,7 @@ function targets(objects,fallen) {
   }
   return result;
 }
-export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
+export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics) {
   const renderer=globalThis[Symbol.for('u7.dx12')]?.(canvas)??
     new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
   const gl=renderer.getContext?.(),gpu=gl?.getExtension('WEBGL_debug_renderer_info');
@@ -970,7 +970,8 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
   }
   let samples=0,total=0,lastStage=false,freeLook=false,incantation,raise=0,point=0,forgeSpell=0,embrace=0;
   let streetShot=false,forgeWide=false;
-  function render(state,time,dt,dialogue,intro,zoom=false,charge=0,routeSteps,leg) {
+  function render(state,time,dt,dialogue,intro,zoom=false,charge=0,routeSteps,leg,context={}) {
+    cinematics?.beginFrame();
     const track=1-Math.exp(-dt*12);
     const delivery=conversation(dialogue,state,time,looking);
     const {shot,speech}=delivery;
@@ -1526,7 +1527,10 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     itemDepth=0;
     const aimed=placement?destination:canAim?pick(state,zoom):null;
     games.aim(placement?null:aimed,ray,state,fixed.objects);
-    if(forging.draw(dialogue,time,camera.aspect,reduceMotion.matches,workshop.sound))return null;
+    if(forging.draw(dialogue,time,camera.aspect,reduceMotion.matches,workshop.sound)){
+      cinematics?.cancel();
+      return null;
+    }
     const shake=state.quake&&!reduceMotion.matches&&state.quake.age<state.quake.seconds;
     if(shake)shakeLens(camera,state.quake);
     const mirrors=architecture.userData.mirrors;
@@ -1554,10 +1558,57 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
         }
       }
     }
-    updateSceneryFade(camera,behind&&fixedCamera?foot:null);
-    const drawWorld=()=>draw((stone||bond) ? .46 : portraitDepth,dt,people,state.jump?null:hero?.model);
-    if(behind)drawCompanions(people,camera,hero.model.visible?foot:null,itemDepth,drawWorld);
-    else drawWorld();
+    // Use the current survey, live rigs and weather. Only the draw pass
+    // borrows the camera. A save or input event still uses the player's pose.
+    const lens=cinematics?.plan({...context,state,objects:fixed?.objects??[],fixed,dialogue,
+      actor,focus,foot,people,hero,hull,intro,dt,elapsed:time,solids,
+      cubeShell:()=>architecture?.getObjectByName('Cube Generator'),
+      blocked:!!(context.blocked||reduceMotion.matches||placement||zoom||stone||bond||stage||forgeShot||streetShot)});
+    let shotDrawn=false;
+    if(lens){
+      const position=camera.position.clone(),rotation=camera.quaternion.clone(),baseFov=camera.fov;
+      const skyOrigin=weather.backdrop.position.clone();
+      const wasVisible=!!hero?.model.visible;
+      const captain=hull&&people.get(state.ship.captain.id)?.model;
+      const captainWasVisible=captain?.visible;
+      try {
+        const restoreScene=lens.pose?.(T,scene,materials);
+        try {
+          camera.position.fromArray(lens.eye);
+          // A wide orbit can put the opposite side of the sky beyond the
+          // far plane. Keep the horizon centred on the eye for this draw.
+          weather.backdrop.position.copy(camera.position);
+          camera.lookAt(...lens.target);
+          camera.fov=lens.fov;
+          camera.updateProjectionMatrix();
+          camera.updateMatrixWorld();
+          if(captain)captain.visible=true;
+          if(state.hero&&!hull){
+            if(!behind)poseHero(true);
+            hero.model.visible=!lens.close&&camera.position.distanceTo(foot)>.77;
+          }
+          updateSceneryFade(camera,null);
+          draw(0,dt,people,hero?.model);
+        } finally {restoreScene?.();}
+        shotDrawn=true;
+      } catch(error){cinematics.failed(error);}
+      finally {
+        if(hero)hero.model.visible=wasVisible;
+        if(captain)captain.visible=captainWasVisible;
+        camera.position.copy(position);
+        weather.backdrop.position.copy(skyOrigin);
+        camera.quaternion.copy(rotation);
+        camera.fov=baseFov;
+        camera.updateProjectionMatrix();
+        camera.updateMatrixWorld();
+      }
+    }
+    if(!shotDrawn){
+      updateSceneryFade(camera,behind&&fixedCamera?foot:null);
+      const drawWorld=()=>draw((stone||bond) ? .46 : portraitDepth,dt,people,state.jump?null:hero?.model);
+      if(behind)drawCompanions(people,camera,hero.model.visible?foot:null,itemDepth,drawWorld);
+      else drawWorld();
+    }
     if(prepareWorld){
       prepareWorld=false;
       draw.prepare?.(scene);
@@ -1570,7 +1621,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       camera.rotation.set(lensPitch,-yaw,offset?0:.19*dip,'YXZ');
       camera.updateMatrixWorld();
     }
-    arms.render(state,time,dt,charge,hero?.model.visible||close||!!state.locked||!!state.recovery);
+    arms.render(state,time,dt,charge,shotDrawn||hero?.model.visible||close||!!state.locked||!!state.recovery);
     if(!close&&!state.combat&&!dialogue.active&&!state.vision&&!state.wizardEye)
       lockResult.draw(time,camera.aspect,reduceMotion.matches);
     keepsakes.draw(dialogue,time,camera.aspect,reduceMotion.matches);
@@ -1581,6 +1632,16 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     if(++samples>10)total+=dt;
     if(automatic && samples===50 && total>2.25 && quality>.65) {
       quality-=.2;resize();samples=total=0;
+    }
+    if(shotDrawn){
+      cinematics.drawn();
+      // WebGL draws directly into the canvas. The native compositor
+      // acknowledges the frame separately, after its swap-chain present.
+      if(!renderer.isDirectX12){
+        if(document.hidden||gl.isContextLost())cinematics.cancel();
+        else cinematics.presented();
+      }
+      return null;
     }
     return aimed;
   }
