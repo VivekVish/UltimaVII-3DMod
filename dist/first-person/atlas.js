@@ -270,8 +270,12 @@ export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute
     trail.hidden=!path;
     if(!path)return;
     const width=map.clientWidth,scale=Math.min(2,window.devicePixelRatio||1);
-    trail.width=trail.height=Math.round(width*scale);
+    const resolution=Math.round(width*scale);
+    if(trail.width!==resolution||trail.height!==resolution)trail.width=trail.height=resolution;
     const ctx=trail.getContext('2d');
+    // The native canvas keeps its pixels and stroke state between pans.
+    ctx.clearRect(0,0,resolution,resolution);
+    ctx.save();
     ctx.scale(scale,scale);
     ctx.beginPath();
     for(const {x,y} of path)ctx.lineTo((left+x/size*zoom)*width,(top+y/size*zoom)*width);
@@ -279,6 +283,7 @@ export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute
     ctx.strokeStyle='#381c10d9';ctx.lineWidth=zoom>8?5:3.8;ctx.stroke();
     ctx.strokeStyle='#ffedaf';ctx.lineWidth=zoom>8?2.85:2;ctx.stroke();
     ctx.setLineDash([3,8]);ctx.strokeStyle='#ae4b21';ctx.lineWidth=zoom>8?2.1:1.6;ctx.stroke();
+    ctx.restore();
   }
   async function preview(){
     const id=++request,below=cavePage(),to=below?caveDestination(state,caves.waypoint):target();

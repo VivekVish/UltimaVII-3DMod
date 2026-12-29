@@ -67,6 +67,26 @@ async function legend(){
     }
   }
 }
+test('panning the local atlas moves the sextant route without leaving copies',async t=>{
+  map.pin({x:here.x+24,y:here.y});
+  map.open(here,0,true);
+  t.after(()=>{$('atlas').close();map.pin(null);});
+  await paint();
+  const r=bounds($('chart')),trail=$('roadMap');
+  const drag=(type,y)=>hud.event({type,x:r.left+r.width/4,y:r.top+r.height*y,button:0,buttons:Number(type!=='mouseup')});
+  // The local view spans 96 tiles. Sample halfway to the pin 24 tiles east.
+  const ink=y=>trail.getContext('2d').getImageData(trail.width*.625,trail.height*y,1,1).data[3]>0;
+  const rows=[.5,.625,.75];
+  assert.deepEqual(rows.map(ink),[true,false,false]);
+  drag('mousedown',.25);
+  drag('mousemove',.375);
+  await paint();
+  assert.deepEqual(rows.map(ink),[false,true,false]);
+  drag('mousemove',.5);
+  drag('mouseup',.5);
+  await paint();
+  assert.deepEqual(rows.map(ink),[false,false,true]);
+});
 test('local floor selection, carpet detour, original route and walking handoff',async()=>{
   map.open(here,0,true);
   await paint();
