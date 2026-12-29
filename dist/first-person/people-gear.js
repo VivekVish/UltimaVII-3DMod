@@ -14,6 +14,7 @@ import {goldLocket} from './relics.js';
 import {materials} from './arch-materials.js';
 
 const shields=new Set([543,545,572,578,609,663]);
+export const isShield=shape=>shields.has(shape);
 const arcs=new Set([597,598,606,647]);
 // These have separate floor models. Loose shot and stingers have no hand grip.
 const spare=new Set([555,557,594,595,600,604,623,624,701,771,782,994]);
@@ -26,8 +27,8 @@ export function companionHands(actor,preview=false){
   if(!preview&&actor.weapon==null&&actor.shield==null)return {};
   const slots=actor.outfit;
   const a=slots?slots[3]:actor.weapon,b=slots?slots[8]:actor.shield;
-  const weapon=painted(a)||shields.has(a)?a:0;
-  const shield=shields.has(b)?b:0;
+  const weapon=painted(a)||isShield(a)?a:0;
+  const shield=isShield(b)?b:0;
   const offhand=!shield&&painted(b)?b:0;
   return {weapon,shield,offhand,ranged:arcs.has(weapon)||weapon===474};
 }
@@ -181,8 +182,8 @@ export function companionGear(trunk,sides,child,body=child?'farmer':'archer'){
     if(old?.userData.shape===shape)return old;
     drop(old);
     const item=arcs.has(shape)?arcArt(shape,false):shape===474?sparkProp():
-      heldItem(shape,false,shields.has(shape));
-    item.name=shields.has(shape)?'Readied shield':'Readied item';
+      heldItem(shape,false,isShield(shape));
+    item.name=isShield(shape)?'Readied shield':'Readied item';
     item.userData.shape=shape;
     item.castShadow=item.receiveShadow=true;
     trunk.add(item);
@@ -252,7 +253,7 @@ export function companionGear(trunk,sides,child,body=child?'farmer':'archer'){
         other.applyQuaternion(main.quaternion).add(grip);
         if(wide)left(other);
         else right(other);
-      }else if(shields.has(shape)){
+      }else if(isShield(shape)){
         grip.set(-.324,.203+lift,.39);
         main.rotation.set(.12,Math.PI-.24,-.07,'YXZ');
       }else if(shape===474){

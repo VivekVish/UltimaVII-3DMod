@@ -340,14 +340,17 @@ export function wearAtelier(model,female,portrait){
     selected.users--;
     trimHeads();
   }};
-  function pose(time,dt,speed,air,seated,pack,turn,stride,long){
+  function pose(time,dt,speed,air,seated,pinned,turn,stride,long){
     const [kneel,sit]=skin.morphTargetInfluences;
     for(const mesh of legs){
       mesh.morphTargetInfluences[0]=kneel;
       mesh.morphTargetInfluences[1]=sit;
     }
     const alpha=1-Math.exp(-10*dt);
-    lift+=(clamp(speed*.105+(air?.4:0),0,.75)-lift)*alpha;
+    // Back gear pins the cloth against the torso, even on the first
+    // frame after stowing it. The train can still sway with the stride.
+    const limit=pinned?.06:.75;
+    lift=Math.min(limit,lift+(clamp(speed*.105+(air?.4:0),0,limit)-lift)*alpha);
     swing+=(clamp(stride*.11+turn*.18,-.29,.29)-swing)*alpha;
     shorten+=((seated?.61:long?1.13:1)-shorten)*alpha;
     // Rotate the pleated train about its yoke rather than the stomach.

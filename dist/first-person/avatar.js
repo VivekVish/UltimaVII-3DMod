@@ -2,7 +2,7 @@
 // a second actor towards the engine tile would make the two drift each step.
 import * as T from 'three';
 import {makeHuman} from './people-humans.js';
-import {companionGear,companionHands,readiedGems} from './people-gear.js';
+import {companionGear,companionHands,isShield,readiedGems} from './people-gear.js';
 import {readiedQuiver} from './people-quiver.js';
 import {createPerson} from './people.js';
 import {createGesture,createStrikePose,heldItem} from './arms.js';
@@ -179,22 +179,25 @@ function sheath(item){
 
 // Exult only fills the combat handles while drawn. Keep a readied weapon
 // on the opposite hip and carry long weapons and shields against the pack.
-function stow(item,trunk,off,pack) {
+function stow(item,trunk,off,pack,pairedShields) {
   const kind=item.userData.style;
   const rear=pack===801?-.428:pack===802?-.35:-.23;
+  let onBack=true;
   if(kind==='crest'){
-    item.position.set(0,.273,rear);
+    item.position.set(pairedShields?(off?.24:-.24):0,.273,rear);
     item.rotation.set(0,0,0);
   }else if(kind==='arc'||kind==='magic'){
     const crossbow=[598,647].includes(item.userData.shape);
-    item.position.set(-.121,.274,rear-.037);
+    item.position.set(-.121,.274,rear-(pack?.037:.09));
     item.rotation.set(crossbow?1.57:0,0,-.71,'ZXY');
   }else{
+    onBack=false;
     const side=off?-1:1;
     item.position.set(.173*side,.165,.211);
     item.rotation.set(-.16,0,Math.PI+.35*side,'XYZ');
   }
   item.position.sub(trunk.pivot);
+  return onBack;
 }
 
 // Keep the menu's bones and cloth separate from the travelling Avatar.
@@ -311,22 +314,22 @@ export function createAvatar(o,compact=true) {
     const handsReady=ready||!down&&!state.combat&&!!worn;
     const main=ready?state.weapon:worn?.weapon;
     const other=ready?state.shield||worn?.offhand:worn?.shield||worn?.offhand;
-    const offShield=ready?state.shield:worn?.shield;
+    const pairedShields=isShield(main)&&isShield(other);
+    let pinned=pack;
     fitted?.grasp(ready?{weapon:main,shield:other,ranged:state.ranged}:{});
-    cloak.pose(time,dt,speed,!!state.jump,pose===10||down,pack,move.warp?0:turn*1.9,sway,!!state.outfit?.[15]);
     for(const {k,upper,fore,thigh,shin} of sides) {
       // The travelling rig normally animates only X and Z. Release the
       // wrist turn on a hand swap, a jump or a new casting gesture.
       upper.rotation.y=fore.rotation.y=0;
       const right=k<0,i=right?0:1;
       const shape=handsReady?(right?main:other):0;
-      const shield=!right&&!!offShield;
-      if(held[i]?.userData.shape!==shape||held[i]&&held[i].userData.shield!==shield){
+      const shield=isShield(shape);
+      if(held[i]?.userData.shape!==shape){
         drop(i);
         const item=shape&&heldItem(shape,right&&!!(ready?state.ranged:worn?.ranged),shield);
         if(item){
           held[i]=item;item.userData.shape=shape;
-          item.userData.shield=shield;item.castShadow=true;
+          item.castShadow=true;
         }
       }
       const item=held[i];
@@ -338,7 +341,7 @@ export function createAvatar(o,compact=true) {
           if(scabbards[i])scabbards[i].visible=!ready;
         }
         if(ready)palm(item.position,k,fore);
-        else stow(item,trunk,i,state.outfit[1]);
+        else if(stow(item,trunk,i,pack&&state.outfit[1],pairedShields))pinned=true;
       }
       if(down){
         // Let the forearms fall out to the sides instead of holding a guard.
@@ -373,6 +376,7 @@ export function createAvatar(o,compact=true) {
         if(ready&&item)item.rotation.set(right?1.42+(stroke?.wrist||0)*.98:shield?1.12+.55*block:1.42,PI,right?.22-.62*hit:0,'XYZ');
       }
     }
+    cloak.pose(time,dt,speed,!!state.jump,pose===10||down,pinned,move.warp?0:turn*1.9,sway,!!state.outfit?.[15]);
     gems.pose(state,!state.jump&&!down&&!lift);
   }
   function palms(){
