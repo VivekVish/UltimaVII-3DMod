@@ -358,23 +358,26 @@ export function paintCompany(ui){
   ui.hit(close,closeX-4,headY,right-closeX+4,s*2);
   rect(left,headY+headerH,inside,1,edge);
   const clipTop=headY+headerH+1,clipBottom=y+height-8;
-  const start=clipTop+s*1.4-Math.min(ui.scrollY||0,maxScroll);
   const hit=(el,l,t,w,h,low=0,high=H)=>ui.hit(el,l,t,w,h,Math.max(low,clipTop),Math.min(high,clipBottom));
   const layer={...sheet,...chrome({...ui,hit}),hit};
-  g.save();g.beginPath();g.rect(left-2,clipTop,inside+4,clipBottom-clipTop);g.clip();
-  const bottom=people(layer,left,start,leftW,rosterLimit);
-  supplies(layer,left,bottom,leftW);
-  if(stacked){
-    rect(left,start+leftH+s,inside,1,edge);
-    rest(layer,left,start+leftH+2*s,rightW);
-  }else{
-    rect(left+inside*1.8/2.8,start,1,body,edge);
-    rest(layer,right-rightW-s*.2,start,rightW);
+  // Give the full sheet a scroll target of its own. Otherwise the nested
+  // roster can consume every wheel event while Wait and Equip are clipped.
+  const section=find('section'),view=clipBottom-clipTop;
+  if(section.roster!==find('.company-members').firstElementChild){
+    section.roster=find('.company-members').firstElementChild;
+    section.scrollTop=0;
   }
-  g.restore();
-  if(maxScroll){
-    const rail=clipBottom-clipTop-12,thumb=Math.max(18,rail*height/full);
-    rect(x+width-13,clipTop+6+Math.min(1,ui.scrollY/maxScroll)*(rail-thumb),4,thumb,'#836d47');
-  }
-  return maxScroll;
+  sheet.scroll(section,left-2,clipTop,x+width-left-5,view,view+maxScroll,top=>{
+    const start=top+s*1.4;
+    const bottom=people(layer,left,start,leftW,rosterLimit);
+    supplies(layer,left,bottom,leftW);
+    if(stacked){
+      rect(left,start+leftH+s,inside,1,edge);
+      rest(layer,left,start+leftH+2*s,rightW);
+    }else{
+      rect(left+inside*1.8/2.8,start,1,body,edge);
+      rest(layer,right-rightW-s*.2,start,rightW);
+    }
+  });
+  return 0;
 }

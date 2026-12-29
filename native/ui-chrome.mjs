@@ -1,5 +1,6 @@
 // Drawing primitives shared by the native menus. Layout is in the same
 // viewport pixels as the game stylesheets, including on a scaled HUD.
+import {paintNote} from './ui-note.mjs';
 export const gold='#ebc783',ivory='#fff2d4',system='"Segoe UI", sans-serif';
 export const clamp=(low,n,high)=>Math.max(low,Math.min(high,n));
 export const read=el=>el&&!el.hidden?el.textContent.replace(/\s+/g,' ').trim():'';
@@ -108,23 +109,16 @@ export function chrome({g,W,H,dialog,hit,input}){
     const active=focus(el),value=el.value||'',ink=light?'#342317':ivory;
     rect(x,y,w,h,light?'#ffecb340':'#040a0d88',light?'#8e572462':'#a68d5e94');
     if(active)rect(x-2,y-2,w+4,h+4,null,light?'#284538':'#e9b967');
+    if(el.tagName==='TEXTAREA')return paintNote(el,x,y,w,h,px,{measure,label,rect,scroll,active,ink});
     g.save();g.beginPath();g.rect(x+5,y+1,w-10,h-2);g.clip();
     const l=x+px*.68,r=w-px*1.35,cy=y+h/2;
     const start=el.selectionStart??0,end=el.selectionEnd??start;
-    if(el.tagName==='TEXTAREA'){
-      const rows=wrap(value,r,px),lineH=px*1.45;
-      const row=wrap(value.slice(0,end),r,px).length-1;
-      const dy=active?Math.max(0,(row+1)*lineH-h+16):0;
-      rows.forEach((s,i)=>label(s,l,y+8+lineH*(i+.5)-dy,px,ink,r));
-      if(active)rect(l+measure(wrap(value.slice(0,end),r,px).at(-1),px),y+10+lineH*row-dy,1,px,ink);
-    }else{
-      const cursor=measure(value.slice(0,end),px),left=l-(active?Math.max(0,cursor-r):0);
-      if(active){
-        const a=measure(value.slice(0,start),px);
-        rect(left+a,cy-px*.65,Math.max(1,cursor-a),px*1.3,start===end?ink:light?'#bd935677':'#4a6264');
-      }
-      label(value||el.placeholder,left,cy,px,value?ink:light?'#755b48':'#a5b0aa',1e5);
+    const cursor=measure(value.slice(0,end),px),left=l-(active?Math.max(0,cursor-r):0);
+    if(active){
+      const a=measure(value.slice(0,start),px);
+      rect(left+a,cy-px*.65,Math.max(1,cursor-a),px*1.3,start===end?ink:light?'#bd935677':'#4a6264');
     }
+    label(value||el.placeholder,left,cy,px,value?ink:light?'#755b48':'#a5b0aa',1e5);
     g.restore();
     hit(el,x,y,w,h);
   }

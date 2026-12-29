@@ -234,6 +234,10 @@ function numberPrompt(ui){
   action(ui,less,22,'trade').draw(cx-iw/2-54,y,42,42);
   action(ui,more,22,'trade').draw(cx+iw/2+12,y,42,42);
   box(g,cx-iw/2,y,iw,42,'#081318',document.activeElement===input?line:'#caab7266');
+  if(document.activeElement===input&&input.nativeSelected&&input.value){
+    const selected=min(iw-8,width(g,input.value,22)+4);
+    box(g,cx-selected/2,y+7,selected,28,'#4a6264');
+  }
   label(g,input.value,cx,y+21,22,ivory,iw-10);
   hit(input,cx-iw/2,y,iw,42);
   y+=49;

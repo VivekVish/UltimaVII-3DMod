@@ -61,6 +61,13 @@ export function createSaveGallery(store,{start,close,report}) {
   document.body.append(dialog);
   const find=q=>dialog.querySelector(q);
   const action=name=>find('[data-action="'+name+'"]');
+  // The native launcher can close the player outright as well as
+  // return to the title screen after a successful quicksave.
+  const quit=window.ultimaSaveAndQuit?node('button','','Save and exit game'):null;
+  if(quit){
+    quit.dataset.action='quit';
+    action('exit').after(quit);
+  }
   const rows=find('.save-rows'),input=find('input'),status=find('[role=status]');
   const create=action('new'),save=action('save'),load=action('load'),remove=action('remove');
   const main=find('.save-body'),check=find('.save-check');
@@ -104,6 +111,7 @@ export function createSaveGallery(store,{start,close,report}) {
     rows.replaceChildren();
     create.hidden=!live||loadOnly||freeSlot(list)==null;
     action('exit').hidden=!live||loadOnly;
+    if(quit)quit.hidden=action('exit').hidden;
     for(const entry of list) {
       const row=node('button','save-row'),box=node('span','save-thumb');
       row.classList.toggle('automatic',isCheckpoint(entry.slot));
@@ -161,12 +169,14 @@ export function createSaveGallery(store,{start,close,report}) {
     fn?.();
   };
   action('back').onclick=action('close').onclick=back;
-  action('exit').onclick=()=>confirm(action('exit'),'Return to the title screen?',
-    'Your current game will replace the F5 quicksave. Named saves will stay available.','Save and exit',
+  const leave=(button,question,label,finish)=>confirm(button,question,
+    'Your current game will replace the F5 quicksave. Named saves will stay available.',label,
     ()=>run('Saving…',async()=>{
       await store.request(-1,false,'Quicksave',live);
-      location.reload();
+      finish();
     }));
+  action('exit').onclick=()=>leave(action('exit'),'Return to the title screen?','Save and return',()=>location.reload());
+  if(quit)quit.onclick=()=>leave(quit,'Save and exit the game?','Save and exit',window.ultimaSaveAndQuit);
   dialog.oncancel=e=>{e.preventDefault();back();};
   create.onclick=()=>{
     select(live);

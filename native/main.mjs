@@ -14,9 +14,10 @@ import {profileName} from './engine-package.mjs';
 import {setupDom} from './dom.mjs';
 import {createHud} from './hud.mjs';
 import {pollInput} from './input.mjs';
+import {installTitleTools} from './title-tools.mjs';
 
 const {values:options}=parseArgs({options:{
-  test:{type:'boolean'},'test-movies':{type:'boolean'},'test-effects':{type:'boolean'},
+  launcher:{type:'boolean'},test:{type:'boolean'},'test-movies':{type:'boolean'},'test-effects':{type:'boolean'},
   'test-variants':{type:'boolean'},'record-shaders':{type:'boolean'},'verify-shaders':{type:'boolean'},
   'game-dir':{type:'string'},silent:{type:'boolean'},fullscreen:{type:'boolean'}
 }});
@@ -87,8 +88,12 @@ async function run(){
   mkdirSync(saveDir,{recursive:true});
   registerModules(dist);
   const window=setupDom({dist,saveDir,width,height,onQuit:stop,
+    // Exit 42 asks run.ps1 to reopen this renderer without the chooser.
+    // Any failure flushing or cleaning up below overrides that request.
+    onTitle:options.launcher||testing?()=>{process.exitCode=42;stop();}:null,
     confirmQuit:()=>player.confirmQuit(),onFullscreen:()=>player.toggle()});
   globalThis.ProgressEvent=window.ProgressEvent;
+  await installTitleTools(root);
   assets();
   installWorkers();
   const tick=animationClock();
@@ -116,10 +121,14 @@ async function run(){
   };
   drawHud();
   player.present(0);
+  console.log('Startup step Preparing shaders');
   await renderer.prepare(async (ready,count)=>{
     pollInput(player,hud,stop);
     if(quit)return false;
     document.getElementById('status').textContent='Preparing shaders  '+ready+' / '+count;
+    const progress=document.getElementById('progress');
+    progress.max=count;progress.value=ready;
+    console.log('Startup step Preparing shaders '+ready+' / '+count);
     window.invalidateOverlay();
     drawHud();
     player.present(0);
@@ -127,8 +136,10 @@ async function run(){
   });
   if(quit)return;
   document.getElementById('status').textContent='';
+  document.getElementById('progress').removeAttribute('value');
   window.invalidateOverlay();
   log('DirectX startup',library.stats(player));
+  console.log('Startup step Loading game data and engine');
   engine=await loadEngine({dist,saveDir,gameDir:options['game-dir'],onExit:stop,
     audio:testing||options.silent?'silent':true});
   await import('../dist/first-person/game.js');

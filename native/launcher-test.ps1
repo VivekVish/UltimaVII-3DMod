@@ -2,6 +2,7 @@
 param([string]$Preview, [string]$CampaignPreview, [string]$AdventurePreview, [string]$SampleHome)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\renderer-choice.ps1"
+. "$PSScriptRoot\startup-report.ps1"
 $root = Split-Path $PSScriptRoot -Parent
 function Assert-Launcher($Condition, $Message) {
     if (!$Condition) { throw $Message }
@@ -25,7 +26,27 @@ try {
     Set-Content -LiteralPath $file.FullName -Value ' directx 12  '
     Assert-Launcher ((Get-PreferredPlayer $file.FullName 'WebGL') -eq 'DirectX12') 'Manual edit ignored'
     Set-Content -LiteralPath $file.FullName -Value 'node.exe : Error [ERR_MODULE_NOT_FOUND]: Cannot find module ',"'avatar-portraits.js' imported from save-store.js"
-    Assert-Launcher ((Get-UltimaStartupFailure $file.FullName) -match 'avatar-portraits.js') 'Missing path in startup error'
+    $failure = Get-UltimaStartupFailure $file.FullName
+    Assert-Launcher ($failure -match 'avatar-portraits.js') 'Missing path in startup error'
+    $report = New-UltimaStartupReport 'Ultima VII' $failure 'Loading the interface'
+    try {
+        $report.Content.Measure([Windows.Size]::new(512,400))
+        $report.Content.Arrange([Windows.Rect]::new(0,0,512,310))
+        $report.Content.UpdateLayout()
+        $button = $report.FindName('Copy')
+        Assert-Launcher ($button.ActualWidth -gt 80 -and $button.Content -eq 'Copy report') 'Missing Copy report'
+        $text = Get-UltimaReportText $report.Title $report.FindName('Report').Text
+        Assert-Launcher ($text -match 'Loading the interface' -and $text -match 'avatar-portraits.js') 'Report missed the last step or cause'
+        Assert-Launcher (!$text.Contains($file.FullName)) 'Report exposed a local path'
+    } finally { $report.Close() }
+    $watch = Start-UltimaStartupWatch 'Ultima VII'
+    try {
+        $watch.Stage = ''
+        $watch.Stage = 'Drawing the first frame'
+        $watch.Done = $true
+        Assert-Launcher ($watch.Pending.AsyncWaitHandle.WaitOne(3000)) 'Watchdog did not stop after startup'
+        Assert-Launcher (!$watch.Task.HadErrors) 'Watchdog could not initialize'
+    } finally { Stop-UltimaStartupWatch $watch }
     Assert-Launcher ((Get-PreferredPlayer $file.FullName 'WebGL') -eq 'WebGL') 'Broken setting was not ignored'
 } finally {
     Remove-Item -LiteralPath $file.FullName

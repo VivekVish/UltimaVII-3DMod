@@ -1,25 +1,29 @@
 // Use the game's actual binding, page decorations, quest records, dialogue
 // transcripts and notes. The page coordinates follow journal.css.
 import {chrome,read,all,clamp,ivory,gold} from './ui-chrome.mjs';
+import {noteLines} from './ui-note.mjs';
 const ink='#342317',sepia='#724025',accent='#883614',rule='#8e572462',green='#284538';
 
 export function paintTracker(ui){
   const {W,H,g}=ui,cue=document.querySelector('.journal-cue');
   const {label,wrap,caps,rect,gradient}=chrome(ui);
   if(!cue||cue.hidden||!read(cue))return;
-  const tracked=cue.matches('.tracked'),compact=W<=900||H<=625;
-  const x=.03*W,y=H*(tracked?.19:.11),w=Math.min(W*(compact?.36:.29),340),l=x+14;
+  const tracked=cue.matches('.tracked'),compact=tracked&&(W<=760||H<=530);
+  const x=.03*W,y=compact?Math.max(.2*H,78):H*(W<=700?.22:tracked?.19:.11);
+  const w=compact?clamp(160,W*.36,310):W<=700?W*.64:Math.min(W*.29,340);
+  const pad=compact?8:14,l=x+pad;
   const size=tracked?17:clamp(17,W*.0137,24);
-  const title=wrap(read(cue.querySelector('strong')),w-28,size);
   const description=read(cue.querySelector('.journal-objective'));
-  const lines=description?wrap(description,w-28,15):[];
-  const h=44+title.length*size*1.22+lines.length*21;
+  const title=compact&&description?[]:wrap(read(cue.querySelector('strong')),w-2*pad,size);
+  const font=compact?13:15,leading=font*(compact?1.26:1.4),top=compact?24:33;
+  const lines=description?wrap(description,w-2*pad,font):[];
+  const h=top+title.length*size*1.22+lines.length*leading+(compact?6:11);
   rect(x,y,w,h,gradient(x,y,x+w,y,'#0307099e',[.62,'#03070966'],'#03070900'));
   rect(x,y,1,h,'#dbb26d');
   g.save();g.shadowBlur=4;g.shadowColor='black';
-  caps(read(cue.firstElementChild),l,y+18,15,'#f5d291',w-20,'left',.1);
-  title.forEach((s,i)=>label(s,l,y+40+i*size*1.22,size,tracked?'#ffdeaa':ivory,w-22));
-  lines.forEach((s,i)=>label(s,l,y+43+title.length*size*1.22+i*21,15,ivory,w-22));
+  caps(read(cue.firstElementChild),l,y+(compact?13:18),font,'#f5d291',w-pad,'left',.1);
+  title.forEach((s,i)=>label(s,l,y+top+(i+.5)*size*1.22,size,tracked?'#ffdeaa':ivory,w-pad));
+  lines.forEach((s,i)=>label(s,l,y+top+title.length*size*1.22+(i+.5)*leading,font,ivory,w-pad));
   g.restore();
 }
 
@@ -59,8 +63,8 @@ export function paintJournal(ui){
   g.drawImage(find('.journal-book > canvas').nativeImage,x,top,w,height);
   g.restore();
 
-  function action(el,l,t,width){
-    const primary=el.matches('.primary'),hot=hover(el),h=em*2.25;
+  function action(el,l,t,width,register=hit){
+    const primary=el.matches('.primary'),hot=hover(el)||focus(el),h=em*2.25;
     if(primary){
       rect(l,t,width,h,hot?'#395744':green,'#1b3928');
       rect(l+3,t+3,width-6,h-6,null,'#cea77090');
@@ -69,7 +73,8 @@ export function paintJournal(ui){
       rect(l,t+h-1,width,1,rule);
     }
     label(read(el),l+width/2,t+h/2,em,primary?'#fff1c8':hot?ink:accent,width-10,'center');
-    hit(el,l,t,width,h);
+    if(focus(el))rect(l,t,width,h,null,sepia);
+    register(el,l,t,width,h);
   }
   g.save();if(writing)g.globalAlpha=.55;
   const add=find('[data-cmd=add]'),extra=add.hidden?0:Math.min(iw*.47,measure(read(add),em)+1.9*em);
@@ -131,25 +136,70 @@ export function paintJournal(ui){
   const editor=body.querySelector('textarea');
   if(editor)field(editor,px,ty,pw,th,size,true);
   else {
-    const parts=[];
-    let depth=0;
-    function block(el,h,draw){
-      parts.push({el,y:depth,h,draw});depth+=h;
+    const parts=[],passages=[];
+    let depth=0,match;
+    function block(el,h,draw,inline=false){
+      parts.push({el,y:depth,h,draw});
+      if(!inline)depth+=h;
     }
     const lineHeight=size*1.43;
     function prose(el,offset=0,color=ink,font=size){
-      const text=el.matches('.journal-prose')?el.textContent:read(el);
+      const note=el.matches('.journal-prose'),text=note?el.textContent:read(el);
       const line=font*1.43,width=pw-offset-8;
-      const words=wrap(text,width,font);
-      const marks=all(el,'mark').map(read).filter(Boolean);
+      const words=note?noteLines(text,width,s=>measure(s,font)).map(row=>row.text):wrap(text,width,font);
+      // The controller marks the first matching passage. Its words can
+      // straddle multiple lines, especially in the single-page layout.
+      const mark=el.querySelector('mark'),needle=note?mark?.textContent:read(mark);
+      const spans=[];
+      if(needle){
+        const first=text.indexOf(needle),last=first+needle.length;
+        let start=0;
+        words.forEach((s,i)=>{
+          start=text.indexOf(s,start);
+          if(first>=0&&first<start+s.length&&last>start){
+            match??=depth+i*line;
+            spans[i]=[measure(s.slice(0,Math.max(0,first-start)),font),measure(s.slice(0,last-start),font)];
+          }
+          start+=s.length;
+        });
+      }
       block(el,line*words.length+font*.75,y=>words.forEach((s,i)=>{
         const cy=y+(i+.5)*line;
-        for(const word of marks){
-          const j=s.indexOf(word);
-          if(j>=0)rect(px+offset+measure(s.slice(0,j),font),cy-line/2,measure(word,font),line,'#ffbb3777');
-        }
+        if(spans[i])rect(px+offset+spans[i][0],cy-line/2,spans[i][1]-spans[i][0],line,'#ffbb3777');
         label(s,px+offset,cy,font,color,width);
       }));
+    }
+    // The spell panel contains real waypoint controls. Keep them separate
+    // from the status text, including when they wrap to another line.
+    function supplies(el){
+      const fs=size*.87,width=pw-9;
+      block(el,fs*.45,t=>rect(px,t,width,1,rule));
+      for(const row of el.children){
+        if(row.matches('p')){prose(row,2,ink,fs);continue;}
+        if(row.matches('.supplies,.supply-marks')){
+          const links=row.matches('.supply-marks'),gap=links?fs*.35:fs*.83;
+          const h=links?em*2.25:fs*1.4;
+          let left=0;
+          for(const child of row.children){
+            const w=Math.min(width,measure(read(child),links?em:fs)+(links?1.2*em:0));
+            if(left&&left+w>width){depth+=h+fs*.16;left=0;}
+            const x=px+left;
+            if(links)block(child,h,(t,limits)=>action(child,x,t,w,limits),true);
+            else block(child,h,t=>label(read(child),x,t+h/2,fs,child.matches('.met')?green:accent,w),true);
+            left+=w+gap;
+          }
+          if(left)depth+=h+fs*.4;
+          continue;
+        }
+        const title=row.matches('strong'),state=row.lastElementChild;
+        const name=title?row.firstChild.textContent:read(row.firstElementChild);
+        const value=read(state),r=Math.min(width*.48,measure(value,fs,'italic')+2);
+        const h=fs*(title?1.8:1.4);
+        block(row,h,t=>{
+          label(name,px,t+h/2,fs,title?accent:row.matches('.met')?green:ink,width-r-6);
+          label(value,px+width,t+h/2,fs,row.matches('.met')||state.matches('.met')?green:accent,r,'right','italic');
+        });
+      }
     }
     for(const el of body.children){
       if(el.hidden)continue;
@@ -163,29 +213,56 @@ export function paintJournal(ui){
         block(el,0,t=>label(read(el.querySelector('i')),px,t+lineHeight/2,size*.92,el.matches('.done')?green:accent));
         prose(el.querySelector('span'),size*1.57,el.matches('.done')?green:el.matches('.current')?'#732a0d':ink);
       }else if(el.matches('.journal-voice,.journal-reply')){
-        const name=read(el.querySelector('strong'));
-        if(name)block(el,1.32*size,t=>caps(name,px,t+size*.64,size*.91,sepia,pw));
-        prose(el.querySelector('p'),0,el.matches('.journal-reply')?green:ink);
+        const name=read(el.querySelector('strong')),start=depth,reaction=el.matches('.cube-reaction');
+        const indent=reaction?size*.44:0;
+        if(name)block(el,1.32*size,t=>caps(name,px+indent,t+size*.64,size*.91,sepia,pw-indent));
+        prose(el.querySelector('p'),indent,el.matches('.journal-reply')?green:ink);
+        passages.push({el,reaction,start,h:depth-start-size*.75});
       }else if(el.matches('button')){
         block(el,size*3.65,(t,limits)=>{
           const pic=el.querySelector('canvas'),side=size*2.7;
-          rect(px,t,pw-7,size*3.5,hover(el)?'#784c1724':'#784c1712',rule);
+          const link=read(el.querySelector('.journal-show')),right=Math.min(pw*.32,measure(link,size*.78));
+          const left=pic?side+12:8;
+          rect(px,t,pw-7,size*3.5,hover(el)||focus(el)?'#784c1724':'#784c1712',focus(el)?green:rule);
           if(pic)g.drawImage(pic.nativeImage,px+4,t+size*.4,side,side);
-          label(read(el.querySelector('strong'))||read(el),px+side+12,t+size*1.22,size*.92,ink,pw-side-30);
-          label(read(el.querySelector('small')),px+side+12,t+size*2.42,size*.8,sepia,pw-side-30);
+          label(read(el.querySelector('strong'))||read(el),px+left,t+size*1.22,size*.92,ink,pw-left-right-23);
+          label(read(el.querySelector('small')),px+left,t+size*2.42,size*.8,sepia,pw-left-right-23);
+          label(link,px+pw-15,t+size*1.75,size*.78,green,right,'right');
           limits(el,px,t,pw-7,size*3.5);
         });
-      }else if(el.matches('.journal-magic,.journal-formula')){
-        for(const row of el.children)prose(row,2,row.matches('.missing')?accent:row.matches('.met')?green:ink,size*.87);
-      }else prose(el);
+      }else if(el.matches('.journal-magic,.journal-formula'))supplies(el);
+      else prose(el);
     }
-    const reveal=parts.find(p=>p.el.matches('.current,.journal-item')||p.el.querySelector('mark'));
+    const active=parts.find(p=>p.el.matches('button')&&focus(p.el));
     if(body.firstElementChild!==body.lastPage){
       body.lastPage=body.firstElementChild;
-      body.scrollTop=reveal?Math.max(0,reveal.y+2*lineHeight-th):0;
+      const item=parts.find(p=>p.el.matches('.journal-item'));
+      const step=parts.find(p=>p.el.matches('.current'));
+      if(match!=null)body.scrollTop=match-th*.3;
+      else if(item)body.scrollTop=item.y+item.h-th;
+      else if(step)body.scrollTop=step.y;
+      else if(actions.querySelector('em'))body.scrollTop=depth-th;
+      else if(!active)body.scrollTop=0;
+    }
+    if(active?.el!==body.lastFocus){
+      body.lastFocus=active?.el;
+      if(active)body.scrollTop=clamp(active.y+active.h-th,body.scrollTop,active.y);
     }
     scroll(body,px,ty,pw,th,depth,(t,limits)=>{
-      for(const part of parts)if(t+part.y<=ty+th&&t+part.y+part.h>=ty)part.draw(t+part.y,limits);
+      // The original Cube reaction action uses the full transcript's
+      // bounding boxes, even for passages far outside the visible page.
+      for(const {el,reaction,start,h} of passages){
+        const y=t+start;
+        el.nativeRect=new DOMRect(px,y,pw-8,h);
+        if(reaction&&y<=ty+th&&y+h>=ty){
+          rect(px,y,pw-8,h,gradient(px,y,px+pw,y,'#9b6d2029','#9b6d2000'));
+          rect(px,y,2,h,'#846029');
+        }
+      }
+      // Keep actions in the Tab order. The page clip and hit limits
+      // prevent off-page buttons from receiving clicks.
+      for(const part of parts)if(part.el.matches('button')||t+part.y<=ty+th&&t+part.y+part.h>=ty)
+        part.draw(t+part.y,limits);
     },'#915c2a80');
   }
   const back=find('[data-cmd=return]'),fy=y+.965*h,bx=x+.96*w-6.5*em;

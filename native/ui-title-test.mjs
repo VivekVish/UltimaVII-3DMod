@@ -1,0 +1,250 @@
+import {test,before,after} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,mkdirSync,rmSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import {setupDom} from './dom.mjs';
+import {createHud} from './hud.mjs';
+import {checkoutRevision,installTitleTools} from './title-tools.mjs';
+import {createSaveGallery} from '../dist/first-person/saves.js';
+
+const $=s=>document.querySelector(s);
+const root=mkdtempSync(join(tmpdir(),'dx12-title-'));
+const revision='a'.repeat(40);
+let hud,quit,opened=0,lookups=0,latest;
+const departures=[];
+before(async()=>{
+  const w=setupDom({dist:resolve(import.meta.dirname,'../dist'),saveDir:root,width:1280,height:720,
+    onQuit:()=>departures.push('quit'),onTitle:()=>departures.push('title')});
+  await w.titleArt;
+  $('#checkUpdates').dataset.revision=revision;
+  await installTitleTools(root,async (url,opts)=>{
+    assert.equal(url,'https://api.github.com/repos/VivekVish/UltimaVII-3DMod/git/ref/heads/main');
+    assert.equal(opts.redirect,'error');
+    assert.equal(opts.credentials,'omit');
+    lookups++;
+    if(!latest)throw Error('Offline');
+    return Response.json({object:{sha:latest}});
+  },async()=>{opened++;});
+  quit=document.createElement('button');
+  quit.textContent='Exit game';
+  $('#title footer').append(quit);
+  for(const el of document.querySelectorAll('#title .commands button'))el.hidden=el.disabled=false;
+  $('#loading').hidden=true;
+  $('#start').textContent='Continue adventure';
+  hud=createHud();
+});
+after(async()=>{
+  await window.happyDOM.close();
+  rmSync(root,{recursive:true,force:true});
+});
+function redraw(){window.invalidateOverlay();hud.draw();}
+function resize(width,height){hud.event({type:'resize',width,height});redraw();}
+function key(code,shiftKey=false){
+  for(const type of ['keydown','keyup'])hud.event({type,code,key:code,shiftKey});
+  redraw();
+}
+function click(el){
+  const {left,top,width,height}=el.nativeRect;
+  for(const type of ['mousedown','mouseup'])hud.event({type,x:left+width/2,y:top+height/2,button:0});
+  redraw();
+}
+function checkBounds(elements){
+  const prev=[];
+  for(const el of elements){
+    const r=el.nativeRect;
+    assert.ok(r&&r.left>=0&&r.top>=0&&r.bottom<=innerHeight&&r.right<=innerWidth&&r.width>12&&r.height>12,
+      'Missing or clipped '+el.outerHTML+' at '+innerWidth+'x'+innerHeight);
+    for(const other of prev)assert.ok(r.top>=other.bottom||r.bottom<=other.top||
+      r.left>=other.right||r.right<=other.left,'Overlapping controls at '+innerWidth+'x'+innerHeight);
+    prev.push(r);
+  }
+}
+
+test('all title commands, including replay, updates and exit, keep their own area and keyboard action',()=>{
+  const buttons=[...document.querySelectorAll('#title button')];
+  assert.equal(buttons.length,8);
+  for(const [w,h] of [[3840,2160],[1440,900],[1280,720],[920,540],[800,600],[640,360],[390,844],[320,480]]){
+    resize(w,h);
+    checkBounds(buttons);
+  }
+  assert.equal(lookups,0);
+  let clicked;
+  for(const el of buttons){
+    key('Tab');
+    assert.equal(document.activeElement===el,true,el.textContent);
+    if(el.id!=='checkUpdates'){
+      el.onclick=()=>{clicked=el;};
+      key('Enter');
+      assert.equal(clicked===el,true,el.textContent);
+      clicked=null;
+      click(el);
+      assert.equal(clicked===el,true,el.textContent);
+    }
+  }
+  key('Tab',true);
+  assert.equal(document.activeElement.id,'checkUpdates');
+  assert.equal(lookups,0);
+});
+
+test('update checks run only on request and download requires a separate click',async()=>{
+  assert.throws(()=>window.ultimaUpdateRequest('https://example.invalid/'));
+  const status=$('#updateStatus'),link=$('#downloadUpdate'),close=$('#updates button');
+  for(const [sha,msg] of [[null,/reach GitHub/],[revision,/up to date/],['b'.repeat(40),/available/]]){
+    latest=sha;
+    click($('#checkUpdates'));
+    assert.ok($('#updates').open);
+    await new Promise(resolve=>setImmediate(resolve));
+    redraw();
+    assert.match(status.textContent,msg);
+    assert.equal(link.hidden,!latest||latest===revision);
+    assert.equal(opened,0);
+    if(!link.hidden){
+      checkBounds([link,close]);
+      click(link);
+      assert.equal(opened,1);
+    }
+    click(close);
+    assert.ok(!$('#updates').open);
+  }
+  assert.equal(lookups,3);
+});
+
+test('checkout versions support packed main, loose main and detached HEAD',()=>{
+  const git=join(root,'.git');
+  assert.equal(checkoutRevision(root),undefined);
+  mkdirSync(join(git,'refs/heads'),{recursive:true});
+  writeFileSync(join(git,'HEAD'),'ref: refs/heads/main\n');
+  writeFileSync(join(git,'packed-refs'),'# packaged refs\r\n'+revision+' refs/heads/main\r\n');
+  assert.equal(checkoutRevision(root),revision);
+  writeFileSync(join(git,'refs/heads/main'),'b'.repeat(40));
+  assert.equal(checkoutRevision(root),'b'.repeat(40));
+  writeFileSync(join(git,'HEAD'),'c'.repeat(40));
+  assert.equal(checkoutRevision(root),'c'.repeat(40));
+});
+
+test('Tab reaches the guide, ten settings, Return, Saved games and Exit with the user looking at the focused control',()=>{
+  const help=$('#help'),guide=$('#exploreGuide');
+  $('#title').hidden=true;
+  $('#exitGame').hidden=$('#manageSaves').hidden=false;
+  help.showModal();
+  for(const [w,h] of [[920,540],[390,480],[1280,720]]){
+    resize(w,h);
+    $('#help header button').focus();
+    const tabs=[...help.querySelectorAll('.guide-tabs button')];
+    const settings=[...help.querySelectorAll('.options input,.options select')];
+    assert.equal(tabs.length,4);
+    assert.equal(settings.length,10);
+    const footer=[...help.querySelectorAll('.help-actions button')];
+    assert.equal(footer.length,3);
+    for(const el of [...tabs,...(w>760?[guide]:[]),...settings,...footer]){
+      key('Tab');
+      assert.equal(document.activeElement===el,true,el.id||el.textContent);
+      if(el===guide){
+        key('PageDown');
+        assert.ok(guide.scrollTop>0);
+      }
+      if(settings.includes(el)){
+        const area=$(w>760?'.options':'.control-page').nativeRect;
+        const r=el.nativeRect;
+        assert.ok(r.top>=area.top-.01&&r.bottom<=area.bottom+.01,'Clipped '+el.id);
+      }
+    }
+  }
+  help.close();
+});
+
+test('hover instructions survive the move from HTML title attributes to the native overlay',()=>{
+  const help=$('#help');
+  help.showModal();
+  resize(1280,900);
+  const box=$('#autoEat').nativeRect;
+  const clock=performance.now.bind(performance);
+  let now=clock();
+  performance.now=()=>now;
+  try{
+    const x=box.left+12,y=box.top+5;
+    hud.event({type:'mousemove',x,y,buttons:0});
+    const g=hud.draw().getContext('2d');
+    const range=()=>Buffer.from(g.getImageData(x,y+24,192,38).data);
+    const initial=range();
+    now+=750;
+    hud.draw();
+    assert.ok(!initial.equals(range()));
+    hud.event({type:'mousemove',x:0,y:0,buttons:0});
+    redraw();
+    assert.deepEqual(initial,range());
+  }finally{
+    performance.now=clock;
+    help.close();
+  }
+});
+
+test('the save gallery keeps actions reachable and confines keyboard focus to the active confirmation',()=>{
+  const slots=[0,-1,-3,1,2,3,4,5,6].map(slot=>({slot,name:'Test save '+slot,time:1,day:0,level:3}));
+  const gallery=createSaveGallery({entries:()=>slots},{close(){}});
+  const action=name=>$('[data-action="'+name+'"]');
+  $('#title').hidden=true;
+  gallery.open({name:'Example'});
+  for(const [width,height] of [[1280,720],[920,540],[800,600],[640,480],[390,844],[320,480]]){
+    resize(width,height);
+    if(!$('[data-slot="0"]').matches('[aria-pressed=true]'))key('ArrowDown');
+    checkBounds(['close','new','remove','save','load','back','exit','quit'].map(action));
+  }
+  for(const name of ['load','remove','save','exit','quit']){
+    click(action(name));
+    assert.equal($('.save-check').hidden,false,name);
+    checkBounds(['cancel','confirm'].map(action));
+    for(const expected of ['confirm','cancel','confirm','cancel']){
+      key('Tab');
+      assert.equal(document.activeElement.dataset.action,expected);
+    }
+    key('Escape');
+    assert.equal($('.save-check').hidden,true);
+    assert.equal(gallery.visible,true);
+  }
+  key('ArrowDown');
+  assert.equal(action('load').hidden,false);
+  assert.equal(action('remove').hidden,true);
+  assert.equal(action('save').hidden,true);
+  key('F9');
+  assert.equal(gallery.visible,false);
+  gallery.open(null);
+  redraw();
+  for(const name of ['new','exit','quit','remove','save'])assert.equal(action(name).hidden,true);
+  checkBounds(['load','close','back'].map(action));
+  click(action('back'));
+  assert.equal(gallery.visible,false);
+  $('#saves').remove();
+});
+
+test('Save and return and Save and exit wait for the write and leave a failed save open',async()=>{
+  let job;
+  const store={entries:()=>[],request(slot,load){
+    assert.equal(slot,-1);assert.equal(load,false);
+    job=Promise.withResolvers();
+    return job.promise;
+  }};
+  const gallery=createSaveGallery(store,{close(){}});
+  gallery.open({name:'Test'});
+  resize(1280,720);
+  const action=name=>$('#saves [data-action="'+name+'"]');
+  const done=[];
+  for(const [name,result] of [['exit',null],['exit','title'],['quit','quit']]){
+    click(action(name));
+    assert.match($('#save-question').textContent,name==='quit'?/exit the game/:/title screen/);
+    click(action('confirm'));
+    assert.equal($('#saves').getAttribute('aria-busy'),'true');
+    click(action('back'));
+    assert.ok(gallery.visible);
+    assert.deepEqual(departures,done);
+    if(result){done.push(result);job.resolve();}
+    else job.reject(Error('Cannot save'));
+    await new Promise(resolve=>setImmediate(resolve));
+    hud.draw();
+    assert.deepEqual(departures,done);
+    if(!result)assert.match($('#saves [role=status]').textContent,/Cannot save/);
+  }
+  click(action('back'));
+  $('#saves').remove();
+});

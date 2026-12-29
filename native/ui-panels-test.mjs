@@ -55,7 +55,7 @@ function fixture(){
     paintPanels({g,W,H,input,hit,dialog:modal(),art});
     return (x,y)=>g.getImageData(x,y,1,1).data;
   }
-  return {target,click,paint};
+  return {target,click,paint,input};
 }
 
 test('A reading wait crops SDL hit testing to the visible artwork and preserves both controls',()=>{
@@ -139,4 +139,25 @@ test('World sign displays each direction and shortcut inside a compact floating 
   paintReadingSign({g,W,H,target});
   assert.ok(g.getImageData(W/2,530,1,1).data[3]>175);
   assert.equal(g.getImageData(0,530,1,1).data[3],0);
+});
+
+test('a selected trade quantity is replaced, validated, stepped and confirmed by keyboard',()=>{
+  const {paint,input}=fixture(),events=[];
+  const prompt=numberPrompt(code=>events.push(code),{id:'quantity'});
+  const key=(key,code=key)=>input.event({type:'keydown',code,key});
+  prompt.show('How many?',1,15,2,3);
+  const field=modal().querySelector('input');
+  paint();
+  key('1','Digit1');key('2','Digit2');
+  assert.equal(field.value,'12');
+  key('Enter');
+  assert.deepEqual(events,[]);
+  key('Backspace');key('3','Digit3');
+  key('ArrowUp');
+  assert.equal(field.value,'15');
+  key('ArrowDown');
+  assert.equal(field.value,'13');
+  key('Enter');
+  assert.deepEqual(events,[13]);
+  assert.equal(prompt.finish(),13);
 });

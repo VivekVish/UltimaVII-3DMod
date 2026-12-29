@@ -24,23 +24,55 @@ export function createHud(){
   window.invalidateOverlay=redraw;
   window.titleArt.then(image=>{art=image;redraw();});
   function hitTest(x,y){
+    if(dialog?.matches('#saves[aria-busy=true]'))return dialog;
     for(let i=hits.length-1;i>=0;i--){
       const {minY,maxY,minX,maxX,element}=hits[i];
-      if(dialog&&!dialog.contains(element)||element.closest('[inert]'))continue;
+      if(dialog&&!dialog.contains(element)||!element.isConnected||element.closest('[inert],[hidden]'))continue;
       const r=element.nativeRect;
       if(x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom&&y>=minY&&y<=maxY&&x>=minX&&x<=maxX)return element;
     }
   }
-  const input=inputBridge(hitTest,delta=>{
-    const region=[document.activeElement,input.hover].map(e=>e?.closest('[data-native-scroll]'))
-      .find(e=>e?.nativeScrollMax&&dialog?.contains(e))??
-      [...dialog?.querySelectorAll('[data-native-scroll]')??[]].find(e=>!e.closest('[hidden]')&&e.nativeScrollMax);
-    if(region){
-      region.scrollTop=Math.max(0,Math.min(region.nativeScrollMax,region.scrollTop+delta/(region.nativeScale||1)));
-      region.dispatchEvent(new Event('scroll'));
-    }else scrollY=Math.min(maxScroll,Math.max(0,scrollY+delta/scale));
+  const drawn=el=>hits.some(h=>h.element===el);
+  function regions(target){
+    const list=[];
+    for(let el=target;el;el=el.parentElement){
+      if(el.nativeScrollMax&&drawn(el)&&!el.closest('[inert],[hidden]'))list.push(el);
+      if(el===dialog)break;
+    }
+    return list;
+  }
+  function move(region,delta){
+    const before=region.scrollTop,s=region.nativeScale||1;
+    region.scrollTop=Math.max(0,Math.min(region.nativeScrollMax,before+delta/s));
+    const moved=(region.scrollTop-before)*s;
+    if(moved)region.dispatchEvent(new Event('scroll'));
+    return moved;
+  }
+  const input=inputBridge(hitTest,(delta,target)=>{
+    // A wheel over a list scrolls that list first. Once it runs out of
+    // space, continue into its parent, never into an unrelated column.
+    const list=regions(target??document.activeElement);
+    if(!target&&!list.length&&dialog?.contains(input.hover))list.push(...regions(input.hover));
+    if(!target&&!list.length&&!maxScroll&&dialog){
+      const first=hits.find(({element:e})=>e.nativeScrollMax&&!e.closest('[inert],[hidden]'));
+      if(first)list.push(first.element);
+    }
+    for(const el of list)delta-=move(el,delta);
+    if(dialog)scrollY=Math.min(maxScroll,Math.max(0,scrollY+delta/scale));
     redraw();
-  },redraw);
+  },redraw,drawn);
+  function reveal(el){
+    const area=hits.find(h=>h.element===el);
+    if(!area||!dialog?.contains(el))return;
+    let {top,bottom}=el.nativeRect;
+    const offset=(a,b)=>top<a?top-a:Math.max(0,bottom-b);
+    for(const node of regions(el.parentElement)){
+      const r=node.nativeRect;
+      const dy=move(node,offset(r.top,r.bottom));
+      top-=dy;bottom-=dy;
+    }
+    if(maxScroll)scrollY=Math.max(0,Math.min(maxScroll,scrollY+offset(Math.max(0,area.minY),Math.min(innerHeight,area.maxY))/scale));
+  }
   function hit(element,x,y,width,height,minY=0,maxY=H,minX=0,maxX=W){
     const prev=element.nativeRect;
     element.nativeRect=new DOMRect(x*scale,y*scale,width*scale,height*scale);
@@ -107,12 +139,34 @@ export function createHud(){
       text(drag.getData('text/plain'),x+102,y+18,16,ivory,184);
     }
   }
+  // The browser normally displays title attributes, including reasons
+  // a spell is unavailable and keyboard hints on book and map controls.
+  let hintTarget,hintSince;
+  function hoverHint(now){
+    const el=input.hover;
+    if(!el||input.menu||input.drag||!dialog.contains(el)||!drawn(el)||
+       el.closest('[hidden],[inert]')||el.matches('.inv-slot,.inv-art,.quick-cell,[data-member]')){
+      hintTarget=null;return;
+    }
+    const title=el.closest('[title]')?.title;
+    if(!title)return;
+    if(hintTarget!==el){hintTarget=el;hintSince=now;}
+    if(now-hintSince<650)return;
+    const r=el.nativeRect;
+    if(!reachable(el))return;
+    const rows=lines(title,Math.min(340,W-44),15);
+    const w=Math.min(W-16,24+Math.max(...rows.map(s=>g.measureText(s).width)));
+    const h=rows.length*20+14;
+    const x=Math.max(8,Math.min(W-w-8,r.left)),y=r.bottom+h+16<H?r.bottom+8:Math.max(8,r.top-h-8);
+    box(x,y,w,h,'#081419f7','#ad905b');
+    rows.forEach((s,i)=>text(s,x+12,y+17+i*20,15,ivory,w-24,'left'));
+  }
   const overlay=createTextOverlay(g,hit,input,redraw);
   function play(now){
     overlay.vignette();
     const hud=$('hud'),cinematic=hud.matches('.cinematic,.skipping');
     if(visible($('recovery'))){
-      text(value('recovery'),half,H*.68,23,'#ffc3a2',W*.8);
+      overlay.recovery();
       overlay.speech(now);
       return;
     }
@@ -123,13 +177,10 @@ export function createHud(){
         paintCompanyHud({g,W,H,hit,input});
         paintTracker({g,W,H,hit,input});
       }
-      if($('orbCompass').hidden)overlay.prompt();
+      if($('orbCompass').hidden&&!document.querySelector('.time-lapse:not([hidden])'))overlay.prompt();
       paintNavigation({g,W,H,hit,input});
       paintCombat({g,W,H,hit,input});
-      g.save();
-      g.shadowColor='#030708';g.shadowBlur=3;g.shadowOffsetY=1;
-      text(value('generatorWarning'),half,167,16,'#ffb396');
-      g.restore();
+      overlay.generator();
     }
     overlay.speech(now);
     overlay.notices(now,cinematic);
@@ -147,22 +198,28 @@ export function createHud(){
     fields.push(!!$('endingFilm'));
     if(!dialog&&!$('hud').hidden){
       const mark=[...$('scale').children].find(el=>visible(el)&&el.textContent);
-      fields.push(mark?.textContent,mark?.style.left,document.querySelector('.quick-bar')?.textContent);
+      const quick=document.querySelector('.quick-bar'),warning=$('generatorWarning');
+      fields.push(mark?.textContent,mark?.style.left,quick?.hidden,quick?.className,quick?.hidden?'':quick?.innerHTML,
+        warning.hidden,warning.style.getPropertyValue('--charge'));
       fields.push(combatSnapshot(),navigationSnapshot());
       for(const el of document.querySelectorAll('.company-strip,.time-lapse,.journal-cue'))
         fields.push(el.hidden,el.className,el.hidden?'':el.innerHTML);
     }
     return fields.join('\0');
   }
-  let gridItem;
+  const updates=new MutationObserver(redraw);
   function draw(){
     const now=performance.now();
     const next=modal(),original=$('native').classList.contains('open');
-    if(next!==dialog){dialog=next;scrollY=0;changed=true;}
-    // An engine response can replace the pack between input events. Refresh
-    // its hit areas immediately, before the next mouse event can arrive.
-    const item=dialog?.matches('.inventory')?dialog.querySelector('.inv-grid .inv-slot'):null;
-    if(item!==gridItem){gridItem=item;changed=true;}
+    if(next!==dialog){
+      updates.disconnect();
+      dialog=next;scrollY=0;changed=true;
+      if(dialog)updates.observe(dialog,{subtree:true,childList:true,attributes:true,
+        attributeFilter:['hidden','disabled','aria-busy','inert']});
+    }
+    // An engine response can replace a pack or finish writing a save
+    // between input events. Refresh those controls on this frame.
+    if(updates.takeRecords().length)changed=true;
     if(!changed&&!original&&now-lastTime<32)return null;
     const state=snapshot();
     if(!changed&&!original&&last===state&&(!dialog||now-lastTime<120))return null;
@@ -189,6 +246,7 @@ export function createHud(){
         coordinates(1);
         maxScroll=paintDialog({g,dialog,W,H,scale,scrollY,hit,box,text,lines,button,diamond,input,art:window.panelArt})||0;
         popup();
+        hoverHint(now);
         scrollY=Math.min(scrollY,maxScroll);
       }
     }
@@ -204,7 +262,9 @@ export function createHud(){
     if(data.type==='blur'||data.type==='resize'||data.type==='keydown')scrollbar=null;
     if(dialog&&data.type==='mousedown'&&!input.menu&&data.button===0){
       const {x,y}=data;
-      for(const {element} of hits){
+      for(let i=hits.length-1;i>=0;i--){
+        const {element,minY,maxY,minX,maxX}=hits[i];
+        if(y<minY||y>maxY||x<minX||x>maxX||!dialog.contains(element)||element.closest('[inert],[hidden]'))continue;
         const r=element.nativeRect,height=element.nativeThumb;
         if(!height||x<r.right-8||x>r.right||y<r.top||y>=r.bottom)continue;
         const pos=(r.height-height)*element.scrollTop/element.nativeScrollMax;
@@ -225,9 +285,22 @@ export function createHud(){
       redraw();
       return;
     }
+    if(data.type!=='mousemove'||data.buttons)hintTarget=null;
+    const focus=document.activeElement;
     input.event(data);
+    if(data.type==='keydown'&&data.code==='Tab'&&document.activeElement!==focus)reveal(document.activeElement);
     if(data.type==='mousemove'&&(data.buttons||dialog?.matches('#atlas,#clothMap')))redraw();
   }
-  return {draw,capture:input.capture,event,menu:()=>!!dialog&&dialog.id!=='introMovie'||
+  // Use the live clipped hit list in the hidden gameplay checks. An
+  // element can still have a rectangle left over from a previous frame.
+  function reachable(el){
+    const area=hits.find(h=>h.element===el);
+    if(!area)return false;
+    const r=el.nativeRect;
+    const left=Math.max(0,r.left,area.minX),right=Math.min(innerWidth,r.right,area.maxX);
+    const top=Math.max(0,r.top,area.minY),bottom=Math.min(innerHeight,r.bottom,area.maxY);
+    return right>left&&bottom>top&&hitTest((left+right)/2,(top+bottom)/2)===el;
+  }
+  return {draw,reachable,capture:input.capture,event,menu:()=>!!dialog&&dialog.id!=='introMovie'||
     $('native').matches('.open:not(.ending)')};
 }

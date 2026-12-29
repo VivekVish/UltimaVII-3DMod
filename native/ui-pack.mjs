@@ -76,7 +76,13 @@ export function packBounds(canvas,W,H){
 }
 
 function painter(ui,m){
-  const {g,hit,input}=ui;
+  const {g,input}=ui;
+  // Scrollable panes nest (bag contents inside details, each loot grid
+  // inside the dialog). The mouse must see the same clipping as the canvas.
+  const clip={top:0,bottom:m.H};
+  function hit(el,x,y,w,h,low=0,high=m.H){
+    ui.hit(el,x,y,w,h,max(low,clip.top),min(high,clip.bottom));
+  }
   const over=el=>!el.disabled&&(input.isOver(el)||el===document.activeElement);
   function box(x,y,w,h,fill,stroke){
     if(w<=0||h<=0)return;
@@ -212,7 +218,7 @@ function painter(ui,m){
     label(name||el.placeholder,left,y+h/2,size,name?ivory:'#a1aba5');
     g.restore();hit(el,x,y,w,h);
   }
-  return {...ui,...m,box,grad,glow,frame,panel,label,measure,heading,lines,glyph,circle,emblem,diamond,over,keyButton,button,select,search};
+  return {...ui,...m,clip,hit,box,grad,glow,frame,panel,label,measure,heading,lines,glyph,circle,emblem,diamond,over,keyButton,button,select,search};
 }
 
 
@@ -328,17 +334,20 @@ function tile(p,el,x,y,w,low=0,high=p.H,gear=false,loot=null){
 }
 
 function scroll(p,el,x,y,w,h,depth,paint){
-  const {g,hit,box}=p;
+  const {g,hit,box,clip}=p;
   const limit=el.nativeScrollMax=max(0,depth-h);
   el.nativeScale=1;el.dataset.nativeScroll='';
   const offset=clamp(0,el.scrollTop,limit);
   if(offset!==el.scrollTop)el.scrollTop=offset;
   hit(el,x,y,w,h);
+  const {top,bottom}=clip;
+  clip.top=max(top,y);clip.bottom=min(bottom,y+h);
   g.save();g.beginPath();g.rect(x,y,w,h);g.clip();
   paint(y-offset);
   g.restore();
-  if(limit){
-    const size=min(h,max(18,h*h/depth));
+  clip.top=top;clip.bottom=bottom;
+  const size=el.nativeThumb=limit?min(h*.75,max(18,h*h/depth)):0;
+  if(size){
     box(x+w-5,y,5,h,'#081315');
     box(x+w-5,y+offset*(h-size)/limit,5,size,'#9b865d');
   }
@@ -408,6 +417,7 @@ function profile(p,r){
     const viewer=find(gear,'.fit-stage');
     if(viewer){
       hit(viewer,0,0,0,0);hit(find(viewer,'canvas'),0,0,0,0);
+      for(const control of all(viewer,'button'))delete control.nativeRect;
     }
     const left=mobile?right+gap:x+(w-gearW)/2;
     cells.forEach((cell,i)=>{
@@ -596,23 +606,26 @@ function actions(p,parent,x,w,bottom){
 
 function details(p,r){
   const {dialog:d,label,heading,box,hit,h3,small,lines,H}=p;
-  const x=r.info+p.gap+1,top=r.y,w=r.detail,cx=x+w/2;
+  // Reserve the outer rail so it never covers right-aligned quantities,
+  // comparison values or the independent thumb of a bag's contents.
+  const x=r.info+p.gap+1,top=r.y,w=r.detail-8,cx=x+w/2;
   const parent=find(d,'.inv-details'),art=find(parent,'.inv-art'),collection=find(parent,'.inv-contents,.inv-selection');
   const empty=find(parent,'.inv-empty');
   if(empty&&!collection){
     lines(read(empty),p.text,w-16).forEach((s,i)=>label(s,cx,top+p.text*(i*1.4+2),p.text,muted,w-16,'center'));
     return;
   }
-  const limit=actions(p,parent,x,w,r.end)-2;
+  const limit=actions(p,parent,x,r.detail,r.end)-2;
   const fit=!!find(parent,'[data-action=fitParty]'),compare=!!find(parent,'.inv-compare');
   const gap=fit?4:p.compact||collection?5:6;
   const size=art?fit?min(w*.4,H*.08,62):compare?min(w*.45,.1*H,74):collection?min(w*.49,H*.11,78):min(.65*w,H*.13,p.compact?78:92):0;
   const title=lines(read(find(parent,'h3')),h3,w,serif),location=lines(read(find(parent,'.inv-location')),small,w);
   const props=properties(p,parent,w,fit?'compact':'normal');
   const titleH=1.2*h3*title.length+small*1.4*location.length+2*gap+.2*p.text;
-  const listH=collection?max(36,limit-top-titleH-size-props.height-2*gap):0;
-  const height=titleH+props.height+(art?size+gap+4:0)+listH;
-  scroll(p,parent,x,top,w,limit-top,height,y=>{
+  const fixed=titleH+props.height+(art?size+gap+4:0)+(collection?gap:0);
+  const listH=collection?max(4*small,limit-top-fixed):0;
+  const height=fixed+listH;
+  scroll(p,parent,x,top,r.detail,limit-top,height,y=>{
     if(art){
       artwork(p,art,cx-size/2,y+2,size);
       y+=size+gap+4;
@@ -648,9 +661,23 @@ function inventory(p){
   const {dialog:d,panel,label,box,small,foot}=p;
   const r=layout(p);
   panel(r.panel);heading(p,r.panel);
-  if(!p.mobile)box(r.x+r.first-1,r.y,1,r.end-r.y,rule);
-  box(r.info,r.y,1,r.end-r.y,rule);
-  profile(p,r);bags(p,r);details(p,r);
+  // Keep a full row of carried items, the action buttons and all equipment
+  // reachable even in a short window. Only the body scrolls under the header.
+  const profileH=p.mobile||p.fit?0:r.gearTop-r.y+r.gearH+p.gap+r.stats;
+  const visible=r.bottom-r.y;
+  const content=max(visible,r.bottom-r.end+280);
+  const body=find(d,'.inv-body');
+  scroll(p,body,r.x-3,r.y,r.width+12,visible,content,y=>{
+    const shift=y-r.y,end=y+content-(r.bottom-r.end);
+    const row={...r,y,end,bottom:y+content,gearTop:r.gearTop+shift+(p.mobile?content-visible:0)};
+    if(!p.mobile)box(r.x+r.first-1,y,1,end-y,rule);
+    box(r.info,y,1,end-y,rule);
+    if(p.mobile||p.fit)profile(p,row);
+    else scroll(p,find(d,'.inv-profile'),r.x-3,y,r.profile+11,content,max(content,profileH),at=>{
+      profile(p,{...row,y:at,bottom:at+max(content,profileH),gearTop:row.gearTop+at-y});
+    });
+    bags(p,row);details(p,row);
+  });
   const message=read(find(d,'.fit-message'))||read(find(d,'.inv-message'));
   box(r.x,r.bottom+p.gap,r.width,1,rule);
   label(message||read(find(d,'.inv-hint')),p.W/2,r.bottom+p.gap+foot/2,small,message?gold:muted,r.width,'center');

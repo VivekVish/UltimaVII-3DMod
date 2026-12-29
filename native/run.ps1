@@ -103,19 +103,47 @@ try {
     if ($Test) { $launch += '--test' }
     if ($GameDir) { $launch += @('--game-dir',$GameDir) }
     if ($Fullscreen) { $launch += '--fullscreen' }
-    if ($Desktop) {
-        $ErrorActionPreference = 'Continue'
-        & $node @launch *> $log
-        $ErrorActionPreference = 'Stop'
-        if ($LASTEXITCODE) { throw (Get-UltimaStartupFailure $log) }
-    } else {
-        & $node @launch
-        if ($LASTEXITCODE) { throw 'The DirectX 12 player stopped.' }
-    }
+    # The engine and its timers live for the lifetime of the player process.
+    # A confirmed save-and-return exits with 42 after closing the database.
+    if (!$Test) { $launch += '--launcher' }
+    do {
+        if ($Desktop -and !$Test) {
+            # Missing diagnostics must not prevent the game from launching.
+            $watch = $null
+            try {
+                . "$PSScriptRoot\startup-report.ps1"
+                $watch = Start-UltimaStartupWatch $title
+            } catch { Write-Verbose $_.Exception.Message }
+            $ErrorActionPreference = 'Continue'
+            try {
+                & $node @launch 2>&1 | ForEach-Object {
+                    if ($watch -and !$watch.Done) {
+                        if ($_ -match '^Startup step (.+)$') { $watch.Stage = $Matches[1] }
+                        if ($_ -eq 'Startup ready') { $watch.Stage = '' }
+                        if ($_ -eq 'Startup done') { $watch.Done = $true }
+                    }
+                    $_
+                } | Out-File -LiteralPath $log
+            } finally {
+                if ($watch) { Stop-UltimaStartupWatch $watch }
+                $ErrorActionPreference = 'Stop'
+            }
+            if ($LASTEXITCODE -and ($Test -or $LASTEXITCODE -ne 42)) { throw (Get-UltimaStartupFailure $log) }
+        } else {
+            & $node @launch
+            if ($LASTEXITCODE -and ($Test -or $LASTEXITCODE -ne 42)) { throw 'The DirectX 12 player stopped.' }
+        }
+    } while (!$Test -and $LASTEXITCODE -eq 42)
 } catch {
     if ($Desktop -and !$Test -and !$DryRun) {
-        Add-Type -AssemblyName System.Windows.Forms
-        [System.Windows.Forms.MessageBox]::Show($_.Exception.Message,$title) | Out-Null
+        $detail = $_.Exception.Message
+        try {
+            . "$PSScriptRoot\startup-report.ps1"
+            (New-UltimaStartupReport $title $detail $watch.Stage).ShowDialog() | Out-Null
+        } catch {
+            Add-Type -AssemblyName System.Windows.Forms
+            [System.Windows.Forms.MessageBox]::Show($detail,$title) | Out-Null
+        }
         exit 1
     }
     throw

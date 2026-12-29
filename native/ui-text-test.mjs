@@ -5,6 +5,8 @@ import {mkdirSync,mkdtempSync,rmSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {setupDom} from './dom.mjs';
 import {createHud} from './hud.mjs';
+import {showRecovery} from '../dist/first-person/recovery.js';
+import {setTimeout as wait} from 'node:timers/promises';
 
 const $=id=>document.getElementById(id);
 let hud,profile;
@@ -120,4 +122,76 @@ test('movie caption has no opaque backing panel and the player can still seek',(
   const idle=paint();
   assert.equal(idle(50,535),0);
   movie.close();
+});
+
+test('Unconscious retains separate health, party and F9 instructions even in a short window',()=>{
+  $('speech').hidden=$('next').hidden=true;
+  $('hud').className='';
+  const panel=$('recovery');
+  window.invalidateOverlay();
+  const g=hud.draw().getContext('2d');
+  const fill=g.fillText;
+  const marks=[];
+  g.fillText=function(text,x,y,...args){marks.push({text,x,y});fill.call(this,text,x,y,...args);};
+  try{
+    for(const [width,height] of [[640,360],[1280,720],[1920,1080]]){
+      hud.event({type:'resize',width,height});
+      marks.length=0;
+      showRecovery(panel,'down',true,{hp:-2,combat:true,companions:[{id:0,poisoned:true}]});
+      paint();
+      const yOf=text=>marks.find(m=>m.text.includes(text))?.y;
+      const ys=['UNCONSCIOUS','HP','Poison','F9'].map(yOf);
+      assert.ok(ys.every((y,i)=>y>0&&y<height&&(!i||y>ys[i-1]+12)));
+      for(const [stage,label] of [['fallen','FALLEN'],['returning','AWAKENING']]){
+        showRecovery(panel,stage);
+        marks.length=0;
+        paint();
+        assert.ok(yOf(label));
+        assert.equal(yOf('F9'),undefined);
+      }
+    }
+  }finally{
+    g.fillText=fill;
+    showRecovery(panel,null);
+  }
+});
+
+test('charging, critical healing shortcuts and waiting update even when no HUD wording changes',async()=>{
+  hud.event({type:'resize',width:1280,height:720});
+  const warning=$('generatorWarning'),hp=$('vitals').querySelector('.hp');
+  const bar=document.createElement('div'),waitPanel=document.createElement('div');
+  bar.className='quick-bar';
+  bar.innerHTML='<span class="quick-cell" data-quick="1"><i>A</i></span>';
+  waitPanel.className='time-lapse';
+  waitPanel.textContent='Waiting';
+  waitPanel.hidden=true;
+  hp.classList.add('critical');
+  $('hud').append(bar,waitPanel);
+  warning.hidden=false;
+  warning.style.setProperty('--charge','10%');
+  window.invalidateOverlay();
+  const g=hud.draw().getContext('2d');
+  const pixel=()=>g.getImageData(640,249,1,1).data[0];
+  assert.ok(pixel()<110);
+  warning.style.setProperty('--charge','90%');
+  await wait(50);
+  assert.ok(hud.draw());
+  assert.ok(pixel()>130);
+  const area=()=>Buffer.from(g.getImageData(646,656,16,17).data);
+  const normal=area();
+  bar.firstChild.classList.add('healing');
+  await wait(50);
+  assert.ok(hud.draw());
+  assert.ok(!normal.equals(area()));
+  let opened=false;
+  $('packKey').onclick=()=>{opened=true;};
+  waitPanel.hidden=false;
+  paint();
+  click($('packKey'));
+  assert.equal(opened,false);
+  waitPanel.remove();bar.remove();warning.hidden=true;
+  hp.classList.remove('critical');
+  paint();
+  click($('packKey'));
+  assert.equal(opened,true);
 });

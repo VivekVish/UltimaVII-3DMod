@@ -14,7 +14,7 @@ Keep the mod extracted beside its `dist` folder. The DirectX player checks the s
 
 ## Saves and controls
 
-Press **F5** and wait for **Game saved**, or make a named save. Close the game, pick either renderer at startup and choose **Continue adventure** to resume from the last manual save or load. **F9** opens the same gallery, including autosaves. To leave the game, press **Esc** and choose **Exit game** at the bottom left. Quitting alone does not save your latest movement. Only one player can open an adventure at a time.
+Press **F5** and wait for **Game saved**, or make a named save. Close the game, pick either renderer at startup and choose **Continue adventure** to resume from the last manual save or load. **F9** opens the same gallery, including autosaves. To leave the game, press **Esc** and choose **Exit game** at the bottom left. The desktop DirectX player offers both **Save and return to title** and **Save and exit game** in **F9**. Both replace the quicksave after confirmation. Returning to the title restarts the engine in the same graphics mode. Quitting from Esc alone does not save your latest movement. Only one player can open an adventure at a time.
 
 The first upgrade copies any old desktop WebGL adventure into SQLite and leaves the original WebView2 data intact. This one-time import uses a hidden WebView2 window to read the old storage without starting the game. If both versions already have progress, the launcher shows the selected adventure under **Saved games**. The summary uses the latest save and shows the number of saves, including the number of named slots. Choose **Change** to see both adventures and select the one you want. Press **Play** to remember it. Each keeps its own world, slots and preferences. Changing graphics modes leaves the selected adventure in place.
 
@@ -42,7 +42,7 @@ World and movie frames stay on the GPU. Inventory models render to transparent o
 
 ## Preview limits
 
-The native player has no in-game update checker. Save and exit closes the player. Font spacing can differ from WebGL. Image details can vary with the GPU, driver and supported sample count. The tests cover selected scenes and engine transitions. They do not run the entire campaign.
+The title screen checks for updates only when you choose **Check for updates**. The download opens in your default browser. The startup menu and desktop shortcuts handle returning to the title after a save. Running the Node entry point directly offers save and exit only. Font spacing can differ from WebGL. Image details can vary with the GPU, driver and supported sample count. The tests cover selected scenes and engine transitions. They do not run the entire campaign.
 
 ## Rebuild and verify
 
@@ -59,7 +59,7 @@ foreach ($suite in '--test','--test-effects','--test-movies','--test-variants') 
 }
 ```
 
-The integrated tests use a hidden window, silent audio and fresh profiles under `build/dx12/test-*`. They leave screenshots there for inspection. The gameplay test checks character creation, dialogue, walking, both camera modes, Esc tabs and settings, inventory controls, maps, journal notes and the save gallery. The effects test compares fixed-camera frames for moving water, weather, lightning, night, particles, reflections and glow. The movie test checks playback controls, captions, key frames of both endings and the return to the title.
+The integrated tests use a hidden window, silent audio and fresh profiles under `build/dx12/test-*`. They leave screenshots there for inspection. The gameplay test checks character creation, dialogue, walking, both camera modes, Esc tabs and settings, inventory controls, maps, journal notes and the save gallery. Each gameplay panel also checks its enabled controls against the actual pointer targets, including controls outside the scripted play path. The effects test compares fixed-camera frames for moving water, weather, lightning, night, particles, reflections and glow. The movie test checks playback controls, captions, key frames of both endings and the return to the title.
 
 The variants test draws additional scenery, spells, creatures, vehicles and equipment. The `--verify-shaders` flag starts each test with an empty local cache and fails if rendering needs extra shader compilation, a local cache read or a new pipeline.
 

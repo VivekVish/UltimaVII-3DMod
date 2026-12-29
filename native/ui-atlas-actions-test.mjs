@@ -1,0 +1,115 @@
+// Verify the entire native atlas legend through the real HUD and controller,
+// including route controls that only appear once a path has been calculated.
+import {test,before,after} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import {setupDom} from './dom.mjs';
+import {createHud} from './hud.mjs';
+import {createAtlas} from '../dist/first-person/atlas.js';
+
+const here={x:1076,y:2214,z:0,dungeon:0,map:0,sextant:1};
+const entrance={x:here.x+7,y:here.y,dungeon:true,name:'Cave mouth'};
+const cave={
+  tile:()=>1,entrance:()=>entrance,survey(){},
+  mark(x,y){this.waypoint=x==null?null:{...entrance,x,y};}
+};
+const carpet={location:{x:here.x-9,y:here.y,name:'Flying carpet'},select(yes){
+  this.detour=yes?this.location:null;
+}};
+const $=id=>document.getElementById(id);
+let profile,hud,map,routes=0;
+before(async()=>{
+  profile=mkdtempSync(join(tmpdir(),'dx12-routing-'));
+  const w=setupDom({dist:resolve(import.meta.dirname,'../dist'),saveDir:profile,width:1280,height:720});
+  await w.titleArt;
+  $('title').hidden=true;
+  hud=createHud();
+  const fs={readFile:()=>new Uint8Array(2*192*192)};
+  const walker={arrived:()=>false,plan:async(a,b)=>[a,b]};
+  map=createAtlas(fs,[],null,walker,()=>routes++,null,cave,carpet,null,async(a,b)=>({path:[a,b]}));
+  map.survey({...here,radius:10,objects:[
+    {x:here.x,y:here.y,w:2,d:2,shape:189,z:4,h:1,solid:true}
+  ]});
+});
+after(()=>{
+  window.happyDOM.close();
+  rmSync(profile,{recursive:true,force:true});
+});
+async function paint(){
+  await new Promise(resolve=>setImmediate(resolve));
+  window.invalidateOverlay();
+  hud.draw();
+}
+function bounds(el){
+  const r=el.nativeRect;
+  assert.ok(!el.closest('[hidden]')&&r?.width>0&&r.height>0&&
+    r.left>=0&&r.top>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1,el.outerHTML.slice(0,100));
+  return r;
+}
+async function click(el){
+  const r=bounds(el),x=r.left+r.width/2,y=r.top+r.height/2;
+  for(const type of ['mousedown','mouseup'])hud.event({type,x,y,button:0,buttons:Number(type==='mousedown')});
+  await paint();
+}
+async function legend(){
+  for(const [width,height] of [[1920,1080],[1024,600],[640,480],[390,844]]){
+    hud.event({type:'resize',width,height});
+    await paint();
+    const occupied=[];
+    for(const el of $('atlas').querySelectorAll('section button,section select')){
+      if(el.disabled||el.closest('[hidden]'))continue;
+      const a=bounds(el);
+      assert.ok(!occupied.some(b=>a.top+1<b.bottom&&a.bottom-1>b.top&&a.left+1<b.right&&a.right-1>b.left),
+        'Overlapping atlas action '+el.outerHTML.slice(0,100));
+      occupied.push(a);
+    }
+  }
+}
+test('local floor selection, carpet detour, original route and walking handoff',async()=>{
+  map.open(here,0,true);
+  await paint();
+  await click($('chart'));
+  assert.equal(map.manual.z,0);
+  await legend();
+  await click($('waypointFloor'));
+  await click($('waypointFloor').options[1]);
+  assert.equal(map.manual.z,5);
+  await click($('findCarpet'));
+  assert.equal(carpet.detour,carpet.location);
+  assert.equal($('clearPin').textContent,'Resume route');
+  await click($('clearPin'));
+  assert.equal(carpet.detour,null);
+  assert.equal(map.manual.z,5);
+  const n=routes;
+  await click($('followRoute'));
+  assert.equal($('atlas').open,false);
+  assert.equal(routes,n+1);
+});
+test('cave exit, flight and sailing use visible controls and distinct paths',async()=>{
+  for(const [state,button,label] of [
+    [{dungeon:1},'caveExit','Route through explored passages'],
+    [{ship:{carpet:true}},'chart','Flight path'],
+    [{ship:{}},'chart','Sailing route']
+  ]){
+    map.open({...here,...state},0,!!state.dungeon);
+    await paint();
+    await click($(button));
+    assert.equal($('roadMap').getAttribute('aria-label'),label);
+    if(state.dungeon)assert.deepEqual(cave.waypoint,entrance);
+    await legend();
+    const n=routes;
+    await click($('followRoute'));
+    assert.equal(routes,n+1);
+  }
+});
+test('without a sextant the atlas still has a working Return button',async()=>{
+  map.open({...here,sextant:0},0);
+  await paint();
+  assert.ok($('you').hidden&&$('followRoute').hidden&&$('locate').disabled);
+  assert.match($('roadInfo').textContent,/sextant/);
+  await legend();
+  await click($('atlas').querySelector('form button'));
+  assert.equal($('atlas').open,false);
+});

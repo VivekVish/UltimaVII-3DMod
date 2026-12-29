@@ -286,8 +286,8 @@ function scroll(ui,el,x,y,w,h,content,active,at,row){
   el.scrollTop=clamp(0,top,el.nativeScrollMax);
   ui.hit(el,x,y,w,h);
   const {g}=ui;
-  if(el.nativeScrollMax){
-    const thumb=Math.max(18,h*h/content);
+  const thumb=el.nativeThumb=el.nativeScrollMax?Math.min(h*.75,Math.max(18,h*h/content)):0;
+  if(thumb){
     fill(g,x+w-4,y,4,h,'#02081094');
     fill(g,x+w-4,y+el.scrollTop*(h-thumb)/el.nativeScrollMax,4,thumb,'#b6915377');
   }

@@ -5,6 +5,7 @@ import {registerModules} from './modules.mjs';
 import {setupDom} from './dom.mjs';
 import {paintPack,packBounds} from './ui-pack.mjs';
 import {inputBridge,modal} from './ui-input.mjs';
+import {createHud} from './hud.mjs';
 import {createCanvas} from '@napi-rs/canvas';
 import assert from 'node:assert/strict';
 import {join,resolve} from 'node:path';
@@ -159,4 +160,163 @@ test('Plaque inventory preserves the verse and uses the real placement action',t
   assert.ok(find('.plaque-place').disabled);
   click(tile);paint();click(find('.plaque-place'));
   assert.equal(calls.length,1);
+});
+
+function rendered(){
+  const hud=createHud();
+  document.getElementById('title').hidden=true;
+  function paint(width=innerWidth,height=innerHeight){
+    if(width!==innerWidth||height!==innerHeight)hud.event({type:'resize',width,height});
+    window.invalidateOverlay();
+    hud.draw();
+  }
+  function click(el){
+    const r=el.nativeRect;
+    assert.ok(r?.width>0&&r?.height>0);
+    for(const type of ['mousedown','mouseup'])hud.event({type,x:r.x+r.width/2,y:r.y+r.height/2,button:0});
+  }
+  return {paint,click,input:hud};
+}
+
+test('Nested bag contents cannot absorb Equip, Give, Place or Drop clicks in short windows',t=>{
+  const state=pack(4),calls=[];
+  Object.assign(state.items[0],{name:'A large backpack with gear',equippable:true,quantity:2,
+    contents:Array.from({length:12},(_,i)=>item(600+i,'Knife'))});
+  const snapshot=()=>state;
+  const shortcuts=createShortcuts({},document.getElementById('hud'),snapshot);
+  const inventory=openInventory({snapshot,shortcuts,action:(...args)=>calls.push(args),close(){}});
+  t.after(()=>inventory.dismiss());
+  const {paint,click,input}=harness();
+  for(const [w,h,action,expected] of [[1280,540,'equip','equip'],[854,480,'give','give'],
+      [760,550,'placeOne','place'],[640,480,'drop','drop']]){
+    paint(w,h);
+    assert.ok(find('.inv-details').nativeScrollMax>0);
+    click(find('[data-action='+action+']'));
+    if(action==='give'){
+      assert.ok(input.menu);
+      input.event({type:'keydown',key:'ArrowDown',code:'ArrowDown'});
+      input.event({type:'keydown',key:'Enter',code:'Enter'});
+    }
+    assert.deepEqual(calls.at(-1)?.slice(0,2),[expected,1]);
+    inventory.refresh();
+  }
+  assert.equal(calls.length,4);
+});
+
+test('Small inventories keep the item grid, quick slots and all gear reachable',t=>{
+  inventoryFixture(t,60);
+  const {paint,click,input}=rendered();
+  for(const [width,height] of [[640,360],[510,540],[800,480],[1024,768],[1280,720],[1920,1080],[3840,2160]]){
+    paint(width,height);
+    const body=find('.inv-body'),grid=find('.inv-grid'),r=body.nativeRect;
+    assert.ok(grid.nativeRect.height>=find('.inv-grid button').nativeRect.height);
+    assert.ok(find('.inv-pack select').nativeRect.bottom<find('.quick-cell').nativeRect.top);
+    if(body.nativeScrollMax){
+      assert.ok(body.nativeThumb>0);
+      input.event({type:'wheel',x:r.right-3,y:r.top+10,deltaY:999});
+      paint(width,height);
+      assert.equal(body.scrollTop,body.nativeScrollMax);
+    }
+    const slots=[...modal().querySelectorAll('.inv-equipment .inv-slot')];
+    assert.equal(slots.length,17);
+    for(const cell of slots){
+      const b=cell.nativeRect;
+      assert.ok(b.width>0&&b.height>0&&b.bottom<=r.bottom+.5);
+    }
+    click(find('.fit-open'));paint(width,height);
+    assert.ok(modal().matches('.fit-full'));
+    click(find('.inv-close'));paint(width,height);
+    assert.ok(modal().matches('.inventory'));
+  }
+});
+
+test('Dragging onto quick slots, gear and a companion uses the real inventory targets',t=>{
+  const state=pack(12),calls=[],snapshot=()=>state;
+  state.items[0].equippable=true;
+  const shortcuts=createShortcuts({},document.getElementById('hud'),snapshot);
+  const inventory=openInventory({snapshot,shortcuts,action:(...args)=>calls.push(args),close(){}});
+  t.after(()=>inventory.dismiss());
+  const {paint,input}=harness();
+  function drag(target){
+    paint();
+    const point=el=>({x:el.nativeRect.left+8,y:el.nativeRect.top+8,button:0});
+    input.event({type:'mousedown',...point(find('.inv-grid button')),buttons:1});
+    const to=point(find(target));
+    input.event({type:'mousemove',...to,buttons:1});
+    input.event({type:'mouseup',...to,buttons:0});
+  }
+  drag('[data-quick="6"]');
+  assert.equal(shortcuts.get(5).name,'Cloth map');
+  drag('[data-slot="8"]');
+  assert.deepEqual(calls[0].slice(0,3),['equip',1,8]);
+  inventory.refresh();
+  drag('[data-member="2"]');
+  assert.deepEqual(calls[1].slice(0,3),['give',1,2]);
+});
+
+test('A stacked loot sheet scrolls to the pack while preserving source and player actions',t=>{
+  const {paint,input,click}=rendered(),calls=[];
+  const state={...pack(55),loot:{...item(555,'Chest'),items:[
+    item(560,'Cup'), {...item(561,'Gold'),theft:true}
+  ]}};
+  const loot=openLoot({snapshot:()=>state,action:(...args)=>calls.push(args),close(){}});
+  t.after(()=>loot.dismiss());
+  paint(640,480);
+  click(find('.loot-toggle'));paint();
+  const sheet=modal(),r=sheet.nativeRect;
+  assert.ok(sheet.nativeScrollMax>0);
+  click(find('.loot-source .inv-grid').lastElementChild);paint();
+  const steal=find('[data-action=take]');
+  assert.equal(steal.textContent,'Steal');
+  assert.ok(steal.nativeRect.bottom<=r.bottom);
+  click(steal);
+  assert.deepEqual(calls[0].slice(0,2),['take',561]);
+  loot.refresh();
+  paint();
+  input.event({type:'wheel',x:r.x+10,y:r.y+20,deltaY:1200});
+  paint();
+  assert.equal(sheet.scrollTop,sheet.nativeScrollMax);
+  const store=find('[data-action=store]');
+  assert.ok(store.nativeRect.bottom<=r.bottom);
+  click(store);
+  assert.deepEqual(calls[1].slice(0,2),['store',1]);
+});
+
+test('Nested container rails are separate and Tab reveals hidden actions',t=>{
+  const state=pack(25),calls=[],snapshot=()=>state;
+  Object.assign(state.items[0],{name:'Backpack',equippable:true,
+    contents:Array.from({length:24},(_,i)=>item(701+i,'Flask '+i))});
+  const shortcuts=createShortcuts({},document.getElementById('hud'),snapshot);
+  const inventory=openInventory({snapshot,shortcuts,action:(...args)=>calls.push(args),close(){}});
+  t.after(()=>inventory.dismiss());
+  const {paint,click,input}=rendered();
+  paint(640,360);
+  function thumb(region){
+    const r=region.nativeRect;
+    assert.ok(region.nativeThumb>0);
+    const x=r.right-2;
+    input.event({type:'mousedown',button:0,x,y:r.top+2});
+    input.event({type:'mousemove',buttons:1,x,y:r.bottom-1});
+    input.event({type:'mouseup',button:0,x,y:r.bottom-1});
+    paint();
+    assert.equal(region.scrollTop,region.nativeScrollMax);
+  }
+  const parent=find('.inv-details'),list=find('.inv-contents'),outer=find('.inv-body');
+  assert.ok(list.nativeRect.right<=parent.nativeRect.right-8);
+  thumb(parent);
+  thumb(list);
+  assert.equal(parent.scrollTop,parent.nativeScrollMax);
+  assert.equal(outer.scrollTop,0);
+  const slot=find('.inv-contents button:last-child');
+  assert.ok(slot.nativeRect.bottom<=parent.nativeRect.bottom+.01);
+  slot.focus();
+  for(let i=0;i<5&&document.activeElement!==find('[data-action=drop]');i++){
+    input.event({type:'keydown',key:'Tab',code:'Tab'});
+    paint();
+  }
+  const drop=find('[data-action=drop]');
+  assert.equal(document.activeElement===drop,true);
+  assert.ok(drop.nativeRect.bottom<=outer.nativeRect.bottom+.01);
+  click(drop);
+  assert.deepEqual(calls[0].slice(0,2),['drop',1]);
 });

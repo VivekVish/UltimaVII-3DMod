@@ -10,6 +10,7 @@ import {setupDom} from './dom.mjs';
 import {registerModules} from './modules.mjs';
 import {inputBridge} from './ui-input.mjs';
 import {paintCompany,paintCompanyHud} from './ui-company.mjs';
+import {createHud} from './hud.mjs';
 
 const find=selector=>document.querySelector(selector);
 const companion=(name,id,hp=18)=>({name,id,hp,maxHp:18,food:17,near:true});
@@ -134,7 +135,9 @@ test('keyboard selection reveals the last traveller and supplies scroll independ
   assert.ok(members.scrollTop>0);
   assert.ok(members.lastElementChild.nativeRect.bottom<=members.nativeRect.bottom+.1);
   const top=members.scrollTop;
-  input.event({type:'wheel',x:food.nativeRect.left+6,y:food.nativeRect.top+8,deltaY:120});
+  const hud=createHud();
+  hud.draw();
+  hud.event({type:'wheel',x:food.nativeRect.left+6,y:food.nativeRect.top+8,deltaY:120});
   paint();
   assert.ok(food.scrollTop>0);
   assert.equal(members.scrollTop,top);
@@ -142,4 +145,25 @@ test('keyboard selection reveals the last traveller and supplies scroll independ
   paint();
   assert.ok(find('#company-hours').nativeRect.top>members.nativeRect.bottom);
   click(find('#company header button'));
+});
+
+test('Wait and Equip party are reachable below the roster in a short window',()=>{
+  input.event({type:'resize',width:640,height:480});
+  items=[sample(1,377),sample(2,638)];
+  show();
+  const hud=createHud(),sheet=find('#company section');
+  hud.draw();
+  const equip=find('.company-helmets button'),r=sheet.nativeRect;
+  assert.ok(equip.nativeRect.bottom>r.bottom);
+  assert.ok(sheet.nativeThumb>0);
+  hud.event({type:'wheel',x:r.right-12,y:r.top+8,deltaY:999});
+  hud.draw();
+  assert.equal(sheet.scrollTop,sheet.nativeScrollMax);
+  assert.ok(find('#company-hours').nativeRect.top>=r.top);
+  assert.ok(find('.company-time .gold').nativeRect.bottom<=r.bottom);
+  const b=equip.nativeRect;
+  assert.ok(b.top>=r.top&&b.bottom<=r.bottom);
+  for(const type of ['mousedown','mouseup'])hud.event({type,x:b.x+b.width/2,y:b.y+b.height/2,button:0});
+  assert.deepEqual(choice,['equip',2]);
+  assert.equal(find('#company').open,false);
 });

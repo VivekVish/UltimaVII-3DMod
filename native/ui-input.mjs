@@ -7,14 +7,25 @@ const editable=el=>el?.matches('input[type=search],input:not([type]),input[type=
 function typeInto(field,event) {
   const {key,ctrlKey,altKey}=event;
   if(field.type==='number'){
-    if(key==='Enter')return field.form?.requestSubmit();
-    if(key==='Backspace')field.value=field.value.slice(0,-1);
-    else if(/^\d$/.test(key))field.value=field.value+key;
+    if(ctrlKey&&key.toLowerCase()==='a')return field.select();
+    if(ctrlKey||altKey)return;
+    if(key==='Enter'){
+      if(field.validity.valid)field.form?.requestSubmit();
+      return;
+    }
+    const value=field.nativeSelected?'':field.value;
+    if(key==='ArrowUp')field.stepUp();
+    else if(key==='ArrowDown')field.stepDown();
+    else if(key==='Backspace')field.value=value.slice(0,-1);
+    else if(key==='Delete'&&field.nativeSelected)field.value='';
+    else if(/^\d$/.test(key))field.value=value+key;
     else return;
+    field.nativeSelected=false;
     field.dispatchEvent(new Event('input',{bubbles:true}));
     return;
   }
   if(ctrlKey&&key.toLowerCase()==='a')return field.select();
+  if(!altKey&&field.nativeNote?.move(event))return;
   if(altKey||ctrlKey)return;
   let from=field.selectionStart??field.value.length, to=field.selectionEnd??from;
   if(key==='ArrowLeft'||key==='ArrowRight'||key==='Home'||key==='End'){
@@ -35,7 +46,7 @@ function typeInto(field,event) {
   field.dispatchEvent(new Event('input',{bubbles:true}));
 }
 
-export function inputBridge(hitTest,scroll,redraw){
+export function inputBridge(hitTest,scroll,redraw,isDrawn=()=>true){
   const $=id=>document.getElementById(id);
   let hover,pressed,focused=true,double,origin,drag,menu;
   const capture=()=>!!(focused&&window.lookSession&&!modal()&&$('failure').hidden);
@@ -51,9 +62,11 @@ export function inputBridge(hitTest,scroll,redraw){
     // Happy DOM can cache selectedOptions across keyboard changes.
     if(options.length)menu={select,options,index:Math.max(0,options.indexOf(select.options[select.selectedIndex]))};
   }
-  function tab(dialog,direction){
-    const controls=[...dialog.querySelectorAll('canvas[tabindex],input,button,select,textarea')]
-      .filter(el=>el.nativeRect&&!el.disabled&&!el.closest('[hidden]')&&el.closest('dialog')===dialog&&el.tabIndex>=0);
+  function tab(root,direction){
+    const controls=[...root.querySelectorAll('canvas[tabindex],#help dl[tabindex],input,button,select,textarea,a[href]')]
+      .filter(el=>el.nativeRect?.width>0&&el.nativeRect.height>0&&isDrawn(el)&&
+        !el.disabled&&!el.closest('[hidden],[inert]')&&
+        el.closest('dialog')===root.closest('dialog')&&el.tabIndex>=0);
     const i=controls.indexOf(document.activeElement);
     controls[i<0?(direction>0?0:controls.length-1):(i+direction+controls.length)%controls.length]?.focus();
   }
@@ -84,12 +97,16 @@ export function inputBridge(hitTest,scroll,redraw){
         if(!data.repeat&&dialog.dispatchEvent(new Event('cancel',{cancelable:true})))dialog.close();
       }else if(data.code==='Tab')tab(dialog,data.shiftKey?-1:1);
       else if(editable(target))typeInto(target,event);
-      else if(['Enter','Space'].includes(data.code)&&target.matches('button,select,input')&&!data.repeat)
+      else if(['Enter','Space'].includes(data.code)&&target.matches('button,select,input,a[href]')&&!data.repeat)
         activate(target,{bubbles:true,cancelable:true,...data});
       else if(target.tagName==='SELECT'&&['ArrowDown','ArrowUp'].includes(data.code))showOptions(target);
       else if(data.code==='PageDown'||data.code==='PageUp')scroll(data.code==='PageDown'?400:-400);
     }else if(!$('title').hidden&&!data.repeat){
-      if(data.code==='Enter'||data.code==='Space')$('start').click();
+      if(data.code==='Tab')tab($('title'),data.shiftKey?-1:1);
+      if(data.code==='Enter'||data.code==='Space'){
+        const focused=target.matches('#title button')&&!target.closest('[hidden]')&&!target.disabled;
+        (focused?target:$('start')).click();
+      }
       if(data.code==='KeyH')document.querySelector('#title [data-help]').click();
     }
   }
@@ -97,7 +114,7 @@ export function inputBridge(hitTest,scroll,redraw){
     if(target.disabled)return;
     if(target.tagName==='SELECT')return showOptions(target);
     if(target.tagName==='OPTION')return choose(target);
-    if(editable(target)){target.focus();target.select();return;}
+    if(editable(target)){target.focus();if(!target.nativeNote)target.select();return;}
     if(target.type==='range')return;
     if(target.form?.method==='dialog')return target.closest('dialog').close();
     const now=performance.now();
@@ -130,15 +147,18 @@ export function inputBridge(hitTest,scroll,redraw){
     if(type==='wheel'){
       if(menu)return;
       if(target.dispatchEvent(new WheelEvent('wheel',options))){
-        const region=target.closest('[data-native-scroll]');
-        if(region?.nativeScrollMax)scrollArea(region,data.deltaY);
-        else if(modal())scroll(data.deltaY);
+        if(modal())scroll(data.deltaY,target);
+        else {
+          const region=target.closest('[data-native-scroll]');
+          if(region?.nativeScrollMax)scrollArea(region,data.deltaY);
+        }
       }
       return;
     }
     if(type==='mousemove'){
       if(capture())window.moveRelative(movementX,movementY);
       if(pressed?.type==='range')slider(pressed,x);
+      if(pressed?.nativeNote&&data.buttons&1){pressed.nativeNote.point(x,y,true);redraw();}
       if(origin&&!drag&&Math.hypot(x-origin.x,y-origin.y)>5){
         const contents=new Map();
         drag={setData:(k,v)=>contents.set(k,v),getData:k=>contents.get(k)};
@@ -166,6 +186,7 @@ export function inputBridge(hitTest,scroll,redraw){
       pressed=target;
       origin=button===0&&target.draggable&&target.matches('.inv-slot')?{x,y}:null;
       if(target.matches('button,canvas[tabindex],input,select')&&!target.disabled)target.focus();
+      if(button===0&&target.nativeNote){target.focus();target.nativeNote.point(x,y,data.shiftKey);}
       if(pressed.type==='range')slider(pressed,x);
     }
     const receiver=pressed??target;

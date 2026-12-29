@@ -9,9 +9,41 @@ import {paintMaps} from './ui-maps.mjs';
 import {paintPack} from './ui-pack.mjs';
 import {paintPanels} from './ui-panels.mjs';
 import {paintSaves} from './ui-saves.mjs';
+import {chrome,gold,ivory,read,clamp} from './ui-chrome.mjs';
+
+function paintUpdates(ui){
+  const {W,H,dialog,hit}=ui;
+  const {find,rect,label,wrap,gradient,hover,focus}=chrome(ui);
+  const link=find('#downloadUpdate'),close=find('button');
+  const compact=H<390,w=Math.min(W*.92,490),x=(W-w)/2;
+  const pad=compact?12:clamp(16,W*.04,48),size=compact?15:clamp(16,W*.0108,20);
+  const rows=wrap(read(find('p')),w-2*pad,size),line=size*(compact?1.4:1.6);
+  const head=compact?38:58,linkH=link.hidden?0:38,bh=compact?36:46;
+  const h=pad*2+head+rows.length*line+12+linkH+bh,y=(H-h)/2;
+  rect(0,0,W,H,'#030c12af');
+  rect(x,y,w,h,gradient(x,y,x+w,y+h,'#16272bf7','#081013fa'),'#bb9455');
+  rect(x+5,y+5,w-10,h-10,null,'#a788547a');
+  hit(dialog,x,y,w,h);
+  label(read(find('h2')),W/2,y+pad+15,compact?23:30,ivory,w-2*pad,'center','',undefined,2);
+  rows.forEach((s,i)=>label(s,W/2,y+pad+head+(i+.5)*line,size,'#cdcccc',w-2*pad,'center'));
+  const top=y+h-pad-bh;
+  if(!link.hidden){
+    const l=W/2-103;
+    label(read(link),W/2,top-24,16,hover(link)?'white':gold,194,'center');
+    rect(l+16,top-11,174,1,gold);
+    if(focus(link))rect(l,top-41,206,34,null,gold);
+    hit(link,l,top-41,206,34);
+  }
+  const l=W/2-67;
+  rect(l,top,134,bh,hover(close)?'#594828':'#0c171bf2',focus(close)?ivory:'#bb9455');
+  rect(l+4,top+4,126,bh-8,null,'#cfa66859');
+  label(read(close).toUpperCase(),W/2,top+bh/2,14,ivory,118,'center','',undefined,2);
+  hit(close,l,top,134,bh);
+}
 
 export function paintDialog(ui){
   const d=ui.dialog;
+  if(d.id==='updates')return paintUpdates(ui);
   if(d.id==='help')return paintControls(ui);
   if(d.id==='adventure')return paintAdventure(ui);
   if(d.id==='company')return paintCompany(ui);

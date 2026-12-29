@@ -10,10 +10,11 @@ export function paintSaves(ui){
   const edge=compact?7:9,em=clamp(14,H*.021,19),pad=narrow?10:compact?12:clamp(14,H*.024,29);
   const w=(compact?W*.96:Math.min(W*.95,H*1.42,1190))-edge*2;
   const h=Math.min(H*(compact?.96:.92),805)-edge*2;
-  const x=(W-w)/2,y=(H-h)/2,head=clamp(50,H*.091,86),foot=clamp(38,H*.068,64);
+  const quit=action('quit'),both=quit&&!quit.hidden;
+  const x=(W-w)/2,y=(H-h)/2,head=clamp(50,H*.091,86),foot=clamp(38,H*.068,64)+(both&&narrow?20:0);
   const top=y+head,bottom=y+h-foot,bodyH=bottom-top,rim='#b89b6659';
   const left=narrow?w:w*.36,indexH=narrow?Math.max(105,bodyH*.32):bodyH;
-  const muted='#bfc9c7',dateSize=em*.77,fy=bottom+foot/2;
+  const muted='#bfc9c7',dateSize=em*.77,fy=bottom+foot/2+(both&&narrow?10:0);
   backdrop();frame(x-edge,y-edge,w+edge*2,h+edge*2,edge-1);
   cover(art?.wood,x,y,w,h);
   rect(x,y,w,h,gradient(x,y,x+w,y+h,'#122326f5','#030b0ff7'));
@@ -91,13 +92,17 @@ export function paintSaves(ui){
     if(!plain)rect(l,t,width,height,primary?gradient(0,t,0,t+height,hover(el)?'#ffeecc':'#f7dca0','#bc8c4c'):'#051015ad',
       primary?'#ffdc9fa8':hover(el)?gold:'#a68d61a1');
     if(primary)rect(l+3,t+3,width-6,height-6,null,'#5f461e95');
-    label(read(el),plain?l:l+width/2,t+height/2,em,primary?'#281b08':plain?'#dfaa98':hover(el)?'white':ivory,width-6,plain?'left':'center');
+    if(focus(el))rect(l-2,t-2,width+4,height+4,null,gold);
+    const caption=!quit&&read(el)==='Save and return'?'Save and exit':read(el);
+    label(caption,plain?l:l+width/2,t+height/2,em,primary?'#281b08':plain?'#dfaa98':hover(el)?'white':ivory,width-6,plain?'left':'center');
   }
   const dx=narrow?x:x+left,dy=narrow?top+indexH:top,dw=narrow?w:w-left,dh=bottom-dy;
   const side=compact?pad:pad*1.28,l=dx+side,width=dw-2*side;
   const editable=!find('.save-detail label').hidden;
   const factsH=dateSize*(compact?2.5:3.4),nameH=editable?em*3.94:em*1.89,buttonH=em*2.58;
-  const sceneH=Math.max(110,dh-pad*3-factsH-nameH-buttonH);
+  // Reduce the picture before letting actions fall below the footer in
+  // the stacked layout. Keep enough room for the location and clock.
+  const sceneH=Math.max(narrow?5*em:110,dh-pad*3-factsH-nameH-buttonH);
   const detail=find('.save-detail');
   scroll(detail,dx,dy,dw,dh,sceneH+factsH+nameH+3*pad+buttonH,(sy,limits)=>{
     const scene=sy+pad,photo=find('.save-scene img'),pic=!photo.hidden&&photo.nativeImage;
@@ -140,20 +145,28 @@ export function paintSaves(ui){
   rect(x,bottom,w,foot,'#03090e8a');rect(x,bottom,w,1,rim);
   const back=action('back'),exit=action('exit'),bx=x+w-pad-5.6*em;
   const keyWidth=key('Esc',bx,fy);
-  label('Back',bx+keyWidth+7,fy,.92*em,hover(back)?'white':ivory,3*em);
+  label('Back',bx+keyWidth+7,fy,.92*em,hover(back)||focus(back)?'white':ivory,3*em);
+  if(focus(back))rect(bx-3,bottom+3,5.6*em+6,foot-6,null,gold);
   hit(back,bx,bottom,5.6*em,foot);
-  let room=bx-x-2*pad;
+  let right=bx-em;
   if(!exit.hidden){
-    const size=.94*em,caption='Save and exit game',bw=measure(caption,size)+10;
-    room-=bw+em;
-    label(caption,bx-em,fy,size,hover(exit)?'white':gold,bw,'right');
-    hit(exit,bx-em-bw,bottom,bw,foot);
+    const actions=both?[quit,exit]:[exit];
+    const size=.94*em,slot=(right-x-pad)/actions.length;
+    for(const el of actions){
+      const caption=!both?'Save and exit game':w<490?(el===exit?'Save to title':'Save and quit'):read(el);
+      const bw=Math.min(slot-em*.5,measure(caption,size)+10);
+      if(focus(el))rect(right-bw,fy-14,bw,28,null,gold);
+      label(caption,right-5,fy,size,hover(el)||focus(el)?'white':gold,bw-10,'right');
+      hit(el,right-bw,fy-15,bw,30);
+      right-=bw+em*.5;
+    }
   }
-  label(read(find('[role=status]')),x+pad,fy,em*.9,'#f6d59c',room,'left','',system);
+  const stacked=both&&narrow;
+  label(read(find('[role=status]')),x+pad,stacked?bottom+12:fy,em*.9,'#f6d59c',stacked?w-2*pad:right-x-pad,'left','',system);
   const check=find('.save-check');
   if(!check.hidden){
     const width=Math.min(w*.92,26*em),pw=width-3.6*em;
-    const title=read(find('#save-question')),text=title==='Return to the title screen?'?'Save and exit the game?':title;
+    const title=read(find('#save-question')),text=!quit&&title==='Return to the title screen?'?'Save and exit the game?':title;
     const heading=wrap(text,pw,1.4*em),warning=wrap(read(find('#save-warning')),pw,em);
     const height=7.8*em+heading.length*em*1.9+warning.length*em*1.45;
     const cx=(W-width)/2,t=(H-height)/2;

@@ -64,6 +64,7 @@ export function paintControls(ui){
         rect(tx,gy+tabsH-1,tw,2,gold);
       }
       caps(read(el),tx+tw/2,gy+tabsH/2,tabSize,hover(el)?'white':active?gold:'#c6d2ca',tw,'center',tracking);
+      if(focus(el))rect(tx,gy+3,tw,tabsH-6,null,gold);
       limits(el,tx,gy,tw,tabsH);
       tx+=tw+gap;
     });
@@ -76,7 +77,10 @@ export function paintControls(ui){
       }
     };
     if(narrow)table(gy+tabsH);
-    else scroll(guide,dx,gy+tabsH,dw,guideH-tabsH,tableH,table);
+    else {
+      scroll(guide,dx,gy+tabsH,dw,guideH-tabsH,tableH,table);
+      if(focus(guide))rect(dx,gy+tabsH,dw,guideH-tabsH,null,'#ebc78380');
+    }
   }
   function paintOptions(oy,limits){
     let t=oy+sTop;
@@ -88,6 +92,7 @@ export function paintControls(ui){
       }else if(!control)caps(read(el),sx,cy,21,'#efcf93',sw);
       else {
         const name=[...el.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim();
+        if(focus(control)&&control.tagName==='INPUT')rect(sx-4,t-2,sw+8,height+4,null,gold);
         if(control.type==='range'){
           label(name,sx,t+9,fs,ivory,sw-42,'left','',system);
           label(read(el.querySelector('output')),sx+sw,t+9,fs,gold,42,'right','',system);

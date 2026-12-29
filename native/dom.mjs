@@ -132,7 +132,7 @@ function preferences(saveDir) {
   };
 }
 
-export function setupDom({dist,saveDir,width,height,onFullscreen,onQuit,confirmQuit}) {
+export function setupDom({dist,saveDir,width,height,onFullscreen,onQuit,onTitle,confirmQuit}) {
   const w=new Window({width,height,url:'https://game.invalid/',settings:{
     disableJavaScriptEvaluation:true,disableJavaScriptFileLoading:true,
     disableCSSFileLoading:true,disableIframePageLoading:true
@@ -149,10 +149,10 @@ export function setupDom({dist,saveDir,width,height,onFullscreen,onQuit,confirmQ
   }
   for(const entry of doc.querySelectorAll('#exploreGuide dd'))
     if(entry.textContent.includes('closing the browser'))entry.textContent=entry.textContent.replace('closing the browser','leaving the game');
-  // The save gallery calls reload only after a confirmed save-and-exit has
-  // finished. In the native player that operation closes the process.
+  // The launcher restarts the engine only after its writer lock is released.
   const location=new URL(w.location.href);
-  location.reload=()=>onQuit?.();
+  if(onTitle)w.ultimaSaveAndQuit=onQuit;
+  location.reload=onTitle??(()=>onQuit?.());
   // Menu exits and window closes share the same unsaved-progress prompt.
   // The title and the already-confirmed save-and-exit path bypass it.
   w.requestQuit=()=>{
@@ -226,6 +226,9 @@ export function setupDom({dist,saveDir,width,height,onFullscreen,onQuit,confirmQ
   const select=w.HTMLInputElement.prototype.select;
   w.HTMLInputElement.prototype.select=function(){
     this.focus();
+    // HTML number inputs expose no selectionStart. Keep track of the
+    // select-all requested by a trade prompt when it opens or steps.
+    if(this.type==='number')this.nativeSelected=true;
     return select.call(this);
   };
   proto.getAnimations??=()=>[];
@@ -275,9 +278,11 @@ export function setupDom({dist,saveDir,width,height,onFullscreen,onQuit,confirmQ
     step(msg){
       const status=msg.replace('WebGL 2','DirectX 12');
       $('status').textContent=status;
-      console.log(status);
+      console.log('Startup step '+status);
     },
-    loaded(){},ready(){},done(){$('status').textContent='';},
+    loaded(){},
+    ready(){console.log('Startup ready');},
+    done(){$('status').textContent='';console.log('Startup done');},
     fail(msg){
       w.ultimaStartup.failed=true;
       $('failure').textContent=String(msg);

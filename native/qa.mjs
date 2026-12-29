@@ -22,6 +22,16 @@ export async function createTest({engine,hud,window}){
     for(const type of ['mousedown','mouseup'])mouse(el,type,options);
   }
   const find=selector=>document.querySelector(selector);
+  // Check every enabled control in the current panel, including ones this
+  // route does not press. Nested, closed dialogs have no visible buttons.
+  function checkControls(root){
+    const controls=root.querySelectorAll('button,input,textarea,select,a[href]');
+    for(const el of controls){
+      if(el.disabled||el.closest('[hidden],[inert],dialog:not([open])'))continue;
+      assert.ok(hud.reachable(el),'Missing or obstructed control in '+(root.id||root.className)+
+        ' · '+(el.id||el.getAttribute('aria-label')||el.textContent.trim()||el.name));
+    }
+  }
   function image(selector){
     const canvas=find(selector);
     assert.ok(canvas&&!canvas.closest('[hidden]'),'Missing preview '+selector);
@@ -37,9 +47,20 @@ export async function createTest({engine,hud,window}){
   // Yield at frame boundaries so the original animation callbacks run and
   // every check is made against the actual composited preview.
   function* character(){
+    click(find('#title [data-help]'));
+    yield;
+    assert.ok($('help').open);
+    assert.ok($('manageSaves').hidden);
+    assert.ok(!$('exitGame').hidden);
+    checkControls($('help'));
+    yield 'title-help';
+    press('Escape');
+    yield;
+    assert.ok(!$('help').open);
     click($('newGame'));
     yield;
     assert.ok($('adventure').open);
+    checkControls($('adventure'));
     const male=image('#adventure canvas');
     yield 'character';
     press('KeyA','A');
@@ -70,6 +91,7 @@ export async function createTest({engine,hud,window}){
     click(find('.fit-open'));
     yield;
     assert.ok(find('.fit-full[open]'));
+    checkControls(find('.fit-full[open]'));
     const figure=image(stage);
     yield 'outfit';
     const body=find(stage);
@@ -92,6 +114,7 @@ export async function createTest({engine,hud,window}){
     assert.ok(find('.inv-equipment .fit-stage')&&!find('.fit-full[open]'));
     press('KeyF','f');
     yield;
+    checkControls(find('.inspect-item[open]'));
     const object=image(viewer);
     yield 'inspect';
     press('ArrowRight');
@@ -219,6 +242,8 @@ export async function createTest({engine,hud,window}){
     const action=name=>find('#saves [data-action="'+name+'"]');
     const photo=find('.save-scene img');
     if(!photo.hidden)while(!photo.nativeImage)yield;
+    assert.ok(!action('exit').hidden&&!action('quit').hidden);
+    checkControls($('saves'));
     yield 'saves';
     click(find('#saves .save-row'));yield;
     assert.equal(action('load').hidden,false);
@@ -233,6 +258,7 @@ export async function createTest({engine,hud,window}){
     assert.equal(action('remove').hidden,false);
     click(action('remove'));yield;
     assert.equal(find('.save-check').hidden,false);
+    checkControls(find('.save-check'));
     yield 'confirm';
     click(action('cancel'));yield;
     assert.equal(find('.save-check').hidden,true);
@@ -264,6 +290,7 @@ export async function createTest({engine,hud,window}){
     case 'title':
       assert.equal(engine.resume,false,'DirectX tests require a fresh save profile.');
       assert.equal($('start').disabled,false);
+      checkControls($('title'));
       sequence=character();
       transition('begin');
       return 'title';
@@ -320,6 +347,7 @@ export async function createTest({engine,hud,window}){
       const wanted=choice?'No':'Yes';
       const answer=[...$('answers').children].find(b=>b.textContent.endsWith(wanted));
       assert.ok(answer,'Missing dialogue answer '+wanted);
+      checkControls($('answers'));
       click(answer);
       lastReply=first;
       choice++;
@@ -378,6 +406,7 @@ export async function createTest({engine,hud,window}){
       const [,selector,name]=panels[panel];
       assert.ok(document.querySelector(selector+'[open]'),'Failed to open '+name);
       assert.equal(hud.capture(),false,'Mouse must be released for '+name);
+      checkControls(document.querySelector(selector+'[open]'));
       if(name==='inventory')sequence=inventory();
       if(name==='controls')sequence=controls();
       if(name==='journal')sequence=journal();

@@ -16,7 +16,8 @@
     download.hidden = true;
     status.textContent = 'Checking for updates…';
     try {
-      const response = await fetch('https://api.github.com/repos/VivekVish/UltimaVII-3DMod/git/ref/heads/main', {
+      const request = window.ultimaUpdateRequest || fetch;
+      const response = await request('https://api.github.com/repos/VivekVish/UltimaVII-3DMod/git/ref/heads/main', {
         cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(10000)
       });
       if (!response.ok) throw new Error();

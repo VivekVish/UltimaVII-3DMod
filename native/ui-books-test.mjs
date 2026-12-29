@@ -148,3 +148,29 @@ test('compact windows keep individual leaves and the final spell reachable',()=>
   click(find('[data-action=cast]'));
   assert.equal(cast.spell,7);
 });
+
+test('Spellbook scrollbars expose the last spell and full quick-slot row in short windows',()=>{
+  hud.event({type:'resize',width:640,height:480});
+  const spells=Array.from({length:8},(_,i)=>({id:i+8,cost:1,mask:255,ready:true}));
+  book.show({id:91,level:8,mana:11,maxMana:18,spells,mark:8,reagents:Array(8).fill(2)},[]);
+  paint();
+  for(const selector of ['.spell-list','.spell-detail']){
+    const panel=find(selector),r=panel.nativeRect;
+    assert.ok(panel.nativeThumb>0);
+    const x=r.right-2;
+    hud.event({type:'mousedown',button:0,x,y:r.top+3});
+    hud.event({type:'mousemove',buttons:1,x,y:r.bottom-1});
+    hud.event({type:'mouseup',button:0,x,y:r.bottom-1});
+    paint();
+    assert.equal(panel.scrollTop,panel.nativeScrollMax);
+  }
+  const last=find('[data-spell="15"]'),quick=find('.grimoire [data-quick="6"]');
+  assert.ok(last.nativeRect.bottom<=find('.spell-list').nativeRect.bottom+.01);
+  assert.ok(quick.nativeRect.bottom<=find('.spell-detail').nativeRect.bottom+.01);
+  click(quick);
+  assert.equal(shortcuts.get(5).spell,8);
+  click(quick,2);
+  assert.equal(shortcuts.get(5),null);
+  click(last);click(find('[data-action=cast]'));
+  assert.equal(cast.spell,15);
+});
