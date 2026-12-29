@@ -238,6 +238,26 @@ export async function createTest({engine,hud,window}){
     assert.match(find('.journal-list').textContent,/Ab/);
     click(find('#journal [data-tab="0"]'));yield;
   }
+  // Split the engine callbacks across frames even on machines where the
+  // next page normally arrives in the same tick. Iolo is beside us here.
+  function* conversationCamera(){
+    const mode=()=>$('world').dataset.view;
+    assert.equal(mode(),'third');
+    for(const text of ['Hello.','Still here.']){
+      engine.fpLine(1,text);
+      engine.fpWaiting(true,true);
+      yield;
+      assert.equal(mode(),'close');
+      engine.fpWaiting(false,false);
+      yield;
+      assert.equal(mode(),'close','Shoulder camera flashed between dialogue pages');
+    }
+    const end=performance.now();
+    while(mode()!=='third'){
+      assert.ok(performance.now()-end<2000,'Shoulder camera did not return');
+      yield;
+    }
+  }
   function* gallery(){
     const action=name=>find('#saves [data-action="'+name+'"]');
     const photo=find('.save-scene img');
@@ -383,7 +403,7 @@ export async function createTest({engine,hud,window}){
       break;
     case 'third-person':
       if(now-entered<350)break;
-      assert.match($('world').dataset.view,/^(third|close)$/);
+      sequence=conversationCamera();
       transition('first-person');
       return 'third-person';
     case 'first-person':

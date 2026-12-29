@@ -1349,10 +1349,10 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
         fov=T.MathUtils.clamp(360/PI*Math.atan2(Math.max(.89,1.45/camera.aspect),portraitDepth),8,77);
       }
     }
-    // Return to eye level for precision work and the scripted cameras.
-    // Keep the player's preference across these temporary transitions.
-    const close=!!(dialogue.active||delivery.chamber||intro||streetShot||placement||hull||state.targeting||
-      state.wizardEye||stage||state.boarding);
+    // A portrait can outlast Exult's click wait between pages. Keep the
+    // camera and its lantern at eye level until the shot releases.
+    const close=!!(dialogue.active||portraitDepth>0||delivery.chamber||intro||streetShot||placement||
+      hull||state.targeting||state.wizardEye||stage||state.boarding);
     const followHero=!!(thirdPerson&&state.hero&&!close&&!zoom);
     // The lens can sink during a knockout without changing mouse aim,
     // saved pitch or the height used to resolve terrain and collisions.
