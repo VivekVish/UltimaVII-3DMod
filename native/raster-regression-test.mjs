@@ -2,8 +2,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {Window} from 'happy-dom';
 import {loadBinary} from './binaries.mjs';
 import {DirectContext} from './context.mjs';
+import {registerModules} from './modules.mjs';
 
 const player=loadBinary('player.node');
 const hud=readFileSync(new URL('world.hlsl',import.meta.url),'utf8');
@@ -77,4 +80,64 @@ test('moving highlights retain their energy through odd and even mip levels',t=>
       assert.ok(Math.abs(red-expected)<=1.5,`${w}×${h} texel ${i}: got ${red}, expected ${expected}`);
     }
   }
+});
+
+test('4× MSAA conversation focus follows silhouette coverage from all sides',async t=>{
+  const size=64;
+  const deviceName=player.init(size,size,1,hud);
+  t.after(()=>player.close());
+  if(player.samples()<4)return t.skip('Requires 4× MSAA');
+  registerModules(resolve(import.meta.dirname,'../dist'));
+  const ui=new Window({width:size,height:size});
+  t.after(()=>ui.happyDOM.close());
+  Object.assign(globalThis,{window:ui,self:ui,document:ui.document});
+  const T=await import('./three.mjs');
+  const {installRenderer}=await import('./renderer.mjs');
+  const device=installRenderer(player,{deviceName,onFrame(){}});
+  const canvas=document.createElement('canvas');
+  canvas.id='world';
+  canvas.width=canvas.height=size;
+  const renderer=new T.WebGLRenderer({canvas,antialias:false});
+  const camera=new T.PerspectiveCamera(90,1,.045,135);
+  const portrait=new T.Scene(),pass=new T.Scene();
+  const actor=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial());
+  actor.position.z=-1;
+  portrait.add(actor);
+  // Match optics.js. Red measures actual color coverage. Green marks
+  // whether the depth at that pixel keeps the focused subject sharp.
+  const rt=new T.WebGLRenderTarget(size,size,{type:T.HalfFloatType,samples:4,
+    depthTexture:new T.DepthTexture(size,size,T.UnsignedIntType)});
+  const quad=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+    uniforms:{beauty:{value:rt.texture},depthMap:{value:rt.depthTexture}},
+    vertexShader:'varying vec2 coord;void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader:`
+      varying vec2 coord;
+      uniform sampler2D beauty,depthMap;
+      void main(){
+        float z=textureLod(depthMap,coord,0.).x;
+        float d=(.045*135.)/(135.-z*(135.-.045));
+        float circle=min(1.,max(0.,abs(d-1.)-.16)/max(.2,d)*1.55)*720.*.009;
+        gl_FragColor=vec4(texture2D(beauty,coord).r,circle>.35?0.:1.,0.,1.);
+      }`
+  }));
+  quad.frustumCulled=false;
+  pass.add(quad);
+  for(const axis of ['x','y'])for(const sign of [-1,1])for(const coverage of [.25,.5,.75]){
+    // At unit distance the vertical and horizontal fields span two units.
+    actor.position.set(0,0,-1);
+    actor.position[axis]=sign*(2*coverage/size-.5);
+    renderer.setRenderTarget(rt);
+    renderer.render(portrait,camera);
+    renderer.setRenderTarget(null);
+    renderer.render(pass,camera);
+    device.display();
+    const pixels=player.present(1);
+    const x=size/2-(axis==='x'&&sign<0),y=size/2-(axis==='y'&&sign>0);
+    const at=(y*size+x)*4;
+    const label=`${axis} direction ${sign}, ${coverage*100}% coverage`;
+    assert.ok(Math.abs(pixels[at]-255*coverage)<=1,label);
+    assert.equal(pixels[at+1],coverage>=.5?255:0,label);
+  }
+  rt.dispose();
+  renderer.dispose();
 });

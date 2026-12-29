@@ -684,7 +684,21 @@ public:
             }
             return result/6.168924;
         })",1);
-        depthResolve.ps=compile("Texture2DMS<float> tex:register(t0);float main(float4 p:SV_Position):SV_Depth{return tex.Load(int2(p.xy),0);}",1);
+        // Sample zero lies near one edge of the pixel. Using it alone can
+        // blur a mostly covered face or sharpen the background. At 4x use
+        // the second-nearest depth so half coverage favors the foreground,
+        // without inventing a surface between the subject and background.
+        depthResolve.ps=compile(R"(
+            Texture2DMS<float> tex:register(t0);
+            float main(float4 p:SV_Position):SV_Depth {
+                uint w,h,samples;
+                tex.GetDimensions(w,h,samples);
+                int2 xy=int2(p.xy);
+                float a=tex.Load(xy,0);
+                if(samples!=4)return a;
+                float b=tex.Load(xy,1),c=tex.Load(xy,2),d=tex.Load(xy,3);
+                return min(max(min(a,b),min(c,d)),min(max(a,b),max(c,d)));
+            })",1);
         fullscreenState(overlay,Device::SRGB,true);
         fullscreenState(flip,Unorm,true);
         fullscreenState(blur,Unorm,true);
