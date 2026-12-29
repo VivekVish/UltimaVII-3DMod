@@ -1,7 +1,6 @@
 import * as T from 'three'
 import {endingEntry,endingText} from './ending-data.js'
 import {readFilm} from './ending-fli.js'
-import {readPortrait} from './intro-data.js'
 import {readEndingVoices,mixEndingAudio} from './ending-audio.js'
 import {endingTimeline,rise} from './ending-timeline.js'
 import {buildHall} from './ending-hall.js'
@@ -42,8 +41,7 @@ export function createEndingScene(canvas,readFile,{victory=true,subtitles=false,
     const hall=buildHall(scene,torches,canvas.height)
     const gate=buildGate(scene)
     const shards=victory?createShards(scene,broken):null
-    const guardian=victory?createGuardian(scene,
-      readPortrait(readFile('endshape.flx'),readFile('intropal.dat')),through,voices[0]):null
+    const guardian=victory?createGuardian(scene,through,voices[0],readFile('guardian-face.bin')):null
     const cards=createCards(scene,canvas)
     let failed=false
     renderer.debug.onShaderError=(gl,program,vs,fs)=>{

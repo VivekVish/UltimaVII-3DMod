@@ -16,9 +16,9 @@ On first launch, choose **WebGL** (original) or **DirectX 12** (native preview).
 4. **Select the original game if prompted.** The launcher checks the saved location, GOG's install record, and common GOG folders. If it asks, select the Black Gate folder or its `STATIC` subfolder. The folder must contain files such as `USECODE`, `U7MAP`, `U7CHUNKS`, `SHAPES.VGA`, and `INITGAME.DAT`.
 5. Choose **Enter Britannia** to start the adventure. The arrival in Trinsic plays to the first question automatically. Press **Esc** or **H** during play for controls. **Exit game** is at the bottom left of that menu. Save before quitting.
 
-Choose **Watch intro** on the title screen for the full 3D opening at up to 4K, from the Lord British credit and butterfly through the Guardian’s speech, the computer desk and the red moongate. The mod uses your installed game for the butterfly’s wing markings, map, story lettering, facial poses and voice. Press **Space** to pause or resume, **←** or **→** to jump five seconds, and **Esc** to return to the title screen. **Captions** toggles the Guardian’s dialogue. The story text always appears.
+Choose **Watch intro** on the title screen for the full 3D opening at up to 4K, from the Lord British credit and butterfly through the Guardian’s speech, the computer desk and the red moongate. The Guardian’s face emerges from the plasma in three stages. His lips follow the original voice recording. The mod reads the reveal masks, voice, butterfly’s wing markings, map and story lettering from your installed game. Press **Space** to pause or resume, **←** or **→** to jump five seconds, and **Esc** to return to the title screen. **Captions** toggles the Guardian’s dialogue. The story text always appears.
 
-Both endings play in 3D at up to 4K. Victory uses the three original Guardian recordings and unlocks **Replay ending** on the title screen. The replay has the same controls as the intro and leaves your saves untouched. During play, **Esc** skips the film. The original ending plays automatically if the 3D renderer is unavailable.
+Both endings play in 3D at up to 4K. In the victory sequence, the Guardian tries to pull himself through the Black Gate before it shatters. The scene uses all three original Guardian recordings. Victory unlocks **Replay ending** on the title screen. The replay has the same controls as the intro and leaves your saves untouched. During play, **Esc** skips the film. The original ending plays automatically if the 3D renderer is unavailable.
 
 The installation check replaces the cloth-map and printed-book quizzes. You still need to investigate the murders, report to Finnigan, and give the gate guard the password. Batlin’s personality questions and Fellowship missions remain. If you failed the book quiz in an older save, speak to Batlin again to finish the ceremony.
 
@@ -108,6 +108,7 @@ Ultima VII and its original game content belong to their respective rights holde
 
 - [Exult](https://exult.info/) 1.12.1 with local engine changes, [source](engine/exult), [license](engine/exult/COPYING), and [browser bridge](web)
 - [Three.js](dist/first-person/lib/LICENSE.txt) and [Microsoft WebView2](launcher/third-party/WebView2-LICENSE.txt) with [notices](launcher/third-party/WebView2-NOTICE.txt)
+- The Guardian uses Epic Games’ MetaHuman Creator and MetaHuman Animator, with sculpting and lighting in Blender. The facial controls and dental textures use material from [Create Game Characters](https://github.com/creategamecharacters/metahuman-to-glb) under the [MIT license](dist/first-person/atelier/LICENSE-CGC.txt).
 - [Characters](dist/first-person/people/CREDITS.md), [materials](dist/first-person/materials/CREDITS.md), [landscapes](dist/first-person/wilds/CREDITS.md), and [book sounds](dist/first-person/sounds/CREDITS.md)
 - Music by JD Harding and Roland recordings and sound effects by Simon Quinn from the [Exult audio packs](https://exult.info/download.html)
 

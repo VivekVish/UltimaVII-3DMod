@@ -10,9 +10,9 @@ import {decodeIntroSpeech} from '../dist/first-person/intro-speech.js';
 async function inspect(directory) {
   const canvas=createCanvas(320,180),ctx=canvas.getContext('2d');
   // Ignore replay controls and captions when checking for actual 3D content.
-  async function sample(name){
+  async function sample(name,x=48,width=224){
     ctx.drawImage(await loadImage(join(directory,name+'.png')),0,0,320,180);
-    const p=ctx.getImageData(48,12,224,115).data;
+    const p=ctx.getImageData(x,12,width,115).data;
     let red=0,light=0,energy=0,orange=0;
     for(let i=0;i<p.length;i+=4){
       const r=p[i],g=p[i+1],b=p[i+2];
@@ -26,6 +26,14 @@ async function inspect(directory) {
   }
   const sky=await sample('intro-plasma'),face=await sample('intro-voice');
   assert.ok(face.red>sky.red+300,'Missing animated portrait');
+  // The two brief appearances come from opposite sides. No head should
+  // remain in the plasma between the second glimpse and the final rise.
+  for(const [name,side,opposite] of [['first',48,160],['second',160,48]]){
+    const near=await sample('intro-'+name,side,112);
+    const far=await sample('intro-'+name,opposite,112);
+    assert.ok(near.red>far.red+50&&near.red<face.red/2,'Missing partial reveal: '+name);
+  }
+  assert.ok(sky.red<face.red/10,'Portrait stayed visible between appearances');
   assert.ok((await sample('intro-credit')).light>200,'Missing opening credit');
   const forest=await sample('intro-forest'),wings=await sample('intro-butterfly');
   assert.ok(wings.orange>forest.orange+200,'Butterfly did not fly past the title');
@@ -49,7 +57,13 @@ async function inspect(directory) {
   assert.ok(await cyan('desk',40,130,240,32)>100,'Missing original lettering on the desk');
   assert.equal(await cyan('desk',0,125,32,40),0,'Stray lettering on the retracted hand');
   assert.ok(await cyan('stones',40,115,240,50)>100,'Missing story card before the gate');
-  assert.ok((await sample('ending-replay')).red>60,'Missing figure in the gate');
+  // Count only the opening of the Gate. Torches and warm stone on either
+  // side can otherwise pass for the Guardian even in an empty hall.
+  const inGate=name=>sample('ending-'+name,110,100);
+  const empty=Math.max((await inGate('withdrawn')).red,(await inGate('shards')).red);
+  for(const name of ['press','reach','voice','replay']){
+    assert.ok((await inGate(name)).red>empty+700,'Guardian failed to emerge or withdraw: '+name);
+  }
   const approach=await sample('ending-hall'),shards=await sample('ending-shards');
   assert.notEqual(shards.energy,approach.energy,'Ending froze before the gate broke');
   for(const card of ['ending-story','ending-departure']){
@@ -106,6 +120,8 @@ export function createTest({engine,hud,sandbox}){
     yield* still(times.trees+2,'forest');
     yield* still(times.flight+2.05,'butterfly');
     yield* still(times.guardian-1,'perched');
+    yield* still(times.guardian+1.98,'first');
+    yield* still(times.guardian+3.81,'second');
     yield* still(times.guardian+4.85,'plasma');
     key('ArrowRight');
     assert.ok(Math.abs(played()-times.guardian-9.85)<.15);
@@ -156,7 +172,10 @@ export function createTest({engine,hud,sandbox}){
       assert.equal($('endingFilm')?.width,1920);
       yield;
       try {
-        const cues=victory?[[3,0,'hall'],[18,1,'voice'],[22.6,2,'shards'],[37,3,'echo'],[70,3,'story']]:
+        const cues=victory?[
+          [3,0,'hall'],[9.1,0,'press'],[11,0,'withdrawn'],[14,0,'reach'],
+          [18,1,'voice'],[22.6,2,'shards'],[37,3,'echo'],[70,3,'story']
+        ]:
           [[4,0,'departure'],[19,0,'departure-final']];
         for(const [time,stage,name] of cues){
           assert.equal(engine.fpFilmTick(time),stage);

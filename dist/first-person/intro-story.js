@@ -107,6 +107,7 @@ export function createStory(canvas,art){
       renderer.compile(scene,camera)
     }
     return {
+      renderer,
       reset(){renderer.resetState()},
       draw(t,pose){
         renderer.clear()

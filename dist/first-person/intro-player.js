@@ -54,9 +54,20 @@ export function installMovies(engine){
   let canvas=dialog.querySelector('canvas');
   const play=$('introPlay'),seek=$('introSeek'),time=$('introTime'),cc=$('introCC');
   const status=dialog.querySelector('p'),caption=dialog.querySelector('.intro-caption');
-  const readFile=name=>fs.readFile(name==='exult_bg.flx'||name==='exult.flx'?'/data/'+name:'/blackgate/static/'+name);
+  // Campaign films must start synchronously. Load the shared model once,
+  // before registering the callbacks, and reuse it for both replays.
+  // Voice and effects still come from the verified game and Exult files.
+  const face=fetch(new URL('./guardian-face.bin',import.meta.url)).then(async response=>{
+    if(!response.ok)throw Error('Missing Guardian performance');
+    const stream=response.body.pipeThrough(new DecompressionStream('gzip'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  });
+  function resources(data){
+    return name=>name==='guardian-face.bin'?data:
+      fs.readFile(name==='exult_bg.flx'||name==='exult.flx'?'/data/'+name:'/blackgate/static/'+name);
+  }
   // Unavailable movie modules leave the original player in charge.
-  import('./ending-scene.js').then(mod=>installEndings(engine,readFile,mod))
+  Promise.all([import('./ending-scene.js'),face]).then(([mod,data])=>installEndings(engine,resources(data),mod))
     .catch(error=>console.warn('Using classic ending',error));
   let context,scene,origin,pausedAt,frame,timer,session=0;
   const tracks=[],sources=[];
@@ -169,11 +180,12 @@ export function installMovies(engine){
     dialog.showModal();
     try{
       context??=new AudioContext();
-      const [movie,music]=await Promise.all([
+      const [movie,music,data]=await Promise.all([
         ending?import('./ending-scene.js'):import('./intro-scene.js'),
-        ending?null:introMusic(context,fs),context.resume()
+        ending?null:introMusic(context,fs),face,context.resume()
       ]);
       if(!dialog.open||current!==session)return;
+      const readFile=resources(data);
       scene=ending?movie.createEndingScene(canvas,readFile,{exportAudio:true}):movie.createIntroScene(canvas,readFile);
       const {samples,sampleRate}=scene.audio;
       const buffer=context.createBuffer(1,samples.length,sampleRate);

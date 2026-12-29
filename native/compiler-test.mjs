@@ -4,7 +4,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {GL} from '@luma.gl/constants'
 import {compileProgram,validateProgram} from './compiler.mjs'
-import {createRenderer} from '../dist/first-person/intro-render.js'
+import {readFileSync} from 'node:fs'
+import {join} from 'node:path'
+import {gunzipSync} from 'node:zlib'
+import {registerModules} from './modules.mjs'
 
 const header='#version 300 es\nprecision highp float;\n'
 function link(v,f,locations){
@@ -91,19 +94,47 @@ test('Point sprites preserve varying interpolation, depth samplers and texture a
   assert.ok(p.viewportOffset+8<=p.byteLength)
 })
 
-test('The introduction plasma and portrait compile with their original GLSL',()=>{
-  const programs=[]
-  const commands=new Proxy({
-    createProgram:()=>[],createShader:()=>({}),shaderSource:(s,text)=>{s.text=text},
-    attachShader:(program,shader)=>program.push(shader.text),
-    linkProgram:pair=>programs.push(compileProgram(...pair)),
-    getShaderParameter:()=>true,getProgramParameter:()=>true
-  },{get:(obj,key)=>obj[key]??(()=>{})})
-  createRenderer({getContext:()=>commands},{width:1,height:1,layers:[],profile:[0]}).dispose()
-  assert.equal(programs.length,2)
-  for(const p of programs){
-    validateProgram(p)
-    assert.match(p.vs,/SV_VertexID/)
+test('Compile the plasma, depth mask and both animated Guardian materials',async t=>{
+  const dist=join(import.meta.dirname,'..','dist')
+  registerModules(dist)
+  const {createApparition}=await import('../dist/first-person/intro-render.js')
+  const {createHead}=await import('../dist/first-person/guardian-head.js')
+  const {Group,Object3D}=await import('three')
+  const face=gunzipSync(readFileSync(join(dist,'first-person','guardian-face.bin')))
+  function check(material){
+    const prefix='#version 300 es\n'+Object.keys(material.defines).map(key=>'#define '+key+' 1\n').join('')
+    const program=compileProgram(prefix+material.vertexShader,prefix+material.fragmentShader)
+    validateProgram(program)
+    assert.match(program.vs,/SV_VertexID/)
+    return program.uniforms.filter(v=>v.type===GL.SAMPLER_2D_ARRAY)
   }
-  assert.ok(programs[1].uniforms.some(v=>v.type===GL.SAMPLER_2D_ARRAY))
+  let scene
+  const film=createApparition({clear(){},render(s){scene=s}},
+    {width:1,height:1,layers:[new Uint8Array(1)]},face)
+  t.after(()=>film.dispose())
+  film.draw(2,{emerge:.6,layer:2,face:0,snow:false,off:-1})
+  assert.equal(scene.children.filter(o=>o.visible).length,3)
+  // The geometry uses morph layers in both passes. Only the shaded head
+  // also samples the installed game's animated reveal masks.
+  assert.deepEqual(scene.children.map(o=>check(o.material).length).sort(),[0,1,2])
+  const faceMesh=scene.children.find(o=>o.material.transparent)
+  const jaw=()=>faceMesh.material.uniforms.acting.value.x
+  const speech={emerge:1,layer:36,face:1,snow:false,off:-1}
+  film.draw(9.1,speech)
+  const open=jaw()
+  assert.ok(open>.2)
+  film.draw(8.1,speech)
+  assert.ok(jaw()<.01)
+  film.draw(9.1,speech)
+  assert.equal(jaw(),open)
+  assert.equal(scene.children.filter(o=>o.visible).length,2)
+
+  const body=new Group()
+  const perform=createHead(body,face)
+  const head=body.children[0]
+  assert.equal(check(head.material).length,1)
+  perform(new Object3D(),{t:18,first:16.5})
+  assert.ok(head.material.uniforms.weights.value.some(w=>w>0))
+  perform(new Object3D(),{t:19.1,first:16.5})
+  assert.ok(head.material.uniforms.acting.value.x<.01,'Closed M in the final warning')
 })

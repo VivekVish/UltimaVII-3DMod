@@ -1,7 +1,7 @@
-import {readPortrait, readPerformance, poseAt} from './intro-data.js'
+import {readPortrait, readPerformance} from './intro-data.js'
 import {decodeIntroSpeech} from './intro-speech.js'
 import {mixIntroAudio} from './intro-mix.js'
-import {createRenderer} from './intro-render.js'
+import {createApparition} from './intro-render.js'
 import {readIntroArt} from './intro-art.js'
 import {createStory} from './intro-story.js'
 import {introTimeline, storyPose} from './intro-timeline.js'
@@ -20,9 +20,8 @@ function smooth(x) {
   return u * u * (3 - 2 * u)
 }
 
-export function introPose(t, times, track, art) {
-  const {first, second, rise, speech, retreat, staticOut, cut} = times
-  const elapsed = t - speech
+export function introPose(t, times) {
+  const {first, second, rise, retreat, staticOut, cut} = times
   const wave = Math.min(t - rise, retreat + 1.05 - t)
   const firstPhase = clamp((t - first) / 1.36)
   const secondPhase = clamp((t - second) / 1.52)
@@ -32,17 +31,7 @@ export function introPose(t, times, track, art) {
   const face = smooth(wave / 1.12)
   const emerge = Math.max(face, .63 * Math.sin(Math.PI * firstPhase), .74 * Math.sin(Math.PI * secondPhase))
   const snow = t < .38 || (t >= .56 && t < .78) || (t >= .96 && t < 1.06) || (t >= staticOut && t < cut)
-  const eyes = poseAt(track.eyes, art.eyes, elapsed, .105)
-  const mouth = poseAt(track.mouths, art.mouths, elapsed + .035, .082)
-  // Let the skull follow a stressed word, while only the jaw has to
-  // respond to every phoneme. A symmetric window also works when seeking.
-  let emphasis = 0
-  for (let k = -5; k <= 5; ++k) {
-    const shape = poseAt(track.mouths, art.mouths, elapsed + .055 * k, .082)
-    emphasis += shape[1] * (6 - Math.abs(k)) / 36
-  }
-  const zoom = .9 + .10 * face + .041 * smooth(elapsed / 42) + .047 * smooth((elapsed - 41.5) / 4)
-  return {eyes, mouth, layer, emerge, zoom, snow, off:t - cut, face, emphasis}
+  return {layer, emerge, snow, off:t - cut, face}
 }
 
 export function createIntroScene(canvas, readFile) {
@@ -54,12 +43,13 @@ export function createIntroScene(canvas, readFile) {
   const portrait = introTiming(voice.duration)
   const times = introTimeline(portrait)
   const audio = mixIntroAudio(resources, voice, times)
-  const renderer = createRenderer(canvas, art)
-  let story, showingPortrait = false
+  const data = readFile('guardian-face.bin')
+  let story, renderer, showingPortrait = false
   try {
     story = createStory(canvas, readIntroArt(shapes, palettes, resources))
+    renderer = createApparition(story.renderer,art,data)
   } catch (error) {
-    renderer.dispose()
+    story?.dispose()
     throw error
   }
   return {
@@ -71,12 +61,11 @@ export function createIntroScene(canvas, readFile) {
       const portraitShot = shot.chapter === 'guardian'
       if (portraitShot !== showingPortrait) {
         story.reset()
-        if (portraitShot) renderer.bind()
         showingPortrait = portraitShot
       }
       if (showingPortrait) {
         const local = t - times.guardian
-        renderer.draw(local, introPose(local, portrait, track, art))
+        renderer.draw(local, introPose(local, portrait))
       } else story.draw(t, shot)
     },
     dispose() {
