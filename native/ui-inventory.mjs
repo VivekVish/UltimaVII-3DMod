@@ -88,23 +88,34 @@ function adventure(ui){
   const {W,H,dialog:d,button,text,lines,box,diamond}=ui;
   const canvas=find(d,'canvas'),preview=!canvas.parentElement.hidden;
   panel(ui,W/2-(preview?443:225),H/2-274,preview?886:450,548);
-  const x=W/2+(preview?12:-178),y=H/2-206,w=356;
+  const x=W/2+(preview?12:-178),y=H/2-229,w=356;
   if(preview){
     const r=portraitBounds(canvas,W,H);
     stage(ui,canvas,r);
     text(read(find(d,'figcaption')),r.x+r.width/2,r.y+r.height+24,15,muted,r.width);
   }
-  text(read(find(d,'h2')),x+w/2,y+7,32,ivory,w);
-  box(x,y+43,w,1,rule,null);diamond(x+w/2,y+43);
-  text('Avatar name',x,y+80,17,gold,w,'left');
+  text(read(find(d,'h2')),x+w/2,y+5,32,ivory,w);
+  box(x,y+37,w,1,rule,null);diamond(x+w/2,y+37);
+  text('Avatar name',x,y+65,17,gold,w,'left');
   const name=find(d,'#avatarName');
-  field(ui,name,x,y+98,w,43);
-  text(read(find(d,'legend')),x,y+177,17,gold,w,'left');
-  all(d,'[type=radio]').forEach((el,i)=>button(el,x+i*(w/2+4),y+195,w/2-4,41,read(el.parentElement),el.checked));
+  field(ui,name,x,y+83,w,42);
+  text(read(find(d,'legend')),x,y+153,17,gold,w,'left');
+  all(d,'[type=radio]').forEach((el,i)=>button(el,x+i*(w/2+4),y+171,w/2-4,39,read(el.parentElement),el.checked));
+  const portrait=find(d,'select[name=portrait]');
+  if(!portrait.parentElement.hidden){
+    text(read(find(d,'.portrait-choice span')),x,y+237,17,gold,w,'left');
+    const focus=ui.input.isOver(portrait)||document.activeElement===portrait;
+    box(x,y+255,w,41,focus?'#233737':'#07151a',focus?gold:rule);
+    text(read(portrait.options[portrait.selectedIndex]),x+11,y+275,18,ivory,w-57,'left');
+    text('▾',x+w-22,y+275,20,gold);
+    ui.hit(portrait,x,y+255,w,41);
+  }
   const valid=name.value.trim()&&name.validity.valid;
-  const status=valid?read(find(d,'p')):name.title;
-  lines(status,w,16).forEach((line,i)=>text(line,x,y+278+i*21,16,valid?muted:'#ffc09f',w,'left'));
-  all(d,'button').forEach((el,i)=>button(el,x+i*(w/2+4),y+365,w/2-4,48,read(el),i===1));
+  const feedback=find(d,'.portrait-status'),message=read(feedback);
+  const status=valid?message||read(find(d,'p')):name.title;
+  const color=!valid||message&&feedback.classList.contains('failed')?'#ffc09f':message?gold:muted;
+  lines(status,w,16).forEach((line,i)=>text(line,x,y+323+i*20,16,color,w,'left'));
+  all(d,'button').forEach((el,i)=>button(el,x+i*(w/2+4),y+412,w/2-4,47,read(el),i===1));
 }
 function controls(ui,stage,x,y,w){
   const {button,text}=ui;

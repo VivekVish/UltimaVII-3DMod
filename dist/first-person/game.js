@@ -45,6 +45,8 @@ import {createShortcuts,shortcutIndex} from './shortcuts.js';
 import {openInventory,possessions,weight} from './inventory.js';
 import {openPlaque,placeBeside} from './plaque.js';
 import {characterPreview} from './fitting.js';
+import {loadPortrait} from './atelier.js';
+import {playerActor} from './avatar-travel.js';
 import {openLoot} from './loot.js';
 import {mouseLook} from './mouse-look.js';
 import {createAtlas,placeAt,localPlace,route,terrainReader,caveDestination,atSpirituality,inDeceit,canNavigate,sextantHint} from './atlas.js';
@@ -102,6 +104,8 @@ const {PI,round,sin,cos}=Math;
 const input=new Set(), dialogue={active:false,face:-1,line:'',lineId:0,bark:false};
 function stateFromEngine(detail){
   const live=JSON.parse(engine.ccall('u7_fp_state','string',['number'],[detail]));
+  const avatar=playerActor(live);
+  if(avatar)avatar.portrait=saves.portrait();
   // Match the cloth map's party-wide search, including nested bags.
   if(live.ready)live.sextant=!!engine._u7_fp_party_has(650,-1,-1);
   return live;
@@ -129,7 +133,11 @@ let jumping=false,saveWhenReady=false;
 const saves=createSaveStore(engine,notice);
 const checkpoints=checkpointPlan(),checkpointStatus=checkpointIndicator($('checkpoint'));
 let lastCheckpointSample,openAfterCheckpoint=false,arriving=false,hasRecovery=false;
-const packOf=(id=0)=>JSON.parse(engine.ccall('u7_fp_pack','string',['number'],[id]));
+function packOf(id=0){
+  const pack=JSON.parse(engine.ccall('u7_fp_pack','string',['number'],[id]));
+  if(pack?.id===0)pack.portrait=saves.portrait();
+  return pack;
+}
 const meals=createAutoEat({snapshot:packOf,count:()=>engine._u7_fp_party_count(377,-1,-1),
   feed:(item,id)=>engine._u7_fp_feed(item,id)});
 const wager=wagerPrompt((...args)=>engine._u7_fp_wager(...args));
@@ -698,7 +706,7 @@ newCharacter.onsubmit=async event=>{
   engine.fpName=name;
   engine.fpFemale=newCharacter.elements.appearance.value==='female';
   try {
-    const result=saves.restart();
+    const result=saves.restart(newCharacter.elements.portrait.value);
     if(saves.busy){adventure.close();$('start').click();}
     await result;
   } catch(error){
@@ -2895,8 +2903,7 @@ function hud() {
   }
 }
 let revision;
-function sample(now) {
-  const light=stateFromEngine(0);
+function sample(now,light) {
   if(elapsed-castAt>1)castId=-1;
   if(state?.wizardEye!==light.wizardEye){release();refresh=1;}
   if(placing&&(!light.ready||light.locked||light.loot||light.gump||light.map!==state?.map))cancelPlacement();
@@ -3228,7 +3235,7 @@ function sample(now) {
     }
   }
 }
-function frame(now) {
+function frame(now,prepared) {
   if(!playing||engine.u7Exited)return;
   try {
     // The journal keeps the speaker between pages. In the opening, hold
@@ -3242,7 +3249,19 @@ function frame(now) {
       const entering=!canvas.dataset.view;
       // Resolve moving steps more precisely than the idle survey. At 85 Hz
       // a 35 ms poll otherwise lands on alternating third and fourth frames.
-      if(travel.active||jumping||now-lastRead>(state?.moving?16:35)||!state){lastRead=now;sample(now);}
+      if(prepared||travel.active||jumping||now-lastRead>(state?.moving?16:35)||!state){
+        const light=prepared??stateFromEngine(0);
+        const avatar=playerActor(light),previous=playerActor(state);
+        // Load the head before building the travelling or seated rig.
+        // Keep the sampled events across this one asynchronous boundary.
+        if(!prepared&&avatar&&avatar.portrait!=='classic'&&
+           (revision!==light.revision||avatar.portrait!==previous?.portrait||avatar.female!==previous?.female)){
+          loadPortrait(avatar.portrait,!!avatar.female).then(()=>requestAnimationFrame(t=>frame(t,light)));
+          return;
+        }
+        lastRead=now;
+        sample(now,light);
+      }
       if(state&&!native&&!paused&&!inventory) {
         // Use Continue only. Space can also select a topic on a reply menu.
         if(dialogue.active&&!dialogue.choosing&&!skipping&&!classic&&!document.hidden&&

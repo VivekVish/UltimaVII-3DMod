@@ -534,7 +534,8 @@ function glove({rings,stud,cord},cut,k,shape){
 }
 
 function gaiter({rings,stud,cord},cut,k,legs,feet,magicBoot){
-  const [x,z,w,d,y]=cut.shin;
+  const [x,center,w,d,y]=cut.shin;
+  const z=center+(cut.stagger??0)*k;
   const [base,trim]=kit(legs);
   const boot=magicBoot?magic:feet===588?0x5c5d38:brown;
   const row=(dy,r,l=1)=>[y+dy,w*r,d*r,l];
@@ -655,7 +656,11 @@ function headgear({rings,stud,cord,add},fit,shape,frame){
   for(const [v,a,b,l,t=0] of dome.slice(0,5).reverse())crest.push(p(0,v,-b+t));
   cord(shape===542?iron:trim,shape===542?.017:.006,crest);
   if(shape===542)cord(rim,.007,crest.map(([x,h,z])=>[x,h+.015,z]));
-  else cord(trim,.008,[p(0,-.084,.139),p(0,-.038,.151),p(0,.015,.168)]);
+  else{
+    // Leave room for the nose while keeping the guard attached at the brow.
+    const [tip,bridge,brow]=fit.noseGuard??[.139,.151,.168];
+    cord(trim,.008,[p(0,-.084,tip),p(0,-.038,bridge),p(0,.015,brow)]);
+  }
   if(shape===383){
     stud(gild,...p(0,.042,.159),.023);
     stud(azure,...p(0,.042,.173),.016);
@@ -680,7 +685,11 @@ export function travelGear(rig){
   const {trunk,sides,companion}=rig;
   const head=rig.head??trunk.children.find(b=>b.isBone&&b.pivot?.y>.57);
   const size=rig.helmetFit??defaultHead;
-  const cut=cuts[size.body]??cuts.farmer;
+  const cut=rig.atelier?{...cuts.farmer,
+    sleeve:rig.atelier.female?[.265,-.01,.106,.103,.505]:[.282,-.01,.119,.125,.511],
+    shin:rig.atelier.female?[.16,.002,.096,.107,-.561]:[.19,.002,.107,.12,-.561],
+    stagger:rig.atelier.female?.039:.05
+  }:cuts[size.body]??cuts.farmer;
   const packOffset=size.body==='warrior'?-.078:companion?(size.body==='archer'?.018:.034):0;
   const shoulderCloth=companion&&cut===cuts.woman?
     trunk.children.filter(mesh=>['Shoulder cloth','Fastening'].includes(mesh.name)):[];
@@ -723,10 +732,17 @@ export function travelGear(rig){
     if(back===801||back===802){
       const make=back===802?pouch:companion?knapsack:satchel;
       pack=part(trunk,'Travel pack',make,new V(0,.432,-.285));
-      pack.position.z+=packOffset;
+      pack.position.z+=rig.atelier?.024:packOffset;
+      if(rig.atelier)pack.scale.setScalar(.89);
     }
     if(torso)shortenCollar(true);
-    if(pack||torso||pendantFrame)part(trunk,'Harness',g=>cuirass(g,cut,torso,!!pack,packOffset,pendantFrame));
+    if(rig.atelier){
+      if(pendantFrame){
+        const jewel=part(trunk,'Necklace',g=>cuirass(g,cut,0,false,0,pendantFrame));
+        jewel.position.z+=.053;
+        jewel.position.x+=.114;
+      }
+    }else if(pack||torso||pendantFrame)part(trunk,'Harness',g=>cuirass(g,cut,torso,!!pack,packOffset,pendantFrame));
     if(helm===638&&head)pieces.push(wornCaddellite(head,size));
     else if(helm&&head)part(head,'Headgear',g=>headgear(g,size,helm,shade));
     for(const {k,upper,fore,shin,foot} of sides){
@@ -745,11 +761,12 @@ export function travelGear(rig){
     for(const boot of boots){
       // Follow the seat and kneel morph targets in garment space.
       const k=sign(boot.parent.pivot.x);
-      const bend=companion?cut.shin?.[4]??-.93:0;
-      const t=companion?Math.min(1,(-.05-bend)/.795):1;
+      const follow=companion||rig.atelier;
+      const bend=follow?cut.shin?.[4]??-.93:0;
+      const t=follow?Math.min(1,(-.05-bend)/.795):1;
       boot.position.y=.385*kneel*t+(rig.seatDip??(.87-.595/scale))*seat;
-      boot.position.z=.435/(skin?.scale.z||scale)*seat+(companion?(k>0?.14:-.12)*t*kneel:0);
-      boot.position.x=companion?k*(cut.shin?.[0]??.168)*.095*t*kneel:0;
+      boot.position.z=.435/(skin?.scale.z||scale)*seat+(follow?(k>0?.14:-.12)*t*kneel:0);
+      boot.position.x=follow?k*(cut.shin?.[0]??.168)*.095*t*kneel:0;
     }
     if(!pack)return false;
     pack.rotation.set(.026*bob,.034*sway,.038*sway);

@@ -82,28 +82,44 @@ body:has(#saves[open]) #hud{visibility:hidden}
   padding:2.5em 0 1.2em;font:13px Georgia,serif;letter-spacing:.025em;color:var(--ivory);
   background:linear-gradient(transparent,#041015eb 89%)}
 #adventure[open]:has(figure[hidden]){width:min(94vw,460px);display:block}
-#adventure form{margin:0;text-align:left;align-self:center;padding:clamp(16px,3.2vw,40px)}
-#adventure h2{font-variant:small-caps;letter-spacing:.055em;color:var(--gold);text-align:left}
-#adventure label,#adventure legend{font-size:18px}
-#adventure input[name=avatar]{font:20px Georgia,serif;background:#071316a6;border:1px solid #cfb58380;color:var(--ivory);padding:.57em .73em;user-select:text}
-#adventure fieldset{border:1px solid #af915452;margin:.8em 0 1.4em;display:flex;justify-content:space-around;min-width:0}
-#adventure fieldset label{cursor:pointer;display:flex;align-items:center;gap:.5em}
-#adventure legend{font-size:15px;color:var(--gold);padding:0 .5em}
-#adventure input[type=radio]{width:auto}
-#adventure p{line-height:1.54}
-#adventure form>div{display:flex;gap:1.9em;align-items:center;justify-content:flex-end;margin-top:1.5em}
+#adventure form{margin:0;min-width:0;text-align:left;align-self:center;padding:clamp(16px,3.2vw,36px)}
+#adventure h2{font-variant:small-caps;letter-spacing:.055em;color:var(--gold);text-align:left;margin-bottom:.75em}
+#adventure form>label:not([hidden]){display:grid;gap:7px}
+#adventure form>label,#adventure legend{font:17px/1.2 Georgia,serif;color:var(--gold)}
+#adventure input[name=avatar],#adventure select{margin:0;width:100%;min-width:0;height:44px;
+  font:18px Georgia,serif;background:#071316;border:1px solid #cfb58380;color:var(--ivory);padding:0 .7em}
+#adventure input[name=avatar]{user-select:text;font-size:20px}
+#adventure select{cursor:pointer}
+#adventure select:hover{border-color:var(--gold)}
+#adventure :is(input,select):focus-visible{outline:1px solid var(--gold);outline-offset:2px}
+#adventure fieldset{border:1px solid #af915452;margin:1em 0;display:flex;min-width:0;padding:.25em .5em .5em}
+#adventure fieldset label{cursor:pointer;display:flex;justify-content:center;align-items:center;gap:.5em;
+  flex:1;min-height:34px;font-size:18px}
+#adventure fieldset label:has(:checked){background:#d3ae6a13;color:var(--gold)}
+#adventure legend{padding:0 .5em}
+#adventure input[type=radio]{width:auto;margin:0}
+#adventure p,#adventure .portrait-status{line-height:1.45;margin:1.25em 0 0}
+#adventure .portrait-status:not([hidden]){display:block;color:var(--gold)}
+#adventure .portrait-status.failed:not([hidden]){color:#ffc09f}
+#adventure .portrait-status:not([hidden])+p{display:none}
+#adventure form>div{display:flex;gap:1.9em;align-items:center;justify-content:flex-end;margin-top:1.25em}
 @media(max-width:680px){
   #adventure[open]{grid-template-columns:100%;width:min(94vw,460px)}
-  #adventure figure{min-height:clamp(165px,35dvh,295px);border:0;border-bottom:1px solid #cfb58352}
+  #adventure figure{min-height:clamp(165px,32dvh,295px);border:0;border-bottom:1px solid #cfb58352}
   #adventure figcaption{font-size:12px;padding-bottom:.66em}
 }
 @media(max-width:680px),(max-height:570px){
-  #adventure form{padding:16px}
-  #adventure h2{font-size:24px;margin-bottom:.6em}
-  #adventure input[name=avatar]{padding:.42em .65em;margin:.32em 0}
-  #adventure fieldset,#adventure p{margin:.6em 0}
-  #adventure p{font-size:14px}
-  #adventure form>div{margin-top:1em}
+  #adventure form{padding:12px 14px}
+  #adventure h2{font-size:24px;margin-bottom:10px}
+  #adventure form>label:not([hidden]){gap:5px;font-size:16px}
+  #adventure .portrait-choice{grid-template-columns:auto minmax(0,1fr);align-items:center}
+  #adventure .portrait-choice span{margin-right:.5em}
+  #adventure input[name=avatar],#adventure select{height:38px;font-size:16px}
+  #adventure fieldset{margin:9px 0 12px;padding:.15em .4em .4em}
+  #adventure fieldset label{min-height:30px;font-size:16px}
+  #adventure p,#adventure .portrait-status{font-size:14px;line-height:1.35;margin-top:12px}
+  #adventure form>div{margin-top:12px}
+  #adventure .gold{padding:.85em 1.8em}
 }
 @media(max-height:660px){
   #title:has(#newGame:not([hidden])) .commands{margin-top:3vh;gap:4px}

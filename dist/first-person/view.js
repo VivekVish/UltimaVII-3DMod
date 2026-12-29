@@ -51,6 +51,7 @@ import {drawCompanions,fadeScenery,updateSceneryFade} from './scenery-fade.js';
 import {shakeLens} from './earthquake.js';
 import {visibleMirrors,reflectMirrors} from './mirrors.js';
 import {createAvatar} from './avatar.js';
+import {matchesAvatar,poseCaptain} from './avatar-travel.js';
 import {createArms} from './arms.js';
 import {aimHeight,closeOpponent,focusOpponent,pickOpponent} from './fight.js';
 import {isProne,keepFallenPoses} from './people-stance.js';
@@ -633,6 +634,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     fixed=state;
   }
   function removePerson(entry) {
+    if(entry.captain)return entry.captain.dispose();
     scene.remove(entry.model);
     if(entry.preparing)entry.preparing.then(()=>entry.model.userData.dispose());
     else entry.model.userData.dispose();
@@ -653,8 +655,10 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       const live=current.get(id);
       // Travellers can carry different items in their hands. Some town
       // outfits have permanent props, so refit on recruitment or dismissal.
-      if(live&&live.shape===entry.o.shape&&live.liberated===entry.o.liberated&&
-         (live.party===entry.o.party||live.npc===1&&live.shape===465))continue;
+      if(live&&live===state.ship?.captain){
+        if(entry.captain&&matchesAvatar(entry.captain,live))continue;
+      }else if(live&&!entry.captain&&live.shape===entry.o.shape&&live.liberated===entry.o.liberated&&
+               (live.party===entry.o.party||live.npc===1&&live.shape===465))continue;
       removePerson(entry);
       people.delete(id);
     }
@@ -663,8 +667,9 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       if(floorHeight&&o.party)destination.y=floorHeight(o)??destination.y;
       let entry=people.get(o.id);
       if(!entry) {
-        const model=createPerson(state.vision?visionActor(o):o);scene.add(model);
-        const contact=compact||!model.userData.soles?new T.Mesh(contactPatch,materials().shadow):null;
+        const captain=o===state.ship?.captain?createAvatar(o,compact):null;
+        const model=captain?.model??createPerson(state.vision?visionActor(o):o);scene.add(model);
+        const contact=!captain&&(compact||!model.userData.soles)?new T.Mesh(contactPatch,materials().shadow):null;
         if(contact){contact.position.y=.025;model.add(contact);}
         const prints=contact&&model.userData.soles?.map(sole=>{
           const patch=new T.Mesh(contactPatch,contact.material);
@@ -675,10 +680,10 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
         const seat=findSeat(chairs,o,o.frame);
         if(seat)seatOffset.set((seat.x-o.x)*.86,0,(seat.y-o.y)*.86);
         model.position.copy(destination).add(seatOffset);model.rotation.y=idleAngle(o,seat);
-        entry={o,model,destination,prints,contact,anchor,seat,seatOffset,advance:trackSteps(anchor),pose:o.human?settledPose(o.frame):null};
+        entry={o,model,captain,destination,prints,contact,anchor,seat,seatOffset,advance:trackSteps(anchor),pose:o.human?settledPose(o.frame):null};
         // Start shader work when an actor enters the survey, even behind
         // the camera. The initial scene is prepared together after drawing.
-        if(draw.prepare&&!prepareWorld&&!o.aboard){
+        if(draw.prepare&&!prepareWorld&&!o.aboard&&!captain){
           entry.preparing=draw.prepare(model).then(()=>{entry.preparing=null;});
         }
         people.set(o.id,entry);
@@ -1090,6 +1095,10 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       }
       model.rotation.y=partner?pair.yaw-side*mix(.57,1.06,pair.close):
         sleeping?sleeping.yaw:aboard?idleAngle(o)+hull.offset:turn(model.rotation.y,desired,walking?1-Math.exp(-dt*19):track);
+      if(entry.captain){
+        poseCaptain(entry.captain,state,frame,time,dt);
+        continue;
+      }
       move.yaw=model.rotation.y;
       move.surfaces=treads(anchor);
       if(contact)contact.visible=model.visible&&(!prints||!move.surfaces);
@@ -1363,7 +1372,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     const changed=behind!==followHero;
     if(changed)chase.reset();
     behind=followHero;
-    if(hero&&(!state.hero||hero.shape!==state.hero.shape||hero.id!==state.hero.id)){
+    if(hero&&!matchesAvatar(hero,state.hero)){
       hero.dispose();hero=null;
     }
     if(hero)hero.model.visible=false;

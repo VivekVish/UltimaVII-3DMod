@@ -2,14 +2,15 @@
 // a second actor towards the engine tile would make the two drift each step.
 import * as T from 'three';
 import {makeHuman} from './people-humans.js';
-import {companionGear,readiedGems} from './people-gear.js';
+import {companionGear,companionHands,readiedGems} from './people-gear.js';
 import {readiedQuiver} from './people-quiver.js';
 import {createPerson} from './people.js';
 import {createGesture,createStrikePose,heldItem} from './arms.js';
 import {materials} from './arch-materials.js';
-import {travelGear} from './avatar-outfit.js';
+import {travelGear,tailor} from './avatar-outfit.js';
 import {avatarHair} from './avatar-hair.js';
 import {wovenMantle} from './avatar-weave.js';
+import {wearAtelier} from './atelier.js';
 
 const {PI,sin,cos,hypot,atan2,exp}=Math;
 const {clamp,smoothstep}=T.MathUtils;
@@ -148,6 +149,54 @@ function palm(point,k,fore){
   return point.set(k*.412,-.104,.031).sub(fore.pivot);
 }
 
+// Fit the scabbard to the blade rather than showing the same longsword
+// over a dagger. Keep its fittings on the item's own draw/put-away cycle.
+function sheath(item){
+  if(!['relic','short'].includes(item.userData.style))return;
+  const p=item.geometry.attributes.position;
+  let tip=0,w=0,d=0;
+  for(let i=0;i<p.count;i++){
+    const y=p.getY(i);
+    if(y<.17)continue;
+    tip=Math.max(tip,y);
+    w=Math.max(w,Math.abs(p.getX(i)));
+    d=Math.max(d,Math.abs(p.getZ(i)));
+  }
+  if(tip<.31||w>.055||d>.026)return;
+  w+=.01;d+=.009;
+  const g=tailor(),gold=0xd4a65e,leather=0x47271b;
+  const row=(h,r,l=1)=>[h,w*r,d*r,l];
+  const last=tip-.052;
+  g.rings(leather,0,0,[row(.097,1),row(.14,1),row(last,.84),row(tip,.48)],.68,16);
+  for(const [h,r] of [[.096,1.12],[.154,1.05],[last,.92]]){
+    g.rings(gold,0,0,[row(h,r,.78),row(h+.01,r,1.16),row(h+.014,r-.02)],.68,16);
+  }
+  g.rings(gold,0,0,[row(last+.013,.89),row(tip,.64),row(tip+.018,.11,.67)],.68,16);
+  g.rings(0x75452d,0,0,[row(.162,1.08),row(.203,1.08)],.7,16);
+  g.stud(gold,0,.183,d*1.09,.006);
+  return g.attach(item,'Scabbard');
+}
+
+// Exult only fills the combat handles while drawn. Keep a readied weapon
+// on the opposite hip and carry long weapons and shields against the pack.
+function stow(item,trunk,off,pack) {
+  const kind=item.userData.style;
+  const rear=pack===801?-.428:pack===802?-.35:-.23;
+  if(kind==='crest'){
+    item.position.set(0,.273,rear);
+    item.rotation.set(0,0,0);
+  }else if(kind==='arc'||kind==='magic'){
+    const crossbow=[598,647].includes(item.userData.shape);
+    item.position.set(-.121,.274,rear-.037);
+    item.rotation.set(crossbow?1.57:0,0,-.71,'ZXY');
+  }else{
+    const side=off?-1:1;
+    item.position.set(.173*side,.165,.211);
+    item.rotation.set(-.16,0,Math.PI+.35*side,'XYZ');
+  }
+  item.position.sub(trunk.pivot);
+}
+
 // Keep the menu's bones and cloth separate from the travelling Avatar.
 // Refit them in place so trying on a new item keeps the camera angle and
 // doesn't rebuild the skinned figure or repaint the embroidered cloak.
@@ -156,8 +205,9 @@ export function createAvatarPreview(actor){
   if(!model)return;
   const {rig,animate,dispose}=model.userData;
   const {trunk,sides}=rig;
-  const cloak=mantle(trunk),gear=travelGear(rig);
-  const hair=avatarHair(rig,actor.female);
+  const fitted=wearAtelier(model,actor.female,actor.portrait);
+  const cloak=fitted?.cloak??mantle(trunk),gear=fitted?.gear??travelGear(rig);
+  const hair=!fitted&&avatarHair(rig,actor.female);
   const hands=companionGear(trunk,sides,false,'farmer');
   function fitPreview(o){
     const context={preview:true,actor:{...o,party:true,hp:1}};
@@ -165,16 +215,19 @@ export function createAvatarPreview(actor){
     // pose can otherwise leave a wrist turned after removing the item.
     for(const {upper,fore} of sides)upper.rotation.y=fore.rotation.y=0;
     animate(0,false,0,0,false,context);
+    if(fitted)for(const {k,upper} of sides)upper.rotation.z+=k*.075;
     gear.fit(o.outfit,o.outfitFrames);
     const pack=gear.pose(0,0);
-    hair.pose(0,4,o.outfit?.[0]||0,pack);
+    if(hair)hair.pose(0,4,o.outfit?.[0]||0,pack);
     // Settle the cloth fully in this one frame, even after changing packs.
     cloak.pose(0,4,0,false,false,pack,0,0,!!o.outfit?.[15]);
     hands.pose(context,0,0,false);
+    fitted?.grasp(o,true);
   }
   model.userData.fitPreview=fitPreview;
   model.userData.dispose=()=>{
-    hair.dispose();hands.dispose();gear.dispose();cloak.dispose();dispose();
+    if(hair)hair.dispose();
+    hands.dispose();gear.dispose();cloak.dispose();dispose();
   };
   fitPreview(actor);
   return model;
@@ -183,9 +236,10 @@ export function createAvatarPreview(actor){
 export function createAvatar(o,compact=true) {
   const model=scout(o,o.frame)??createPerson(o);
   const rig=model.userData.rig;
-  const cloak=rig&&mantle(rig.trunk);
-  const gear=rig&&travelGear(rig);
-  const hair=rig&&avatarHair(rig,o.female);
+  const fitted=rig&&wearAtelier(model,o.female,o.portrait);
+  const cloak=fitted?.cloak??(rig&&mantle(rig.trunk));
+  const gear=fitted?.gear??(rig&&travelGear(rig));
+  const hair=rig&&!fitted?avatarHair(rig,o.female):null;
   const quiver=rig&&readiedQuiver(rig.trunk);
   const gems=rig&&readiedGems(rig.sides);
   const mark=compact||!model.userData.soles?
@@ -194,12 +248,15 @@ export function createAvatar(o,compact=true) {
   const prev=new T.Vector3(),move={position:model.position};
   let first=true,stance=0,block=0,sway=0,bob=0;
   const held=[];
+  const scabbards=[];
   const strikePose=createStrikePose();
   let gesture=createGesture();
   const hands=[new T.Vector3(),new T.Vector3()];
   function drop(i){
     const item=held[i];
     if(item){
+      scabbards[i]?.geometry.dispose();
+      scabbards[i]=null;
       item.removeFromParent();item.geometry.dispose();item.material.dispose();
       held[i]=null;
     }
@@ -249,22 +306,39 @@ export function createAvatar(o,compact=true) {
     sway+=(stride+.59*hit-.42*draw-sway)*(1-exp(-dt*9));
     bob+=(Math.abs(stride)+.31*hit+(state.jump?.9:0)-bob)*(1-exp(-dt*14));
     const pack=gear.pose(sway,bob);
-    hair.pose(time,dt,state.outfit?.[0]||0,pack,move);
+    hair?.pose(time,dt,state.outfit?.[0]||0,pack,move);
+    const worn=fitted&&state.outfit?companionHands(state,true):null;
+    const handsReady=ready||!down&&!state.combat&&!!worn;
+    const main=ready?state.weapon:worn?.weapon;
+    const other=ready?state.shield||worn?.offhand:worn?.shield||worn?.offhand;
+    const offShield=ready?state.shield:worn?.shield;
+    fitted?.grasp(ready?{weapon:main,shield:other,ranged:state.ranged}:{});
     cloak.pose(time,dt,speed,!!state.jump,pose===10||down,pack,move.warp?0:turn*1.9,sway,!!state.outfit?.[15]);
     for(const {k,upper,fore,thigh,shin} of sides) {
       // The travelling rig normally animates only X and Z. Release the
       // wrist turn on a hand swap, a jump or a new casting gesture.
       upper.rotation.y=fore.rotation.y=0;
       const right=k<0,i=right?0:1;
-      const shape=ready?(right?state.weapon:state.shield):0;
-      if(held[i]?.userData.shape!==shape){
+      const shape=handsReady?(right?main:other):0;
+      const shield=!right&&!!offShield;
+      if(held[i]?.userData.shape!==shape||held[i]&&held[i].userData.shield!==shield){
         drop(i);
-        const item=shape&&heldItem(shape,!!state.ranged&&!i,!!i);
+        const item=shape&&heldItem(shape,right&&!!(ready?state.ranged:worn?.ranged),shield);
         if(item){
           held[i]=item;item.userData.shape=shape;
-          palm(item.position,k,fore);item.castShadow=true;
-          fore.add(item);
+          item.userData.shield=shield;item.castShadow=true;
         }
+      }
+      const item=held[i];
+      if(item){
+        const parent=ready?fore:trunk;
+        if(item.parent!==parent){
+          parent.add(item);
+          if(!ready&&!scabbards[i])scabbards[i]=sheath(item);
+          if(scabbards[i])scabbards[i].visible=!ready;
+        }
+        if(ready)palm(item.position,k,fore);
+        else stow(item,trunk,i,state.outfit[1]);
       }
       if(down){
         // Let the forearms fall out to the sides instead of holding a guard.
@@ -275,7 +349,7 @@ export function createAvatar(o,compact=true) {
         upper.rotation.z+=k*.77;upper.rotation.x+=k*.41;
       } else {
         upper.rotation.x=upper.rotation.x*(1-stance)-.29*stance;
-        upper.rotation.z+=k*(-.068+.15*stance+.18*draw);
+        upper.rotation.z+=k*((fitted?.075:-.068)+.15*stance+.18*draw);
         fore.rotation.x=fore.rotation.x*(1-stance)-.79*stance;
         if(right){
           upper.rotation.x-=.91*hit+.97*draw+.31*block-.11*recoil-.17*settle;
@@ -296,7 +370,7 @@ export function createAvatar(o,compact=true) {
           fore.rotation.x+=(-1.64-fore.rotation.x)*lift+1.32*point;
           fore.rotation.z-=k*.27*lift;
         }
-        if(held[i])held[i].rotation.set(right?1.42+(stroke?.wrist||0)*.98:1.12+.55*block,PI,right?.22-.62*hit:0,'XYZ');
+        if(ready&&item)item.rotation.set(right?1.42+(stroke?.wrist||0)*.98:shield?1.12+.55*block:1.42,PI,right?.22-.62*hit:0,'XYZ');
       }
     }
     gems.pose(state,!state.jump&&!down&&!lift);

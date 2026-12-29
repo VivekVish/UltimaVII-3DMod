@@ -1,5 +1,7 @@
 // Native archives remain valid Exult slots. The gallery stores optional
-// screenshots and camera poses separately, never inside the game files.
+// screenshots, camera poses and Avatar portraits outside the game files.
+import {portraitId} from './avatar-portraits.js';
+
 const root='/first-person',directory=root+'/blackgate',data=directory+'/gamedat';
 const previews=root+'/previews',quick=root+'/quick.sav',current=previews+'/current.json';
 const staged='/tmp/fp-unpacked';
@@ -85,7 +87,7 @@ function undoRecord(fs,paths) {
   };
 }
 export function createSaveStore(engine,report=()=>{}) {
-  let job=null;
+  let job=null,activePortrait;
   function entries() {
     const fs=engine.FS;
     const result=[];
@@ -101,7 +103,7 @@ export function createSaveStore(engine,report=()=>{}) {
     }
     if(exists(fs,quick))add(-1);
     else if(exists(fs,data+'/saveinfo.dat')&&exists(fs,data+'/npc.dat'))
-      result.push({slot:-1,name:'Quicksave',time:stamp(fs,data+'/npc.dat')});
+      result.push({slot:-1,name:'Quicksave',time:stamp(fs,data+'/npc.dat'),portrait:continued()?.portrait});
     for(const slot of checkpointSlots)if(exists(fs,archivePath(slot)))add(slot);
     for(const file of fs.readdir(directory)){
       const match=/^exult(\d{2,4})bg\.sav$/.exec(file);
@@ -111,15 +113,21 @@ export function createSaveStore(engine,report=()=>{}) {
   }
   function continued() {
     const fs=engine.FS,meta=readJson(fs,current);
-    if(meta&&exists(fs,data+'/npc.dat')&&meta.time===stamp(fs,data+'/npc.dat'))return meta;
+    if(meta&&exists(fs,data+'/npc.dat')&&(meta.time??meta.started)===stamp(fs,data+'/npc.dat'))return meta;
   }
-  function restart() {
+  function portrait(){
+    // A load can open a prompt before Exult finishes reading the staged
+    // world. Use its portrait then, retaining the previous one on failure.
+    if(job?.backup&&!job.finished)return job.target;
+    return activePortrait??=portraitId(continued()?.portrait);
+  }
+  function restart(choice) {
     const list=entries(),slot=freeSlot(list);
     if(slot==null)return Promise.reject(Error('No free slots to preserve the previous adventure.'));
     const last=continued();
     const before=list.find(item=>item.slot===last?.slot&&item.time===last?.archiveTime);
     const title=before?.location?'Previous adventure · '+before.location:'Previous adventure';
-    return request(slot,false,saveName(title),before||{},true);
+    return request(slot,false,saveName(title),before||{},{portrait:choice});
   }
   function checkpoint(meta) {
     // Rotate only the three recovery files, oldest first. Do not scan
@@ -144,7 +152,10 @@ export function createSaveStore(engine,report=()=>{}) {
     if(load&&meta?.hash!=null&&meta.hash!==checksum(fs.readFile(path)))
       return Promise.reject(Error('This save is damaged. Choose a different one.'));
     return new Promise((resolve,reject)=>{
-      job={slot,load,meta,resolve,reject,fresh,capture,frozen:!!engine.u7Paused,undo:[]};
+      // Exult can archive the world being left as part of a load or new
+      // game. That archive always belongs to the outgoing Avatar.
+      const source=portrait(),target=fresh?portraitId(fresh.portrait):load?portraitId(meta?.portrait):source;
+      job={slot,load,meta,resolve,reject,fresh,capture,source,target,frozen:!!engine.u7Paused,undo:[]};
       try {
         if(!engine.ccall('u7_fp_file','number',['number','number','string'],[slot,capture?3:fresh?2:+load,title]))
           throw Error('Finish the current action first.');
@@ -206,7 +217,7 @@ export function createSaveStore(engine,report=()=>{}) {
         const time=stamp(fs,data+'/npc.dat');
         fs.utime(path,time,time);
       }
-      fs.writeFile(infoPath(slot),JSON.stringify({...meta,time:stamp(fs,path),hash:checksum(bytes)}));
+      fs.writeFile(infoPath(slot),JSON.stringify({...meta,portrait:job.source,time:stamp(fs,path),hash:checksum(bytes)}));
       return true;
     } catch(error){console.error(error);return false;}
   };
@@ -258,11 +269,12 @@ export function createSaveStore(engine,report=()=>{}) {
         throw Error(load?'Could not restore this save.':fresh?'Could not start a new adventure. Your last game is still available.':'Could not save now. Finish the current action and try again.');
       }
       if(!job.capture){
+        activePortrait=job.target;
         fs.mkdirTree(previews);
         undo.push(undoRecord(fs,[current]));
-        const path=archivePath(slot);
-        fs.writeFile(current,JSON.stringify(fresh?{started:stamp(fs,data+'/npc.dat')}:{
-          time:stamp(fs,data+'/npc.dat'),pose:meta?.pose,shortcuts:meta?.shortcuts,slot,
+        const path=archivePath(slot),time=stamp(fs,data+'/npc.dat');
+        fs.writeFile(current,JSON.stringify(fresh?{started:time,portrait:activePortrait}:{
+          time,portrait:activePortrait,pose:meta?.pose,shortcuts:meta?.shortcuts,slot,
           archiveTime:exists(fs,path)?stamp(fs,path):null
         }));
       }
@@ -292,6 +304,6 @@ export function createSaveStore(engine,report=()=>{}) {
     job.prompt=true;
     return true;
   }
-  return {entries,pose:()=>continued()?.pose,shortcuts:()=>continued()?.shortcuts,request,restart,remove,checkpoint,yieldToPrompt,
+  return {entries,portrait,pose:()=>continued()?.pose,shortcuts:()=>continued()?.shortcuts,request,restart,remove,checkpoint,yieldToPrompt,
     get busy(){return !!job;},get capturing(){return !!job?.capture;},get blocking(){return !!job&&!job.capture&&!job.prompt;}};
 }

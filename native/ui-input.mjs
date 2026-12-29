@@ -48,7 +48,8 @@ export function inputBridge(hitTest,scroll,redraw){
   }
   function showOptions(select){
     const options=[...select.options].filter(o=>!o.disabled);
-    if(options.length)menu={select,options,index:Math.max(0,options.indexOf(select.selectedOptions[0]))};
+    // Happy DOM can cache selectedOptions across keyboard changes.
+    if(options.length)menu={select,options,index:Math.max(0,options.indexOf(select.options[select.selectedIndex]))};
   }
   function tab(dialog,direction){
     const controls=[...dialog.querySelectorAll('canvas[tabindex],input,button,select,textarea')]

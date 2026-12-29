@@ -1,5 +1,7 @@
 import * as T from 'three';
 import {createAvatarPreview} from './avatar.js';
+import {loadPortrait} from './atelier.js';
+import {setupPortraitPicker,setPortraitStatus} from './portrait-picker.js';
 import {supportsWear} from './avatar-outfit.js';
 import {companionHands} from './people-gear.js';
 import {quiverAmmo} from './people-quiver.js';
@@ -21,6 +23,7 @@ export function wearing(pack,trial){
   }
   const outfit=slots.map(i=>i?.shape??0);
   return {id:pack.id,npc:pack.npc,shape:pack.shape,female:pack.female,frame:0,party:true,hp:pack.health,
+    portrait:pack.portrait,
     outfit,outfitFrames:slots.map(i=>i?.frame??0),headgear:outfit[0],...companionHands({outfit},true)};
 }
 
@@ -137,7 +140,8 @@ function studio(){
     model=actor=null;
   }
   function fit(o){
-    const changed=!actor||actor.id!==o.id||actor.shape!==o.shape||actor.npc!==o.npc||actor.female!==o.female;
+    const changed=!actor||actor.id!==o.id||actor.shape!==o.shape||actor.npc!==o.npc||
+      actor.female!==o.female||actor.portrait!==o.portrait;
     if(changed){
       release();
       model=o.id?makeHuman(outfitFor(o),o.npc,0,o):createAvatarPreview(o);
@@ -204,30 +208,45 @@ function rotatePortrait(canvas,turn){
 // Before a new game starts there is no actor to query. The installed
 // starting outfit is identical for the two appearances. Never read or
 // change equipment belonging to the player's previous adventure here.
-export function startingAvatar(female){
+export function startingAvatar(female,portrait='classic'){
   const outfit=[0,801,0,594,0,574,587,0,0,569,0,0,0,0,0,0,0,0];
-  return {id:0,npc:0,frame:0,female,party:true,outfit,outfitFrames:outfit.map(()=>0),
+  return {id:0,npc:0,frame:0,female,portrait,party:true,outfit,outfitFrames:outfit.map(()=>0),
     ...companionHands({outfit},true)};
 }
 
 export function characterPreview(dialog){
   const canvas=dialog.querySelector('canvas'),form=dialog.querySelector('form');
+  const picker=setupPortraitPicker(dialog);
   const portraitZoom=2.55;
-  let render,appearance,frame=0,angle=initialAngle,zoom=portraitZoom;
+  let render,appearance,frame=0,angle=initialAngle,zoom=portraitZoom,request=0,loading=false;
   const resize=new ResizeObserver(redraw);
   const clock=portraitClock(redraw);
   function redraw(){
-    if(dialog.open&&!frame&&!canvas.parentElement.hidden)frame=requestAnimationFrame(paint);
+    if(dialog.open&&!frame&&!loading&&!canvas.parentElement.hidden)frame=requestAnimationFrame(paint);
+  }
+  async function choose(){
+    const ticket=++request,id=picker.value;
+    loading=id!=='classic';
+    setPortraitStatus(dialog,loading?'Loading portrait…':'');
+    if(loading){
+      const loaded=await loadPortrait(id,form.elements.appearance.value==='female');
+      if(ticket!==request||!dialog.open)return;
+      loading=false;
+      if(!loaded)picker.value='classic';
+      setPortraitStatus(dialog,loaded?'':'Portrait unavailable. Showing the default.',!loaded);
+    }
+    redraw();
   }
   function paint(now){
     frame=0;
-    if(!dialog.open||!sizePortrait(canvas))return clock.stop();
+    if(loading||!dialog.open||!sizePortrait(canvas))return clock.stop();
     try{
       render??=studio();
       const choice=form.elements.appearance.value;
-      if(choice!==appearance){
-        if(!render.fit(startingAvatar(choice==='female')))throw Error('Character model unavailable');
-        appearance=choice;
+      const key=choice+'/'+picker.value;
+      if(key!==appearance){
+        if(!render.fit(startingAvatar(choice==='female',picker.value)))throw Error('Character model unavailable');
+        appearance=key;
       }
       const idle=clock.sample(now,zoom===portraitZoom&&choice!=='female'&&Math.cos(angle)>-.22);
       render.draw(canvas,angle,zoom,.975,false,idle);
@@ -238,6 +257,9 @@ export function characterPreview(dialog){
     }
   }
   function dispose(){
+    request++;
+    loading=false;
+    setPortraitStatus(dialog);
     resize.disconnect();
     clock.stop();
     cancelAnimationFrame(frame);
@@ -262,9 +284,14 @@ export function characterPreview(dialog){
     else return;
     e.preventDefault();
   };
-  form.addEventListener('change',e=>{if(e.target.name==='appearance')redraw();});
+  form.addEventListener('change',e=>{if(e.target.name==='appearance'||e.target===picker)choose();});
   dialog.addEventListener('close',()=>{if(!dialog.open)dispose();});
-  return ()=>{resize.observe(canvas);reset();};
+  return ()=>{
+    picker.selectedIndex=0;
+    resize.observe(canvas);
+    choose();
+    reset();
+  };
 }
 
 // One fitted model is shared by the equipment panel and its expanded view.
@@ -320,7 +347,7 @@ export function fitting(parent,gear,button,busy){
     try{
       render??=studio();
       const actor=wearing(pack,trial);
-      const key=[actor.id,actor.npc,actor.shape,actor.female,...actor.outfit,...actor.outfitFrames].join('/');
+      const key=[actor.id,actor.npc,actor.shape,actor.female,actor.portrait,...actor.outfit,...actor.outfitFrames].join('/');
       if(signature!==key){
         if(!render.fit(actor))throw Error('Character model unavailable');
         signature=key;
