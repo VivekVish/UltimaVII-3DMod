@@ -41,6 +41,8 @@ export function travelTime(engine){
          state.companions?.some(p=>p.hp<=0||p.paralyzed||p.asleep||p.charmed||
            p.hp<before.companions?.find(q=>q.id===p.id)?.hp))
         return {message:'Party in danger · Route paused'};
+      // Fly over hostiles unless the party is actually hurt or in combat.
+      if(state.ship?.carpet)return;
       // Schedule 0 is combat. Hostile includes neutral actors who have
       // turned on the party, even before the first blow connects.
       for(const o of state.objects??[]){
