@@ -55,7 +55,7 @@ import {matchesAvatar,poseCaptain} from './avatar-travel.js';
 import {createArms} from './arms.js';
 import {aimHeight,closeOpponent,focusOpponent,pickOpponent} from './fight.js';
 import {isProne,keepFallenPoses} from './people-stance.js';
-import {findSeat,idleAngle,playerSeat,trackSteps,playerStride} from './people-gait.js';
+import {findSeat,idleAngle,playerSeat,trackSteps,playerStride,strideRemaining,advanceTravel} from './people-gait.js';
 import {isBed,bedSleeper,turnedDown} from './arch-bed.js';
 import {stairSurfaces} from './stairs.js';
 import {optics} from './optics.js';
@@ -873,8 +873,8 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
   // Exult confirms each tile after collision and path checks. Interpolate
   // only confirmed steps, adjusting cadence when the Avatar starts running.
   const strideStart=new T.Vector3(),foot=new T.Vector3(),tile=new T.Vector3();
-  let stepped=-1,period=.20,cadence=.20,returnView=null,jumpOffset=0;
-  function follow(state,time) {
+  let stepped=-1,period=.20,cadence=.20,returnView=null,jumpOffset=0,fastStride=false;
+  function follow(state,time,dt) {
     const floor=floorHeight?.(state)??state.z*.5;
     if(state.jump) {
       // Interpolate the arc only once. Exult confirms each tile crossing
@@ -884,6 +884,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       strideStart.copy(foot);
       tile.set(state.x,floor,state.y);
       stepped=time;
+      fastStride=false;
       cadence=period=.08;
       eye.copy(foot);eye.y+=1.72;
       return;
@@ -891,20 +892,27 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     jumpOffset=floor-state.z*.5;
     // Finish this frame's travel toward the last confirmed tile before
     // moving the goal. Reusing the prior frame's foot pauses every step.
-    if(!first)foot.lerpVectors(strideStart,tile,Math.min(1,(time-stepped)/period));
+    if(!first){
+      if(fastStride)advanceTravel(foot,tile,dt);
+      else foot.lerpVectors(strideStart,tile,Math.min(1,(time-stepped)/period));
+    }
     if(tile.x!==state.x||tile.z!==state.y||tile.y!==floor) {
       tile.set(state.x,floor,state.y);
       const interval=time-stepped;
       if(first||foot.distanceToSquared(tile)>9) foot.copy(tile);
-      const remaining=Math.max(Math.abs(tile.x-foot.x),Math.abs(tile.z-foot.z));
-      if(!state.ship&&!state.wizardEye&&remaining>0){
-        const stride=playerStride(cadence,interval,remaining,state);
-        cadence=stride.cadence;
-        period=stride.duration;
-      }else{
+      const remaining=strideRemaining(foot,tile);
+      // Finish the current stride at its original pace when T is toggled.
+      // Accelerated steps must not change the normal walk/run estimate.
+      const walking=!state.ship&&!state.wizardEye&&remaining>0;
+      fastStride=walking&&state.passingTime;
+      if(!walking){
         if(interval>.05&&interval<.33)period=mix(period,interval,.52);
         else if(interval>=.33)period=.2;
         cadence=period;
+      }else if(!fastStride){
+        const stride=playerStride(cadence,interval,remaining,state);
+        cadence=stride.cadence;
+        period=stride.duration;
       }
       strideStart.copy(foot);
       stepped=time;
@@ -1181,7 +1189,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       foot.copy(tile);
       if(seatShift){foot.x+=boat.x+.5-boat.at;foot.z+=seatShift;}
       eye.copy(foot);eye.y+=1.36;
-    }else follow(state,time);
+    }else follow(state,time,dt);
     const clearance=placement&&!state.locked&&!state.jump?placement.eyeRise(eye):0;
     rise=mix(rise,clearance,1-Math.exp(-dt*12));
     eye.y+=placement?Math.min(clearance,rise):rise;
@@ -1619,7 +1627,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       magic.clear();
       lastStage=freeLook=looking=deckView=false;
       incantation=undefined;raise=point=rise=0;
-      stepped=-1;cadence=period=.2;first=true;
+      stepped=-1;cadence=period=.2;first=true;fastStride=false;
       tile.set(Infinity,Infinity,Infinity);
       yaw=-1.16;pitch=.045;
     },
@@ -1639,6 +1647,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       return thirdPerson;
     },
     get thirdPerson(){return thirdPerson;},
+    get strideRemaining(){return strideRemaining(foot,tile);},
     setFixedCamera(value){
       if(fixedCamera===value)return;
       fixedCamera=value;

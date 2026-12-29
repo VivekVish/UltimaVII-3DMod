@@ -2,6 +2,17 @@ const {PI,sin,cos,min,max,abs,hypot,atan2,acos,exp,sqrt}=Math;
 const clamp=(a,b,n)=>max(a,min(n,b));
 const ease=t=>t*t*(3-2*t);
 
+// A diagonal step takes the same time as a straight one. On foot, Pass
+// Time covers up to three walking steps per normal 200 ms step. Limit
+// slow frames too, so the camera always shows an intermediate position.
+export const strideRemaining=(foot,tile)=>max(abs(tile.x-foot.x),abs(tile.z-foot.z));
+export function advanceTravel(foot,tile,dt){
+  const remaining=strideRemaining(foot,tile);
+  const distance=min(.5,15*dt);
+  if(remaining<=distance)foot.copy(tile);
+  else foot.lerp(tile,distance/remaining);
+}
+
 // Tile confirmations arrive on input samples, which can alternate between
 // e.g. 94 and 118 ms at a steady run. Smooth that jitter, but respond quickly
 // to a real change of pace. Keep a fraction of a confirmed step in reserve.

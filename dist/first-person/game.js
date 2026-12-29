@@ -55,7 +55,7 @@ import {timeBarrier} from './arch-shrine.js';
 import {createAmbience} from './ambience.js';
 import {createMusic} from './music.js';
 import {weatherCycle} from './weather-cycle.js';
-import {travelHeading} from './travel.js';
+import {travelHeading,travelTurn} from './travel.js';
 import {travelTime} from './travel-time.js';
 import {shipRoute} from './ship-route.js';
 import {nearPier,landingHint,dockingRoute,boardingStep} from './docking.js';
@@ -122,7 +122,7 @@ const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 let readingSign=0,inspecting=0,deskViewer;
 const options='123456789abcdefghijklmnopqrstuvwxyz';
 let atlas,autoWalk=false,lastStep=0,region='',arrivalTimer,sound;
-let walker,journey=0,planning=false,routeStep,manualLook=0,greeting,talkOnArrival;
+let walker,journey=0,planning=false,routeStep,manualLook=0,greeting,talkOnArrival,waypointTurn;
 let inventory=null,inventoryAction='',openingItem=false,targeting=false,tryingLock=false;
 let usingOrb=false,usingWand=false,crossing=null;
 let carpetUse=null,vehicleRoute=null,planSailing,travelLabel='';
@@ -372,6 +372,7 @@ function showTravel(label=travelLabel){
 }
 function release() {
   travel.stop();
+  waypointTurn=null;
   confirmSpell=null;
   pendingFocus=null;
   journey++;planning=false;routeStep=null;greeting=null;
@@ -392,8 +393,7 @@ function pointCamera(heading,dt,focus){
   const {range=0,npc,winch,keeper,height,item}=focus??{};
   const d=heading-view.yaw;
   const instant=!!focus;
-  const diff=Math.atan2(sin(d),cos(d));
-  const step=instant?diff:Math.min(dt*2.4,Math.max(-dt*2.4,diff*(1-Math.exp(-dt*4))));
+  const step=instant?Math.atan2(sin(d),cos(d)):travelTurn(d,dt,{fast:travel.active&&!state.ship});
   view.faceRoute(step,dt,instant,range,state,npc,winch,keeper,height,item);
 }
 function focusExhibit(dest){
@@ -1738,6 +1738,7 @@ function interact(pickup=false,held=false) {
   refresh=performance.now()+200;
 }
 function gameKeyDown(event) {
+  waypointTurn=null;
   if(confirmSpell&&shortcutIndex(event.code)!==confirmSpell.index)confirmSpell=null;
   const code=event.code;
   if(engine.u7Exited||event.metaKey||event.altKey)return;
@@ -2099,6 +2100,7 @@ const mouse=mouseLook(canvas,{
   enabled:()=>playing&&ready&&!inventory&&!paused&&!native&&!reading()&&!engine.u7Exited&&!skipping&&!company.advancing&&$('failure').hidden,
   turn(dx,dy) {
     if(!dx&&!dy)return;
+    waypointTurn=null;
     pumping=workFocus=null;
     greeting=null;
     manualLook=elapsed+2.3;
@@ -2219,6 +2221,14 @@ function control(dt) {
   view.look(axis('ArrowRight','ArrowLeft')*turnTime*1.9,axis('ArrowDown','ArrowUp')*turnTime*1.25);
   if(state.vision)return;
   if(targeting||jumping)return;
+  if(waypointTurn!=null&&dt>0){
+    if(state.combat||state.locked||elapsed<manualLook)waypointTurn=null;
+    else{
+      const turn=travelTurn(waypointTurn-view.yaw,dt,{arriving:true});
+      view.faceRoute(turn,dt,false,0,state);
+      if(Math.abs(turn)<.0001)waypointTurn=null;
+    }
+  }
   if(!canNavigate(state)&&(planning||walker.running||vehicleRoute&&!vehicleRoute.local&&!vehicleRoute.docking)){
     release();
     return notice(sextantHint);
@@ -2229,6 +2239,7 @@ function control(dt) {
       walker.update(state,destination(),elapsed,journal.routeQuest);
     if(next?.replan){followRoute(false,talkOnArrival,travel.active);return;}
     if(!next||next.message){
+      const fastWalk=travel.active&&!state.ship;
       const requested=talkOnArrival,contact=state.dungeon||destination()?.channel?null:journal.contact;
       let doorId;
       release();
@@ -2240,7 +2251,12 @@ function control(dt) {
         const stop=next.door||next.winch||next.bank?null:destination();
         const keeper=keeperTarget(stop);
         const focus=next.door||next.winch||person||keeper||studyTarget(stop);
-        if(!focusExhibit(stop))pointCamera(aim.turn,dt,{range:focus?aim.range:0,npc:person,winch:next.winch,keeper});
+        if(!focusExhibit(stop)){
+          // A last-moment detour can leave the pin well off to one side.
+          // Keep precise interaction targets ready for immediate use.
+          if(fastWalk&&!focus&&!next.bank&&next.range>0)waypointTurn=aim.turn;
+          else pointCamera(aim.turn,dt,{range:focus?aim.range:0,npc:person,winch:next.winch,keeper});
+        }
       }
       if(next?.turn!=null&&!next.door&&!next.winch&&!next.bank&&contact){
         greeting={npc:contact,until:elapsed+3.5};
@@ -3282,6 +3298,7 @@ function frame(now,prepared) {
         }
         state.quake=quake;
         state.opening=opening;
+        state.passingTime=travel.active;
         state.checkGround=!!state.ship?.carpet&&!state.boarding&&!state.locked&&input.has('Space');
         state.flightOffset=vehicleRoute?routeStep?.offset:undefined;
         state.sailingBearing=vehicleRoute?routeStep?.sailingBearing:undefined;
@@ -3296,7 +3313,7 @@ function frame(now,prepared) {
           if(state.deathBolt!=null||state.wallArrows!=null||state.incomingFire!=null){
             release();notice('Incoming attack · Route paused');
           }else if(!document.hidden&&!planning&&!quickPending&&!waiting&&(autoWalk||routeStep?.dx||routeStep?.dy)){
-            travel.advance(now);
+            travel.advance(now,view.strideRemaining);
           }
         }
         if(pumping)workBellows();

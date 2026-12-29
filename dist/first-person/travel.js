@@ -1,3 +1,12 @@
+// During Pass Time a long frame can swing the shoulder camera through a
+// large arc. Limit each turn, including the last correction at the pin.
+export function travelTurn(delta,dt,{fast=false,arriving=false}={}){
+  const angle=Math.atan2(Math.sin(delta),Math.cos(delta));
+  const limit=fast||arriving?Math.min(.05,dt*2.4):dt*2.4;
+  const step=arriving?angle:angle*(1-Math.exp(-dt*4));
+  return Math.max(-limit,Math.min(limit,step));
+}
+
 // Exult accepts eight directions. Carry forward the fraction of a tile
 // left over from the last confirmed step so a long walk holds its bearing.
 // Never retry an old correction after a collision, turn or map transition.

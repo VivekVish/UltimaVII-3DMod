@@ -51,10 +51,13 @@ export function travelTime(engine){
           return {threat:o};
       }
     },
-    advance(now){
+    advance(now,remaining=0){
       // Allow slow diagonal helm steps. If a tile cannot be crossed,
       // leave the guide's retries and blocked-path timeout at normal speed.
       if(!previous||stationary>=3||now<nextPulse)return;
+      // Leave part of a stride to draw while waiting for the next tile.
+      // Ships and carpets have their own continuous helm interpolation.
+      if(!previous.ship&&remaining>.7)return;
       pulse=true;
       nextPulse=now+30;
     }
