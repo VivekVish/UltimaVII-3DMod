@@ -69,8 +69,7 @@ function inspect(label,o,roof){
   const {x,y,z,w,d,h}=o,objects=[o]
   if(roof)objects.push(piece(roof,4,1,4,x,y,5))
   const centre=new T.Vector3(x-(w-1)/2,z/2+h/4,y-(d-1)/2)
-  // Both the near bevels and the square-ended distant meshes need to
-  // work. Generate at each detail level, then inspect at the same scale.
+  // Generate at each detail level, then inspect at the same scale.
   for(const distance of [0,30]){
     const scene=new T.Scene()
     const state={x:x+distance,y,z:0,map:0,radius:52,objects}
@@ -108,6 +107,20 @@ test('Stone walls, stairs and fortress caps keep a single visible finish',()=>{
   inspect('stairs',piece(385,4,1))
   inspect('battlement',piece(852,4,3))
   inspect('fortress',piece(191,4,5,4))
+})
+test('Stone and timber edges keep their geometry and shading as the survey moves eight tiles',()=>{
+  for(const o of [piece(903,4,3),piece(192,4,5,4),piece(151),piece(355)]){
+    const survey=distance=>planArchitecture([o],{x:o.x,y:o.y-distance,z:0,map:0,radius:52,objects:[o]}).batches
+    const near=survey(20),far=survey(28)
+    assert.equal(near.length,far.length)
+    for(const batch of near){
+      const other=far.find(b=>b.finish===batch.finish)
+      assert.ok(other)
+      assert.equal(batch.vertexData.length,other.vertexData.length,'shape '+o.shape+' '+batch.finish)
+      assert.deepEqual(batch.vertexData,other.vertexData)
+      assert.deepEqual(batch.indexData,other.indexData)
+    }
+  }
 })
 test('Timber bays, closed doors and window frames hide their panel edges',()=>{
   inspect('timber',piece(355))

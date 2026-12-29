@@ -251,7 +251,9 @@ export function construction(state) {
   const panel = primitive(slab)
   const block = primitive(box), beam = primitive(rounded)
   function detail(finish, color, x,y,z,w,h,d,roll,pitch,yaw) {
-    const curved = near && (finish==='wood' || finish==='forged' || finish==='plaster' || finish==='stone') &&
+    // A survey step changes the near flag for an entire row at once.
+    // Keep the outline and normals of the same edge at every distance.
+    const curved = (finish==='wood' || finish==='forged' || finish==='plaster' || finish==='stone') &&
       w*h*d>.012 && Math.min(w,h,d)>.074
     const draw = curved ? beam : block
     draw(finish,color,x,y,z,w,h,d,roll,pitch,yaw)

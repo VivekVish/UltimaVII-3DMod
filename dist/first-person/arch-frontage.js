@@ -180,7 +180,7 @@ export function rampart(b,o,w,h,d) {
       block('masonry',stone,t*(w*.5-.32),h*.47,z,.361,h*.779,.342)
       box('plaster',trim,t*(w*.5-.32),h*.764,z,.442,.155,.406)
     }
-    if (b.near) for (let i=-2;i<=2;i++) {
+    for (let i=-2;i<=2;i++) {
       block('plaster',stone,i*.54,h-.376,z,.224,.333,.397)
     }
   }
