@@ -55,12 +55,24 @@ for(const thirdPerson of [true,false]){
     assert.deepEqual(frame(2/60,true,2),close,'next line of the same speaker')
 
     mage.frame=15
-    const wide=frame(3/60,false,2)
+    const wide=frame(.4,false,2)
     assert.notEqual(wide.yaw,close.yaw,'casting still opens the view onto the workshop')
     assert.equal(wide.shoulder,false,'the chase camera cannot displace the scripted wide shot')
-    assert.equal(frame(2,false,2).shoulder,false,'the cast outlasts the portrait hold')
+    mage.frame=0
+    assert.equal(frame(1,false,2).yaw,wide.yaw,'lowering his arms must not revive the held portrait')
+    assert.equal(frame(1.1,true,3).yaw,close.yaw,'a new line returns to the speaker')
+
+    // Briefly leave and re-enter the script while a portrait is held.
+    mage.frame=15
+    assert.equal(frame(1.12,false,3).yaw,wide.yaw)
     state.locked=false
-    assert.equal(frame(3,false,2).shoulder,thirdPerson,'resume the selected camera once control returns')
+    mage.frame=0
+    frame(1.14,false,3)
+    state.locked=true
+    assert.equal(frame(1.16,false,3).yaw,close.yaw,'the previous cast must not carry into another scene')
+    assert.equal(frame(2.5,false,3).shoulder,false,'the workshop outlasts the portrait hold')
+    state.locked=false
+    assert.equal(frame(3,false,3).shoulder,thirdPerson,'resume the selected camera once control returns')
     view.reset()
   })
 }

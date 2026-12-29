@@ -951,7 +951,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     return null;
   }
   let samples=0,total=0,lastStage=false,freeLook=false,incantation,raise=0,point=0,forgeSpell=0,embrace=0;
-  let streetShot=false;
+  let streetShot=false,forgeWide=false;
   function render(state,time,dt,dialogue,intro,zoom=false,charge=0,routeSteps,leg) {
     const track=1-Math.exp(-dt*12);
     const delivery=conversation(dialogue,state,time,looking);
@@ -959,6 +959,10 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     const stage=ritualStage(state);
     const forge=forgeCaster(state),forgeShot=forge&&!dialogue.lookAround;
     const casting=forge&&(forge.frame&15)===15;
+    // The spell can finish while the last portrait is still held.
+    // Stay wide until the next exchange or the script releases the camera.
+    if(!forgeShot||dialogue.active)forgeWide=false;
+    else if(casting)forgeWide=true;
     forgeSpell=mix(forgeSpell,casting?1:0,1-Math.exp(-dt*6));
     if(!stage?.caster)incantation=undefined;
     else if(dialogue.active)incantation??=dialogue.lineId;
@@ -1254,9 +1258,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     } else if(forgeShot) {
       // Stay beneath the low ceiling. Show the room emerging behind
       // the caster, then cut back to his face for the next exchange.
-      // Keep the held face through a gap between pages. The spell
-      // animation itself still gets its wide shot.
-      const speak=shot===286&&(dialogue.active||!casting);
+      const speak=shot===286&&!forgeWide;
       eye.set(forge.x+(speak?.67:-.62),speak?1.63:2.04,forge.y+(speak?1.97:4.57));
       yaw=Math.atan2(forge.x-eye.x,eye.z-forge.y);
       pitch=speak?-.069:-.15;
@@ -1617,7 +1619,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       updateSceneryFade(camera,null);
       keepsakes.reset();
       forging.reset();
-      streetShot=behind=thirdPerson=false;offset=focused=fallTime=0;arrival=null;
+      streetShot=forgeWide=behind=thirdPerson=false;offset=focused=fallTime=0;arrival=null;
       discard(scene,vessel);
       discard(scene,ferry?.model);ferry=null;
       streaming.clear();
