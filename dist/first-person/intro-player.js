@@ -7,6 +7,20 @@ function sizeCanvas(canvas){
   canvas.height=canvas.width*9/16;
 }
 
+// Use the same local recordings as Exult's Black Gate INTROMUS mapping.
+// Keep their stereo channels separate from the mono speech and effects.
+function introMusic(context,fs){
+  return Promise.all(['00bg.ogg','02bg.ogg','01bg.ogg'].map(async name=>{
+    try{
+      return await context.decodeAudioData(new Uint8Array(fs.readFile('/music/'+name)).buffer);
+    }catch(error){
+      // A missing Vorbis decoder should still leave the movie playable.
+      console.warn('Could not play intro music',name,error);
+      return null;
+    }
+  }));
+}
+
 // Keep Exult's focus and input on its original canvas. Its clock drives
 // the film and native speech, including the user's subtitle settings.
 function installEndings(engine,readFile,{createEndingScene}){
@@ -44,7 +58,8 @@ export function installMovies(engine){
   // Unavailable movie modules leave the original player in charge.
   import('./ending-scene.js').then(mod=>installEndings(engine,readFile,mod))
     .catch(error=>console.warn('Using classic ending',error));
-  let context,scene,buffer,source,origin,pausedAt,frame,timer,session=0;
+  let context,scene,origin,pausedAt,frame,timer,session=0;
+  const tracks=[],sources=[];
   const position=()=>pausedAt??(context.currentTime-origin);
 
   function showControls(){
@@ -53,16 +68,18 @@ export function installMovies(engine){
     if(scene&&pausedAt==null)timer=setTimeout(()=>dialog.classList.add('idle'),2400);
   }
   function silence(){
-    if(!source)return;
-    source.stop();
-    source.disconnect();
-    source=null;
+    for(const source of sources){
+      source.stop();
+      source.disconnect();
+    }
+    sources.length=0;
   }
   function finish(){
     session++;
     cancelAnimationFrame(frame);
     silence();
-    buffer=null;
+    for(const track of tracks)track.gain?.disconnect();
+    tracks.length=0;
     context?.suspend().catch(console.warn);
     const previous=scene;
     scene=null;
@@ -95,8 +112,19 @@ export function installMovies(engine){
     }catch(error){failed(error);}
   }
 
-  // Start the recording at its cue, or at the corresponding offset if
-  // seeking into the speech. Picture and captions use the same clock.
+  function addTrack(buffer,start,end,level=1){
+    if(!buffer)return;
+    let gain;
+    if(level!==1){
+      gain=context.createGain();
+      gain.gain.value=level;
+      gain.connect(context.destination);
+    }
+    tracks.push({buffer,start,end:Math.min(end,start+buffer.duration),gain});
+  }
+
+  // Schedule future cues and resume active ones at the seek offset.
+  // Picture, captions, speech and music share one clock.
   function move(t,paused){
     if(!scene)return;
     cancelAnimationFrame(frame);
@@ -107,12 +135,14 @@ export function installMovies(engine){
     showControls();
     if(!paused){
       origin=context.currentTime-t;
-      const offset=t-scene.audio.start;
-      if(offset<buffer.duration){
-        source=context.createBufferSource();
+      for(const {buffer,start,end,gain} of tracks){
+        if(t>=end)continue;
+        const cue=Math.max(t,start);
+        const source=context.createBufferSource();
         source.buffer=buffer;
-        source.connect(context.destination);
-        source.start(origin+Math.max(t,scene.audio.start),Math.max(0,offset));
+        source.connect(gain??context.destination);
+        source.start(origin+cue,cue-start,end-cue);
+        sources.push(source);
       }
     }
     render();
@@ -124,7 +154,7 @@ export function installMovies(engine){
   async function openMovie(ending){
     const current=++session;
     status.textContent=ending?'Loading ending…':'Loading introduction…';
-    dialog.setAttribute('aria-label',ending?'The Black Gate ending':'The Guardian');
+    dialog.setAttribute('aria-label',ending?'The Black Gate ending':'The Black Gate introduction');
     // Use a fresh context when switching between the two renderers.
     if(canvas.dataset.film!==String(ending)){
       const fresh=canvas.cloneNode();
@@ -133,20 +163,32 @@ export function installMovies(engine){
       canvas.replaceWith(fresh);
       canvas=fresh;
     }
-    canvas.setAttribute('aria-label',ending?'Victory sequence':'The Guardian addresses the Avatar');
+    canvas.setAttribute('aria-label',ending?'Victory sequence':'Ultima VII opening sequence');
     sizeCanvas(canvas);
     canvas.hidden=false;
     dialog.showModal();
     try{
       context??=new AudioContext();
-      const [movie]=await Promise.all([
-        ending?import('./ending-scene.js'):import('./intro-scene.js'),context.resume()
+      const [movie,music]=await Promise.all([
+        ending?import('./ending-scene.js'):import('./intro-scene.js'),
+        ending?null:introMusic(context,fs),context.resume()
       ]);
       if(!dialog.open||current!==session)return;
       scene=ending?movie.createEndingScene(canvas,readFile,{exportAudio:true}):movie.createIntroScene(canvas,readFile);
       const {samples,sampleRate}=scene.audio;
-      buffer=context.createBuffer(1,samples.length,sampleRate);
+      const buffer=context.createBuffer(1,samples.length,sampleRate);
       buffer.copyToChannel(samples,0);
+      // Leave headroom for the stereo score at full master volume.
+      addTrack(buffer,scene.audio.start,scene.duration,ending?1:.94);
+      if(music){
+        const [birds,guardian,home]=music;
+        const times=scene.times;
+        addTrack(birds,times.birds,times.guardian);
+        // The music begins after the last static burst, then cuts to
+        // interference again as the Guardian disappears.
+        addTrack(guardian,times.guardian+1.06,times.guardian+times.portrait.staticOut,.1);
+        addTrack(home,times.desk,times.run,.42);
+      }
       seek.max=scene.duration;
       status.textContent='';
       canvas.focus();

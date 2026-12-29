@@ -91,7 +91,7 @@ test('Point sprites preserve varying interpolation, depth samplers and texture a
   assert.ok(p.viewportOffset+8<=p.byteLength)
 })
 
-test('Both shipped introduction programs compile with their original GLSL',()=>{
+test('The introduction scenery, plasma and portrait compile with their original GLSL',()=>{
   const programs=[]
   const commands=new Proxy({
     createProgram:()=>[],createShader:()=>({}),shaderSource:(s,text)=>{s.text=text},
@@ -99,11 +99,13 @@ test('Both shipped introduction programs compile with their original GLSL',()=>{
     linkProgram:pair=>programs.push(compileProgram(...pair)),
     getShaderParameter:()=>true,getProgramParameter:()=>true
   },{get:(obj,key)=>obj[key]??(()=>{})})
-  createRenderer({getContext:()=>commands},{width:1,height:1,layers:[],profile:[0]}).dispose()
-  assert.equal(programs.length,2)
+  createRenderer({getContext:()=>commands},{width:1,height:1,layers:[],profile:[0]},
+    {width:1,height:1,pixels:new Uint8Array(4)}).dispose()
+  assert.equal(programs.length,3)
   for(const p of programs){
     validateProgram(p)
     assert.match(p.vs,/SV_VertexID/)
   }
   assert.ok(programs[1].uniforms.some(v=>v.type===GL.SAMPLER_2D_ARRAY))
+  assert.ok(programs[2].uniforms.some(v=>v.name==='plates'&&v.type===GL.SAMPLER_2D))
 })

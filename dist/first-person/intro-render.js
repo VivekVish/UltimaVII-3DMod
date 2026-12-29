@@ -1,4 +1,5 @@
 import {guardianGrain,grainNoise,mineralGrain,enamel,expressionLayout,skinRelief,innerLight} from './guardian-expression.js'
+import {storyFragment,setupStory} from './intro-story.js'
 
 // WebGL 2. An orthographic portrait built on the original scan-line profile.
 // The two passes share the same lighting clock and seeded noise, so a seek
@@ -220,7 +221,7 @@ function guardianIndices() {
   return indices
 }
 
-export function createRenderer(canvas, portrait) {
+export function createRenderer(canvas, portrait, storyArt) {
   const gl = canvas.getContext('webgl2', {alpha:false, antialias:true, depth:true})
   if (!gl) throw new Error('WebGL 2 is required for the introduction')
   const cleanup = []
@@ -252,6 +253,11 @@ export function createRenderer(canvas, portrait) {
     gl.useProgram(handle)
     const loc = name => gl.getUniformLocation(handle,name)
     gl.uniform1i(loc('grain'),0)
+    return handle
+  }
+  function portraitProgram(vertex, fragment) {
+    const handle = program(vertex, fragment)
+    const loc = name => gl.getUniformLocation(handle,name)
     gl.uniform1i(loc('profile'),1)
     gl.uniform1i(loc('art'),2)
     const fields = ['zoom','emerge','layer','face','off','emphasis'].map(key => [key,loc(key)])
@@ -277,8 +283,9 @@ export function createRenderer(canvas, portrait) {
   }
 
   try {
-    const background = program('out vec2 uv;\n'+screen,sky)
-    const head = program(geometry,material)
+    const fullScreen = 'out vec2 uv;\n'+screen
+    const background = portraitProgram(fullScreen,sky)
+    const head = portraitProgram(geometry,material)
     const {width,height,layers,profile} = portrait
     const noise = guardianGrain()
     texture(0,gl.TEXTURE_2D,gl.REPEAT)
@@ -289,6 +296,8 @@ export function createRenderer(canvas, portrait) {
     texture(2,atlas,gl.CLAMP_TO_EDGE)
     gl.texStorage3D(atlas,1,gl.R8,width,height,layers.length)
     layers.forEach((pixels,i) => gl.texSubImage3D(atlas,0,0,0,i,width,height,1,gl.RED,gl.UNSIGNED_BYTE,pixels))
+    texture(3,gl.TEXTURE_2D,gl.CLAMP_TO_EDGE)
+    const story = setupStory(gl,program(fullScreen,storyFragment),storyArt)
 
     const indices = guardianIndices()
     const index = gl.createBuffer()
@@ -297,7 +306,12 @@ export function createRenderer(canvas, portrait) {
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW)
     gl.viewport(0,0,canvas.width,canvas.height)
     gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)
-    return {dispose, draw(t,pose) {
+    return {dispose, story(t,pose) {
+      gl.disable(gl.DEPTH_TEST)
+      gl.disable(gl.BLEND)
+      story(t,pose)
+      gl.drawArrays(gl.TRIANGLES,0,3)
+    }, draw(t,pose) {
       gl.clear(gl.DEPTH_BUFFER_BIT)
       gl.disable(gl.DEPTH_TEST)
       gl.disable(gl.BLEND)

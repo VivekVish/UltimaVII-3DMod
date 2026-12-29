@@ -58,12 +58,16 @@ export function mixMovieAudio(cues,duration){
   return {samples,sampleRate,start:0}
 }
 
-export function mixIntroAudio(resources,voice,times){
+export function mixIntroAudio(resources,voice,{guardian,portrait,slap,gateSound,run,duration}){
   // The first nine entries in bg/introsfx_mt.in accompany the Guardian.
   // Leave static low and bring the four quieter impacts closer to the voice.
   const effects=flexEntry(resources,14)
-  const starts=[0,.4,.8,times.first,times.second,times.rise,times.retreat,times.staticOut,times.cut]
+  const {first,second,rise,retreat,staticOut,cut,speech}=portrait
+  const starts=[0,.4,.8,first,second,rise,retreat,staticOut,cut].map(t=>guardian+t)
+  // The slap recording covers all three impacts. It starts when static
+  // first returns, three 60 ms frames after the monitor pullback.
+  starts.push(slap,gateSound,run)
   const cues=starts.map((time,i)=>({clip:effect(flexEntry(effects,i)),time,gain:i>=3&&i<=6?2.25:1}))
-  cues.push({clip:voice,time:times.speech})
-  return mixMovieAudio(cues,times.duration)
+  cues.push({clip:voice,time:guardian+speech})
+  return mixMovieAudio(cues,duration)
 }

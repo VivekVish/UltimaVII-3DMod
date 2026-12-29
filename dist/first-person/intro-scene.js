@@ -2,9 +2,11 @@ import {readPortrait, readPerformance, poseAt} from './intro-data.js'
 import {decodeIntroSpeech} from './intro-speech.js'
 import {mixIntroAudio} from './intro-mix.js'
 import {createRenderer} from './intro-render.js'
+import {readIntroArt} from './intro-art.js'
+import {introTimeline, storyPose} from './intro-timeline.js'
 
-// Keep the three attempts, the stare before the first word, and the CRT
-// shutdown. Tighten the gaps between impacts for the standalone sequence.
+// Keep the original mod's three attempts, stare and CRT shutdown on the
+// portrait's local clock. Adding scenes must not retime the performance.
 export function introTiming(voiceDuration) {
   const speech = 8.6, retreat = speech + voiceDuration + .6
   return {first:1.3, second:3.05, rise:5.05, speech, retreat,
@@ -43,17 +45,26 @@ export function introPose(t, times, track, art) {
 }
 
 export function createIntroScene(canvas, readFile) {
-  const art = readPortrait(readFile('endshape.flx'), readFile('intropal.dat'))
+  const shapes = readFile('endshape.flx'), palettes = readFile('intropal.dat')
+  const resources = readFile('exult_bg.flx')
+  const art = readPortrait(shapes, palettes)
   const track = readPerformance(readFile('mainshp.flx'))
   const voice = decodeIntroSpeech(readFile('introsnd.dat'))
-  const times = introTiming(voice.duration)
-  const audio = mixIntroAudio(readFile('exult_bg.flx'), voice, times)
-  const renderer = createRenderer(canvas, art)
+  const portrait = introTiming(voice.duration)
+  const times = introTimeline(portrait)
+  const audio = mixIntroAudio(resources, voice, times)
+  const renderer = createRenderer(canvas, art, readIntroArt(shapes, palettes, resources))
   return {
     duration: times.duration,
-    audio,
-    caption: t => track.caption(t - times.speech),
-    draw(t) { renderer.draw(t, introPose(t, times, track, art)) },
+    audio, times,
+    caption: t => track.caption(t - times.guardian - portrait.speech),
+    draw(t) {
+      const shot = storyPose(t, times)
+      if (shot.chapter === 'guardian') {
+        const local = t - times.guardian
+        renderer.draw(local, introPose(local, portrait, track, art))
+      } else renderer.story(t, shot)
+    },
     dispose: renderer.dispose
   }
 }

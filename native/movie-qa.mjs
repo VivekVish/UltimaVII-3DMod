@@ -3,6 +3,9 @@
 import assert from 'node:assert/strict';
 import {join} from 'node:path';
 import {createCanvas,loadImage} from '@napi-rs/canvas';
+import {introTimeline} from '../dist/first-person/intro-timeline.js';
+import {introTiming} from '../dist/first-person/intro-scene.js';
+import {decodeIntroSpeech} from '../dist/first-person/intro-speech.js';
 
 async function inspect(directory) {
   const canvas=createCanvas(320,180),ctx=canvas.getContext('2d');
@@ -22,6 +25,23 @@ async function inspect(directory) {
   }
   const sky=await sample('intro-plasma'),face=await sample('intro-voice');
   assert.ok(face.red>sky.red+300,'Missing animated portrait');
+  assert.ok((await sample('intro-credit')).light>200,'Missing opening credit');
+  const forest=await sample('intro-forest'),wings=await sample('intro-butterfly');
+  assert.notEqual(forest.energy,wings.energy,'Butterfly did not appear');
+  const desk=await sample('intro-desk'),map=await sample('intro-map');
+  assert.notEqual(desk.energy,map.energy,'Desk pan did not reach the map');
+  assert.ok((await sample('intro-gate')).red>500,'Missing moongate');
+  // The original narration is part of the picture, even with captions off.
+  async function cyan(name,x,y,w,h){
+    ctx.drawImage(await loadImage(join(directory,'intro-'+name+'.png')),0,0,320,180);
+    const p=ctx.getImageData(x,y,w,h).data;
+    let count=0;
+    for(let i=0;i<p.length;i+=4)if(p[i+1]>145&&p[i+2]>145&&p[i]<120)count++;
+    return count;
+  }
+  assert.ok(await cyan('desk',40,130,240,32)>100,'Missing original lettering on the desk');
+  assert.equal(await cyan('desk',0,125,32,40),0,'Stray lettering on the retracted hand');
+  assert.ok(await cyan('stones',40,115,240,50)>100,'Missing story card before the gate');
   assert.ok((await sample('ending-replay')).red>60,'Missing figure in the gate');
   const approach=await sample('ending-hall'),shards=await sample('ending-shards');
   assert.notEqual(shards.energy,approach.energy,'Ending froze before the gate broke');
@@ -66,22 +86,49 @@ export function createTest({engine,hud,sandbox}){
     assert.ok(!endgame()&&$('watchEnding').hidden);
     assert.ok(!$('watchIntro').hidden);
     yield* pause('watchIntro');
-    jump(4.85);
-    yield;
-    yield 'intro-plasma';
+    const voice=decodeIntroSpeech(engine.FS.readFile('/blackgate/static/introsnd.dat'));
+    const times=introTimeline(introTiming(voice.duration));
+    assert.ok(Math.abs(Number(seek.max)-times.duration)<.01);
+    function* still(time,name){
+      jump(time);
+      assert.ok(!caption());
+      yield;
+      yield 'intro-'+name;
+    }
+    yield* still(3,'credit');
+    yield* still(times.trees+2,'forest');
+    yield* still(times.flight+2.05,'butterfly');
+    yield* still(times.guardian-1,'perched');
+    yield* still(times.guardian+4.85,'plasma');
     key('ArrowRight');
-    assert.ok(Math.abs(played()-9.9)<.15);
+    assert.ok(Math.abs(played()-times.guardian-9.85)<.15);
     click($('introCC'));
     assert.ok(caption());
     yield;
     yield 'intro-voice';
     key('ArrowLeft');
     assert.ok(!caption());
+    yield* still(times.hit+.09,'slap');
+    yield* still(times.amiss+1,'desk');
+    yield* still(times.pan+8,'pan');
+    yield* still(times.down+1,'map');
+    yield* still(times.orb+1,'orb');
+    yield* still(times.gate+2,'stones');
+    yield* still(times.part+2,'trees');
+    yield* still(times.run-1,'gate');
+    yield* still(times.run+.68,'rush');
+    jump(times.guardian+4.85);
     click(dialog.querySelector('canvas'));
     assert.equal($('introPlay').textContent,'Pause');
-    while(played()<5.1)yield;
+    while(played()<times.guardian+5.1)yield;
     key('Escape');
     assert.ok(!dialog.open&&!endgame());
+    yield;
+    yield* pause('watchIntro');
+    jump(times.duration-.3);
+    key('Space');
+    while(dialog.open)yield;
+    assert.ok(!endgame()&&!caption());
     yield;
     // Exercise the replay without recording a victory or changing a save.
     $('watchEnding').hidden=false;
