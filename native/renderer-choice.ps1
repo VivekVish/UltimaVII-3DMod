@@ -13,7 +13,98 @@ function Set-PreferredPlayer([string]$Path, [ValidateSet('DirectX12','WebGL')][s
     [IO.File]::WriteAllText($Path, $Name + [Environment]::NewLine)
 }
 
-function New-UltimaPlayerChoice([string]$Root, [string]$Selected, [switch]$FirstRun, [string]$Campaign) {
+function Get-AdventureLabel([string]$Root, [string]$CampaignHome, [string]$Key, [int]$Number) {
+    $heading = "Adventure $Number"
+    $details = 'Save details unavailable'
+    try {
+        if ($CampaignHome) {
+            # Use the launcher's read-only SQLite query. No game or Node
+            # process is required, even on the first start after upgrading.
+            if (!$script:AdventureCatalog) {
+                $binary = Join-Path $Root 'Play Ultima VII 3D Mod.exe'
+                $assembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($binary))
+                $script:AdventureCatalog = $assembly.GetType('AdventureSummary', $true)
+            }
+            $type = $script:AdventureCatalog
+            $data = $type::Read((Join-Path $CampaignHome $Key))
+            $dot = " $([char]183) "
+            $facts = @(
+                if ($data.Location) { $data.Location }
+                if ($data.Level -gt 0) { "Level $($data.Level)" }
+                if ($data.Day -gt 0) { "Day $($data.Day)" }
+            )
+            if ($facts.Count) { $heading = $facts -join $dot }
+            $details = @(
+                if ($data.Count -eq 1) { '1 save' } else { "$($data.Count) saves" }
+                if ($data.Named) { "$($data.Named) named" }
+                if ($data.LastSaved -gt 0) {
+                    [DateTimeOffset]::FromUnixTimeMilliseconds($data.LastSaved).LocalDateTime.ToString('MMM d, yyyy h:mm tt')
+                }
+            ) -join $dot
+        }
+    } catch {
+        # An already-open player owns the writer lock. Do not wait for it,
+        # create a missing file or change the selected adventure on error.
+        if ($_.Exception.Message -match 'already open') { $details = 'Open in another window' }
+        Write-Verbose $_.Exception.Message
+    }
+    [pscustomobject]@{Name=$heading; Details=$details}
+}
+
+function Initialize-AdventurePanel($Window, [string]$Root, [string]$CampaignHome, [string]$Campaign) {
+    $Window.FindName('Frame').Height = 542
+    $Window.FindName('Campaigns').Visibility = 'Visible'
+    $labels = @{
+        WebGL = Get-AdventureLabel $Root $CampaignHome 'WebGL' 1
+        DirectX12 = Get-AdventureLabel $Root $CampaignHome 'DirectX12' 2
+    }
+    $showSelection = {
+        param([string]$Key)
+        $Window.FindName('Campaigns').Tag = $Key
+        $Window.FindName('CurrentName').Text = $labels[$Key].Name
+        $Window.FindName('CurrentDetails').Text = $labels[$Key].Details
+        $Window.FindName('Adventures').Visibility = 'Collapsed'
+        $Window.FindName('Launch').Visibility = 'Visible'
+        $Window.FindName('Play').IsDefault = $true
+    }.GetNewClosure()
+    & $showSelection $Campaign
+    foreach ($key in 'WebGL','DirectX12') {
+        $prefix = if ($key -eq 'WebGL') { 'First' } else { 'Second' }
+        $button = $Window.FindName($prefix+'Adventure')
+        $button.Tag = $key
+        $Window.FindName($prefix+'Name').Text = $labels[$key].Name
+        $Window.FindName($prefix+'Details').Text = $labels[$key].Details
+        $button.Add_Click({
+            param($sender,$eventArgs)
+            & $showSelection $sender.Tag
+            $Window.FindName('Play').Focus() | Out-Null
+        }.GetNewClosure())
+    }
+    $Window.FindName('ChangeAdventure').Add_Click({
+        $first = $Window.FindName('Campaigns').Tag -eq 'WebGL'
+        $Window.FindName('FirstStatus').Text = if ($first) { 'Adventure 1  (selected)' } else { 'Adventure 1' }
+        $Window.FindName('SecondStatus').Text = if ($first) { 'Adventure 2' } else { 'Adventure 2  (selected)' }
+        $Window.FindName('Play').IsDefault = $false
+        $Window.FindName('Launch').Visibility = 'Collapsed'
+        $Window.FindName('Adventures').Visibility = 'Visible'
+        $focus = if ($first) { 'FirstAdventure' } else { 'SecondAdventure' }
+        $Window.FindName($focus).Focus() | Out-Null
+    }.GetNewClosure())
+    $back = {
+        & $showSelection $Window.FindName('Campaigns').Tag
+        $Window.FindName('ChangeAdventure').Focus() | Out-Null
+    }.GetNewClosure()
+    $Window.FindName('Back').Add_Click($back)
+    $Window.Add_PreviewKeyDown({
+        param($sender,$eventArgs)
+        if ($eventArgs.Key -eq 'Escape' -and $Window.FindName('Adventures').Visibility -eq 'Visible') {
+            $eventArgs.Handled = $true
+            & $back
+        }
+    }.GetNewClosure())
+}
+
+function New-UltimaPlayerChoice([string]$Root, [string]$Selected, [switch]$FirstRun, [string]$Campaign, [string]$CampaignHome) {
     Add-Type -AssemblyName PresentationFramework
     $window = [Windows.Markup.XamlReader]::Parse(
         [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'renderer-choice.xaml')))
@@ -32,14 +123,9 @@ function New-UltimaPlayerChoice([string]$Root, [string]$Selected, [switch]$First
         $window.FindName('Britannia').Source = $image
     }
     if ($FirstRun) {
-        $window.FindName('Prompt').Text = 'Which version would you prefer?'
+        $window.FindName('Prompt').Text = 'Which graphics mode do you prefer?'
     }
-    if ($Campaign) {
-        $window.FindName('Frame').Height = 564
-        $window.FindName('Campaigns').Visibility = 'Visible'
-        $window.FindName("From$Campaign").IsChecked = $true
-        $window.FindName('Campaigns').ToolTip = 'Both adventures were preserved. You can play either one with either version.'
-    }
+    if ($Campaign) { Initialize-AdventurePanel $window $Root $CampaignHome $Campaign }
     $window.FindName('HowToChange').ToolTip = (Join-Path $Root 'renderer.txt') +
         [Environment]::NewLine + 'Use one line containing WebGL or DirectX12.'
     $window.FindName($Selected).IsChecked = $true
@@ -72,12 +158,12 @@ function Get-UltimaLaunchPlan {
         if ($first) { $choice = $DefaultRenderer }
         $choose = $first -or $Renderer -ne 'Saved'
         if ($choose -and !$DryRun) {
-            $window = New-UltimaPlayerChoice $Root $choice -FirstRun:$first -Campaign $campaign
+            $window = New-UltimaPlayerChoice $Root $choice -FirstRun:$first -Campaign $campaign -CampaignHome $CampaignHome
             if (!$window.ShowDialog()) { return }
             $choice = if ($window.FindName('WebGL').IsChecked) { 'WebGL' } else { 'DirectX12' }
             Set-PreferredPlayer $path $choice
             if ($campaign) {
-                $campaign = if ($window.FindName('FromWebGL').IsChecked) { 'WebGL' } else { 'DirectX12' }
+                $campaign = $window.FindName('Campaigns').Tag
                 Set-PreferredPlayer $campaignFile $campaign
             }
         }

@@ -1,10 +1,19 @@
 # No game, server, visible window, player settings or saves are needed.
-param([string]$Preview, [string]$CampaignPreview)
+param([string]$Preview, [string]$CampaignPreview, [string]$AdventurePreview, [string]$SampleHome)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\renderer-choice.ps1"
 $root = Split-Path $PSScriptRoot -Parent
 function Assert-Launcher($Condition, $Message) {
     if (!$Condition) { throw $Message }
+}
+
+function Save-Preview([string]$Path, [int]$Height) {
+    $bitmap = [Windows.Media.Imaging.RenderTargetBitmap]::new(760,$Height,96,96,[Windows.Media.PixelFormats]::Pbgra32)
+    $bitmap.Render($panel)
+    $encoder = [Windows.Media.Imaging.PngBitmapEncoder]::new()
+    $encoder.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bitmap))
+    $out = [IO.File]::Create($Path)
+    try { $encoder.Save($out) } finally { $out.Dispose() }
 }
 
 $file = New-TemporaryFile
@@ -60,44 +69,50 @@ try {
     $native = $window.FindName('DirectX12')
     Assert-Launcher ($window.FindName('Prompt').Text.Contains('prefer')) 'Missing first-run question'
     $how = $window.FindName('HowToChange').Text
-    Assert-Launcher ($how.Contains('share your saves') -and !$window.FindName('Campaigns').IsVisible) 'Incorrect save information'
+    Assert-Launcher ($how.Contains('share your saves') -and $window.FindName('Campaigns').Visibility -eq 'Collapsed') 'Incorrect save information'
     Assert-Launcher ($how.Contains('startup menu') -and $how.Contains('renderer.txt')) 'Missing switching instructions'
     Assert-Launcher ($web.IsChecked -and !$native.IsChecked) 'Incorrect initial selection'
     $native.IsChecked = $true
     $panel.UpdateLayout()
     Assert-Launcher (!$web.IsChecked -and $native.IsChecked) 'Choices must be mutually exclusive'
     Assert-Launcher ($window.FindName('Play').IsDefault) 'Enter must accept the selected version'
-    if ($Preview) {
-        $bitmap = [Windows.Media.Imaging.RenderTargetBitmap]::new(760,424,96,96,[Windows.Media.PixelFormats]::Pbgra32)
-        $bitmap.Render($panel)
-        $encoder = [Windows.Media.Imaging.PngBitmapEncoder]::new()
-        $encoder.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bitmap))
-        $out = [IO.File]::Create($Preview)
-        try { $encoder.Save($out) } finally { $out.Dispose() }
-    }
+    if ($Preview) { Save-Preview $Preview 424 }
 } finally {
     $window.Close()
 }
 
-$window = New-UltimaPlayerChoice $root 'DirectX12' -FirstRun -Campaign WebGL
+function Invoke-TestButton([string]$Name) {
+    $window.FindName($Name).RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
+    $panel.UpdateLayout()
+}
+$window = New-UltimaPlayerChoice $root 'DirectX12' -Campaign WebGL -CampaignHome $SampleHome
 try {
     $panel = $window.Content
-    $panel.Measure([Windows.Size]::new(760,564))
-    $panel.Arrange([Windows.Rect]::new(0,0,760,564))
+    $panel.Measure([Windows.Size]::new(760,542))
+    $panel.Arrange([Windows.Rect]::new(0,0,760,542))
     $panel.UpdateLayout()
-    Assert-Launcher ($window.FindName('FromWebGL').IsChecked -and $window.FindName('DirectX12').IsChecked) 'Cannot resume WebGL campaign in DirectX'
-    $window.FindName('WebGL').IsChecked = $true
-    $window.FindName('FromDirectX12').IsChecked = $true
-    $panel.UpdateLayout()
-    Assert-Launcher ($window.FindName('WebGL').IsChecked -and !$window.FindName('FromWebGL').IsChecked) 'Renderer and campaign radio groups collided'
+    Assert-Launcher ($window.FindName('Campaigns').Tag -eq 'WebGL' -and $window.FindName('DirectX12').IsChecked) 'Cannot resume the first adventure in DirectX'
+    Assert-Launcher ($window.FindName('Adventures').Visibility -eq 'Collapsed') 'Second question is still visible'
+    Assert-Launcher (!$window.FindName('FromWebGL') -and !$window.FindName('FromDirectX12')) 'Renderer names are still offered twice'
+    Assert-Launcher ($window.FindName('CurrentName').Text -and $window.FindName('CurrentDetails').Text) 'Missing save details'
     if ($CampaignPreview) {
-        $bitmap = [Windows.Media.Imaging.RenderTargetBitmap]::new(760,564,96,96,[Windows.Media.PixelFormats]::Pbgra32)
-        $bitmap.Render($panel)
-        $encoder = [Windows.Media.Imaging.PngBitmapEncoder]::new()
-        $encoder.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bitmap))
-        $out = [IO.File]::Create($CampaignPreview)
-        try { $encoder.Save($out) } finally { $out.Dispose() }
+        Save-Preview $CampaignPreview 542
     }
+    $window.FindName('WebGL').IsChecked = $true
+    Invoke-TestButton 'ChangeAdventure'
+    Assert-Launcher ($window.FindName('Launch').Visibility -eq 'Collapsed' -and $window.FindName('Adventures').Visibility -eq 'Visible') 'Adventures did not open separately'
+    if ($AdventurePreview) { Save-Preview $AdventurePreview 542 }
+    Invoke-TestButton 'Back'
+    Assert-Launcher ($window.FindName('Campaigns').Tag -eq 'WebGL') 'Back changed the selection'
+    Invoke-TestButton 'ChangeAdventure'
+    Invoke-TestButton 'SecondAdventure'
+    Assert-Launcher ($window.FindName('WebGL').IsChecked -and $window.FindName('Campaigns').Tag -eq 'DirectX12') 'Changing saves altered graphics mode'
+    Assert-Launcher ($window.FindName('Play').IsDefault -and $window.FindName('Adventures').Visibility -eq 'Collapsed') 'Play did not return'
+    $window.FindName('DirectX12').IsChecked = $true
+    Assert-Launcher ($window.FindName('Campaigns').Tag -eq 'DirectX12') 'Graphics changed the adventure'
+    Invoke-TestButton 'ChangeAdventure'
+    Invoke-TestButton 'FirstAdventure'
+    Assert-Launcher ($window.FindName('DirectX12').IsChecked -and $window.FindName('Campaigns').Tag -eq 'WebGL') 'Could not reselect first campaign'
 } finally { $window.Close() }
 
 $original = if (Test-Path -LiteralPath "$root\dist\engine-3d\static.tsv") { 'Play Ultima VII 3D Mod.exe' } else { 'scripts\launch-3d.mjs' }

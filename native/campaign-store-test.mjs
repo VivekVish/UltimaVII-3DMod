@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync,spawn} from 'node:child_process';
 import {once} from 'node:events';
-import {mkdirSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs';
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {test} from 'node:test';
@@ -29,6 +29,53 @@ test('an imported adventure stays selected across launches without replacing a m
   writeFileSync(marker,'single');
   assert.equal(campaignDirectory(home),old);
 });
+
+test('the installed launcher identifies adventures by saves without opening a writer',
+  {skip:process.platform!=='win32'},t=>{
+    const parent=resolve(import.meta.dirname,'../build/dx12');
+    mkdirSync(parent,{recursive:true});
+    const dir=mkdtempSync(join(parent,'summary-test-'));
+    t.after(()=>rmSync(dir,{recursive:true,force:true}));
+    const dbPath=join(dir,'campaign.sqlite');
+    const summary=()=>JSON.parse(execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',[
+      "$ErrorActionPreference='Stop'",
+      "$binary=Join-Path $pwd 'Play Ultima VII 3D Mod.exe'",
+      "$type=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes($binary)).GetType('AdventureSummary',$true)",
+      "$type::Read($env:U7_TEST_FOLDER) | ConvertTo-Json -Compress"
+    ].join(';')],{cwd:resolve(import.meta.dirname,'..'),env:{...process.env,U7_TEST_FOLDER:dir},
+      windowsHide:true,encoding:'utf8',stdio:'pipe'}));
+    assert.throws(summary);
+    assert.equal(existsSync(dbPath),false);
+    openProfile(dir).close();
+    const stamp=1798505719417;
+    const db=new DatabaseSync(dbPath);
+    function put(path,data='',time=stamp-1000){
+      db.prepare('INSERT OR REPLACE INTO saves VALUES(?,?,?)').run(root+'/'+path,time,Buffer.from(data));
+    }
+    try {
+      put('blackgate/gamedat/saveinfo.dat');
+      put('blackgate/gamedat/npc.dat');
+      put('blackgate/exult00bg.sav');
+      put('blackgate/exult100bg.sav');
+      put('blackgate/exult000bg.sav'); // not a valid gallery slot
+      put('checkpoints/0.sav');
+      put('checkpoints/4.sav'); // only 0-2 are real checkpoints
+      assert.equal(summary().Count,4);
+      put('quick.sav','',stamp);
+      const preview={location:'Minoc',level:6,day:3,time:stamp};
+      put('previews/-1.json',JSON.stringify(preview));
+      const before=readFileSync(dbPath);
+      assert.deepEqual(summary(),{Count:4,Named:2,LastSaved:stamp,Level:6,Location:'Minoc',Day:4});
+      assert.deepEqual(readFileSync(dbPath),before);
+      put('quick.sav','',stamp+1);
+      assert.equal(summary().Location,null,'old metadata must not describe a replaced slot');
+      put('previews/-1.json','{');
+      assert.equal(summary().Count,4,'invalid preview must not hide saves');
+    } finally {db.close();}
+    const open=openProfile(dir);
+    try {assert.throws(summary,/already open/);}
+    finally {open.close();}
+  });
 
 const helper=String.raw`
 using System;

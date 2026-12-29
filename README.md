@@ -8,13 +8,13 @@ Play **The Black Gate** and **Forge of Virtue** in first or third person, with v
 
 On first launch, choose **WebGL** (original) or **DirectX 12** (native preview). Change this in the startup menu or edit `renderer.txt` in the mod folder to contain `WebGL` or `DirectX12`. Each version checks the installed game. WebGL needs no compiler or Node.js. DirectX 12 downloads its build tools on first use and runs without a browser or WebView2. See [setup, tests and current limitations](native/README.md).
 
-**Switching versions** — Press **F5**, wait for **Game saved**, close the player and choose **Continue adventure** in the other version. Both desktop players share your saves. If you already had progress in both, the launcher keeps both adventures and lets you play either one with either renderer.
+**Switching versions** — Press **F5**, wait for **Game saved**, close the player and choose **Continue adventure** in the other version. Both desktop players share your saves. If you already had progress in both versions, the launcher shows a summary of the selected adventure under **Saved games**. Use **Change** to pick the other adventure. Switching graphics modes keeps the same adventure selected.
 
 1. **Install the original game.** In GOG Galaxy or the offline installer, install the Black Gate portion of Ultima VII Complete. Find the folder containing `STATIC`. A typical location is `C:\Program Files\GOG Galaxy\Games\Ultima 7`. If you already have it installed, keep it where it is.
 2. **[Download the mod ZIP](https://github.com/VivekVish/UltimaVII-3DMod/archive/refs/heads/main.zip).** The download is over 1 GB and contains thousands of voice clips. Use **Extract All** to unpack the whole archive to a separate folder such as `C:\Games\U7-3D`. Keep the executable, DLLs and `dist` folder together. Leave the original game folder unchanged.
 3. **Double-click `Play Ultima VII 3D Mod.exe`** in the extracted folder on 64-bit Windows and choose your preferred version. The executable is unsigned. You can also [build the launcher from source](#build-and-test).
 4. **Select the original game if prompted.** The launcher checks the saved location, GOG's install record, and common GOG folders. If it asks, select the Black Gate folder or its `STATIC` subfolder. The folder must contain files such as `USECODE`, `U7MAP`, `U7CHUNKS`, `SHAPES.VGA`, and `INITGAME.DAT`.
-5. Choose **Enter Britannia** to start the adventure. The arrival in Trinsic plays to the first question automatically. Press **H** during play for the full control guide.
+5. Choose **Enter Britannia** to start the adventure. The arrival in Trinsic plays to the first question automatically. Press **Esc** or **H** during play for controls. **Exit game** is at the bottom left of that menu. Save before quitting.
 
 Choose **Watch intro** on the title screen to see the Guardian in 3D at up to 4K. The scene uses the facial poses, voice and captions from your installed game. Press **Space** to pause or resume, **←** or **→** to jump five seconds, and **Esc** to return to the title screen. Select **Captions** to show the dialogue.
 

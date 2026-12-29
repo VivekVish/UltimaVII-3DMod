@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 
 // Windows ships SQLite. Keep the same schema and lifetime writer lock as
 // native/engine-profile.mjs, including while the title screen is visible.
-internal sealed class CampaignStore : IDisposable
+internal sealed partial class CampaignStore : IDisposable
 {
     public sealed class Entry
     {

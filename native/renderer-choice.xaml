@@ -95,22 +95,52 @@
           <TextBlock Text="T H E   B L A C K   G A T E" Foreground="#EBC783" FontSize="13" Margin="12,0"/>
           <Rectangle Height="1" Width="35" Fill="#BB9455"/>
         </StackPanel>
-        <TextBlock Name="Prompt" Text="Choose a version" FontSize="17" Margin="0,0,0,12"/>
-        <RadioButton Name="WebGL" Content="WebGL" Tag="Original" GroupName="Player"/>
-        <RadioButton Name="DirectX12" Content="DirectX 12" Tag="Native preview" GroupName="Player" Margin="0,7,0,0"/>
-        <StackPanel Name="Campaigns" Visibility="Collapsed" Margin="0,14,0,0">
-          <TextBlock Text="Which adventure should continue?" FontSize="16" Margin="0,0,0,8"/>
-          <RadioButton Name="FromWebGL" Content="Started in WebGL" GroupName="Campaign"/>
-          <RadioButton Name="FromDirectX12" Content="Started in DirectX 12" GroupName="Campaign" Margin="0,7,0,0"/>
+        <StackPanel Name="Launch">
+          <TextBlock Name="Prompt" Text="Graphics mode" FontSize="17" Margin="0,0,0,12"/>
+          <RadioButton Name="WebGL" Content="WebGL" Tag="Original" GroupName="Player"/>
+          <RadioButton Name="DirectX12" Content="DirectX 12" Tag="Native preview" GroupName="Player" Margin="0,7,0,0"/>
+          <Border Name="Campaigns" Visibility="Collapsed" Margin="0,16,0,0" BorderThickness="0,1,0,1"
+                  BorderBrush="#807E6842" Padding="0,10,0,11">
+            <StackPanel>
+              <Grid>
+                <TextBlock Text="Saved games" FontSize="17" Foreground="#F5D592" VerticalAlignment="Center"/>
+                <Button Name="ChangeAdventure" Content="Change&#8230;" Width="91" Height="29" HorizontalAlignment="Right"
+                        BorderBrush="#947548" Background="#AF081417" FontFamily="Segoe UI" FontSize="14"/>
+              </Grid>
+              <TextBlock Name="CurrentName" FontSize="17" Margin="0,4,0,3" TextTrimming="CharacterEllipsis"/>
+              <TextBlock Name="CurrentDetails" FontSize="13" FontFamily="Segoe UI" Foreground="#E2D9C8" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+          </Border>
+          <TextBlock Name="HowToChange" FontFamily="Segoe UI" FontSize="14" LineHeight="19" TextWrapping="Wrap"
+                     Margin="0,10,0,16" Foreground="#E2D9C8"
+                     Text="Both graphics modes share your saves.&#10;Change graphics in this startup menu or edit renderer.txt in the game folder."/>
+          <StackPanel Orientation="Horizontal" Height="44">
+            <Button Name="Play" Content="P L A Y" FontSize="15" Width="196" IsDefault="True"
+                    BorderBrush="#BB9455" Background="#E3152020"/>
+            <Button Content="Cancel" FontSize="15" Width="102" Margin="12,0,0,0" IsCancel="True"
+                    BorderBrush="Transparent" Background="Transparent"/>
+          </StackPanel>
         </StackPanel>
-        <TextBlock Name="HowToChange" FontFamily="Segoe UI" FontSize="14" LineHeight="19" TextWrapping="Wrap"
-                   Margin="0,10,0,16" Foreground="#E2D9C8"
-                   Text="Both versions share your saves.&#10;Change your choice in this startup menu or edit renderer.txt in the game folder."/>
-        <StackPanel Orientation="Horizontal" Height="44">
-          <Button Name="Play" Content="P L A Y" FontSize="15" Width="196" IsDefault="True"
-                  BorderBrush="#BB9455" Background="#E3152020"/>
-          <Button Content="Cancel" FontSize="15" Width="102" Margin="12,0,0,0" IsCancel="True"
-                  BorderBrush="Transparent" Background="Transparent"/>
+        <StackPanel Name="Adventures" Visibility="Collapsed">
+          <TextBlock Text="Saved adventures" FontSize="22" Foreground="#F5D592"/>
+          <TextBlock FontFamily="Segoe UI" FontSize="14" LineHeight="19" TextWrapping="Wrap" Margin="0,7,0,16"
+                     Text="Both adventures are available in either graphics mode. Choose which saves to show in the game."/>
+          <Button Name="FirstAdventure" Height="91" Margin="0,0,0,10" Background="#DD081417" BorderBrush="#947548">
+            <StackPanel Width="278">
+              <TextBlock Name="FirstStatus" FontSize="13" FontFamily="Segoe UI" Foreground="#EDC776"/>
+              <TextBlock Name="FirstName" FontSize="17" Margin="0,4,0,3" TextTrimming="CharacterEllipsis"/>
+              <TextBlock Name="FirstDetails" FontFamily="Segoe UI" FontSize="13" Foreground="#E2D9C8" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+          </Button>
+          <Button Name="SecondAdventure" Height="91" Margin="0,0,0,10" Background="#DD081417" BorderBrush="#947548">
+            <StackPanel Width="278">
+              <TextBlock Name="SecondStatus" FontSize="13" FontFamily="Segoe UI" Foreground="#EDC776"/>
+              <TextBlock Name="SecondName" FontSize="17" Margin="0,4,0,3" TextTrimming="CharacterEllipsis"/>
+              <TextBlock Name="SecondDetails" FontFamily="Segoe UI" FontSize="13" Foreground="#E2D9C8" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+          </Button>
+          <Button Name="Back" Content="Back" Height="41" Margin="0,7,0,0" Background="#E3152020"
+                  BorderBrush="#BB9455" FontSize="15"/>
         </StackPanel>
       </StackPanel>
     </Grid>
