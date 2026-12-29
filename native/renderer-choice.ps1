@@ -1,5 +1,4 @@
-# The chooser runs before Node or the native build. It never opens either
-# player's saves and the only setting it writes is a single renderer name.
+# The renderer and the choice between pre-existing adventures are independent.
 function Get-PreferredPlayer([string]$Path, [string]$Fallback) {
     if (Test-Path -LiteralPath $Path -PathType Leaf) {
         switch (([IO.File]::ReadAllText($Path).Trim() -replace '\s', '')) {
@@ -14,7 +13,7 @@ function Set-PreferredPlayer([string]$Path, [ValidateSet('DirectX12','WebGL')][s
     [IO.File]::WriteAllText($Path, $Name + [Environment]::NewLine)
 }
 
-function New-UltimaPlayerChoice([string]$Root, [string]$Selected, [switch]$FirstRun) {
+function New-UltimaPlayerChoice([string]$Root, [string]$Selected, [switch]$FirstRun, [string]$Campaign) {
     Add-Type -AssemblyName PresentationFramework
     $window = [Windows.Markup.XamlReader]::Parse(
         [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'renderer-choice.xaml')))
@@ -35,6 +34,12 @@ function New-UltimaPlayerChoice([string]$Root, [string]$Selected, [switch]$First
     if ($FirstRun) {
         $window.FindName('Prompt').Text = 'Which version would you prefer?'
     }
+    if ($Campaign) {
+        $window.FindName('Frame').Height = 564
+        $window.FindName('Campaigns').Visibility = 'Visible'
+        $window.FindName("From$Campaign").IsChecked = $true
+        $window.FindName('Campaigns').ToolTip = 'Both adventures were preserved. You can play either one with either version.'
+    }
     $window.FindName('HowToChange').ToolTip = (Join-Path $Root 'renderer.txt') +
         [Environment]::NewLine + 'Use one line containing WebGL or DirectX12.'
     $window.FindName($Selected).IsChecked = $true
@@ -45,8 +50,16 @@ function New-UltimaPlayerChoice([string]$Root, [string]$Selected, [switch]$First
 
 function Get-UltimaLaunchPlan {
     param([string]$Root, [string]$Renderer, [string]$DefaultRenderer,
-          [switch]$Test, [switch]$InstallShortcut, [switch]$DryRun)
+          [switch]$Test, [switch]$InstallShortcut, [switch]$DryRun, [string]$CampaignHome)
     $path = Join-Path $Root 'renderer.txt'
+    $campaign = ''
+    if ($CampaignHome) {
+        $marker = Join-Path $CampaignHome 'campaigns-v1'
+        if ((Test-Path -LiteralPath $marker) -and [IO.File]::ReadAllText($marker).Trim() -eq 'both') {
+            $campaignFile = Join-Path $CampaignHome 'campaign.txt'
+            $campaign = Get-PreferredPlayer $campaignFile 'WebGL'
+        }
+    }
     $choose = $false
     $first = $false
     if ($Test -or $InstallShortcut) {
@@ -59,10 +72,14 @@ function Get-UltimaLaunchPlan {
         if ($first) { $choice = $DefaultRenderer }
         $choose = $first -or $Renderer -ne 'Saved'
         if ($choose -and !$DryRun) {
-            $window = New-UltimaPlayerChoice $Root $choice -FirstRun:$first
+            $window = New-UltimaPlayerChoice $Root $choice -FirstRun:$first -Campaign $campaign
             if (!$window.ShowDialog()) { return }
             $choice = if ($window.FindName('WebGL').IsChecked) { 'WebGL' } else { 'DirectX12' }
             Set-PreferredPlayer $path $choice
+            if ($campaign) {
+                $campaign = if ($window.FindName('FromWebGL').IsChecked) { 'WebGL' } else { 'DirectX12' }
+                Set-PreferredPlayer $campaignFile $campaign
+            }
         }
     }
     $entry = 'native\main.mjs'
@@ -71,7 +88,7 @@ function Get-UltimaLaunchPlan {
             'scripts\launch-3d.mjs'
         } else { 'Play Ultima VII 3D Mod.exe' }
     }
-    [pscustomobject]@{ Renderer=$choice; Chooser=$choose; FirstRun=$first; Entry=(Join-Path $Root $entry); Preference=$path }
+    [pscustomobject]@{ Renderer=$choice; Chooser=$choose; FirstRun=$first; Entry=(Join-Path $Root $entry); Preference=$path; Campaign=$campaign }
 }
 
 function Get-UltimaStartupFailure([string]$Path) {
@@ -89,6 +106,6 @@ function Get-UltimaStartupFailure([string]$Path) {
     }
     return ("The DirectX 12 player stopped." + [Environment]::NewLine + $detail +
             [Environment]::NewLine + [Environment]::NewLine +
-            "Open the launcher again to switch to WebGL. Each version has its own saves." +
+            "Close the other player before switching versions. Both desktop players share your saves." +
             [Environment]::NewLine + [Environment]::NewLine + "See " + $Path)
 }

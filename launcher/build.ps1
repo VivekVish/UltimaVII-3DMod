@@ -25,6 +25,9 @@ $exe = Join-Path $root 'Play Ultima VII 3D Mod.exe'
 $icon = Join-Path $root 'engine\exult\win32\exult.ico'
 $options = @('/nologo', '/target:winexe', '/platform:x64', '/optimize+', "/out:$exe",
     '/reference:System.Windows.Forms.dll', '/reference:System.Drawing.dll',
+    '/reference:System.Web.Extensions.dll',
+    "/resource:$PSScriptRoot\Campaign.js,Campaign.js",
+    "/resource:$PSScriptRoot\LegacyCampaign.js,LegacyCampaign.js",
     '/reference:System.IO.Compression.dll', '/reference:System.IO.Compression.FileSystem.dll',
     "/reference:$core", "/reference:$forms")
 if (Test-Path -LiteralPath $icon -PathType Leaf) { $options += "/win32icon:$icon" }

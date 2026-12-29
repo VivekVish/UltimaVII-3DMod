@@ -1,4 +1,4 @@
-# The native player owns its own process, rendering device and campaign.
+# Both desktop players open the selected campaign under an exclusive lock.
 # The original WebGL player keeps its existing launch and installation checks.
 param(
     [string]$GameDir,
@@ -42,7 +42,18 @@ function Get-PlayerRuntime {
 try {
     Set-Location -LiteralPath $root
     . "$PSScriptRoot\renderer-choice.ps1"
-    $plan = Get-UltimaLaunchPlan -Root $root -Renderer $Renderer -DefaultRenderer $DefaultRenderer -Test:$Test -InstallShortcut:$InstallShortcut -DryRun:$DryRun
+    $campaignHome = Join-Path $env:LOCALAPPDATA 'UltimaVII-3DMod'
+    $desktopPlayer = Join-Path $root 'Play Ultima VII 3D Mod.exe'
+    if (!$Test -and !$InstallShortcut -and !$DryRun) {
+        # A one-time read of the old WebView2 store is needed even if the
+        # first choice after upgrading is DirectX. Never start a game here.
+        $legacy = Test-Path -LiteralPath (Join-Path $campaignHome 'Player') -PathType Container
+        if ($legacy -and !(Test-Path -LiteralPath (Join-Path $campaignHome 'campaigns-v1'))) {
+            $import = Start-Process -FilePath $desktopPlayer -ArgumentList '--prepare-campaign' -WindowStyle Hidden -Wait -PassThru
+            if ($import.ExitCode) { throw 'Could not prepare the existing campaigns. Your original saves have been preserved.' }
+        }
+    }
+    $plan = Get-UltimaLaunchPlan -Root $root -CampaignHome $campaignHome -Renderer $Renderer -DefaultRenderer $DefaultRenderer -Test:$Test -InstallShortcut:$InstallShortcut -DryRun:$DryRun
     if ($DryRun) { $plan | ConvertTo-Json -Compress; return }
     if (!$plan) { return }
     if ($plan.Renderer -eq 'WebGL') {

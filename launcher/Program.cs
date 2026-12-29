@@ -33,6 +33,11 @@ internal static class Program
             // game and its installation checks run exactly once. Shift,
             // explicit paths and the verification commands stay independent.
             string root = AppDomain.CurrentDomain.BaseDirectory;
+            if (args.Length == 1 && args[0] == "--prepare-campaign")
+            {
+                CampaignMigration.Prepare(Path.GetDirectoryName(Settings), GameWindow.Url);
+                return 0;
+            }
             string startup = Path.Combine(root, "native", "run.ps1");
             if (args.Length == 0 && (Control.ModifierKeys & Keys.Shift) == 0 && File.Exists(startup))
             {
@@ -50,6 +55,7 @@ internal static class Program
             string initial = !choose && args.Length == 1 && args[0] != "--webgl" ? args[0] : null;
             byte[] data = FindGame(choose, initial);
             if (data == null) return 1;
+            CampaignMigration.Prepare(Path.GetDirectoryName(Settings), GameWindow.Url);
             GameWindow.Play(data);
             return 0;
         }

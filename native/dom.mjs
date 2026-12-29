@@ -107,7 +107,7 @@ function surfaces(w, dist) {
 }
 
 function preferences(saveDir) {
-  // Separate profiles for the native player, including its control settings.
+  // Shared with the desktop WebGL player, per campaign.
   mkdirSync(saveDir,{recursive:true});
   const file=join(saveDir,'controls.json');
   const values=new Map();
@@ -116,15 +116,19 @@ function preferences(saveDir) {
   } catch(error) {
     if(error.code!=='ENOENT')console.warn('Could not read controls',error.message);
   }
+  function store(){
+    const next=file+'.'+process.pid+'.tmp';
+    writeFileSync(next,JSON.stringify(Object.fromEntries(values)));
+    renameSync(next,file);
+  }
   return {
     getItem(key){return values.get(key)??null;},
     setItem(key,value){
       if(values.get(key)===String(value))return;
       values.set(key,String(value));
-      const next=file+'.'+process.pid+'.tmp';
-      writeFileSync(next,JSON.stringify(Object.fromEntries(values)));
-      renameSync(next,file);
-    }
+      store();
+    },
+    removeItem(key){if(values.delete(key))store();}
   };
 }
 

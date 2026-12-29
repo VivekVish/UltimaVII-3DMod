@@ -2,10 +2,22 @@
 // archive, world, metadata and camera together. The database's exclusive
 // lock is released by Windows even if the player exits unexpectedly.
 import {DatabaseSync} from 'node:sqlite';
-import {mkdirSync} from 'node:fs';
+import {existsSync,mkdirSync,readFileSync} from 'node:fs';
 import {join, posix} from 'node:path';
 
 export const root='/first-person';
+
+// Match CampaignBridge.DirectoryFor. The original DirectX folder remains
+// in place. The second directory exists only for two pre-upgrade campaigns.
+export function campaignDirectory(home){
+  const marker=join(home,'campaigns-v1'),choice=join(home,'campaign.txt');
+  const both=existsSync(marker)&&readFileSync(marker,'utf8').trim()==='both';
+  const alternate=both&&(!existsSync(choice)||readFileSync(choice,'utf8').trim()==='WebGL');
+  const path=join(home,alternate?'WebGL':'DirectX12');
+  if(both&&!existsSync(join(path,'campaign.sqlite')))
+    throw Error('The selected campaign is missing. Restore it from backup or choose the other campaign in the startup menu.');
+  return path;
+}
 
 export function openProfile(saveDir) {
   mkdirSync(saveDir,{recursive:true});
@@ -19,7 +31,7 @@ export function openProfile(saveDir) {
     `);
   } catch(error) {
     db.close();
-    if(error.errcode===5)throw Error('This DirectX save profile is already open. Close the other player first.');
+    if(error.errcode===5)throw Error('This campaign is already open. Close the other game before switching versions.');
     throw error;
   }
 
@@ -27,7 +39,7 @@ export function openProfile(saveDir) {
     fs.mkdirTree(root+'/blackgate/gamedat');
     for(const {path,modified,bytes} of db.prepare('SELECT * FROM saves').iterate()) {
       if(!path.startsWith(root+'/')||posix.normalize(path)!==path||path.includes('\0'))
-        throw Error('Invalid path in the DirectX save profile.');
+        throw Error('Invalid path in the shared campaign.');
       fs.mkdirTree(posix.dirname(path));
       fs.writeFile(path,bytes);
       fs.utime(path,modified,modified);

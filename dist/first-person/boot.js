@@ -1,4 +1,4 @@
-// The 3D game uses its own IDBFS mount and writer lock. No classic files are mounted.
+// Only the 3D volume is mounted. The desktop host shares it with DirectX.
 var Module = (() => {
   const $ = id => document.getElementById(id);
   const root = '/first-person';
@@ -33,10 +33,18 @@ var Module = (() => {
     fs.mkdir(root);
     const queue = IDBFS.queuePersist;
     IDBFS.queuePersist = volume => volume.mountpoint === root ? automatic.modified() : queue(volume);
-    fs.mount(IDBFS, {autoPersist: true}, root);
+    // Keep IDBFS's file-change notifications and the serialized flush queue.
+    // In the desktop player, only the backing store changes. Ordinary browser
+    // tabs continue to sync with their existing origin's IndexedDB.
+    if (window.ultimaSharedSaves && typeof window.ultimaCampaign !== 'function')
+      return fail('Could not initialize shared saves. Close the player and reopen it from the launcher.');
+    const volume = window.ultimaCampaign
+      ? {...IDBFS, syncfs:window.ultimaCampaign(fs)} : IDBFS;
+    fs.mount(volume, {autoPersist: true}, root);
     fs.syncfs(true, error => {
       if (error) {
         startup.info('Save storage error — ' + (error.name || error.message || 'unknown'));
+        if (window.ultimaCampaign) return fail('Cannot open the shared campaign. ' + error.message);
         return fail('Cannot open the 3D save data. Check the player profile and restart the game.');
       }
       fs.mkdirTree(root + '/blackgate/gamedat');

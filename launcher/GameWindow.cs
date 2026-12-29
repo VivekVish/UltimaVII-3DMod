@@ -18,7 +18,7 @@ internal sealed class GameWindow : Form
     private readonly StartupTrace startup;
     private const string Host = "u7mod.example";
     private const string Origin = "https://" + Host;
-    private const string Url = Origin + "/3d.html";
+    internal const string Url = Origin + "/3d.html";
     private const string UpdateUrl = "https://github.com/VivekVish/UltimaVII-3DMod/archive/refs/heads/main.zip";
     private const string PackageUrl = "https://data.u7mod.invalid/exult.data";
     private readonly byte[] package;
@@ -249,6 +249,11 @@ internal sealed class GameWindow : Form
                         Text, MessageBoxButtons.OK, MessageBoxIcon.Warning)));
                 }
             };
+            var directory = smoke ? Path.Combine(profile, "SmokeCampaign") :
+                CampaignBridge.DirectoryFor(Path.GetDirectoryName(profile));
+            var campaign = new CampaignBridge(directory);
+            Disposed += delegate { campaign.Dispose(); };
+            await web.AddScriptToExecuteOnDocumentCreatedAsync(campaign.Script(Url));
             var mouse = new RelativeMouse(this, view);
             web.WebMessageReceived += (s, e) =>
             {
@@ -256,6 +261,7 @@ internal sealed class GameWindow : Form
                 string message;
                 try { message = e.TryGetWebMessageAsString(); }
                 catch (ArgumentException) { return; }
+                if (campaign.Handle(web, Url, message)) return;
                 if (startup.HandleMessage(message) || mouse.HandleMessage(message) || smoke) return;
                 switch (message)
                 {
@@ -267,7 +273,7 @@ internal sealed class GameWindow : Form
             };
             string revision = CheckoutRevision(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, ".git"));
             string stamp = revision == null ? "" : "window.ultimaCheckoutRevision = '" + revision + "';";
-            await web.AddScriptToExecuteOnDocumentCreatedAsync("window.ultimaPlayer = true; window.ultimaRelativeMouse = true;" + stamp + startup.Script);
+            await web.AddScriptToExecuteOnDocumentCreatedAsync("window.ultimaPlayer = true; window.ultimaRelativeMouse = true; window.ultimaSharedSaves = true;" + stamp + startup.Script);
             web.Navigate(Url);
             if (smoke) await TestPlayer(web);
             else view.Focus();
@@ -277,7 +283,7 @@ internal sealed class GameWindow : Form
             if (IsDisposed) return;
             startup.Log("WebView2 failed: " + error.GetType().Name + " " + error.HResult.ToString("X8"));
             if (smoke) { EndSmoke("FAIL " + error); return; }
-            MessageBox.Show(this, "Could not start the 3D player. Check that the Microsoft Edge WebView2 Runtime is installed.\n\n" +
+            MessageBox.Show(this, "Could not start the 3D player.\n\n" +
                 error.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
             allowClose = true;
             Close();

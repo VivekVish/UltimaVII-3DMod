@@ -1,6 +1,6 @@
 # DirectX 12 player
 
-Run **Play Ultima VII 3D.cmd** or **Play Ultima VII DirectX 12.cmd** to choose **WebGL** (original) or **DirectX 12** (native preview). The DirectX desktop shortcut opens the same chooser. Press Enter to play or Esc to cancel. Each version keeps a separate campaign. Switching back restores access to that version's saves.
+Run **Play Ultima VII 3D.cmd** or **Play Ultima VII DirectX 12.cmd** to choose **WebGL** (original) or **DirectX 12** (native preview). The DirectX desktop shortcut opens the same chooser. Press Enter to play or Esc to cancel. Both desktop players share your saves.
 
 On first launch the startup menu asks which version you prefer. Pressing Play remembers the choice in `renderer.txt` in the game folder. You can change it in the same menu or edit the file to contain a single line with `WebGL` or `DirectX12`. Once set, run `.\native\run.ps1 -Renderer Saved` to skip the chooser. Use `-Renderer WebGL` or `-Renderer DirectX12` for a one-time override.
 
@@ -14,7 +14,11 @@ Keep the mod extracted beside its `dist` folder. The DirectX player checks the s
 
 ## Saves and controls
 
-This player keeps its own game files in `%LOCALAPPDATA%\UltimaVII-3DMod\DirectX12`. Save before closing. For a backup, exit the game and copy that folder. The campaign uses a single SQLite database with an exclusive writer. Preferences are in `controls.json`. The existing player and its campaigns stay separate. This preview does not migrate them.
+Press **F5** and wait for **Game saved**, or make a named save. Close the game, pick either renderer at startup and choose **Continue adventure** to resume from the last manual save or load. **F9** opens the same gallery, including autosaves. Closing a window alone does not save your latest movement. Only one player can open an adventure at a time.
+
+The first upgrade copies any old desktop WebGL adventure into SQLite and leaves the original WebView2 data intact. This one-time import uses a hidden WebView2 window to read the old storage without starting the game. If both versions already have progress, the startup menu offers **Started in WebGL** and **Started in DirectX 12**. Each adventure keeps its own world, slots and preferences. You can play either with either renderer. The menu remembers this choice independently of `renderer.txt`.
+
+For a backup, close both players and copy `%LOCALAPPDATA%\UltimaVII-3DMod`. The shared `campaign.sqlite` and `controls.json` are in the existing `DirectX12` folder. When there are two adventures, the imported one lives under `WebGL`. Keep `campaigns-v1` and `campaign.txt` (if present) with them. Standalone browser tabs and the classic game have separate saves.
 
 To install a separate fullscreen desktop shortcut after setup, run this command from the project root.
 
