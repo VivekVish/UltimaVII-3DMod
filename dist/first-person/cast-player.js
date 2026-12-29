@@ -1,0 +1,168 @@
+import * as T from 'three';
+import {castId,isCastSpirit} from './cast-identity.js';
+import {acquireCast} from './cast-assets.js';
+import {castSpirit} from './people-spirits.js';
+import {supportsWear} from './avatar-outfit.js';
+import {mouthOpening} from './people-speech.js';
+
+const faceParts=new Set(['face','eyes','teeth','brows','lashes','beard','hair','headgear']);
+
+// Lift only the cloth lying over the pauldrons. Keep the neck and the
+// circular brooch in place as the wearer puts on a breastplate.
+function raisedMantle(source,height){
+  const fit=source.clone(),p=fit.attributes.position;
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+    const hem=T.MathUtils.smoothstep(.928-y/height,0,.146);
+    const lift=hem*T.MathUtils.smoothstep(Math.abs(x)/height,.053,.13);
+    p.setXYZ(i,x*(1-.08*lift),y+height*(.046*lift+.009*hem),z*(1+.055*hem));
+  }
+  return fit;
+}
+
+// Preserve the actor object and all its joint, gameplay and inventory hooks.
+// The wardrobe binds to the same animated bones, using the matrices from the
+// studio pose. A camera or item can therefore follow the actor during a load.
+export function dressCast(actor,obj,portrait){
+  const id=castId(obj);
+  if(!id||typeof createImageBitmap!=='function'||typeof DecompressionStream!=='function')return actor;
+  const spirit=isCastSpirit(obj),skin=actor.children[0],bones=skin.skeleton.bones;
+  if(bones.length!==(spirit?21:14))return actor;
+  const data=actor.userData,{animate,dispose}=data;
+  const wardrobe=new T.Group(),original=[];
+  wardrobe.name='Fitted wardrobe';
+  // Record just the original outfit. Later attachments are readied weapons,
+  // armour, work tools and effects, and stay on their original tracks.
+  skin.traverse(m=>{
+    // The recruited ranger trades a welded bow for separate gloves and
+    // a sash covering the opening across the middle of the tunic.
+    if(id==='npc-010'&&obj.party&&(m.userData.tunic||m.parent===bones[5]||m.parent===bones[10]))return;
+    if(m.isMesh&&m.material.blending!==T.AdditiveBlending)original.push([m,m.layers.mask]);
+  });
+  actor.add(wardrobe);
+  data.castId=id;
+  const pieces=[],expression=[0,0,0,0,0];
+  let lease,ready,rig,design,retired=false,active=false,last;
+  const rest=new T.Matrix4();
+  function show(enabled){
+    if(active===enabled)return;
+    active=enabled;
+    wardrobe.visible=enabled;
+    for(const [m,mask] of original)m.layers.mask=enabled?0:mask;
+  }
+  function fit(file){
+    design=file;
+    rig=new T.Skeleton(bones,file.inverse);
+    for(const {geometry,material,slot} of file.parts){
+      // A fallen actor already has fitted free arms and settled clothing.
+      if(obj.fallVariant!=null&&!spirit&&!faceParts.has(slot))continue;
+      const surface=spirit?castSpirit(skin.material,slot,material.map):material;
+      const mesh=new T.SkinnedMesh(geometry,surface);
+      mesh.name='Cast '+slot;
+      mesh.castShadow=mesh.receiveShadow=!spirit;
+      mesh.bind(rig,rest);
+      // Do not rescan skinned vertices every time a nearby actor first turns.
+      mesh.boundingSphere=new T.Sphere(new T.Vector3(0,file.eye*.53,0),file.eye*.78+.78);
+      wardrobe.add(mesh);
+      pieces.push({mesh,slot,geometry});
+    }
+    show(true);
+    update(...last);
+  }
+  function unload(){
+    show(false);
+    for(const {mesh,raised} of pieces){
+      mesh.removeFromParent();
+      raised?.dispose();
+      if(spirit)mesh.material.dispose();
+    }
+    pieces.length=0;
+    rig?.dispose();
+    lease?.release();
+    rig=design=lease=ready=undefined;
+  }
+  function request(){
+    if(retired)return Promise.resolve(false);
+    if(ready)return ready;
+    const ticket=lease=acquireCast(id);
+    ready=ticket.ready.then(file=>{
+      if(lease!==ticket||!file)return false;
+      fit(file);
+      return true;
+    }).catch(err=>{
+      if(lease===ticket)unload();
+      console.warn('Failed to fit '+id,err);
+      return false;
+    });
+    return ready;
+  }
+  function update(time,walking,speaking=0,frame=0,framed,context){
+    const o=context?.actor??obj;
+    const helm=(o.party||context?.opening)&&supportsWear(o.outfit?.[0]??o.headgear,0);
+    const cuirass=(o.party||context?.opening)&&supportsWear(o.outfit?.[9],9);
+    // The combat and workshop rigs cut away fused props and replace arms
+    // as tools are readied. Keep those exact cuts underneath the new face.
+    const special=obj.fallVariant!=null||skin.geometry.drawRange.count!==Infinity||
+      (id==='npc-010'&&obj.party);
+    skin.layers.mask=special&&!spirit?original[0][1]:0;
+    const sleep=(frame&15)===13&&!walking;
+    const cue=context?.delivery;
+    if(portrait?.morphTargetInfluences){
+      const src=portrait.morphTargetInfluences;
+      for(let i=0;i<5;i++)expression[i]=src[i]||0;
+    }else{
+      expression[0]=cue?.mouth??(spirit?(.059-bones[4].position.y)/.017:mouthOpening(time,speaking));
+      expression[1]=cue?.brow||0;
+      expression[2]=sleep?1:Math.max(cue?.blink||0,
+        spirit?(.138-bones[5].position.z)/.009:Math.max(0,1-14*Math.abs(time%4.2-1.3)));
+      expression[3]=cue?.smile||0;
+      expression[4]=(cue?.wink||0)*(1-expression[2]);
+    }
+    if(obj.fallVariant!=null)expression[2]=1;
+    // Dialogue amplitudes were authored for much smaller, stylized lips.
+    // Keep the opening proportional to the shorter lower jaw of the children.
+    expression[0]=T.MathUtils.clamp(expression[0],0,1)*(obj.shape===864?.30:.6);
+    if(obj.shape===864)expression[3]*=.55;
+    for(const piece of pieces){
+      const {mesh,slot,geometry}=piece;
+      if(slot==='headgear'||slot==='hair')mesh.visible=!helm;
+      else if(slot==='locket')mesh.visible=!o.gaveLocket;
+      else if(slot==='held')mesh.visible=!context?.battle&&!sleep;
+      else if(slot==='cloak'){
+        mesh.geometry=cuirass?(piece.raised??=raisedMantle(geometry,design.eye)):geometry;
+      }
+      else if(slot==='body')mesh.visible=!special||spirit;
+      const morph=mesh.morphTargetInfluences;
+      if(morph){
+        const src=morph.length===5?expression:skin.morphTargetInfluences;
+        for(let i=0;i<morph.length;i++)morph[i]=src?.[i]||0;
+      }
+    }
+    if(!sleep&&obj.fallVariant==null)data.eyeHeight+=design.eye-design.origin;
+  }
+  // Keep the inexpensive original figure in the distance and during I/O.
+  // The separate thresholds avoid repeated uploads at the survey boundary.
+  last=[0,false,0,obj.frame??0,false,undefined];
+  data.animate=(time,walking,speaking,frame,framed,context)=>{
+    animate(time,walking,speaking,frame,framed,context);
+    const distance=framed||context?.preview?0:context?.distance??0;
+    if(distance>21){
+      if(lease)unload();
+      return;
+    }
+    if(!lease&&distance>16)return;
+    last[0]=time;last[1]=walking;last[2]=speaking;last[3]=frame??obj.frame??0;
+    last[4]=framed;last[5]=context;
+    if(active)update(...last);
+    else if(!lease)request();
+  };
+  Object.defineProperty(data,'castReady',{get:request});
+  if(obj.fallVariant!=null)request();
+  data.dispose=()=>{
+    retired=true;
+    unload();
+    wardrobe.removeFromParent();
+    dispose();
+  };
+  return actor;
+}

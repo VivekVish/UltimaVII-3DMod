@@ -193,6 +193,10 @@ function* variants(scene,state,camera,renderer,weather){
   yield ['wildlife',actors([479,784,494,537,498,716,970,375,476,500,502,727,796,865,492,523,513])]
   yield ['portraits',actors([[382,151],[317,140],[299,143],[473,180],[475,186],[304,87],
     [466,23],[467,25],[617,24],[506,291],[469,5],[485,10],[451,12],[394,225],[403,26]])]
+  // Record both the immediate distant actors above and the fitted clothes,
+  // portrait morphs and spectral materials that arrive at conversation range.
+  yield ['fitted cast',actors([[465,1],[864,31],[317,142],[299,144],[317,141],
+    [317,146],[467,25],[506,291],[451,12],[720,225],[403,301],[458,138]])]
   const {group,companions}=adventurers(state)
   yield ['companions and avatars',group,{world:true}]
   yield ['companion cutaways',group,{world:true,companions}]
@@ -245,6 +249,12 @@ export function createTest({window,engine}){
       return 'done'
     }
     const [name,batch,{world,closeUps:overlay,companions}={}]=frame.value
+    if(name==='fitted cast'||name==='companions and avatars'){
+      await Promise.all(batch.children.map(async actor=>{
+        if(name==='fitted cast'||actor.userData.castId)
+          assert.equal(await actor.userData.castReady,true,'Unable to load '+actor.userData.castId)
+      }))
+    }
     if(!world)batch.position.set(state.x,0,state.y)
     // No camera path visits every chamber or triggers every effect. Include
     // optional parts even when the normal animation would hide them.

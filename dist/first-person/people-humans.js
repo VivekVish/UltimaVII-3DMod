@@ -12,6 +12,7 @@ import {erethianFace,erethianCap} from './people-erethian.js';
 import {chucklesFace,motleyDye,jesterCap} from './people-chuckles.js';
 import {britishFace,royalCrown,royalCollar} from './people-british.js';
 import {motion} from './people-motion.js';
+import {dressCast} from './cast-player.js';
 import {poseHuman,settleHuman,droppedSpear} from './people-fallen.js';
 import {smithRig,fallenSmith} from './people-smith.js';
 import {smithNeck,zornFace,smithLayers} from './people-zorn.js';
@@ -1492,5 +1493,5 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
     portrait?.material.forEach(m=>m.dispose());
     skin.skeleton.dispose();
   };
-  return actor;
+  return playerStyle||obj.npc==null?actor:dressCast(actor,obj,portrait);
 }

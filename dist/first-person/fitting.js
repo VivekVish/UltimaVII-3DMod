@@ -139,7 +139,7 @@ function studio(){
     model.userData.dispose();
     model=actor=null;
   }
-  function fit(o){
+  function fit(o,refresh){
     const changed=!actor||actor.id!==o.id||actor.shape!==o.shape||actor.npc!==o.npc||
       actor.female!==o.female||actor.portrait!==o.portrait;
     if(changed){
@@ -147,6 +147,8 @@ function studio(){
       model=o.id?makeHuman(outfitFor(o),o.npc,0,o):createAvatarPreview(o);
       if(!model)return false;
       scene.add(model);
+      const fitted=model;
+      if(refresh)model.userData.castReady?.then(ok=>{if(ok&&model===fitted)refresh();});
     }
     if(o.id)model.userData.animate(1.3,false,0,0,false,{actor:o,preview:true});
     else if(!changed)model.userData.fitPreview(o);
@@ -349,7 +351,7 @@ export function fitting(parent,gear,button,busy){
       const actor=wearing(pack,trial);
       const key=[actor.id,actor.npc,actor.shape,actor.female,actor.portrait,...actor.outfit,...actor.outfitFrames].join('/');
       if(signature!==key){
-        if(!render.fit(actor))throw Error('Character model unavailable');
+        if(!render.fit(actor,()=>{lastView=null;redraw();}))throw Error('Character model unavailable');
         signature=key;
       }
       const slot=row?.item.wearSlot??row?.item.swapSlots?.[0]??row?.item.slot;

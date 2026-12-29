@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {dressCast} from './cast-player.js'
 import {makeHuman} from './people-humans.js'
 import {mergeGeometries} from './lib/utils/BufferGeometryUtils.js'
 
@@ -159,6 +160,8 @@ export function createTimeLord(o,state){
   lord.name='Time Lord'
   lord.position.set(o.x,o.z*.5,o.y)
   lord.rotation.y=Math.atan2((state?.x??o.x)-o.x,(state?.y??o.y-1)-o.y)
+  lord.userData.dispose=()=>lord.traverse(m=>m.geometry?.dispose())
+  dressCast(lord,{npc:284,shape:617},face)
   const pose=lord.userData.animate
   let last=0
   lord.userData.animate=(time,eye,speaks=false,delivery)=>{
@@ -183,6 +186,5 @@ export function createTimeLord(o,state){
     skin.material.dispose()
     face.material.forEach(m=>m.dispose())
   })
-  lord.userData.dispose=()=>lord.traverse(m=>m.geometry?.dispose())
   return lord
 }

@@ -4,6 +4,7 @@
 // below are in thousandths of a tile. The actor looks along +Z.
 import * as THREE from 'three';
 import {makeHuman} from './people-humans.js';
+import {dressCast} from './cast-player.js';
 import {outfitFor} from './people-wardrobe.js';
 import {gait,balanceLeap} from './people-gait.js';
 import {isProne} from './people-stance.js';
@@ -1004,5 +1005,6 @@ export function createPerson(obj) {
   };
   group.userData.animate(0, false, false);
   if(pose.human&&obj.fallVariant!=null)settleHuman(actor);
+  if(spirit)dressCast(group,obj);
   return pose.human?humanFalls(group,obj,createPerson):group;
 }

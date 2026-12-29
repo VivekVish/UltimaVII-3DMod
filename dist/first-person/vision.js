@@ -20,4 +20,4 @@ export function visionFrame(state){
 // The two scenes contain stand-ins for the same sage. Use his fitted
 // appearance but keep their own pose and identity in the simulation.
 export const visionActor=o=>o.shape===227&&(o.npc===270||o.npc===272)?
-  {...o,npc:246,shape:318,human:1}:o;
+  {...o,castNpc:o.npc,npc:246,shape:318,human:1}:o;

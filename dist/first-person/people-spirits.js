@@ -4,7 +4,12 @@ import {isSpirit} from './people-spirit-portraits.js';
 // Keep the original mesh, vertex dyes and animated normals. The current of
 // light lives on the resting fabric, so it follows every joint in motion.
 const skinVertex=`
-  attribute float spiritPart;
+  #ifdef CAST_CLOTH
+    uniform float region;
+    varying vec2 fabricUv;
+  #else
+    attribute float spiritPart;
+  #endif
   uniform float time,travel;
   varying float part;
   varying vec3 dye,rest,N,toEye;
@@ -13,7 +18,12 @@ const skinVertex=`
   #include <fog_pars_vertex>
   void main(){
     dye=color;
-    part=spiritPart;
+    #ifdef CAST_CLOTH
+      part=region;
+      fabricUv=uv;
+    #else
+      part=spiritPart;
+    #endif
     rest=position;
     #include <skinbase_vertex>
     #include <beginnormal_vertex>
@@ -31,6 +41,10 @@ const skinVertex=`
   }
 `;
 const skinFragment=`
+  #ifdef CAST_CLOTH
+    uniform sampler2D fabric;
+    varying vec2 fabricUv;
+  #endif
   varying float part;
   uniform float time,voice,fire;
   uniform vec3 tint;
@@ -38,20 +52,40 @@ const skinFragment=`
   #include <fog_pars_fragment>
   void main(){
     vec3 n=normalize(N),v=normalize(toEye);
+    #ifdef CAST_CLOTH
+      // The lining and the outside of a fold can share one two-sided
+      // surface. Light the visible side and fade only the outer hem.
+      if(dot(n,v)<0.)n=-n;
+      if(!gl_FrontFacing&&rest.y<.31)discard;
+    #endif
     float mask=smoothstep(1.23,1.61,rest.y);
     float rim=pow(1.-clamp(dot(n,v),0.,1.),2.7);
     float key=max(0.,dot(n,vec3(-.49,.77,.405)));
     float shade=.17+.39*key+.44*pow(max(.0,dot(n,v)),.74);
-    float value=dot(dye,vec3(.25,.58,.17));
+    vec3 pigment=dye;
+    #ifdef CAST_MAP
+      pigment*=texture2D(fabric,fabricUv).rgb;
+    #endif
+    float value=dot(pigment,vec3(.25,.58,.17));
     // A deep core and a bright contour keep the silhouette legible
     // both in the open ruins at noon and against the walls at midnight.
     float hair=step(3.5,part),iris=step(2.5,part)-hair;
     float face=step(.5,part);
     float skin=face-step(1.5,part);
     vec3 light=vec3(.004,.015,.043)+tint*value*shade;
-    vec3 person=mix(light,dye*shade,.23+.21*hair+.19*step(1.5,part));
-    person*=1.+skin*.43;
-    person+=iris*dye*(.48+.25*voice+.08*sin(time*2.3));
+    #ifdef CAST_CLOTH
+      // Preserve dyed velvet, brocade and the spectral wash baked into skin.
+      float teeth=step(1.5,part)-step(2.5,part);
+      vec3 base=mix(pigment,vec3(.69,.89,1.04)*value,teeth);
+      vec3 person=mix(light,base*(shade+.074+.17*key),.85+.07*face);
+      float gloss=pow(max(0.,dot(n,normalize(v+vec3(-.49,.77,.405)))),17.);
+      person+=vec3(.006,.012,.019)+.019*tint;
+      person+=vec3(1.,.91,.77)*(.072-.047*face)*gloss;
+    #else
+      vec3 person=mix(light,pigment*shade,.23+.21*hair+.19*step(1.5,part));
+      person*=1.+skin*.43;
+    #endif
+    person+=iris*pigment*(.48+.25*voice+.08*sin(time*2.3));
     float flicker=.16*sin(time*13.+rest.x*42.)+.11*sin(time*23.);
     person=mix(person,vec3(1.64,.31,.028)*(1.+flicker+.27*voice),iris*fire);
     float fiber=sin(rest.x*1260.+rest.z*1170.+.53*sin(rest.y*310.)+4.*sin(rest.y*31.));
@@ -60,15 +94,26 @@ const skinFragment=`
     float b=rest.z*32.+rest.x*8.+sin(a*.81)+.71*cos(time+rest.y*13.);
     float wave=.51*sin(a)+.27*cos(b)+.22*sin(2.3*a-.74*b);
     float strand=1.-smoothstep(.0,.08+fwidth(wave),abs(wave-.21));
-    float mist=1.-smoothstep(.13,1.49,rest.y);
-    float aura=(.31*rim+.27*rim*rim)*(1.-.71*face)+.18*smoothstep(.6,1.,wave)*(1.-mask);
-    aura+=.14*face*smoothstep(.071,.19,abs(rest.x))*(.65+.35*sin(rest.y*21.-time*1.83));
-    aura+=hair*.11*smoothstep(.43,.94,wave);
-    vec3 edge=tint+vec3(.3,.45,.34);
-    vec3 result=person*(1.+.08*voice+.11*wave*(1.-mask));
-    result+=edge*(aura*(1.+.23*voice)+.12*mist*strand);
-    float alpha=.76+.23*mask-.47*mist+.12*rim+.16*wave*(1.-mask);
-    alpha*=smoothstep(-.12,.29,rest.y+wave*.092);
+    #ifdef CAST_CLOTH
+      // Keep the overlapping panels dense through the body. Transparent
+      // layers otherwise stack in triangle order, leaving dark streaks.
+      float hem=rest.y+.045*wave;
+      float mist=1.-smoothstep(.04,.41,hem);
+      float aura=(.16*rim+.08*rim*rim)*(1.-.72*face);
+      vec3 result=person*(1.+.08*voice+.052*wave*(1.-mask));
+      result+=mix(tint,vec3(.11,.46,.85),.47)*(aura+.22*mist+.035*strand*mist);
+      float alpha=(.979+.015*face)*smoothstep(-.055,.305,hem);
+    #else
+      float mist=1.-smoothstep(.13,1.49,rest.y);
+      float aura=(.31*rim+.27*rim*rim)*(1.-.71*face)+.18*smoothstep(.6,1.,wave)*(1.-mask);
+      aura+=.14*face*smoothstep(.071,.19,abs(rest.x))*(.65+.35*sin(rest.y*21.-time*1.83));
+      aura+=hair*.11*smoothstep(.43,.94,wave);
+      vec3 edge=tint+vec3(.3,.45,.34);
+      vec3 result=person*(1.+.08*voice+.11*wave*(1.-mask));
+      result+=edge*(aura*(1.+.23*voice)+.12*mist*strand);
+      float alpha=.76+.23*mask-.47*mist+.12*rim+.16*wave*(1.-mask);
+      alpha*=smoothstep(-.12,.29,rest.y+wave*.092);
+    #endif
     if(alpha<.018)discard;
     gl_FragColor=vec4(result,min(alpha,.97+.027*face));
     #include <colorspace_fragment>
@@ -200,4 +245,17 @@ export function spiritAppearance(actor,obj){
       if(--users===0)wake.dispose();
     }
   };
+}
+
+// Hold the same fire, voice and travel uniforms as the wake on the root.
+export function castSpirit(material,slot,map){
+  const region=slot==='eyes'?3:slot==='face'?1:
+    slot==='hair'||slot==='beard'||slot==='brows'||slot==='lashes'?4:slot==='teeth'?2:0;
+  const defines={CAST_CLOTH:1};
+  if(map)defines.CAST_MAP=1;
+  return new T.ShaderMaterial({
+    uniforms:{...material.uniforms,region:{value:region},fabric:{value:map}},
+    defines,vertexShader:skinVertex,fragmentShader:skinFragment,vertexColors:true,
+    side:T.DoubleSide,transparent:true,forceSinglePass:true,fog:true
+  });
 }
