@@ -216,10 +216,6 @@ function gate(b) {
     }
     if(!b.near)continue
     for(const y of [3.247,3.425])b.block('iron',0x777581,0,y,s*.398,4.37,.019,.015)
-    for(const [x,f] of [[-.373,1],[0,0],[.373,2]]) {
-      b.beam('polished',slate,x,3.336,s*.412,.307,.291,.063)
-      emblem(b,f,(u,v)=>at(x+u,3.336-v,s*.445),.103,.014,'flame',0x897b60)
-    }
     for(const t of sides) {
       b.block('iron',0x716b82,t*2.37,1.59,s*.398,.024,3.137,.015)
       for(const u of [-1,1]) {
@@ -227,8 +223,10 @@ function gate(b) {
         b.beam('polished',obsidian,t*2.317,1.71+u*.648,s*.449,.081,.552,.036)
         b.beam('iron',0x766c78,t*2.317,1.71+u*.435,s*.468,.072,.072,.018,half/2)
       }
-      for(let i=0;i<7;i++) {
-        const x=t*(.713+i*.214)
+      // The prism glyphs belong on the pedestals. Carry the studs
+      // evenly across both faces of the lintel.
+      for(let i=0;i<10;i++) {
+        const x=t*(i+.5)*.21
         b.block('polished',obsidian,x,3.337,s*.399,.105,.105,.053,half/2)
         b.block('iron',0x8d8393,x,3.337,s*.427,.056,.056,.012,half/2)
       }
