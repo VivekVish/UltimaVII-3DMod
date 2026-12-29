@@ -188,14 +188,15 @@ export function createTextOverlay(g,hit,input,redraw){
       label(str,cx+(i?0:11),y,hintSize,'#f8dda0',{style:'italic',max:content-22});
       if(!i)diamond(cx-Math.min(content-22,width(str,hintSize,'italic'))/2-3,y,8,'#ffcd70');
     });
-    // scrollIntoView is layout-dependent. Keep the highlighted reply on
-    // screen during keyboard navigation, while allowing free wheel scrolling.
+    // A resize can wrap the same reply onto a different row. Reveal it
+    // again only when the layout or selection changes, leaving wheel
+    // scrolling alone between changes.
     if(answers.nativeFirst!==answers.firstElementChild){
       answers.nativeFirst=answers.firstElementChild;
       answers.scrollTop=0;
     }
-    const active=answers.querySelector('.active');
-    if(answers.nativeSelection!==active){
+    const active=answers.querySelector('.active'),previous=answers.nativeRect;
+    if(answers.nativeSelection!==active||previous?.width!==content||previous?.height!==answerH){
       const row=choices.findIndex(row=>row.items.some(item=>item.run.el===active));
       if(row>=0){
         const offset=row*(buttonH+7);

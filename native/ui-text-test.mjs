@@ -195,3 +195,37 @@ test('charging, critical healing shortcuts and waiting update even when no HUD w
   click($('packKey'));
   assert.equal(opened,true);
 });
+
+test('resizing reflows the highlighted reply without cancelling manual scrolling',()=>{
+  $('hud').className='cinematic';
+  $('speech').hidden=false;
+  $('speech').className='question';
+  $('line').textContent='What else wouldst thou know?';
+  const answers=$('answers');
+  answers.innerHTML=Array.from({length:40},(_,i)=>'<button><kbd>'+i+'</kbd> Tell me about topic '+i+'</button>').join('');
+  const last=answers.lastElementChild;
+  last.className='active';
+  function resize(width,height){
+    hud.event({type:'resize',width,height});
+    paint();
+    assert.ok(hud.reachable(last),'highlighted reply at '+width+'×'+height);
+    assert.ok(last.nativeRect.top>=answers.nativeRect.top);
+    assert.ok(last.nativeRect.bottom<=answers.nativeRect.bottom);
+  }
+  resize(3440,1440);
+  assert.equal(answers.nativeScrollMax,0);
+  resize(1440,900);
+  resize(920,540);
+  const previous=answers.scrollTop;
+  assert.ok(previous>120);
+  pointer(answers,'wheel',-120);
+  paint();
+  assert.equal(answers.scrollTop,previous-120);
+  resize(640,360);
+  resize(3440,1440);
+  assert.equal(answers.scrollTop,0);
+  let selected=false;
+  last.onclick=()=>{selected=true;};
+  click(last);
+  assert.ok(selected);
+});
