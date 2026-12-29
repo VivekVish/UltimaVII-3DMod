@@ -2310,9 +2310,10 @@ function control(dt) {
   }
   const direction=movement();
   state.running=!!direction[2];
-  // Bind a checked cave or gangplank step to its starting tile.
+  // Bind a checked cave, gangplank or final landing step to its starting tile.
   // Ordinary manual controls stay continuous.
-  if(routeStep&&(state.dungeon&&walker.running||vehicleRoute?.docking&&!state.ship))
+  if(routeStep&&(state.dungeon&&walker.running||vehicleRoute?.docking&&!state.ship||
+      state.ship?.carpet&&routeStep.slow))
     direction.push(1+state.x+4096*state.y);
   const signature=direction.join();
   if(signature!==lastMovement) {
@@ -2554,7 +2555,7 @@ function hud() {
     const camera=flying?view.deckView?'Chase view':'Seat view':view.deckView?'Ship view':'Deck view';
     const controls=ground?(vehicleRoute?[[vehicleRoute.local?'L':'P','Stop']]:[['WASD','Steer']]):
       vehicleRoute?[[vehicleRoute.local?'L':'P','Stop'],['Shift','Speed'],['V',camera]]:
-      flying?[['WASD','Steer'],['Q',autoWalk?'Stop':cruise],['V',camera]]:
+      flying?[['WASD','Steer'],['Shift','Speed'],['Q',autoWalk?'Stop':cruise],['V',camera]]:
       [['W','Steer'],['ASD','Maneuver'],['Q',autoWalk?'Stop':cruise],['V',camera]];
     if(flying)controls.push(['Space',ground?'Release to return':'Look down']);
     if(landing)controls.push(['L','Disembark']);

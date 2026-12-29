@@ -138,8 +138,12 @@ Barge_object* sailing_ship(Game_window* window, Actor* avatar) {
     return ship && ship->fp_controls() && ship->contains(avatar) ? ship : nullptr;
 }
 
+bool flying_carpet(Barge_object* ship) {
+    return ship && ship->fp_controls()->get_shapenum() == 840;
+}
+
 bool changing_altitude(Barge_object* ship) {
-    return ship && ship->fp_controls()->get_shapenum() == 840 && Usecode_script::find(ship);
+    return flying_carpet(ship) && Usecode_script::find(ship);
 }
 
 void sail(Game_window* window, Barge_object* ship) {
@@ -151,6 +155,12 @@ void sail(Game_window* window, Barge_object* ship) {
     }
     const auto now = Game::get_ticks();
     if (now < helm.next_step) return;
+    // Auto-flight holds a fixed heading even at full cruise. Only the
+    // last two guided tiles use the slower pace for lining up a landing.
+    const int tick = window->get_std_delay();
+    const int delay = flying_carpet(ship) && !desired.route_origin
+        ? tick * (desired.run ? 2 : 3) / 8
+        : tick * (desired.run ? 2 : desired.maneuver ? 6 : 4) / 5;
     // A single native step per interval permits precise docking. Get the
     // anchor *after* rotating. The southeast corner changes on a 90° turn.
     ship->stop();
@@ -160,7 +170,6 @@ void sail(Game_window* window, Barge_object* ship) {
     auto dest = ship->get_tile();
     dest.tx = (dest.tx + desired.dx + c_num_tiles) % c_num_tiles;
     dest.ty = (dest.ty + desired.dy + c_num_tiles) % c_num_tiles;
-    const int delay = window->get_std_delay() * (desired.run ? 2 : desired.maneuver ? 6 : 4) / 5;
     helm.next_step = now + std::max(45, desired.dx && desired.dy ? delay * 14 / 10 : delay);
     helm.blocked = !ship->step(dest);
 }
@@ -2053,7 +2062,7 @@ EMSCRIPTEN_KEEPALIVE int u7_fp_landing(int x, int y) {
     auto* avatar = window->get_main_actor();
     if (!avatar || !avatar->get_chunk() || avatar->get_map_num() != 0) return -1;
     auto* ship = sailing_ship(window, avatar);
-    if (!ship || ship->fp_controls()->get_shapenum() != 840 || changing_altitude(ship)
+    if (!flying_carpet(ship) || changing_altitude(ship)
         || ship->get_lift() <= 0) return -1;
     const auto pos = avatar->get_tile();
     const auto anchor = ship->get_tile();
@@ -2217,7 +2226,7 @@ static const char* read_state(int detailed, bool bulk) {
     // On restore the original renderer samples the cave below a flying
     // party. Keep the 3D camera outdoors for this surface vehicle only.
     auto* ship = eye.active ? nullptr : sailing_ship(window, avatar);
-    const bool flying = ship && !avatar->get_map_num() && ship->fp_controls()->get_shapenum() == 840;
+    const bool flying = flying_carpet(ship) && !avatar->get_map_num();
     field("inside", !eye.vision && !flying && window->is_main_actor_inside());
     field("dungeon", !eye.vision && !flying && window->is_in_dungeon() != 0);
     field("skipLift", eye.vision ? 4 : flying ? 255 : window->get_render_skip_lift());
@@ -2954,11 +2963,11 @@ void u7_fp_tick() {
         cancel_pending();
         return;
     }
-    // The cave guide checks one edge at a time. A delayed browser
-    // frame must not reuse its command after the party has moved.
+    // A delayed frame must not repeat a checked step in a cave, on a
+    // gangplank or on the carpet's final approach to a landing site.
     if (u7_fp_guided_move()) {
         const auto tile = avatar->get_tile();
-        if (ship || tile.tx + 4096 * tile.ty + 1 != desired.route_origin) desired = {};
+        if ((ship && !flying_carpet(ship)) || tile.tx + 4096 * tile.ty + 1 != desired.route_origin) desired = {};
     }
     if (walking.active() && !desired.active()) window->stop_actor();
     // Keep exploration unrestricted. In danger a short burst lets the
