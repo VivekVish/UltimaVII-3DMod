@@ -111,13 +111,17 @@ class Device {
         DX(frame->allocator->Reset());
         DX(list->Reset(frame->allocator.Get(),nullptr));
     }
-    void end(bool sync) {
+    // Uploads and readbacks share the frame allocator and fence. Only a
+    // complete game frame should ever advance the swap chain.
+    void submit(bool display=false,bool sync=false) {
         DX(list->Close());
         ID3D12CommandList* commands[]={list.Get()};
         queue->ExecuteCommandLists(1,commands);
-        HRESULT result=swap->Present(sync?1:0,0);
-        if(FAILED(result))DX(device->GetDeviceRemovedReason());
-        DX(result);
+        if(display){
+            HRESULT result=swap->Present(sync?1:0,0);
+            if(FAILED(result))DX(device->GetDeviceRemovedReason());
+            DX(result);
+        }
         frame->complete=++serial;
         DX(queue->Signal(fence.Get(),serial));
         frame=nullptr;
@@ -208,7 +212,7 @@ public:
     }
     void resize(UINT w,UINT h) {
         if(!w||!h||(w==width&&h==height))return;
-        if(frame)present(false,nullptr);
+        if(frame)submit();
         wait(serial);
         for(auto& f:frames)f.target.Reset();
         width=w;height=h;
@@ -216,7 +220,12 @@ public:
         targets();
     }
     UINT sampleCount()const{return samples;}
-    void present(bool sync,BYTE* readback) {
+    UINT presentCount()const{
+        UINT count=0;
+        DX(swap->GetLastPresentCount(&count));
+        return count;
+    }
+    void finish(bool display,bool sync,BYTE* readback) {
         begin();
         auto color=frame->target.Get();
         Resource capture;
@@ -228,7 +237,7 @@ public:
             list->CopyTextureRegion(&to,0,0,0,&from,nullptr);
             barrier(color,CopyOut,Display);
         }
-        end(sync);
+        submit(display,sync);
         if(readback) {
             wait(serial);
             BYTE* src;

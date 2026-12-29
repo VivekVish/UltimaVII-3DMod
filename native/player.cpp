@@ -107,6 +107,7 @@ template<Op op> static napi_value run(napi_env e,napi_callback_info info) {
             add("warmed",counts.warmed);
             add("lazy",counts.lazy);
             add("fullscreen",counts.fullscreen);
+            add("presented",g.presentCount());
         }
         if(op==Toggle)window.toggle();
         if(op==ConfirmQuit)napi_get_boolean(e,window.confirmQuit(),&result);
@@ -128,10 +129,14 @@ template<Op op> static napi_value run(napi_env e,napi_callback_info info) {
             player->raster->hud(w,h,(BYTE*)data.ptr);
         }
         if(op==Present) {
+            // Mode 2 is an offscreen save thumbnail. The next game frame
+            // will repaint the same back buffer with the HUD before display.
+            const UINT mode=a.num(0);
+            const bool display=mode!=2;
             void* rgba=nullptr;
-            if(a.num(0)&&napi_create_buffer(e,g.bytes(),&rgba,&result)!=napi_ok)throw std::bad_alloc();
-            player->raster->compose(a.num(0)!=2);
-            g.present(!player->hidden,(BYTE*)rgba);
+            if(mode&&napi_create_buffer(e,g.bytes(),&rgba,&result)!=napi_ok)throw std::bad_alloc();
+            player->raster->compose(display);
+            g.finish(display,!player->hidden,(BYTE*)rgba);
             if(getenv("U7_DX12_DEBUG"))g.report();
         }
     } catch(const std::exception& error) {

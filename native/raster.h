@@ -602,12 +602,7 @@ private:
         transition(t,D3D12_RESOURCE_STATE_COPY_SOURCE);
         auto from=Device::subresource(t.res.Get()),to=Device::footprint(data.Get(),t.width,t.height,pitch,t.format);
         cmd()->CopyTextureRegion(&to,0,0,0,&from,nullptr);
-        DX(cmd()->Close());
-        ID3D12CommandList* commands[]={cmd()};
-        d.queue->ExecuteCommandLists(1,commands);
-        d.frame->complete=++d.serial;
-        DX(d.queue->Signal(d.fence.Get(),d.serial));
-        d.frame=nullptr;
+        d.submit();
         d.wait(d.serial);
         std::vector<BYTE> result(width*t.height);
         BYTE* bytes;
