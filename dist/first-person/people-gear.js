@@ -217,8 +217,9 @@ export function companionGear(trunk,sides,child,body=child?'farmer':'archer'){
     }
     gems.pose(o?.party&&o,active,preview);
     if(!main&&!off)return;
-    const wind=context.battle?.wind||0,thrust=context.battle?.thrust||0;
-    const sway=.016*breath+.027*step-.08*(context.battle?.flinch||0);
+    const {wind=0,thrust=0,follow=0,flinch=0}=context.battle??{};
+    const sway=.016*breath+.027*step-.08*flinch;
+    const stride=step*Math.max(0,1-wind-thrust-follow);
     // Bring both grips up together. The hand solvers below still own
     // the wrists so a drawn bow or shield remains attached.
     const lift=.127*hop+sway,offLift=.127*hop-sway;
@@ -267,15 +268,23 @@ export function companionGear(trunk,sides,child,body=child?'farmer':'archer'){
         // Face the inset jewel towards the viewer in the outfit preview.
         main.rotation.set(.48,shape===707?0:Math.PI,shape===707?-.018:-.192,'XYZ');
       }else{
-        grip.set(-.308-.146*wind+.152*thrust,.15+lift+.38*wind+.13*thrust,.409-.105*wind+.165*thrust);
-        main.rotation.set(.52-.58*wind+.94*thrust,Math.PI,-.31+.16*wind+.46*thrust,'XYZ');
+        // Lead with the hand, roll the edge into line as the torso turns,
+        // then carry the cut across and down. Keep the shield clear.
+        const lead=4*wind*thrust;
+        const sweep=follow*(main.userData.style==='short'?.61:1);
+        grip.set(-.308-.146*wind+.152*thrust+.161*sweep,
+          .15+lift+.38*wind+.13*thrust+.105*lead-.057*sweep,
+          .409-.105*wind+.165*thrust+.072*lead+.096*sweep+.046*stride);
+        main.rotation.set(.52-.58*wind+.94*thrust-.25*lead+1.03*sweep+.07*stride,
+          Math.PI,-.31+.16*wind+.04*thrust+.53*sweep,'XYZ');
       }
       if(!arc)right(grip);
       main.position.copy(grip).sub(trunk.pivot);
     }
     if(off){
       if(shield){
-        other.set(.324-.047*thrust,.203+offLift+.078*wind,.39+.101*wind-.058*thrust);
+        other.set(.324-.047*thrust+.039*follow,.203+offLift+.078*wind,
+          .39+.101*wind-.058*thrust-.054*follow-.034*stride);
         if(preview)other.set(.374,.097,.326);
         off.rotation.set(.12,Math.PI+.24-.16*wind,.07+.15*thrust,'YXZ');
       }else{

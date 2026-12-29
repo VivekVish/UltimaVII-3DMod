@@ -55,6 +55,7 @@ import {matchesAvatar,poseCaptain} from './avatar-travel.js';
 import {createArms} from './arms.js';
 import {aimHeight,closeOpponent,focusOpponent,pickOpponent} from './fight.js';
 import {isProne,keepFallenPoses} from './people-stance.js';
+import {battlePose} from './people-combat.js';
 import {findSeat,idleAngle,playerSeat,trackSteps,playerStride,strideRemaining,advanceTravel} from './people-gait.js';
 import {isBed,bedSleeper,turnedDown} from './arch-bed.js';
 import {stairSurfaces} from './stairs.js';
@@ -1140,23 +1141,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
         if(age>=2||state.combat||!greetingAnimal(o))entry.greeted=null;
         else context.greeting=greetingWeight(age);
       }
-      // Telegraph the native combat frames, including attacks by allies.
-      // Only flinch on resolved hits and parries.
-      const stance=o.frame&15,telegraph=o.incomingMs>=0;
-      const attack=!o.incapacitated&&!isProne(o)&&(telegraph||o.attackPhase||
-        (o.shape!==529&&stance>=4&&stance<=9&&(state.combat||o.hostile)));
-      const parried=o.id===state.counterTarget&&entry.parrySerial!==state.parries;
-      if(parried||attack||entry.wind||entry.thrust||entry.flinch){
-        const rate=1-Math.exp(-18*dt);
-        const ready=telegraph?o.incomingMs>115:o.attackPhase===1||stance===4||stance===7;
-        entry.wind=mix(entry.wind||0,attack&&ready?1:0,rate);
-        entry.thrust=mix(entry.thrust||0,attack&&!ready?1:0,rate);
-        if(parried){entry.flinch=1;entry.parrySerial=state.parries;}
-        if(entry.wind<.003)entry.wind=0;
-        if(entry.thrust<.003)entry.thrust=0;
-        context.battle={wind:entry.wind,thrust:entry.thrust,flinch:entry.flinch||0};
-        entry.flinch=entry.flinch>.01?entry.flinch*Math.exp(-dt*10):0;
-      }
+      context.battle=battlePose(entry,state,dt);
       if(o===stage?.caster)context.casting={raise,point};
       if(o===stage?.caster&&o.shape===528&&(o.frame&15)===12)context.actor={...o,hp:0};
       if(o===forge)context.casting={raise:forgeSpell,point:0};

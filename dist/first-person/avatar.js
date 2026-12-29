@@ -248,8 +248,9 @@ export function createAvatar(o,compact=true) {
   const mark=compact||!model.userData.soles?
     new T.Mesh(new T.PlaneGeometry(1.35,1.14).rotateX(-PI/2),materials().shadow):null;
   if(mark){mark.position.y=.021;model.add(mark);}
-  const prev=new T.Vector3(),move={position:model.position};
+  const prev=new T.Vector3(),move={position:model.position},balance={};
   let first=true,stance=0,block=0,sway=0,bob=0;
+  let takeoff,lead,landed=-Infinity,blocks,blocked=-Infinity;
   const held=[];
   const scabbards=[];
   const strikePose=createStrikePose();
@@ -280,30 +281,71 @@ export function createAvatar(o,compact=true) {
     model.rotation.y+=turn*(move.warp?1:1-exp(-dt*17));
     first=false;
     move.yaw=model.rotation.y;
+    move.heading=desired;
+    move.bearing=walking&&(state.combat||casting)?atan2(dx,dz)-move.yaw:0;
     move.surfaces=state.jump?null:treads(foot);
     // Reuse the fitted kneel and prone shapes. The engine can go straight
     // to the prone frame on a single hit, even mid-stride or mid-swing.
     const down=!!state.recovery;
     const frame=down?(fall<.46&&state.hp<=0?12:13):actor.frame;
     const pose=frame&15;
-    model.userData.animate(time,walking&&!down,0,frame,false,{actor,move,combat:state.combat&&!down,hour:state.hour,watch:0,distance:15});
-    if(mark)mark.visible=!state.jump;
-    if(!rig)return;
-    const {trunk,sides}=rig;
-    gear.fit(state.outfit,state.outfitFrames);
-    quiver.fit(state.outfit);
     if(model.visible&&!down)state=strikePose(state);
     else strikePose(null);
     const ready=state.combat&&!state.jump&&!down;
     if(!ready||!model.visible||move.warp)gesture=null;
     const stroke=ready&&model.visible?(gesture??=createGesture())(state,dt,charge):null;
-    const draw=stroke?.wind||0,hit=(stroke?.drive||0)*(state.heavy?1.16:1);
+    const draw=stroke?.wind||0,hit=stroke?.drive||0,wrist=stroke?.wrist||0;
     const settle=stroke?.settle||0,recoil=stroke?.kick||0;
     const lift=casting?.raise||0,send=casting?.extend||0;
     stance+=((ready?1:0)-stance)*(1-exp(-dt*15));
-    block+=((state.guard?1:0)-block)*(1-exp(-dt*20));
-    trunk.rotation.x+=hit*.23+block*.11+.055*settle-.055*recoil-.085*lift+.115*send;
-    trunk.rotation.y+=.39*hit-.35*draw+.13*settle-.16*send;
+    block+=((ready&&state.guard?1:0)-block)*(1-exp(-dt*20));
+    if(move.warp||down||!model.visible){
+      takeoff=undefined;
+      landed=blocked=-Infinity;
+      stance=ready?1:0;
+      block=ready&&state.guard?1:0;
+    }
+    if(ready&&blocks!=null&&state.blocks>blocks)blocked=time;
+    blocks=state.blocks;
+    const jolt=block*smoothstep(time-blocked,0,.055)*(1-smoothstep(time-blocked,.055,.26));
+    // Use the leg that's already coming forward. The native leap lasts
+    // 550–750 ms. Extend before touchdown, then absorb the actual landing.
+    if(state.jump&&takeoff==null){
+      takeoff=time;
+      lead=rig&&rig.sides[1].thigh.rotation.x<rig.sides[0].thigh.rotation.x?1:-1;
+    }else if(!state.jump&&takeoff!=null){
+      takeoff=undefined;
+      landed=time;
+    }
+    const age=state.jump?time-takeoff:0;
+    const tuck=smoothstep(age,0,.205)*(1-smoothstep(age,.334,.653));
+    const land=smoothstep(time-landed,0,.077)*(1-smoothstep(time-landed,.077,.33));
+    // Drive from the rear boot first. The shoulder precedes the wrist,
+    // then the hips recover while the blade is still travelling.
+    const power=state.heavy?1.2:1;
+    const drive=hit+.68*(hit-wrist);
+    const push=drive*power-.24*recoil;
+    balance.stance=stance;
+    balance.twist=-.093*stance-.17*draw+.261*push-.09*send;
+    balance.drop=.042*stance+.047*draw+.034*push+.028*block+.035*jolt+.102*land+.044*lift;
+    balance.shift=-.054*draw+.051*push+.027*block-.024*jolt+.036*send;
+    balance.advance=-.052*draw+.118*push+.037*block-.091*jolt+.061*send-.027*lift;
+    const grounded=!down&&!state.jump&&pose!==10&&pose!==12&&pose!==13;
+    model.userData.animate(time,walking&&!down,0,frame,false,{actor,move,combat:state.combat&&!down,
+      balance:grounded&&balance.drop>.0001?balance:null,hour:state.hour,watch:0,distance:15});
+    if(mark)mark.visible=!state.jump;
+    if(!rig)return;
+    const {trunk,sides,head}=rig;
+    gear.fit(state.outfit,state.outfitFrames);
+    quiver.fit(state.outfit);
+    const lean=.049*stance+.156*push-.072*draw+.096*block-.14*jolt+.065*settle
+      -.091*lift+.153*send+.118*tuck+.179*land;
+    const twist=-.157*stance+.55*drive*power-.394*draw+.285*settle-.19*send+.11*lift;
+    trunk.rotation.x+=lean;
+    trunk.rotation.y+=twist;
+    trunk.rotation.z+=.098*draw-.059*hit-.089*settle-.047*block+.065*send;
+    head.rotation.x-=.69*lean;
+    head.rotation.y-=.82*twist;
     const speed=move.travel/Math.max(dt,.001);
     const stride=sides[0].thigh.rotation.x-sides[1].thigh.rotation.x;
     sway+=(stride+.59*hit-.42*draw-sway)*(1-exp(-dt*9));
@@ -316,8 +358,10 @@ export function createAvatar(o,compact=true) {
     const other=ready?state.shield||worn?.offhand:worn?.shield||worn?.offhand;
     const pairedShields=isShield(main)&&isShield(other);
     let pinned=pack;
-    fitted?.grasp(ready?{weapon:main,shield:other,ranged:state.ranged}:{});
-    for(const {k,upper,fore,thigh,shin} of sides) {
+    // Close both fists for an unarmed strike.
+    fitted?.grasp(ready?{weapon:true,shield:other||!main,ranged:state.ranged}:{});
+    const carry=stance*(1-.27*(1-Math.max(draw,hit,block)));
+    for(const {k,upper,fore,thigh,shin,foot:boot} of sides) {
       // The travelling rig normally animates only X and Z. Release the
       // wrist turn on a hand swap, a jump or a new casting gesture.
       upper.rotation.y=fore.rotation.y=0;
@@ -333,6 +377,7 @@ export function createAvatar(o,compact=true) {
         }
       }
       const item=held[i];
+      const jab=!item||item.userData.style==='short'||item.userData.style==='magic';
       if(item){
         const parent=ready?fore:trunk;
         if(item.parent!==parent){
@@ -348,21 +393,28 @@ export function createAvatar(o,compact=true) {
         upper.rotation.z+=k*.34*fall;
         fore.rotation.x-=.16*fall;
       }else if(state.jump) {
-        thigh.rotation.x-=right?.78:.24;shin.rotation.x+=right?.62:1.09;
-        upper.rotation.z+=k*.77;upper.rotation.x+=k*.41;
+        const front=k===lead;
+        thigh.rotation.x-=(front?1.05:.29)*tuck;
+        shin.rotation.x+=(front?1.19:1.21)*tuck;
+        boot.rotation.x+=(front?.19:-.36)*tuck;
+        upper.rotation.z+=k*.62*tuck;
+        upper.rotation.x+=(front?.43:-.68)*tuck;
+        fore.rotation.x-=.39*tuck;
       } else {
-        upper.rotation.x=upper.rotation.x*(1-stance)-.29*stance;
-        upper.rotation.z+=k*((fitted?.075:-.068)+.15*stance+.18*draw);
-        fore.rotation.x=fore.rotation.x*(1-stance)-.79*stance;
+        // Keep a fraction of the arm swing in a moving guard.
+        upper.rotation.x=upper.rotation.x*(1-carry)-.31*stance-.25*land;
+        upper.rotation.z+=k*((fitted?.075:-.068)+.106*stance+.31*land);
+        fore.rotation.x=fore.rotation.x*(1-carry)-.796*stance;
         if(right){
-          upper.rotation.x-=.91*hit+.97*draw+.31*block-.11*recoil-.17*settle;
-          upper.rotation.z+=.6*draw-.46*hit-.13*settle;
-          fore.rotation.x+=.58*hit-.57*draw-.15*recoil;
-          fore.rotation.z+=.47*block;
+          upper.rotation.x-=1.17*hit+(jab?.26:.97)*draw+.31*block-.12*recoil-.23*settle;
+          upper.rotation.z+=(jab?.13:.23)*hit-(jab?.13:.48)*draw+(jab?.04:.32)*settle;
+          upper.rotation.y=-.09*hit-.12*draw+.24*settle;
+          fore.rotation.x+=.63*wrist-.55*draw-.12*recoil-.14*settle;
+          fore.rotation.z+=.37*block+.097*hit;
         }else {
-          upper.rotation.x-=.42*block+.27*hit;
-          upper.rotation.z-=.31*block;
-          fore.rotation.x-=.14*block;
+          upper.rotation.x-=.46*block+.24*draw-.18*hit-.22*jolt;
+          upper.rotation.z+=.117*hit-.299*block;
+          fore.rotation.x-=.18*block+.178*hit+.13*jolt;
         }
         if(lift>0) {
           // Gather at the chest, turn the shoulders and reach out. The
@@ -373,7 +425,12 @@ export function createAvatar(o,compact=true) {
           fore.rotation.x+=(-1.64-fore.rotation.x)*lift+1.32*point;
           fore.rotation.z-=k*.27*lift;
         }
-        if(ready&&item)item.rotation.set(right?1.42+(stroke?.wrist||0)*.98:shield?1.12+.55*block:1.42,PI,right?.22-.62*hit:0,'XYZ');
+        if(ready&&item){
+          const cut=jab?.087:.34;
+          const angle=1.42+1.41*wrist+cut*settle-.16*recoil+.106*draw;
+          item.rotation.set(right?angle:shield?1.12+.55*block-.164*jolt:1.42,
+            PI,right?.22-(state.heavy?.842:.734)*hit+cut*settle:0,'XYZ');
+        }
       }
     }
     cloak.pose(time,dt,speed,!!state.jump,pose===10||down,pinned,move.warp?0:turn*1.9,sway,!!state.outfit?.[15]);

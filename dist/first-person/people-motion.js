@@ -33,6 +33,11 @@ export function motion(seed){
     p.seated=easeTo(p.seated,+sitting,12);
     p.sleep=easeTo(p.sleep,+sleep,10);
     p.pace=easeTo(p.pace,+walking,walking?13:10);
+    // Turn the gaze and shoulders into the corner before the hips finish
+    // turning. A strafing fighter keeps looking at the opponent.
+    const move=context?.move;
+    const turning=walking&&!context?.battle&&!context?.combat&&move?.heading!=null&&move.yaw!=null;
+    p.bank=easeTo(p.bank,turning?sin(move.heading-move.yaw):0,13);
     const nearby=ease(distance,schedule===29?8.5:6,2.4)*ease(abs(watch),1.83,1.16);
     const attention=sleep||framed?0:nearby*(busy?.47:walking?.55:1);
     p.focus=easeTo(p.focus,attention,4);

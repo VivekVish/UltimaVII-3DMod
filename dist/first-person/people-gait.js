@@ -122,17 +122,23 @@ export function trackSteps(position) {
 // During swing, match that velocity at both ends, rolling the toe off
 // first and bringing the heel down before the next weight transfer.
 function plant(leg,phase,stride,run,weight,length) {
-  const span=(.383-.08*run)*length;
+  const span=(.382-.048*run)*length;
   const stance=min(.56,2*span/stride);
   const swing=clamp(0,1,(phase-.5*stance)/(1-stance));
-  const arc=sin(PI*swing);
-  const roll=arc*(.22+.091*run+.46*cos(PI*swing));
-  const lift=arc*arc*(.084+.108*run)*(1+.64*cos(PI*swing));
-  // Limit extension beyond toe-off and heel strike, especially for
-  // a smaller actor keeping up with the party at a run.
-  let z=stride*(ease(swing)-phase);
-  const over=abs(z)-span;
-  if(over>0)z=Math.sign(z)*(span+.115*length*Math.tanh(over/(.115*length)));
+  const arc=swing===1?0:sin(PI*swing);
+  const roll=arc*(.21+.14*run+.58*cos(PI*swing));
+  const lift=arc*arc*(.074+.18*run)*(1+.91*cos(PI*swing));
+  // Match the ground speed at either end, then carry the foot through
+  // in a single arc. Extra sprint distance goes into flight time, so
+  // the ankle doesn't stick at full extension and whip past the knee.
+  let z=stride*((phase>.5?1:0)-phase);
+  if(swing>0&&swing<1){
+    const speed=stride*(1-stance),edge=min(.17,.20*length/speed);
+    const u=min(swing,1-swing),reach=stance*stride*.5;
+    const extent=u<edge?reach+speed*u*(1-.5*u/edge):
+      (reach+.5*speed*edge)*cos((u-edge)*PI/(1-2*edge));
+    z=swing<.5?-extent:extent;
+  }
   leg.z=z*weight;
   leg.y=(lift+abs(roll)*.14)*weight*length;
   leg.roll=roll*weight;
@@ -146,8 +152,8 @@ function plant(leg,phase,stride,run,weight,length) {
 function tread(leg,side,move,scale,boot) {
   const {position:p,yaw,surfaces}=move;
   const s=sin(yaw),c=cos(yaw);
-  const lateral=side*(.11+boot.narrow*(1-leg.narrow))*boot.width;
-  const forward=(leg.z+boot.center)*(boot.depth??scale);
+  const lateral=(side*(.11+boot.narrow*(1-leg.narrow))+leg.side)*boot.width;
+  const forward=(leg.forward+boot.center)*(boot.depth??scale);
   const x=p.x+forward*s+lateral*c,z=p.z+forward*c-lateral*s;
   const halfW=(abs(s)*boot.length+abs(c)*.105)*scale;
   const halfD=(abs(c)*boot.length+abs(s)*.105)*scale;
@@ -169,10 +175,10 @@ function tread(leg,side,move,scale,boot) {
 
 // Solve the two-link chain from the desired ankle position. Legs point
 // down in the bind pose and these figures face +Z.
-function solve(leg,height,thigh,shin) {
+function solve(leg,height,thigh,shin,z=leg.z) {
   const y=height-leg.y;
-  const bend=acos(clamp(-1,1,(y*y+leg.z*leg.z-thigh*thigh-shin*shin)/(2*thigh*shin)));
-  leg.thigh=-atan2(leg.z,y)-atan2(shin*sin(bend),thigh+shin*cos(bend));
+  const bend=acos(clamp(-1,1,(y*y+z*z-thigh*thigh-shin*shin)/(2*thigh*shin)));
+  leg.thigh=-atan2(z,y)-atan2(shin*sin(bend),thigh+shin*cos(bend));
   leg.shin=bend;
   leg.foot=leg.roll-leg.thigh-bend;
 }
@@ -212,12 +218,15 @@ function followerLeap(scale,thigh,shin) {
     air.run=pose.run;
     air.shift=pose.shift*stride;
     air.swing=pose.swing*stride;
+    air.pass=pose.pass*stride;
+    air.twist=air.advance=0;
     air.dip=pose.dip*stride-height;
     for(let i=0;i<2;i++){
       const foot=pose.legs[i],leg=air.legs[i],front=i===lead;
       leg.ground=foot.ground;
       leg.narrow=foot.narrow;
-      leg.z=foot.z*stride+length*tuck*(front?.29:-.27);
+      leg.side=0;
+      leg.forward=leg.z=foot.z*stride+length*tuck*(front?.29:-.27);
       leg.y=foot.y*stride+height+length*tuck*(front?.33:.26);
       leg.roll=foot.roll*stride+tuck*(front?.06:.44);
       solve(leg,length-air.dip,thigh,shin);
@@ -235,20 +244,27 @@ export function balanceLeap(pose,k,upper,fore){
 
 export function gait(seed,scale,thigh,shin,boot={center:.055,length:.17,narrow:.038,width:scale}) {
   const length=thigh+shin;
-  const legs=[-1,1].map(()=>({z:0,y:0,lift:0,ground:0,roll:0,narrow:0,thigh:0,shin:0,foot:0}));
-  const pose={legs,weight:0,speed:0,dip:0,shift:0,swing:0,run:0};
-  let phase=seed%2===0?0:.5,previous,settling=0;
-  function stridePose(time,walking,move){
+  const legs=[-1,1].map(()=>({z:0,y:0,side:0,forward:0,lift:0,ground:0,arc:0,roll:0,narrow:0,thigh:0,shin:0,foot:0}));
+  const pose={legs,weight:0,speed:0,dip:0,shift:0,swing:0,pass:0,run:0,twist:0,advance:0};
+  let phase=seed%2===0?0:.5,previous,settling=0,forward=1,side=0,balanced=false;
+  function stridePose(time,walking,move,balance){
     const dt=previous===undefined?0:clamp(0,.15,time-previous);
     previous=time;
     const travel=(move?.travel??(walking?1.55*dt:0))/(boot.depth??scale);
     const active=travel>0;
-    if(!active&&pose.weight===0)return pose;
+    if(!active&&!pose.weight&&!balance&&!balanced)return pose;
+    balanced=!!balance;
     if(active) {
       settling=0;
+      // In combat the feet can retreat or sidestep while the chest
+      // stays on target. Blend direction through reversals.
+      const bearing=move?.bearing??0;
+      const steer=pose.weight?1-exp(-dt*17):1;
+      forward+=(cos(bearing)-forward)*steer;
+      side+=(sin(bearing)-side)*steer;
       if(dt>0)pose.speed+=(travel/dt-pose.speed)*(1-exp(-dt*7));
       pose.weight+=(1-pose.weight)*(1-exp(-dt*22));
-    } else {
+    } else if(pose.weight) {
       // Bring the airborne foot home before moving the supporting foot.
       // Both soles would slide if the whole gait simply faded to idle.
       if(!settling) {
@@ -273,15 +289,20 @@ export function gait(seed,scale,thigh,shin,boot={center:.055,length:.17,narrow:.
         pose.weight=pose.speed=0;
         phase=Math.round(phase*2)/2%1;
       }
+    } else {
+      for(const leg of legs)leg.y=leg.lift;
     }
     // Scale the stride to the wearer's leg length.
     const weight=pose.weight;
-    const run=ease(clamp(0,1,(pose.speed-1.8)/3.8));
-    let stride=min(4.3*length,1.18*length+.36*pose.speed);
+    const run=ease(clamp(0,1,(pose.speed-2.3)/7));
+    // Allow a longer flight at speed. Even a diagonal sprint or a
+    // quick start should read as individual steps at ordinary frame rates.
+    let stride=max(1.18*length+(.53-.115*run)*pose.speed,dt>0?travel/(2.35*dt):0);
     if(active&&move?.surfaces) {
       // Approach the centre of each tread on alternating feet. Correct
       // the phase over several frames on entry to avoid snapping legs.
-      const dx=sin(move.yaw),dz=cos(move.yaw);
+      const heading=move.yaw+(move.bearing||0);
+      const dx=sin(heading),dz=cos(heading);
       if(max(abs(dx),abs(dz))>.96) {
         stride=2/(boot.depth??scale);
         const along=abs(dx)>abs(dz)?Math.sign(dx)*move.position.x:Math.sign(dz)*move.position.z;
@@ -291,23 +312,49 @@ export function gait(seed,scale,thigh,shin,boot={center:.055,length:.17,narrow:.
     }
     phase=(phase+travel/stride)%1;
     const cycle=phase*2*PI;
-    const down=cos(2*cycle);
-    const bob=.052+.028*run+(.024*run-.03*(1-run))*down;
+    const down=cos(2*cycle-.32);
+    const bob=.055+.023*run+(.044*run-.031*(1-run))*down;
+    const support=weight*cos(cycle);
+    pose.pass=support*forward;
+    pose.swing=-weight*sin(cycle)*forward;
+    pose.run=run*weight;
+    pose.shift=support*(.041-.018*run)+(balance?.shift||0);
+    pose.advance=balance?.advance||0;
+    pose.twist=(balance?.twist||0)-.105*pose.swing;
     if(active){
       plant(legs[1],phase,stride,run,weight,length);
       plant(legs[0],(phase+.5)%1,stride,run,weight,length);
     }
     // Maintain a small amount of knee flexion at full extension.
-    let height=length*(1-weight*bob);
+    let height=length*(1-weight*bob)-(balance?.drop||0);
+    const stance=balance?.stance||0;
+    const pivot=(boot.hip||0)*sin(pose.twist);
     for(let i=0;i<2;i++) {
-      const leg=legs[i];
+      const leg=legs[i],k=i*2-1;
+      // Step into guard one boot at a time. As a walk ends, each foot
+      // returns to its own place in the stance on its last step.
+      const ready=ease(clamp(0,1,i?stance/.58:(stance-.58)/.42));
+      const split=ready*(1-leg.narrow);
+      leg.forward=leg.z*forward+k*.146*split;
+      // Widen the stance on a sidestep and limit the inward swing so
+      // the moving boot clears the supporting ankle.
+      const across=side ? .18*Math.tanh(leg.z/.18)*side : 0;
+      leg.side=across+k*(.15*leg.narrow*abs(side)+.027*split);
+      // Hold the ankle fixed while the pelvis moves over it. Keep this
+      // separate from the stride so a lunge can't leak into the next step.
+      leg.relative=leg.forward-pose.advance+k*pivot;
       // Toe-off and heel strike rotate opposite ends of the sole down.
       leg.y=max(leg.y,(boot.length+Math.sign(leg.roll)*boot.center)*abs(sin(leg.roll)));
       leg.lift=leg.y;
+      leg.y+=.144*split*(1-ready);
       leg.ground=0;
       if(move?.surfaces)tread(leg,i*2-1,move,scale,boot);
-      leg.reach=sqrt(max(0,length*length*(1-.004*weight)-leg.z*leg.z));
-      height=min(height,leg.y+leg.reach);
+      leg.reach=sqrt(max(0,length*length*(1-.014*weight)-leg.relative*leg.relative));
+      // Ease into the reach limit. A hard clamp locks the knee for
+      // several frames and then snaps it straight back into flexion.
+      const limit=leg.y+leg.reach,soft=.042*length*weight;
+      const blend=soft?max(0,1-abs(height-limit)/soft):0;
+      height=min(height,limit)-.25*soft*blend*blend;
     }
     if(move?.surfaces) {
       // A half-tile riser nearly reaches a child's hip. Push off with
@@ -315,16 +362,13 @@ export function gait(seed,scale,thigh,shin,boot={center:.055,length:.17,narrow:.
       height=max(height,.855*length,max(legs[0].y,legs[1].y)+.13*length);
       for(const leg of legs)leg.y=max(leg.y,height-leg.reach);
     }
-    for(const leg of legs)solve(leg,height,thigh,shin);
+    for(const leg of legs)solve(leg,height,thigh,shin,leg.relative);
     pose.dip=length-height;
-    pose.shift=weight*cos(cycle)*(.025-.012*run);
-    pose.swing=-weight*sin(cycle);
-    pose.run=run*weight;
     return pose;
   }
   let leap;
-  return (time,walking,move,actor)=>{
-    const grounded=stridePose(time,walking,move);
+  return (time,walking,move,actor,balance)=>{
+    const grounded=stridePose(time,walking,move,balance);
     if(!actor?.party||move?.warp||actor.hp<=0){
       leap=undefined;
       return grounded;

@@ -1288,12 +1288,26 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
   const narrow=spec.narrow??.068;
   // Leave room beside the hips of the belted scout tunic at rest.
   const tuck=build&&type==='scout'?.066:body==='farmer'?.124:body==='woman'?.142:body==='archer'?.035:.023;
-  const boot={center:body==='smith'?-.2:.025,length:body==='archer'?.16:.2,narrow,width:skin.scale.x,depth:skin.scale.z};
+  const boot={center:body==='smith'?-.2:.025,length:body==='archer'?.16:.2,narrow,width:skin.scale.x,depth:skin.scale.z,
+    hip:sides[1].thigh.pivot.x};
   const steps=gait(seed,scale,-sides[0].shin.position.y,-sides[0].foot.position.y,boot);
+  const brace={};
   actor.userData.animate=(seconds,walking,speaking=0,pose=frame,framed=false,context)=>{
     const m=drive(seconds,walking,speaking,pose,framed,context);
+    // The fitted boots start closer together than the scout's. Leave
+    // room for the trailing boot to pass the planted ankle.
+    if(playerStyle)boot.narrow=actor.userData.atelier?(obj.female?.054:.082):narrow;
+    const battle=context?.battle;
+    const wind=battle?.wind||0,thrust=battle?.thrust||0;
+    const flinch=battle?.flinch||0,follow=battle?.follow||0;
+    if(battle){
+      brace.drop=.051*wind+.059*thrust+.027*follow+.044*flinch;
+      brace.advance=-.047*wind+.102*thrust+.046*follow-.063*flinch;
+      brace.shift=-.043*wind+.037*thrust+.021*follow;
+      brace.twist=-.135*wind+.18*thrust+.084*follow;
+    }
     const g=flight?steps(seconds,false):steps(seconds,walking,context?.move,
-      playerStyle||context?.preview?null:context?.actor);
+      playerStyle||context?.preview?null:context?.actor,battle?brace:context?.balance);
     const t=seconds+phase,step=g.swing;
     const held=body==='king'||body==='warrior'||type==='ranger'&&!freeHands||spec.rigid;
     const {crouch,seated,sleep}=m;
@@ -1314,21 +1328,18 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
     const relaxed=(1-g.weight)*(1-crouch)*(1-seated)*(1-sleep);
     const rest=relaxed*(.018*sin(seed*3.79)+.009*sin(.68*t));
     root.position.x=g.shift+rest;
-    root.rotation.x=-PI/2*sleep;
-    // A close-up magnifies even small rotations about the base of the neck.
-    // Give the chest a quiet breath and keep the speaker looking at the player.
-    const tilt=.03*g.weight+.076*g.run;
+    root.position.z=g.advance;
+    root.rotation.set(-PI/2*sleep,g.twist,0);
+    // The shoulders turn against the leading hip. Delay the arms a
+    // little more, then let the elbows fold as the hands come forward.
+    const shoulder=(step+.14*g.pass)*(held?.081:.137);
+    const tilt=.048*g.weight+.098*g.run+.032*step*g.pass;
     trunk.rotation.x=tilt+(rigid ? -.017+.006*m.breath+.28*m.lean :
       .007*m.breath+m.lean+crouch*(m.kneel?(spec.robe?.178:.073):.028));
-    trunk.rotation.y=step*(held?.057:.112)+.014*m.rest+m.working+(framed?0:.12*m.turn);
-    trunk.rotation.z=-.82*g.shift+.012*m.rest+1.34*rest+(style.tilt??0);
+    trunk.rotation.y=shoulder-g.twist+.16*m.bank+.014*m.rest+m.working+(framed?0:.12*m.turn);
+    trunk.rotation.z=-1.08*g.shift+.016*step-.14*m.bank+.012*m.rest+1.34*rest+(style.tilt??0);
     const stoop=(style.stoop??0)*(1-sleep);
     trunk.rotation.x+=stoop;
-    if(context?.battle){
-      const {thrust,wind,flinch}=context.battle;
-      trunk.rotation.x+=.22*thrust-.1*wind-.22*flinch;
-      trunk.rotation.y+=.34*thrust-.39*wind+.19*flinch;
-    }
     // Lift the shoulders towards the ears, including on rigid armour.
     // Keep the feet and the hands carrying props on their normal tracks.
     const free=context?.battle||context?.casting?0:1-sleep;
@@ -1337,7 +1348,16 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
     trunk.rotation.x+=.255*bow+free*(.055*m.sigh+.032*m.sob-.024*m.laugh);
     trunk.scale.y=1+.0035*m.breath+.043*shrug+free*(.01*m.laugh+.013*m.sob-.018*m.sigh);
     head.position.y=neckHeight-(style.watch?.016:.035)*shrug;
-    head.rotation.set(m.pitch+.78*m.lean-.82*tilt,m.gaze*(portrait?1:.58)-step*.06,m.tilt+.5*g.shift);
+    head.rotation.set(m.pitch+.78*m.lean-.82*tilt,m.gaze*(portrait?1:.58)-.76*shoulder+.21*m.bank,m.tilt+.71*g.shift);
+    if(battle){
+      const lean=.197*thrust-.09*wind-.21*flinch+.076*follow;
+      const turn=.36*thrust-.42*wind+.19*flinch+.18*follow;
+      trunk.rotation.x+=lean;
+      trunk.rotation.y+=turn;
+      trunk.rotation.z+=.086*wind-.093*follow;
+      head.rotation.x-=.6*lean;
+      head.rotation.y-=.74*turn;
+    }
     head.rotation.x+=.145*bow+free*(.069*m.sigh+.065*m.sob-.064*m.laugh-.04*m.gasp);
     // Keep the shoulders stooped as the speaker turns to meet our eyes.
     // Account for the torso's depth scale when pitching the neck.
@@ -1397,39 +1417,42 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
     }
     cape.rotation.x=.025*sin(2.1*t)+.028*step;
     for (const {k,upper,fore,thigh,shin,foot} of sides) {
-      const swing=step*k;
+      const swing=(step+.26*g.pass)*k;
       const i=k>0?1:0,leg=g.legs[i];
       // The seat and kneel morphs counteract the root dip at the floor.
       // A kneeling figure also slides one boot forward and the other back.
-      soles[i].set(k*(.11+narrow*(1-leg.narrow))*(1+.095*crouch)*skin.scale.x,
-        (leg.y+.655*sleep)*scale,(leg.z+boot.center+(k>0?.14:-.12)*crouch)*boot.depth+.435*seated);
+      soles[i].set((k*(.11+boot.narrow*(1-leg.narrow))*(1+.095*crouch)+leg.side)*skin.scale.x,
+        (leg.y+.655*sleep)*scale,(leg.forward+boot.center+(k>0?.14:-.12)*crouch)*boot.depth+.435*seated);
       soles[i].ground=leg.ground*scale;
-      const offset=-root.position.x-k*narrow*leg.narrow;
+      // Undo the hip rotation above the knee. The two-link solution and
+      // the sole probes then stay in the actor's original facing plane.
+      const offset=leg.side-root.position.x-k*boot.narrow*leg.narrow+k*boot.hip*(1-cos(g.twist));
       shin.position.x=shin.pivot.x-thigh.pivot.x+offset*.6;
       foot.position.x=foot.pivot.x-shin.pivot.x+offset*.4;
-      thigh.rotation.x=leg.thigh;
+      thigh.rotation.set(leg.thigh,-g.twist,0,'YXZ');
       shin.rotation.x=leg.shin;
       foot.rotation.x=leg.foot;
       const gesture=k===1 ? speaking*(.43+.22*sin(t*3.2)) : 0;
       const work=m.reach*(k===1?1:m.offhand);
       const fixed=held || body==='guard'&&k<0 ||type==='farmer'&&k>0||type==='publican'&&(k>0||style.oneArm);
       if(gear)upper.rotation.y=fore.rotation.y=0;
-      upper.rotation.x=fixed ? 0 : (.23+.135*g.run)*swing+.08*g.run-.09*gesture-.42*work-.19*crouch-.16*seated;
-      upper.rotation.z=fixed ? 0 : k*(-tuck*(1-.83*g.weight)+.009*m.breath+.09*gesture+.075*work);
+      upper.rotation.x=fixed ? 0 : (.39+.24*g.run)*swing+.066*g.weight+.151*g.run-.09*gesture-.42*work-.19*crouch-.16*seated;
+      upper.rotation.z=fixed ? 0 : k*(-tuck*(1-.83*g.weight)+.009*m.breath+.09*gesture+.075*work+.072*swing);
       const flex=relaxed*(.115+.046*k*sin(seed*4.37)+.021*m.breath);
       if(!fixed)upper.rotation.x+=flex*.29;
-      fore.rotation.x=fixed ? 0 : -.064-flex-.098*g.weight-.196*g.run-.07*swing-.43*gesture-.72*work-.24*crouch-.22*seated;
-      fore.rotation.z=fixed ? 0 : -.43*k*work;
+      const elbow=k*(.83*step+.55*g.pass);
+      fore.rotation.x=fixed ? 0 : -.064-flex-.19*g.weight-.57*g.run+(.144+.13*g.run)*elbow-.43*gesture-.72*work-.24*crouch-.22*seated;
+      fore.rotation.z=fixed ? 0 : -k*(.43*work+.063*g.run+.065*Math.max(0,-swing));
       if(!fixed){
         upper.rotation.z+=k*.153*shrug;
         fore.rotation.x-=.48*shrug;
       }
-      if(context?.battle){
-        const {thrust,wind,flinch}=context.battle;
-        const active=k<0?1:.42;
-        upper.rotation.x-=active*(.64*wind+.86*thrust)+.16*flinch;
-        upper.rotation.z+=k*(.23*wind+.12*flinch);
-        fore.rotation.x-=active*(.81*wind+.24*thrust);
+      if(battle){
+        const right=k<0;
+        upper.rotation.x-=right?.82*wind+1.37*thrust+.48*follow+.16*flinch:
+          .48*wind+.09*thrust+.17*flinch;
+        upper.rotation.z+=k*((right?.52:.18)*wind+.12*flinch-(right?.19*follow:0));
+        fore.rotation.x-=right?1.11*wind+.18*thrust+.34*follow:.58*wind+.43*thrust+.23*follow;
       }
       if(context?.casting) {
         // The ritual raises both arms, then directs a single hand at

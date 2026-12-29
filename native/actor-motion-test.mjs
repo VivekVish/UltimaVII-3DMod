@@ -1,0 +1,155 @@
+import test,{after} from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {resolve} from 'node:path'
+import {Window} from 'happy-dom'
+import {registerModules} from './modules.mjs'
+import {gait} from '../dist/first-person/people-gait.js'
+import {motion} from '../dist/first-person/people-motion.js'
+
+// Load the fitted skeletons and equipment without starting a game or
+// decoding the portrait textures. Measurements use the actual bones.
+registerModules(resolve(import.meta.dirname,'../dist'))
+const ui=new Window()
+Object.assign(globalThis,{window:ui,self:ui,document:ui.document})
+globalThis.fetch=async url=>new Response(readFileSync(new URL(url.url??url)))
+globalThis.createImageBitmap=async()=>({width:1,height:1})
+after(()=>ui.happyDOM.close())
+const T=await import('./three.mjs')
+const {createAvatar}=await import('../dist/first-person/avatar.js')
+
+function traveller(t,female=false){
+  const hero={shape:female?989:721,npc:0,id:0,frame:0,hp:30,female}
+  const avatar=createAvatar(hero,false),foot=new T.Vector3()
+  t.after(()=>avatar.dispose())
+  assert.ok(avatar.model.userData.atelier)
+  const state={hero,hp:30,weapon:707,shield:543,outfit:{3:707,8:543},blocks:0}
+  let time=0
+  function step(frames=1,speed=0){
+    for(let i=0;i<frames;i++){
+      foot.z+=speed/60
+      avatar.pose(state,foot,Math.PI,time+=1/60,1/60,()=>null,0)
+    }
+    avatar.model.updateMatrixWorld(true)
+  }
+  return {avatar,step,state,...avatar.model.userData.rig}
+}
+
+test('steady steps plant the boot and a diagonal sprint keeps a readable cadence',()=>{
+  for(const fps of [30,60,120]){
+    const steps=gait(0,1,.383,.383)
+    let last,planted,contacts=0,cycles=0
+    for(let i=0;i<4*fps;i++){
+      const speed=i<2*fps?5:10*Math.SQRT2
+      const g=steps(i/fps,true,{travel:speed/fps})
+      const leg=g.legs[0]
+      if(i>fps&&i<2*fps&&leg.y===0&&planted!=null){
+        assert.ok(Math.abs(leg.forward-planted+speed/fps)<.001)
+        contacts++
+      }
+      if(i>=2*fps&&g.swing>0&&last<=0)cycles++
+      last=g.swing
+      planted=leg.y===0?leg.forward:null
+    }
+    assert.ok(contacts>0&&cycles>=4&&cycles<=5)
+    const rest=steps(4,false,{travel:0,warp:true})
+    assert.ok(rest.legs.every(leg=>Math.abs(leg.y)+Math.abs(leg.forward)<1e-8))
+    assert.equal(rest.twist,0)
+  }
+})
+
+test('a retreat reverses the stride and sidestepping keeps feet on their own side',()=>{
+  const walk=gait(1,1,.383,.383),back=gait(1,1,.383,.383),side=gait(1,1,.383,.383)
+  let spread=0
+  for(let i=0;i<90;i++){
+    const step=bearing=>({travel:3.75/60,bearing})
+    const a=walk(i/60,true,step(0)),b=back(i/60,true,step(Math.PI))
+    const c=side(i/60,true,step(Math.PI/2))
+    assert.ok(Math.abs(a.legs[0].forward+b.legs[0].forward)<1e-6)
+    assert.ok(c.legs[0].side<.11&&c.legs[1].side>-.11)
+    spread=Math.max(spread,c.legs[1].side-c.legs[0].side)
+  }
+  assert.ok(spread>.5)
+})
+
+test('turns ease into the new heading without pulling combat aim sideways',()=>{
+  const actor=motion(1),move={heading:Math.PI/2,yaw:0}
+  const frame=(t,combat=false)=>actor(t,true,0,0,false,{move,combat}).bank
+  assert.equal(frame(0,true),0)
+  const corner=frame(.05)
+  assert.ok(corner>0&&corner<1)
+  move.yaw=move.heading
+  assert.ok(frame(.15)<corner&&frame(.3)<.025)
+})
+
+test('the front boot steps into guard first and a block rocks the hips back',t=>{
+  const {state,step,root,avatar}=traveller(t)
+  step()
+  state.combat=1
+  step(2)
+  const [rear,front]=avatar.model.userData.soles
+  assert.ok(front.y>.01&&rear.y===0)
+  step(3)
+  assert.ok(front.y===0&&rear.y>.01)
+  state.guard=1
+  step(45)
+  const brace=root.position.z
+  state.blocks++
+  step(5)
+  assert.ok(root.position.z<brace-.07)
+  step(20)
+  assert.ok(Math.abs(root.position.z-brace)<.001)
+})
+
+test('both fitted figures clear the other boot and counter-rotate their shoulders',t=>{
+  for(const female of [false,true]){
+    const {step,root,trunk}=traveller(t,female)
+    const boots=root.parent.children.filter(o=>o.userData.atelierSlot==='boots'&&!o.name.includes('trim'))
+    step(60,5)
+    let opposing=0
+    for(let i=0;i<45;i++){
+      step(1,5)
+      const [left,right]=boots.map(o=>new T.Box3().setFromObject(o,true))
+      assert.ok(left.max.x<right.min.x)
+      if(root.rotation.y*(root.rotation.y+trunk.rotation.y)<0)opposing++
+    }
+    assert.ok(opposing>35)
+  }
+})
+
+test('a sword stroke shifts weight over fixed boots, sweeps through and recovers',t=>{
+  const {step,state,root,sides}=traveller(t)
+  Object.assign(state,{combat:1,attackDuration:520,impactMs:145,swing:1})
+  step(60)
+  const ankles=()=>sides.map(({foot})=>foot.getWorldPosition(new T.Vector3()))
+  const planted=ankles()
+  const blade=sides[0].fore.children.find(o=>o.userData.shape===707)
+  function sample(ms){
+    state.attackMs=520-ms
+    state.strike=ms>=145?1:0
+    step()
+    ankles().forEach((v,i)=>assert.ok(v.distanceTo(planted[i])<1e-6))
+    return {tip:blade.localToWorld(new T.Vector3(0,.84,0)),hip:root.position.z}
+  }
+  const wind=sample(42),hit=sample(145),follow=sample(228),rest=sample(520)
+  assert.ok(wind.hip<0&&hit.hip>.1&&Math.abs(rest.hip)<.001)
+  assert.ok(hit.tip.z>1.25&&Math.abs(hit.tip.x)<.2)
+  assert.ok(follow.tip.x>hit.tip.x+.25&&follow.tip.y<hit.tip.y-.15)
+  assert.ok(rest.tip.z<hit.tip.z-.5)
+})
+
+test('a jump tucks the knees, extends before landing and absorbs the impact',t=>{
+  const {step,state,root,sides}=traveller(t)
+  step()
+  const height=root.position.y
+  state.jump=1
+  step(17)
+  assert.ok(sides.every(s=>s.shin.rotation.x>1))
+  step(23)
+  assert.ok(sides.every(s=>s.shin.rotation.x<.05))
+  state.jump=0
+  step(6)
+  assert.ok(root.position.y<height-.09)
+  step(20)
+  assert.ok(Math.abs(root.position.y-height)<.001)
+})

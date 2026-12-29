@@ -198,16 +198,16 @@ export function createArms(renderer,world,camera,compact) {
     hand.quaternion.premultiply(lower);
   }
   const previous=new T.Vector3();
-  let showing=false,draw=0,guard=0,blockAge=1,blocks,phase=0,pace=0,lean=0,lift=0;
+  let showing=false,draw=0,guard=0,brace=0,shock=0,blockAge=1,blocks,phase=0,pace=0,lean=0,lift=0;
   let lastPitch=0,lastYaw=0,turn=0,nod=0,gesture;
-  function motion(dt) {
+  function motion(dt,airborne) {
     // Follow the interpolated camera rather than raw tile changes. Reject
     // warps, and keep walking and turn impulses out of the world camera.
     const dx=camera.position.x-previous.x,dz=camera.position.z-previous.z;
     const distance=hypot(dx,dz);
     const yaw=camera.rotation.y,pitch=camera.rotation.x;
-    const speed=distance>1?0:Math.min(1,distance/(5*dt));
-    const side=dx*cos(yaw)-dz*sin(yaw);
+    const speed=distance>1||airborne?0:Math.min(1,distance/(5*dt));
+    const side=distance>1?0:dx*cos(yaw)-dz*sin(yaw);
     pace=damp(pace,speed,10,dt);
     phase+=pace*dt*12;
     lean=damp(lean,clamp(side/dt,-5,5)*.002,9,dt);
@@ -217,7 +217,7 @@ export function createArms(renderer,world,camera,compact) {
     previous.copy(camera.position);lastYaw=yaw;lastPitch=pitch;
   }
   const grip=new T.Vector3(),releaseHand=new T.Vector3();
-  function twoHands(state,x,y,narrow,scale,stride,stroke) {
+  function twoHands(state,x,y,narrow,scale,stride,swing,stroke) {
     const {wide,aim,tension,recoil,fired,reset,loose,reach,missile:item}=arcPose(state,stroke.ready,stroke);
     if(item&&ammo!==item){
       remove(missile);
@@ -249,6 +249,8 @@ export function createArms(renderer,world,camera,compact) {
       left.rotation.set(-.16,-.35,.04);
       right.rotation.set(.07,-.08,-.46-.47*loose);
     }
+    mount.rotation.z+=.019*swing*(1-aim);
+    mount.position.z+=.009*swing*(1-aim);
     glove.morphTargetInfluences[0]=wide?0:loose;
     for(const hand of [left,right]){
       hand.position.copy(hand===left?grip:releaseHand).multiplyScalar(scale)
@@ -268,6 +270,9 @@ export function createArms(renderer,world,camera,compact) {
     blockAge+=dt;
     const recoil=smoothstep(blockAge,0,.052)*(1-smoothstep(blockAge,.052,.16))
       -.17*smoothstep(blockAge,.12,.19)*(1-smoothstep(blockAge,.19,.32));
+    // The shield comes up first. A block rocks the sword arm a beat later.
+    brace=damp(brace,guard,24,dt);
+    shock=damp(shock,recoil,30,dt);
     const stroke=gesture(state,dt,charge);
     const {wind,drive,wrist,settle,kick}=stroke;
     const style=main?.userData.style??'bare';
@@ -277,26 +282,38 @@ export function createArms(renderer,world,camera,compact) {
     const thrust=fist||magic||style==='short';
     const narrow=clamp(lens.aspect/1.68,.35,1.15);
     const scale=clamp(.75+.25*narrow,.77,1);
-    const x=turn-lean+sin(phase)*pace*.008;
-    const y=-lift-nod+sin(time*1.93)*.003+.004*pace*cos(phase*2)-.55*(1-draw);
-    const stride=.009*pace*sin(phase+.7);
+    // The shoulders trade reach with each step. Let the wrists trail the
+    // change in direction, then steady both hands as the player commits.
+    const step=pace*(1-.82*Math.max(guard,wind,drive));
+    const swing=step*sin(phase),trail=step*sin(phase-.56);
+    const breath=sin(time*1.93);
+    const x=turn-lean+swing*.008;
+    const y=-lift-nod+breath*.003+.004*step*cos(phase*2)-.55*(1-draw);
+    const stride=.009*step*sin(phase+.7);
     left.scale.setScalar(scale);right.scale.setScalar(scale);
-    if(mount.visible)return twoHands(state,x,y,narrow,scale,stride,stroke);
+    if(mount.visible)return twoHands(state,x,y,narrow,scale,stride,swing,stroke);
+    // The forearm leads the wrist into contact and again on the return.
+    // This difference changes sign at impact, tracing a higher outgoing
+    // arc for a cut and a much straighter line for a jab.
+    const lag=state.ranged?0:drive-wrist;
+    const arcHeight=lag*(thrust?.05:style==='heavy'?.27:.19);
     // The off hand stays lower without a shield. A confirmed block sends
     // a brief recoil through both wrists, independent of camera movement.
     left.position.set(x+narrow*((off?-.324:-.249)+guard*.093+.012*wind-.018*drive)-(off?.14*(1-narrow):0),
-      y+(off?-.239:-.195)+guard*.114-.026*recoil-stride-.025*punch,
-      -.475-.102*guard+.061*recoil+.009*cos(time*1.4)+.029*drive);
-    left.rotation.set(-.12+.15*guard+.24*recoil,.11+.11*guard,-.18-.25*guard-.11*drive,'YXZ');
+      y+(off?-.239:-.195)+guard*.114-.026*recoil-stride-.025*punch+.026*wind,
+      -.475-.102*guard+.061*recoil+.009*cos(time*1.4)+.029*drive-.036*wind+.017*swing);
+    left.rotation.set(-.12+.15*guard+.24*recoil-.03*trail,.11+.11*guard-.12*wind,
+      -.18-.25*guard-.11*drive+.044*trail,'YXZ');
     if(off)off.rotation.set(-.11+.19*guard,-.38+.24*guard,.07);
     const extension=arc?.069:thrust?.23:.108;
     const center=arc?.112:thrust?.20:.227;
-    right.position.set(x+narrow*((fist?.231:.288)-wind*.01-center*punch-.063*guard-.039*settle),
-      y+(fist?-.163:-.177)+stride+.066*guard+.078*wind+.083*punch-.068*settle-.009*recoil,
-      -.484+wind*.033-extension*punch+.018*settle+.014*recoil+.032*kick);
+    right.position.set(x+narrow*((fist?.231:.288)+.022*wind-center*punch-.063*brace-.039*settle+.08*lag),
+      y+(fist?-.163:-.177)+stride+.066*brace+.078*wind+.083*punch-.068*settle-.009*shock+arcHeight,
+      -.484+wind*(thrust?.062:.033)-extension*punch+.018*settle+.014*shock+.032*kick-.021*swing);
     const roll=wrist*gestureSize;
-    right.rotation.set(-.073-.20*roll+.24*wind+.075*guard+.11*kick,
-      -.15+.08*wind+.22*settle,.12+.17*guard-.25*wind+.19*roll-.06*kick,'YXZ');
+    right.rotation.set(-.073-.20*roll+.24*wind+.075*brace+.11*kick+.028*trail+.009*breath,
+      -.15+.08*wind+.22*settle-.018*swing,
+      .12+.17*brace-.25*wind+.19*roll-.06*kick-.048*trail-.45*arcHeight,'YXZ');
     if(!main)return;
     // Small wrist rotations are amplified at the far end of a long
     // silhouette. Keep the release clear of the centre aiming reticle.
@@ -315,8 +332,8 @@ export function createArms(renderer,world,camera,compact) {
         right.position.x-=.17*Math.max(0,.58-lens.aspect);
       }
     } else {
-      main.rotation.set(-.58+.11*wind-.50*roll-.17*settle+.16*guard,
-        .12+.20*roll,-.193+.09*wind+.58*roll+.39*settle+(.16+.36*narrow)*guard,'YXZ');
+      main.rotation.set(-.58+.11*wind-.50*roll-.17*settle+.16*brace,
+        .12+.20*roll,-.193+.09*wind+.58*roll+.39*settle+(.16+.36*narrow)*brace,'YXZ');
     }
   }
   function render(state,time,dt,charge=0,hidden=false) {
@@ -328,7 +345,7 @@ export function createArms(renderer,world,camera,compact) {
     if(!showing) {
       previous.copy(camera.position);
       lastYaw=camera.rotation.y;lastPitch=camera.rotation.x;
-      draw=guard=pace=lean=lift=turn=nod=0;
+      draw=guard=brace=shock=pace=lean=lift=turn=nod=0;
       gesture=createGesture();
       blockAge=1;
       blocks=state.blocks;
@@ -342,7 +359,7 @@ export function createArms(renderer,world,camera,compact) {
     }
     state=change(strikePose(state),dt,charge);
     showing=true;
-    motion(dt);
+    motion(dt,state.jump);
     pose(state,time,dt,charge);
     if(swap){
       // The tallest two-handed silhouette reaches above the frustum.
