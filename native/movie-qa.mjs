@@ -60,6 +60,13 @@ async function inspect(directory) {
   // Count only the opening of the Gate. Torches and warm stone on either
   // side can otherwise pass for the Guardian even in an empty hall.
   const inGate=name=>sample('ending-'+name,110,100);
+  // Check the intact Gate before the first crossing and between attempts.
+  // The violet recess is visible outside the silhouette in both shots.
+  for(const name of ['hall','withdrawn']){
+    await inGate(name);
+    const center=ctx.getImageData(136,60,48,56).data;
+    assert.ok(center.every((v,i)=>i%4===3||v===0),'Light inside the Black Gate: '+name);
+  }
   const empty=Math.max((await inGate('withdrawn')).red,(await inGate('shards')).red);
   for(const name of ['press','reach','voice','replay']){
     assert.ok((await inGate(name)).red>empty+700,'Guardian failed to emerge or withdraw: '+name);

@@ -156,43 +156,26 @@ const noise=turbulence+`
   }
 `
 
-// The native portal is pitch black. Refract light and stream fine
-// flecks of silver at its margins, leaving a deep lightless centre.
-const passage=noise+`
+// Shape 305 occupies five tiles and stands seven lifts high. Its face
+// absorbs all light, including the glow pass in optics. Keep the halo
+// outside the silhouette so neither state brightens the opening.
+const width=5,height=3.5
+const passage=`
+  void main(){
+    gl_FragColor=vec4(0.,0.,0.,-2.);
+  `
+const halo=noise+`
   uniform float open;
   void main(){
-    vec2 h=vec2(2.04,1.46),q=p.xy;
-    vec2 e=h-abs(q);
-    float rim=min(e.x,e.y);
-    vec2 t=q/h;
-    float r=length(t),angle=atan(t.y,t.x);
-    float sec=time*.35;
-    vec2 drift=vec2(cos(angle+sec*.27),sin(angle+sec*.27));
-    float warp=clouds(drift*4.6+1.9*r-sec*.64);
-    float dust=clouds(8.*drift+8.*r+warp*1.45+sec);
-    float edge=max(.0,rim+.12*(warp-.53));
-    float thread=line(edge-.018,.007);
-    float mist=exp(-edge*3.76)*(.51+.89*warp);
-    vec3 col=vec3(.00036,.00022,.0013);
-    col+=vec3(.136,.056,.54)*mist*(.27+dust);
-    col+=vec3(.38,.17,.88)*exp(-abs(rim)*39.);
-    col+=vec3(.46,.72,1.45)*thread*(.4+.73*warp);
-    // Three receding, parallax-shifted layers. An unsealed portal
-    // draws the flecks into a faster, deeper violet spiral.
-    for(int i=0;i<3;i++){
-      float depth=float(i)+1.;
-      float a=angle+r*(2.35+.3*depth)+sec*(.18+.32*open)+.29*warp;
-      vec2 flow=vec2(cos(a),sin(a))*(.83+.17*depth);
-      float u=r+.012*dust+.028*warp+.11*open;
-      vec2 field=flow*(u+.21)+depth*.034*eye.xy;
-      float ripples=clouds(field*6.+sec*.67);
-      float arc=exp(-abs(r-.85+.087*depth+.31*(ripples-.5))*38.);
-      float density=stars(field*(13.+4.*depth)+sec*.12);
-      col+=vec3(.079,.027,.206)*arc*ripples*(.18+.55*open);
-      col+=vec3(.27,.33,.93)*density*smoothstep(.24,.97,u)*(.41+open);
-    }
-    col+=vec3(.026,.092,.16)*open*mist;
-    gl_FragColor=vec4(col,1.);
+    vec2 d=abs(p.xy)-vec2(${width/2},${height/2});
+    if(max(d.x,d.y)<=0.||p.y<-${height/2})discard;
+    float r=length(max(d,vec2(0.)));
+    float drift=clouds(2.6*p.xy+vec2(.11,-.34)*time);
+    float falloff=exp(-r*(5.1-1.3*drift))*(1.-smoothstep(.48,.88,r));
+    float glint=exp(-r*31.)*(.45+.55*drift);
+    vec3 violet=vec3(.18,.054,.56)*falloff*(.44+.75*drift);
+    vec3 light=violet+vec3(.19,.099,.46)*glint;
+    gl_FragColor=vec4(light*(.68+.32*open),1.);
   `
 
 // One continuous field across the 19 visible runs. Sampling in the
@@ -243,13 +226,13 @@ const caustic=noise+`
     vec2 q=p.xy;
     float v=2.21+q.y;
     float flow=clouds(q*vec2(1.93,14.7)+vec2(time*.27,0.));
-    float spread=exp(-abs(2.08-abs(q.x)+.49*(flow-.5))*2.);
-    float fade=(1.-smoothstep(2.28,3.,abs(q.x)))*smoothstep(.0,2.61,v);
+    float spread=exp(-abs(${width/2}-abs(q.x)+.49*(flow-.5))*2.);
+    float fade=(1.-smoothstep(2.6,3.,abs(q.x)))*smoothstep(.0,2.61,v);
     gl_FragColor=vec4(vec3(.177,.081,.54)*fade*spread*flow*flow,1.);
   `
 
 const additive={transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,forceSinglePass:true}
-let veil,energy,mural,socketLight,spill
+let veil,rim,energy,mural,socketLight,spill
 
 export function addBlackGate(group,objects) {
   const gate=objects.find(o=>o.shape===305&&o.x===2601&&o.y===Z&&o.z===1)
@@ -287,15 +270,15 @@ export function addBlackGate(group,objects) {
     add('Prism currents',g,energy,X,.5,Z)
   }
   if(!veil){
-    veil=field(passage)
-    veil.uniforms.open={value:0}
+    veil=field(passage,{side:T.DoubleSide,toneMapped:false})
+    rim=field(halo,additive)
+    rim.uniforms.open={value:0}
   }
-  for(const side of sides){
-    const face=add('Black Gate opening',new T.PlaneGeometry(4.08,2.92,24,18),veil,X-1,2.07,Z+.055*side)
-    if(side<0)face.rotation.y=Math.PI
-    face.onBeforeRender=()=>{veil.uniforms.open.value=blocked?0:1}
-    light(X-1+2.18*side,2.76,Z+1.26,blocked?7:11)
-  }
+  const y=gate.z*.5+height/2
+  add('Black Gate opening',new T.PlaneGeometry(width,height),veil,X-1,y,Z)
+  const glow=add('Black Gate halo',new T.PlaneGeometry(width+1.8,height+1.8),rim,X-1,y,Z)
+  glow.onBeforeRender=()=>{rim.uniforms.open.value=blocked?0:1}
+  for(const side of sides)light(X-1+width*.5*side,2.76,Z+1.26,blocked?7:11)
   if(objects.some(o=>o.shape===869&&o.frame===14&&o.x===2599&&o.y===2584)){
     mural??=field(curtain,{transparent:true,depthWrite:false})
     add('Blue north wall',new T.PlaneGeometry(7.94,4.4),mural,2599.5,2.16,2584.484)

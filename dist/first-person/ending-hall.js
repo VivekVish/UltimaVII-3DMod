@@ -145,8 +145,12 @@ export function halo(scene,map,color,scale,x,y,z) {
 function particleField(scene,random){
   const vertices=[],colors=[]
   for(let i=0;i<1700;i++){
-    vertices.push(17*(random()-.5),random()*12,28*random())
+    // Keep the torchlit dust in the side aisles, clear of the face of
+    // the Gate even at the widest point of the lateral drift.
+    const x=17*(random()-.5),y=random()*12,z=28*random()
     const bright=random()**2
+    if(Math.abs(x)<3.5)continue
+    vertices.push(x,y,z)
     colors.push(bright,.58*bright,.22*bright)
   }
   const g=new T.BufferGeometry()

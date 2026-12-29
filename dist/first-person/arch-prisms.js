@@ -195,52 +195,6 @@ function dais(b,f) {
   trace(0,3.48,0,5.37,.115)
 }
 
-function gate(b) {
-  // A lightless plane inset deep within a bevelled blackrock surround.
-  b.shade(0,0,0,6.4,2.79)
-  b.block('flame',0x020106,0,1.72,0,4.27,3.22,.09)
-  for(const [w,h,d,r,finish,colour] of [
-    [5,3.5,.791,.318,'stone',0x514957],
-    [4.54,3.266,.574,.172,'forged',0x68626c],
-    [4.29,3.127,.378,.123,'polished',obsidian],
-    [4.12,3.026,.214,.036,'flame',0x34215e]
-  ]) {
-    b.beam(finish,colour,0,h-r/2,0,w,r,d)
-    for(const s of sides)b.beam(finish,colour,s*(w-r)/2,(h-r)/2,0,r,h-r,d)
-  }
-  b.beam('polished',0x302934,0,.082,0,4.72,.164,.787)
-  for(const s of sides) {
-    for(const y of [.078,.421,2.984,3.421]) {
-      b.beam('polished',0x24212e,s*2.29,y,0,.418,.138,.899)
-      b.block('iron',0x89818c,s*2.29,y,0,.42,.029,.92)
-    }
-    if(!b.near)continue
-    for(const y of [3.247,3.425])b.block('iron',0x777581,0,y,s*.398,4.37,.019,.015)
-    for(const t of sides) {
-      b.block('iron',0x716b82,t*2.37,1.59,s*.398,.024,3.137,.015)
-      for(const u of [-1,1]) {
-        b.beam('forged',0x564c51,t*2.317,1.71+u*.826,s*.408,.156,.874,.086)
-        b.beam('polished',obsidian,t*2.317,1.71+u*.648,s*.449,.081,.552,.036)
-        b.beam('iron',0x766c78,t*2.317,1.71+u*.435,s*.468,.072,.072,.018,half/2)
-      }
-      // The prism glyphs belong on the pedestals. Carry the studs
-      // evenly across both faces of the lintel.
-      for(let i=0;i<10;i++) {
-        const x=t*(i+.5)*.21
-        b.block('polished',obsidian,x,3.337,s*.399,.105,.105,.053,half/2)
-        b.block('iron',0x8d8393,x,3.337,s*.427,.056,.056,.012,half/2)
-      }
-      b.beam('polished',obsidian,t*2.305,1.705,s*.402,.24,.24,.069,half/2)
-      b.rock('brass',silver,t*2.305,1.705,s*.434,.164,.164,.061)
-      for(const y of [.24,3.327]) {
-        b.beam('polished',0x17171e,t*2.34,y,s*.451,.203,.203,.04,half/2)
-        b.block('brass',silver,t*2.34,y,s*.473,.107,.107,.014,half/2)
-        b.foliage('flame',0x7742af,t*2.34,y,s*.478,.102,.102,.04)
-      }
-    }
-  }
-}
-
 function transmuter(b,f) {
   const a=f*half/2
   const point=t=>[t*Math.cos(a),t*Math.sin(a)]
@@ -266,7 +220,8 @@ export function prismwork(b,o) {
   else if(s===981&&f<3)prism(b,f)
   else if(s===168&&f<24)barrier(b,o)
   else if(s===412&&f<9)dais(b,f)
-  else if(s===305&&f===0)gate(b)
+  // addBlackGate draws the portal itself. Suppress generic prop geometry.
+  else if(s===305&&f===0)return true
   else if(s===771&&f<5)transmuter(b,f)
   else return false
   return true

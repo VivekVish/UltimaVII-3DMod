@@ -153,6 +153,13 @@ export function optics(renderer,scene,camera,compact) {
       }
       void main(){
         vec4 surface=texture2D(beauty,coord);
+        // The Black Gate writes -2 in the HDR mask, below the water
+        // range. Exclude its black face from bloom, haze and dithering.
+        // Preserve real foreground objects and the active energy barrier.
+        if(surface.a<-1.99 && dot(surface.rgb,surface.rgb)==0.){
+          gl_FragColor=vec4(0.,0.,0.,1.);
+          return;
+        }
         vec3 original=surface.rgb;
         vec3 center=pos(coord);
         if(surface.a<-.04&&-center.z<36.&&reflectionEnabled>0.){
