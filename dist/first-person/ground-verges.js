@@ -5,22 +5,26 @@ import {fadeDetail} from './ground-detail.js';
 // Measure from the plant, not the tile centre. Traffic grazes the lawn
 // unevenly and presses down the high grass at the foot of a building.
 const sides=[[1,0],[-1,0],[0,1],[0,-1]];
-export function dressVerge(x,z,tiles,lane,blades,start,litter,rnd,compact,worn){
+const hard=surface=>surface==='cobbles'||surface==='floor'||surface==='planks';
+export function bordersPaving(x,z,tiles){
+  for(const [dx,dz] of sides)if(hard(tiles.get(tileKey(x+dx,z+dz))))return true;
+  return false;
+}
+export function dressVerge(x,z,tiles,lane,blades,litter,rnd,compact,worn){
   const end=blades.length;
   const patch=.48+.25*Math.sin(.78*x+1.16*z)+.26*Math.cos(.67*x-.49*z);
   let changed=false;
   for(const [dx,dz] of sides){
     const surface=tiles.get(tileKey(x+dx,z+dz));
-    const paved=surface==='cobbles';
-    if(!paved&&surface!=='floor'&&surface!=='planks')continue;
+    if(!hard(surface))continue;
     changed=true;
-    for(let i=start;i<end;i++){
+    for(let i=0;i<end;i++){
       const b=blades[i],distance=.5-(b.px-x)*dx-(b.pz-z)*dz;
       const growth=Math.min(1,distance*(1.24+.88*patch)+.17*rnd());
       if(growth<.11+.34*rnd()){b.h=0;continue;}
       b.h*=growth;
       b.w*=.35+.65*growth;
-      if(growth<.55)b.tint.multiplyScalar(.73);
+      if(growth<.55)b.light*=.73;
     }
   }
   // Finish every side before sampling the optional gravel. Otherwise
@@ -42,8 +46,8 @@ export function dressVerge(x,z,tiles,lane,blades,start,litter,rnd,compact,worn){
     }
   }
   if(!changed&&!lane)return;
-  let next=start;
-  for(let i=start;i<end;i++){
+  let next=0;
+  for(let i=0;i<end;i++){
     const b=blades[i];
     if(lane&&lane.quality>.25){
       const side=Math.hypot(lane.dx+b.px-x,lane.dz+b.pz-z);

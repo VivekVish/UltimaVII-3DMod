@@ -1,12 +1,15 @@
 import * as T from 'three';
-import {fadeDetail,groundFocus} from './ground-detail.js';
+import {fadeDetail,groundFocus,meadowEnd} from './ground-detail.js';
 
 // Low groundcover is grouped by species. One geometry per species, with
 // placement and color determined entirely by the live terrain and tile seed.
 const breeze={value:0}, storm={value:0};
 const tau=2*Math.PI, {sin,cos}=Math;
 const plants=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
-plants.onBeforeCompile=shader=>{
+const blooms=plants.clone();
+const tall=kind=>kind==='flowers'||kind==='poppies'||kind==='oat';
+blooms.customProgramCacheKey=()=>'meadow-blooms';
+plants.onBeforeCompile=blooms.onBeforeCompile=function(shader){
   shader.uniforms.t=breeze;
   shader.uniforms.storm=storm;
   shader.vertexShader='uniform float t,storm;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
@@ -17,7 +20,8 @@ plants.onBeforeCompile=shader=>{
     float bend=max(0.,position.y);
     transformed+=transpose(mat3(instanceMatrix))*vec3(.11,0.,.043)*bend*bend*(a+.28*b)*(1.+storm);
   `);
-  fadeDetail(shader);
+  if(this===blooms)fadeDetail(shader,22,meadowEnd);
+  else fadeDetail(shader);
   shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',
     '#include <normal_fragment_begin>\nnormal*=faceDirection;');
 };
@@ -269,15 +273,25 @@ export function animateWilds(t,raining,state) {
   lightBugs.visible=outside&&(hour>=18||hour<6);
 }
 
-export function dressLandscape(out,sites) {
+export function dressLandscape(out,sites,compact) {
   const batches=new Map(),glow=[];
+  // Keep the tile's random sequence intact, including sizes drawn after
+  // gravel or reeds. Only retain tall plants in the outer band.
+  let distant;
   function add(kind,x,z,size,yaw,color,y=0){
+    if(distant&&!tall(kind))return;
     if(!batches.has(kind))batches.set(kind,[]);
     batches.get(kind).push({x,y,z,size,yaw,color});
   }
-  for(const {x,z,forest,pine,kind,shore,rnd,shape,lane,compact,dry,roots} of sites){
+  function firefly(x,y,z){
+    if(!distant)glow.push(x,y,z);
+  }
+  for(const site of sites){
+    const {x,z,forest,pine,kind,shore,rnd,shape,lane,dry,roots}=site;
+    distant=site.distant;
     const r=rnd(),angle=rnd()*tau;
     if(dry&&!shore&&kind==='sand'&&!lane){
+      if(distant)continue;
       // Sparse colonies in sheltered hollows and around the roots of
       // the authored cacti. Leave foundations and entrances uncluttered.
       const field=.46*sin(x*.35+z*.59)+.33*cos(z*.51-x*.38)+.21*sin(z*1.12+x*.78);
@@ -319,6 +333,7 @@ export function dressLandscape(out,sites) {
         add('poppies',x+.15*cos(angle),z+.17*sin(angle),.78+.67*rnd(),angle,0xfff0dd);
     }
     if(pine>.12&&!lane&&!shore&&(kind==='grass'||kind==='scrub')){
+      if(distant)continue;
       // Shade-tolerant colonies gather on the margins of the crown.
       // Use a second, slower field to leave some open strips of duff.
       const hollow=.5+.26*sin(.75*x+.62*z)+.24*cos(.31*x-.83*z);
@@ -333,7 +348,7 @@ export function dressLandscape(out,sites) {
           add('bracken',x0,z0,.68+.75*rnd(),angle,rnd()<.5?0xc8d9cf:0xe5d7bd);
         if(rnd()<.45*hollow)
           add('sorrel',x-.23*sin(angle),z+.23*cos(angle),.74+.79*rnd(),angle,0xd3dfc4);
-        if(r>.91)glow.push(x,.36+rnd()*.72,z);
+        if(r>.91)firefly(x,.36+rnd()*.72,z);
       }
       continue;
     }
@@ -348,13 +363,14 @@ export function dressLandscape(out,sites) {
     }
     if(kind==='marsh'||shore&&kind!=='sand'){
       if(r<(kind==='marsh'?.37:.48))add('reed',x,z,.72+.74*rnd(),angle,0xf5edc4);
-      if(r>.71)glow.push(x,.48+rnd(),z);
+      if(r>.71)firefly(x,.48+rnd(),z);
     }
     if(kind!=='grass'&&kind!=='scrub')continue;
     if(forest>.21){
+      if(distant)continue;
       if(r<forest)add('litter',x,z,.73+rnd()*.64,angle,0xf5df9e);
       if(r<forest*.49)add('fern',x+.13,z-.18,.89+rnd()*.7,angle,0xc8e48c);
-      if(r>.87)glow.push(x,.43+rnd(),z);
+      if(r>.87)firefly(x,.43+rnd(),z);
     } else {
       const field=sin(.53*x+.21*z)+.58*cos(.71*z-.26*x);
       if(!shore&&r>.7&&field<.72)add('plantain',x-.24*cos(angle),z+.24*sin(angle),.74+.69*rnd(),angle,0xfff3c1);
@@ -368,7 +384,8 @@ export function dressLandscape(out,sites) {
   const m=new T.Object3D(), tint=new T.Color();
   for(const [kind,items] of batches){
     const gravel=kind==='chip',pebble=kind==='pebble'||gravel,bug=kind==='wings';
-    const mesh=new T.InstancedMesh(gravel?chip:pebble?rock:bug?wing:model(kind),pebble?rockFinish:bug?swarm:plants,items.length);
+    const finish=pebble?rockFinish:bug?swarm:tall(kind)&&!compact?blooms:plants;
+    const mesh=new T.InstancedMesh(gravel?chip:pebble?rock:bug?wing:model(kind),finish,items.length);
     mesh.name=kind;
     items.forEach(({x,y,z,size,yaw,color},i)=>{
       m.position.set(x,y,z);

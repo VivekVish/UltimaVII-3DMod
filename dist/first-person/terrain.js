@@ -7,9 +7,9 @@ import {maginciaGround,scatterMagincia} from './magincia-landscape.js';
 import {maginciaSand,gateWear,chalkRoad} from './magincia-heath.js';
 import {mistyChannel,dressChannel,skaraAsh} from './mist-landscape.js';
 import {groundCells,drylands} from './ground-cells.js';
-import {detailRange,fadeDetail,groundFocus} from './ground-detail.js';
+import {detailRange,fadeDetail,groundFocus,meadowEnd} from './ground-detail.js';
 import {complete} from './scene-work.js';
-import {dressVerge,scatterVerge} from './ground-verges.js';
+import {dressVerge,scatterVerge,bordersPaving} from './ground-verges.js';
 import {buildAbyss} from './abyss.js';
 import {roadbed,tileKey as key} from './roadbed.js';
 import {isDeck} from './stairs.js';
@@ -211,7 +211,7 @@ function updateBorders(state,under,roads) {
       zone[i]=Math.max(zone[i],pines[i>>2]);
     }
   }
-  return {conifers,pixel,pines,water:data,zone,soil:dry,publish(){
+  return {pixel,pines,water:data,zone,soil:dry,publish(){
     underground.value=!!state.dungeon;
     origin.set(left-.5,top-.5);
     borders.image.data.set(data);zones.image.data.set(zone);
@@ -778,21 +778,27 @@ function dressFords(out,terrain,tiles,compact) {
 function batch() {return {p:[],uv:[],n:[],c:[],i:[]};}
 // A clump shares a single mesh, with individually tapered, bent blades
 // and a vertical gradient for the light reaching the roots.
-const grass=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
-grass.onBeforeCompile=shader=>{
-  shader.uniforms.clock=clock;
-  shader.uniforms.windStrength=windStrength;
-  shader.vertexShader='uniform float clock,windStrength;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
-    #include <begin_vertex>
-    vec3 at=instanceMatrix[3].xyz;
-    float gust=sin(dot(at.xz,vec2(.89,.39))+clock*1.78);
-    float bend=position.y*position.y*(.21*gust+.09*cos(at.z*3.-clock*1.2));
-    transformed+=transpose(mat3(instanceMatrix))*vec3(bend,0.,bend*.39)*windStrength;
-  `);
-  fadeDetail(shader,12,16);
-  shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',
-    '#include <normal_fragment_begin>\nnormal*=faceDirection;');
-};
+function grassMaterial(from,to){
+  const grass=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+  grass.customProgramCacheKey=()=>`grass-${from}-${to}`;
+  grass.onBeforeCompile=shader=>{
+    shader.uniforms.clock=clock;
+    shader.uniforms.windStrength=windStrength;
+    shader.vertexShader='uniform float clock,windStrength;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      vec3 at=instanceMatrix[3].xyz;
+      float gust=sin(dot(at.xz,vec2(.89,.39))+clock*1.78);
+      float bend=position.y*position.y*(.21*gust+.09*cos(at.z*3.-clock*1.2));
+      transformed+=transpose(mat3(instanceMatrix))*vec3(bend,0.,bend*.39)*windStrength;
+    `);
+    fadeDetail(shader,from,to);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',
+      '#include <normal_fragment_begin>\nnormal*=faceDirection;');
+  };
+  return grass;
+}
+const denseEnd=18,baseClumps=3;
+const grass=grassMaterial(22,meadowEnd),denseGrass=grassMaterial(12,denseEnd),shortGrass=grassMaterial(12,16);
 function clump(count) {
   const b=batch(),rnd=seed(31,89);
   for(let i=0;i<count;i++){
@@ -817,17 +823,73 @@ const patch=clump(19),sparse=clump(7);
 const plane=new T.PlaneGeometry().rotateX(-Math.PI/2);
 const waves=new T.PlaneGeometry(1,1,2,2).rotateX(-Math.PI/2);
 const uneven=new T.PlaneGeometry(1,1,16,16).rotateX(-Math.PI/2);
-function meadow(x,z,kind,b,forest,rnd,compact,pine) {
+// Convert the palette to linear colour once, instead of once per clump.
+const [shade,straw,green,gold,hay,vergeGreen]=[0x4d793c,0xac994a,0x71913c,0xb5a451,0xaa9859,0x718738]
+  .map(hex=>new T.Color(hex));
+function meadow(x,z,kind,b,forest,rnd,compact,pine,thin) {
   const mass=1+.16*Math.cos(z*2.1)+.24*Math.sin(x*1.3+z*1.8);
   const count=(compact?5:kind==='scrub'?8:12)*mass*(1.-.63*forest)*(1-.68*pine);
   const zone=Math.sin(x*.53+z*.21)+.58*Math.cos(z*.71-x*.26);
-  for(let i=0;i<count;i++){
+  // The first clumps have identical positions, sizes and tints at both
+  // ranges. Stop sampling the tile once the remaining ones are invisible.
+  for(let i=0;i<count&&(!thin||i<baseClumps);i++){
     const px=x+rnd()-.5,pz=z+rnd()-.5,a=rnd()*Math.PI*2;
     const h=(.13+rnd()**2*.24)*mass*(1-.43*pine), w=.27+rnd()*.28;
-    const tint=new T.Color(forest>.42?0x4d793c:zone<-.65?0xac994a:rnd()<.84?0x71913c:0xb5a451).multiplyScalar(.81+rnd()*.64);
-    b.push({px,pz,a,h,w,tint});
-
+    const tint=forest>.42?shade:zone<-.65?straw:rnd()<.84?green:gold;
+    b.push({px,pz,a,h,w,tint,light:.81+rnd()*.64,dense:i>=baseClumps});
   }
+}
+
+// Each patch has its own bounds so turning away from a field skips its
+// vertex work. Anchor the grid to the world through ground replacements.
+const patchSide=10;
+function plantGrass(patches,x,z,blades,cut,compact,distant){
+  const u=Math.floor(x/patchSide),v=Math.floor(z/patchSide),id=key(u,v);
+  let block=patches.get(id);
+  if(!block){
+    block={x:u*patchSide+(patchSide-1)/2,z:v*patchSide+(patchSide-1)/2,base:[],fill:[]};
+    patches.set(id,block);
+  }
+  for(const b of blades){
+    if(cut)b.h*=cut;
+    if(compact||!b.dense)block.base.push(b);
+    else if(!distant)block.fill.push(b);
+  }
+  blades.length=0;
+}
+
+function grassPatch(out,block,blades,finish,compact){
+  const meadow=new T.InstancedMesh(compact?sparse:patch,finish,blades.length);
+  meadow.name='Meadow grass';
+  // Include the corners of the outer tiles and a tile of wind and lean.
+  meadow.boundingSphere=new T.Sphere(new T.Vector3(block.x,0,block.z),patchSide*Math.SQRT1_2+1);
+  const matrix=meadow.instanceMatrix.array,color=new T.Color();
+  for(let i=0;i<blades.length;i++){
+    // InstancedMesh initializes identity matrices. Grass only rotates
+    // about Y, so fill its five scale/rotation terms and translation.
+    const {px,pz,a,h,w,tint,light}=blades[i],j=i*16;
+    const c=Math.cos(a)*w,s=Math.sin(a)*w;
+    matrix[j]=matrix[j+10]=c;matrix[j+2]=-s;matrix[j+8]=s;
+    matrix[j+5]=h;matrix[j+12]=px;matrix[j+13]=-.014;matrix[j+14]=pz;
+    meadow.setColorAt(i,color.copy(tint).multiplyScalar(light));
+  }
+  meadow.receiveShadow=true;out.add(meadow);
+  return meadow;
+}
+
+// A patch can be in the frustum but entirely past its fade. Avoid
+// submitting those vertices, including the spare rows for the next step.
+function grassVisibility(meshes){
+  return ()=>{
+    const {x,y}=groundFocus.value;
+    for(const m of meshes){
+      const center=m.boundingSphere.center;
+      const dx=Math.max(0,Math.abs(x-center.x)-patchSide/2);
+      const dz=Math.max(0,Math.abs(y-center.z)-patchSide/2);
+      const end=m.material===grass?meadowEnd:denseEnd;
+      m.visible=dx*dx+dz*dz<end*end;
+    }
+  };
 }
 
 // Sparse, grazed-down growth survives between wheel paths, while deeper
@@ -847,8 +909,8 @@ function roadside(x,z,lane,blades,compact){
     const patch=.49+.24*Math.sin(.96*px+1.63*pz)+.28*Math.cos(1.28*px-.71*pz);
     if(rnd()>quality*patch*(crown?.84:1.39))continue;
     const h=(crown?.055:.085)+rnd()**2*(crown?.082:.21),w=.15+rnd()*.25;
-    const tint=new T.Color(rnd()<.23?0xaa9859:0x718738).multiplyScalar(.74+rnd()*.49);
-    blades.push({px,pz,a:rnd()*6.28,h,w,tint});
+    const tint=rnd()<.23?hay:vergeGreen,light=.74+rnd()*.49;
+    blades.push({px,pz,a:rnd()*6.28,h,w,tint,light,dense:false});
   }
 }
 // Foot traffic keeps the approach to a door short. Leave room to read
@@ -899,7 +961,7 @@ export function buildGround(state,compact,readTerrain) {
 export function* groundSections(state,compact,readTerrain) {
   if(state.cells)state={...state,terrain:groundCells(state,readTerrain)};
   const out=new T.Group(), groups=new Map(), tiles=new Map();
-  const blades=[],sites=[],litter=[],beds=[];
+  const blades=[],patches=new Map(),sites=[],litter=[],beds=[];
   for(const t of state.terrain)if(t.shape<=150)tiles.set(key(t.x,t.y),surface(t));
   // When a cliff recedes to its hitbox, the blank map squares under its
   // irregular foot can show through. Extend the water surface one tile
@@ -964,11 +1026,10 @@ export function* groundSections(state,compact,readTerrain) {
   const coast=mistyChannel(state,tiles,under,roads,worn,compact,seed);
   for(const [index,lane] of roads)if(lane.road&&lane.quality>.2)tiles.set(index,'dirt');
   yield;
-  const {conifers,pixel,pines,water,zone,soil,publish}=updateBorders(state,under,roads);
+  const {pixel,pines,water,zone,soil,publish}=updateBorders(state,under,roads);
   dressChannel(out,coast,soil,pixel,compact,clock,windStrength);
   yield;
-  // Thirty visible tiles plus the diagonal of an eight-tile stream step.
-  const coverRange=compact?17:conifers?42:30;
+  const coverRange=compact?17:meadowEnd+1;
   const chasm=buildAbyss(out,state,tiles,clock,compact);
   let scanned=0;
   for(const tile of state.terrain) {
@@ -976,40 +1037,40 @@ export function* groundSections(state,compact,readTerrain) {
     if(chasm?.open.has(key(tile.x,tile.y)))continue;
     const x=tile.x,z=tile.y,kind=under(x,z),rnd=seed(x,z);
     const distance=Math.hypot(x-state.x,z-state.y);
-    const range=distance<30?detailRange(x-state.x,z-state.y):distance;
+    const range=detailRange(x-state.x,z-state.y);
     const relief=!compact&&kind==='cobbles'&&range<12;
     const mat=material(kind,relief,compact);
     if(!groups.has(mat))groups.set(mat,[]);
     groups.get(mat).push(tile);
-    if(!state.dungeon&&distance<coverRange){
+    if(!state.dungeon&&(compact?distance:range)<coverRange){
       const i=pixel(x,z),pine=pines[i>>2]/255;
-      if(range>=17&&pine<=.08)continue;
       const cut=worn.get(key(x,z));
       if(cut===0)continue;
       const lane=roads.get(key(x,z));
-      if(!compact&&pine>.08&&!cut&&!lane&&tile.shape<=149)
+      if(!compact&&distance<42&&pine>.08&&!cut&&!lane&&tile.shape<=149)
         fernSite(beds,x,z,pine,seed(x+211,z-67));
-      if(range>=17)continue;
       const forest=zone[i]/255;
       const naturalMud=tile.shape===149&&(forest>.04||under(x+1,z)==='scrub'||under(x-1,z)==='scrub'||
         under(x,z+1)==='scrub'||under(x,z-1)==='scrub');
       const cover=naturalMud?'scrub':kind;
-      const start=blades.length;
+      const thin=range>=denseEnd+1;
       if(lane&&(cover==='grass'||cover==='scrub'||cover==='dirt'))roadside(x,z,lane,blades,compact);
-      if(cover==='grass'||cover==='scrub')meadow(x,z,cover,blades,forest,rnd,compact,pine);
       if(cover==='grass'||cover==='scrub'){
+        // A paved corner consumes random samples for each blade on each
+        // side. Keep the full sequence there even in the outer band.
+        const border=bordersPaving(x,z,tiles);
+        meadow(x,z,cover,blades,forest,rnd,compact,pine,thin&&!border);
         const exposed=!cut&&tile.shape<=150&&!lane&&(compact?distance<9:range<9);
-        dressVerge(x,z,tiles,lane,blades,start,exposed?litter:null,seed(x+469,z-36),compact,worn);
+        if(border||lane)dressVerge(x,z,tiles,lane,blades,exposed?litter:null,seed(x+469,z-36),compact,worn);
       }
-      if(cut){
-        for(let j=start;j<blades.length;j++)blades[j].h*=cut;
-        if(cut<.65)continue;
-      }
+      if(blades.length)plantGrass(patches,x,z,blades,cut,compact,thin);
+      if(cut&&cut<.65)continue;
       const dry=soil[i]/255;
       const detailed=compact?distance<(dry?13:lane||pine>.19?12:0):range<13;
-      if(detailed&&['grass','scrub','dirt','sand','marsh'].includes(kind)){
+      const tall=cover==='grass'||cover==='scrub'||lane&&cover==='dirt'||kind==='sand'&&tile.shape>=118;
+      if(detailed?['grass','scrub','dirt','sand','marsh'].includes(kind):!compact&&tall){
         const shore=water[i-2]>127||water[i+6]>127||water[i-4*extent+2]>127||water[i+4*extent+2]>127;
-        sites.push({x,z,kind:cover,shape:tile.shape,shore,forest,pine,lane,compact,dry,
+        sites.push({x,z,kind:cover,shape:tile.shape,shore,forest,pine,lane,dry,distant:!detailed,
           roots:soil[i+1]/255,rnd:seed(x+59,z)});
       }
     }
@@ -1029,24 +1090,15 @@ export function* groundSections(state,compact,readTerrain) {
   const bed=new T.Mesh(chasm?.bed||new T.PlaneGeometry(2*state.radius+1,2*state.radius+1),mortar);
   bed.rotation.x=-Math.PI/2;
   bed.position.set(state.x,-.037,state.y);out.add(bed);
-  if(blades.length){
-    const meadow=new T.InstancedMesh(compact?sparse:patch,grass,blades.length);
-    meadow.name='Meadow grass';
-    const matrix=meadow.instanceMatrix.array;
-    for(let i=0;i<blades.length;i++){
-      if(i%4096===0)yield;
-      // InstancedMesh initializes identity matrices. Grass only rotates
-      // about Y, so fill its five scale/rotation terms and translation.
-      const {px,pz,a,h,w,tint}=blades[i],j=i*16;
-      const c=Math.cos(a)*w,s=Math.sin(a)*w;
-      matrix[j]=matrix[j+10]=c;matrix[j+2]=-s;matrix[j+8]=s;
-      matrix[j+5]=h;matrix[j+12]=px;matrix[j+13]=-.014;matrix[j+14]=pz;
-      meadow.setColorAt(i,tint);
-    }
-    meadow.receiveShadow=true;out.add(meadow);
+  const grasses=[];
+  for(const block of patches.values()){
+    if(block.base.length)grasses.push(grassPatch(out,block,block.base,compact?shortGrass:grass,compact));
+    if(block.fill.length)grasses.push(grassPatch(out,block,block.fill,denseGrass,false));
+    yield;
   }
+  if(grasses.length&&!compact)out.userData.updateGrass=grassVisibility(grasses);
   yield;
-  if(sites.length)dressLandscape(out,sites);
+  if(sites.length)dressLandscape(out,sites,compact);
   spineFerns(beds,state,tiles,roads,compact,seed);
   fernBeds(out,beds,clock,windStrength);
   scatterMagincia(out,magincia,clock,windStrength,compact);

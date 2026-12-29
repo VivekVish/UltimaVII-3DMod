@@ -171,6 +171,7 @@ function fixture(renderer,width,height){
     }
     state.radius=radius
     light()
+    first.userData.updateGrass()
     camera.updateMatrixWorld()
     draw(0,10,people) // Fully release the previous focus before comparing pixels.
     yield
@@ -179,6 +180,7 @@ function fixture(renderer,width,height){
     scene.remove(first)
     const second=street(0)
     scene.add(second)
+    second.userData.updateGrass()
     render()
     yield 'street-after'
 
@@ -193,6 +195,20 @@ function fixture(renderer,width,height){
       render()
       yield name
     }
+    // Inspect the field beyond the old 16-tile cutoff without moving
+    // the Avatar. Both layers must actually contribute to the picture.
+    camera.position.set(x-10,4,y-18)
+    camera.lookAt(x-10,0,y-22)
+    render()
+    yield 'meadow'
+    second.getObjectByName('flowers').visible=false
+    render()
+    yield 'meadow-no-flowers'
+    for(const mesh of second.children)if(mesh.name==='Meadow grass')mesh.visible=false
+    render()
+    yield 'meadow-no-grass'
+    camera.position.set(x,2.2,y)
+    camera.lookAt(x,0,y-13)
     scene.remove(second)
 
     // Match the extended outdoor handoff even without a world atlas.
@@ -283,6 +299,7 @@ async function inspect(directory,width,height){
   const coast=await pixels('coast'),rain=await pixels('rain')
   const trees=await pixels('trees-before')
   const street=await pixels('street-after'),blasts=await pixels('blasts')
+  const meadow=await pixels('meadow-no-flowers')
   let violet=0,orange=0
   for(let i=0;i<blasts.length;i+=4){
     const r=blasts[i],g=blasts[i+1],b=blasts[i+2]
@@ -292,6 +309,8 @@ async function inspect(directory,width,height){
   }
   const metrics={
     street:changed(await pixels('street-before'),street,24,(_,y)=>y>height*.45),
+    flowers:changed(await pixels('meadow'),meadow,24),
+    grass:changed(await pixels('meadow-no-grass'),meadow,24),
     violet,orange,debris:changed(blasts,await pixels('debris'),45),
     cleared:changed(street,await pixels('cleared'),24),
     sea:changed(await pixels('sea-before'),await pixels('sea-after'),24),
@@ -314,6 +333,7 @@ async function inspect(directory,width,height){
   }
   console.log('DirectX effects measurements',metrics)
   assert.ok(metrics.street<100,'Ground detail popped on a survey change')
+  assert.ok(metrics.flowers>500&&metrics.grass>5000,'Missing distant flowers or grass')
   assert.ok(violet>500&&orange>500,'Missing blackrock or powder keg flash')
   assert.ok(metrics.debris>2000&&metrics.cleared<100,'Explosions did not animate and clear')
   assert.ok(metrics.sea<50,'A false shoreline shimmered at the survey edge')

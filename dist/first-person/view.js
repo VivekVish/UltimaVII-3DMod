@@ -1507,6 +1507,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     updateCloth(time);
     drapeActor.value.set(foot.x,foot.y,foot.z,offset&&!boat?1:0);
     animateWater(time,state.rain,state,state.ship?.carpet?null:hull||boat,foot);
+    ground?.userData.updateGrass?.();
     const canAim=!state.recovery&&!state.locked&&!state.jump&&(!hull||state.targeting);
     if(!behind)doors.animate(dt,camera.position,yaw,reduceMotion.matches);
     crossings.animate(time,reduceMotion.matches);
