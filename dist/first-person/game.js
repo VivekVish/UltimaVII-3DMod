@@ -933,6 +933,7 @@ async function showBark(text,npc,shape){
   dialogue.bark=true;
   dialogue.lineId++;
   dialogue.barkText=text;
+  dialogue.barkShape=shape;
   dialogue.choosing=false;
   dialogue.face=npc??-1;
   $('bark').textContent=correctSpelling(text);

@@ -54,6 +54,25 @@ export function conversationActor(shot,state,delivery,targetId){
   return nearest;
 }
 
+// A bark reports a live NPC number, even when that number also names an
+// unrelated portrait. For summoned actors Exult only supplies the shape.
+// Keep the same nearby speaker through the call as guards move past us.
+function barkActor({face,barkShape},state,id){
+  if(face>0)return state.objects.find(o=>o.actor&&o.npc===face);
+  if(face!==-1||!(barkShape>0))return;
+  let nearest,best=Infinity;
+  for(const o of state.objects){
+    if(!o.actor||o.npc!==-1||o.shape!==barkShape||o.hp<=0||o.asleep||o.z!==state.z)continue;
+    if(id!=null){
+      if(o.id===id)return o;
+      continue;
+    }
+    const x=o.x-state.x,y=o.y-state.y,d=x*x+y*y;
+    if(Math.max(Math.abs(x),Math.abs(y))<=18&&d<best){nearest=o;best=d;}
+  }
+  return nearest;
+}
+
 // Narration shares the speaker's text box. Quoted dialogue may follow
 // a stage direction, and a spoken line may continue on an unquoted page.
 const wispLight=/^The Wisp glows brightly\b/i;
@@ -120,12 +139,13 @@ function reaction(text,name,face,statement,objects) {
 // speaking. Keep the shot through that gap, independently of the mouth pose.
 export function conversationMotion() {
   let shot=null,portrait,prison=false,lastVisible=-Infinity,lineId=-1,start=0,duration=0,cue;
-  let pointAt=-Infinity;
+  let pointAt=-Infinity,barkId;
   return (dialogue,state,time,looking=false)=>{
     const line=dialogue.active||dialogue.bark;
     if(dialogue.active)portrait=gatePortrait(dialogue.face,state);
     if(line && dialogue.lineId!==lineId) {
       lineId=dialogue.lineId;
+      barkId=undefined;
       start=time;
       const text=dialogue.active?dialogue.line:dialogue.barkText;
       const name=portrait?.name??(dialogue.active&&dialogue.face<=256?
@@ -153,6 +173,10 @@ export function conversationMotion() {
     // A quick attack and a soft release. Leave the lips still while the
     // reader waits to advance or chooses an answer.
     const result={shot};
+    if(dialogue.bark&&!dialogue.active){
+      result.barker=barkActor(dialogue,state,barkId);
+      barkId??=result.barker?.id;
+    }
     const recorded=line?dialogue.voice?.level(result):undefined;
     let speech=recorded??0;
     if(recorded===undefined&&line&&!dialogue.choosing){

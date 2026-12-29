@@ -122,7 +122,7 @@ function exercise(model,id,actor,shot){
   let seconds=0;
   function pose(frame,walking=false,voice=0,context={}){
     actor.frame=frame;
-    const cue={mouth:voice,jaw:.46*voice,spread:-.5*voice,smile:.6*voice,nod:.35*voice};
+    const cue=context.delivery??{mouth:voice,jaw:.46*voice,spread:-.5*voice,smile:.6*voice,nod:.35*voice};
     for(let i=0;i<6;i++){
       seconds+=.1;
       if(id==='time-lord')data.animate(seconds,eye,voice,cue);
@@ -155,6 +155,14 @@ function exercise(model,id,actor,shot){
   }
   assert.ok(drop<0&&Math.min(fixed,moving)>bite.count/3,id+' rigid tooth rows');
   shot?.(model,id+'-portrait',true);
+  assert.ok(face.geometry.morphAttributes.position[6].array.some(x=>x!==0),id+' lip contact');
+  for(const [contact,jaw,spread] of [[-.78,0,-.06],[1,.12,.12],[0,0,0]]){
+    pose(0,false,1,{delivery:{mouth:1,jaw,spread,contact,smile:.6}});
+    assert.equal(face.morphTargetInfluences[6],contact,id+' contact and release');
+    if(beard)assert.equal(beard.morphTargetInfluences[6],contact,id+' facial hair');
+    if(contact)assert.ok(Math.abs(face.morphTargetInfluences[0]-jaw*(actor.shape===864?.3:.6))<1e-6,
+      id+' contact during a smile');
+  }
   if(id==='time-lord')return;
   if(actor.npc===131){
     const locket=model.getObjectByName('Cast locket');

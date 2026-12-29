@@ -41,7 +41,7 @@ export function dressCast(actor,obj,portrait){
   });
   actor.add(wardrobe);
   data.castId=id;
-  const pieces=[],expression=[0,0,0,0,0,0];
+  const pieces=[],expression=[0,0,0,0,0,0,0];
   let lease,ready,rig,design,retired=false,active=false,last;
   const rest=new T.Matrix4();
   function show(enabled){
@@ -120,10 +120,15 @@ export function dressCast(actor,obj,portrait){
       expression[4]=(cue?.wink||0)*(1-expression[2]);
     }
     if(obj.fallVariant!=null)expression[2]=1;
+    // Even a held grin or laugh must yield to lip contact. Blend it back
+    // in on release, without suppressing the rest of the expression.
+    const contact=cue?.contact??0;
+    if(contact)expression[0]+=(cue.jaw-expression[0])*Math.min(1,Math.abs(contact)*1.4);
     // Dialogue amplitudes were authored for much smaller, stylized lips.
     // Keep the opening proportional to the shorter lower jaw of the children.
     expression[0]=T.MathUtils.clamp(expression[0],0,1)*(obj.shape===864?.30:.6);
     expression[5]=(cue?.spread??0)*(1-.55*Math.min(1,Math.abs(expression[3])));
+    expression[6]=contact;
     if(obj.shape===864)expression[3]*=.55;
     for(const piece of pieces){
       const {mesh,slot,geometry}=piece;

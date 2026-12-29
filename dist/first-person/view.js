@@ -974,7 +974,8 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     lastStage=!!stage;
     illuminateCore(stage,time);
     looking=false;
-    const face=shot??dialogue.face;
+    // Bark NPC numbers can coincide with the Hydra and golem portraits.
+    const face=shot??(dialogue.bark?null:dialogue.face);
     const hydra=hydraPortrait(face)&&state.objects.find(o=>o.actor&&o.shape===381&&o.npc===149);
     const shrine=!stage&&!dialogue.lookAround&&shrineView(shot,dialogue.portraitFrame,state,fixed?.objects);
     const mirror=!stage&&!dialogue.lookAround&&mirrorView(shot,state,fixed?.objects);
@@ -987,7 +988,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
     const dragon=face===293&&!state.map&&state.objects.find(o=>dragonSpeaker(o,dialogue.concession));
     const mage=face===286&&!state.map&&state.objects.find(castleMage);
     const conceding=dragon&&dragon.hp<=0;
-    const actor=conversationActor(face,state,delivery,dialogue.targetId);
+    const actor=delivery.barker??conversationActor(face,state,delivery,dialogue.targetId);
     const speaker=stage?.caster??(!shrine&&!mirror&&!stone&&!bond&&(hydra||golem||dragon||mage||actor));
     // The original Ambrosia trigger starts the exchange just past the
     // secret door, while the three heads may still be across the hall.
@@ -1149,7 +1150,11 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       if(o===stage?.caster&&o.shape===528&&(o.frame&15)===12)context.actor={...o,hp:0};
       if(o===forge)context.casting={raise:forgeSpell,point:0};
       if(speaker===o&&!stage)context.delivery=delivery;
-      else if(!stage&&delivery.reactions?.[o.npc])context.delivery=delivery.reactions[o.npc];
+      else if(o===stage?.caster&&o.shape===154&&delivery.jaw!=null){
+        // The Core ritual directs the arms and head independently of speech.
+        const {mouth,jaw,spread,contact}=delivery;
+        context.delivery={mouth,jaw,spread,contact};
+      }else if(!stage&&delivery.reactions?.[o.npc])context.delivery=delivery.reactions[o.npc];
       if(o===dragon&&conceding){
         context.conceding=true;
         context.offering=dialogue.active&&dialogue.choosing;

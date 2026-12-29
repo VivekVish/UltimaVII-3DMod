@@ -1,6 +1,7 @@
 import {lines} from './sounds/petre/lines.js';
 import {shandaLines} from './sounds/shanda/lines.js';
 import {createVoiceLookup,voiceId,voiceText} from './voice-lookup.js';
+import {lipCues,lipTrack,sampleLips} from './lip-sync.js';
 
 const growls=new Map(Object.entries(shandaLines).map(([key,id])=>[id,'shanda/'+key+'.mp3']));
 
@@ -66,14 +67,14 @@ export function petreClip(face,page,statement){
   return clips.get(voiceId(text.match(/["“]([^"”]+)["”]/)?.[1]??text));
 }
 
-// Keep the original loudness track for page turns and body gestures. The
-// lips need the dynamics above its clipping point, and a second cue for
-// changing shape even when two vowels have the same volume.
-function envelope(buffer,narrator){
+// Keep loudness for page turns, emphasis and body gestures. Recordings
+// without phoneme data can still animate from energy and brightness.
+function envelope(buffer,narrator,cues){
   const pcm=buffer.getChannelData(0),step=buffer.sampleRate/40;
   const levels=new Float32Array(Math.ceil(pcm.length/step));
-  const jaw=narrator?null:new Float32Array(levels.length);
-  const spread=narrator?null:new Float32Array(levels.length);
+  const fallback=!narrator&&!cues;
+  const jaw=fallback?new Float32Array(levels.length):null;
+  const spread=fallback?new Float32Array(levels.length):null;
   const lag=Math.max(1,Math.round(buffer.sampleRate/4400));
   for(let i=0;i<levels.length;i++){
     let sum=0,slope=0,curve=0;
@@ -81,7 +82,7 @@ function envelope(buffer,narrator){
     for(let j=Math.round(i*step);j<end;j++){
       const x=pcm[j];
       sum+=x*x;
-      if(narrator||j<2*lag)continue;
+      if(!fallback||j<2*lag)continue;
       // Relative high-frequency energy from two successive differences.
       // Keep the time between samples comparable across audio devices.
       const d=x-pcm[j-lag],dd=d-(pcm[j-lag]-pcm[j-2*lag]);
@@ -90,7 +91,7 @@ function envelope(buffer,narrator){
     }
     const energy=Math.max(0,Math.sqrt(sum/step)-.009);
     levels[i]=Math.min(1,energy*9);
-    if(narrator||!energy)continue;
+    if(!fallback||!energy)continue;
     const brightness=slope>1e-8?curve/slope:1.55;
     // Dark vowels draw the lips in, bright vowels spread them. Hisses
     // and low hums can be loud with the teeth still close together.
@@ -98,7 +99,9 @@ function envelope(buffer,narrator){
     jaw[i]=Math.tanh(6.5*energy)*vowel;
     spread[i]=.74*Math.tanh(10*energy)*Math.max(-1,Math.min(1,brightness-1.55));
   }
-  return {levels,jaw,spread};
+  const lips=lipTrack(cues,levels);
+  if(cues&&!lips)return envelope(buffer,narrator);
+  return {levels,jaw,spread,lips};
 }
 
 // Smooth on the recording's timeline so the lips can anticipate a vowel
@@ -185,23 +188,25 @@ function recordings(ctx){
       return hit;
     }
     const url=new URL('./sounds/'+file,import.meta.url);
+    const narrator=file.startsWith('narrator/');
     async function decode(cache){
       const response=await fetch(url,{signal,cache});
       if(!response.ok)throw Error('Unavailable dialogue');
-      return ctx.decodeAudioData(await response.arrayBuffer());
+      const bytes=await response.arrayBuffer();
+      return Promise.all([narrator?null:lipCues(bytes),ctx.decodeAudioData(bytes)]);
     }
     // A transient read or decode error would otherwise silence every page
     // of this statement. Retry only the failed clip, before scheduling it.
-    const buffer=await decode('default').catch(error=>{
+    const [cues,buffer]=await decode('default').catch(error=>{
       if(signal.aborted)throw error;
       return decode('reload');
     });
-    const narrator=file.startsWith('narrator/');
-    const {levels,jaw,spread}=envelope(buffer,narrator);
+    const {levels,jaw,spread,lips}=envelope(buffer,narrator,cues);
     const pcm=buffer.getChannelData(0);
     const duration=pcm.length/buffer.sampleRate;
-    const bytes=pcm.byteLength*(buffer.numberOfChannels||1)+levels.byteLength*(narrator?1:3);
-    const clip={buffer,duration,levels,jaw,spread,bytes,narrator};
+    const bytes=pcm.byteLength*(buffer.numberOfChannels||1)+levels.byteLength+
+      (lips?.byteLength??0)+(jaw?.byteLength??0)+(spread?.byteLength??0);
+    const clip={buffer,duration,levels,jaw,spread,lips,bytes,narrator};
     if(!cache.has(file)){
       cache.set(file,clip);
       size+=bytes;
@@ -403,9 +408,9 @@ export function dialogueVoice(ctx){
       const now=ctx.currentTime;
       let start=now+(audio.length>1 ? .015 : 0);
       take.speechEnd=start;
-      for(const {buffer,duration,levels,jaw,spread,narrator,offset=0,cutEnd} of audio){
+      for(const {buffer,duration,levels,jaw,spread,lips,narrator,offset=0,cutEnd} of audio){
         if(!narrator)take.speechEnd=start+duration;
-        take.parts.push({start,end:start+duration,levels,jaw,spread,narrator,offset});
+        take.parts.push({start,end:start+duration,levels,jaw,spread,lips,narrator,offset});
         if(!duration)continue;
         const source=ctx.createBufferSource();
         source.buffer=buffer;
@@ -448,8 +453,9 @@ export function dialogueVoice(ctx){
     const now=ctx.currentTime;
     const part=current.parts?.find(p=>now>=p.start&&now<p.end);
     if(!part||part.narrator)return 0;
-    const t=(now-part.start+part.offset)*40,i=Math.floor(t),a=part.levels;
-    if(delivery){
+    const seconds=now-part.start+part.offset,t=seconds*40,i=Math.floor(t),a=part.levels;
+    if(delivery&&part.lips)sampleLips(part.lips,seconds,delivery);
+    else if(delivery){
       delivery.jaw=shapeAt(part.jaw,i,t-i);
       delivery.spread=shapeAt(part.spread,i,t-i);
     }

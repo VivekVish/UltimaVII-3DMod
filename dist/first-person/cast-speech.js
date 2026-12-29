@@ -70,7 +70,8 @@ export function fitSpeech(parts){
     if(slot!=='face'&&slot!=='beard')continue;
     const {position,uv,color}=g.attributes,[open]=g.morphAttributes.position;
     const spread=new BufferAttribute(new Float32Array(position.count*3),3);
-    g.morphAttributes.position.push(spread);
+    const contact=new BufferAttribute(new Float32Array(position.count*3),3);
+    g.morphAttributes.position.push(spread,contact);
     for(let i=0;i<position.count;i++){
       point.fromBufferAttribute(position,i).sub(center);
       const x=point.dot(across)/width,y=point.dot(down)/width;
@@ -97,6 +98,12 @@ export function fitSpeech(parts){
       delta.copy(across).multiplyScalar(.26*x).addScaledVector(front,-.16*arch)
         .multiplyScalar(width*rim);
       spread.setXYZ(i,delta.x,delta.y,delta.z);
+      // F/V tuck the lower lip under the incisors and lift the upper
+      // edge. Reverse the roll to press the lips together for M/B/P.
+      const roll=width*mask*arch*(1-smoothstep(Math.abs(y),.14,.65));
+      delta.copy(front).multiplyScalar(-.02-.15*lower)
+        .addScaledVector(down,.115*lower-.10).multiplyScalar(roll);
+      contact.setXYZ(i,delta.x,delta.y,delta.z);
     }
   }
 }
