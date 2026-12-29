@@ -489,7 +489,8 @@ export function createTextOverlay(g,hit,input,redraw){
     const W=innerWidth,H=innerHeight;
     const hp=$('vitals').querySelector('.hp'),mp=$('vitals').querySelector('.mp'),stamina=$('stamina');
     const critical=hp.classList.contains('critical');
-    const x=W*.03,base=H*.96;
+    // Leave room below the mana meter for stamina and its outline.
+    const x=W*.03,base=Math.min(H*.96,H-18);
     const healthW=Math.min(205,W*.21),manaW=Math.min(155,W*.16);
     function meter(el,y,w,h,color,border='#e3c79a'){
       if(el.hidden)return;
@@ -517,13 +518,16 @@ export function createTextOverlay(g,hit,input,redraw){
     if(mp.classList.contains('recovering'))label(mp.dataset.mana,x+manaW+10,base-5,14,'#ceeaff',{style:'bold',align:'left'});
     const bar=document.querySelector('.quick-bar');
     const quick=visible(bar);
+    let slotRight=0,slotTop=H;
     if(quick){
       const cells=[...bar.children].filter(visible);
-      const size=W<=1150?clamp(30,W*.046,45):clamp(38,H*.056,54);
-      const step=size+5,top=H*.969-size;
+      const size=W<=1150?Math.min(W*.075,clamp(30,W*.046,45)):clamp(38,H*.056,54);
+      const step=size+5,top=H*.969-size,center=W*(W<=800?.52:.5);
+      slotTop=top;
+      slotRight=center+cells.length*step/2-2.5;
       g.save();g.globalAlpha=bar.classList.contains('battle')?1:.84;
       cells.forEach((el,i)=>{
-        const x=W*(W<=800?.52:.5)+(i-cells.length/2)*step+2.5;
+        const x=center+(i-cells.length/2)*step+2.5;
         const worn=el.matches('.worn'),heal=critical&&el.matches('.healing');
         rect(x,top,size,size,'#0710159e');
         outline(x,top,size,size,heal?'#aafec5':worn?'#face83':'#dcb878b0');
@@ -552,11 +556,13 @@ export function createTextOverlay(g,hit,input,redraw){
     const size=W<=700?12:compact?14:16,gap=W<=700?4:compact?9:22;
     const keysOnly=W<=570||W<=800&&quick;
     const runs=[...$('keys').children].filter(el=>visible(el)&&read(el)).map(el=>pieces(el,size,keysOnly&&el.tagName==='BUTTON'));
-    const limit=W*.97-(quick?W*.66:x+healthW+30);
+    const left=quick?W*.66:x+healthW+30;
     let right=W*.97,y=base-11;
     for(const run of runs.reverse()){
       const el=run.el;
-      if(right-run.w<W*.97-limit||el.id==='travel'&&$('hud').matches('.navigating')){
+      // Reserve the actual slot row, including the button's hit padding.
+      const overlaps=y+14>slotTop&&right-run.w-12<slotRight;
+      if(right-run.w<left||overlaps||el.id==='travel'&&$('hud').matches('.navigating')){
         right=W*.97;y-=30;
       }
       const color=el.id==='combat'?'#ffcd92':el.id==='travel'?gold:input.isOver(el)?'white':ivory;
