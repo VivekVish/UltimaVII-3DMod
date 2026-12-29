@@ -42,6 +42,35 @@
         </Setter.Value>
       </Setter>
     </Style>
+    <Style TargetType="CheckBox">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="CheckBox">
+            <StackPanel Orientation="Horizontal" Background="Transparent" Height="30">
+              <Border x:Name="Box" Width="16" Height="16" Background="#D0061015"
+                      BorderBrush="#D2B27D" BorderThickness="1" VerticalAlignment="Center">
+                <Path x:Name="Tick" Data="M 2,7 L 6,11 L 12,3" Stroke="#FFDC98"
+                      StrokeThickness="2" StrokeLineJoin="Round" Visibility="Hidden"/>
+              </Border>
+              <ContentPresenter Margin="9,0,0,0" VerticalAlignment="Center"/>
+            </StackPanel>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
+                <Setter TargetName="Box" Property="Background" Value="#49341D"/>
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Box" Property="BorderBrush" Value="#FFF2D4"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Box" Property="BorderBrush" Value="#FFF2D4"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <Style TargetType="Button">
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Foreground" Value="#FFECC2"/>
@@ -97,9 +126,11 @@
         </StackPanel>
         <StackPanel Name="Launch">
           <TextBlock Name="Prompt" Text="Graphics mode" FontSize="17" Margin="0,0,0,12"/>
-          <RadioButton Name="WebGL" Content="WebGL" Tag="Original" GroupName="Player"/>
-          <RadioButton Name="DirectX12" Content="DirectX 12" Tag="Native" GroupName="Player" Margin="0,7,0,0"/>
-          <Border Name="Campaigns" Visibility="Collapsed" Margin="0,16,0,0" BorderThickness="0,1,0,1"
+          <RadioButton Name="DirectX12" Content="DirectX 12" Tag="Native" GroupName="Player"/>
+          <RadioButton Name="WebGL" Content="WebGL" Tag="Original" GroupName="Player" Margin="0,7,0,0"/>
+          <CheckBox Name="AlwaysUse" Content="Always use this" FontFamily="Segoe UI" FontSize="15"
+                    Foreground="#FFF2D4" Margin="0,6,0,0" ToolTip="Skip the graphics menu on future launches."/>
+          <Border Name="Campaigns" Visibility="Collapsed" Margin="0,8,0,0" BorderThickness="0,1,0,1"
                   BorderBrush="#807E6842" Padding="0,10,0,11">
             <StackPanel>
               <Grid>
@@ -112,8 +143,8 @@
             </StackPanel>
           </Border>
           <TextBlock Name="HowToChange" FontFamily="Segoe UI" FontSize="14" LineHeight="19" TextWrapping="Wrap"
-                     Margin="0,10,0,16" Foreground="#E2D9C8"
-                     Text="Both graphics modes share your saves.&#10;Change graphics in this startup menu or edit renderer.txt in the game folder."/>
+                     Margin="0,4,0,14" Foreground="#E2D9C8"
+                     Text="Hold Ctrl at launch to reopen this menu.&#10;Both graphics modes share your saves."/>
           <StackPanel Orientation="Horizontal" Height="44">
             <Button Name="Play" Content="P L A Y" FontSize="15" Width="196" IsDefault="True"
                     BorderBrush="#BB9455" Background="#E3152020"/>

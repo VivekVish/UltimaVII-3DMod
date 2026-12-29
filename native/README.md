@@ -1,8 +1,10 @@
 # DirectX 12 player
 
-Run **Play Ultima VII 3D.cmd** or **Play Ultima VII DirectX 12.cmd** to choose **WebGL** (original) or **DirectX 12** (native). The DirectX desktop shortcut opens the same chooser. Press Enter to play or Esc to cancel. Both desktop players share your saves.
+Run **Play Ultima VII 3D Mod.exe**, **Play Ultima VII 3D.cmd** or **Play Ultima VII DirectX 12.cmd** to choose **DirectX 12** (native) or **WebGL** (original). Press Enter to play or Esc to cancel. Both desktop players share your saves.
 
-On first launch the startup menu asks which version you prefer. Pressing Play remembers the choice in `renderer.txt` in the game folder. You can change it in the same menu or edit the file to contain a single line with `WebGL` or `DirectX12`. Once set, run `.\native\run.ps1 -Renderer Saved` to skip the chooser. Use `-Renderer WebGL` or `-Renderer DirectX12` for a one-time override.
+The menu starts with **DirectX 12** selected. Check **Always use this** and press **Play** to start directly in the selected mode from then on. Hold **Ctrl** while launching to reopen the menu and change modes or saved adventures. Clear the checkbox and press **Play** to restore the menu with DirectX 12 selected next time. Cancel leaves your settings unchanged.
+
+The launcher records the last mode in `renderer.txt` in the game folder. The first line is `DirectX12` or `WebGL`. A second line containing `Always` skips the menu. Run `.\native\run.ps1 -Renderer Choose` to reopen it or `.\native\run.ps1 -Renderer Saved` to use the last selection. Use `-Renderer WebGL` or `-Renderer DirectX12` for a one-time override.
 
 Run **Play Ultima VII DirectX 12.cmd** from the extracted game folder on 64-bit Windows 10 or 11 with a Direct3D 12 graphics driver. Press **Enter** to start, **F11** or **Alt + Enter** to toggle fullscreen, **Esc** or **H** for the field guide and controls, **V** for third person, **F5** to quicksave and **F9** to manage saves.
 
@@ -42,7 +44,7 @@ World and movie frames stay on the GPU. Inventory models render to transparent o
 
 ## Updates and known limitations
 
-Choose **Check for updates** on the title screen, then **Update and restart** to close the player, install changes and return to the startup menu. The [update instructions](../README.md#update-the-mod) cover older copies and the full ZIP fallback. The launcher rebuilds native code or refreshes dependencies on the next DirectX launch when needed.
+Choose **Check for updates** on the title screen, then **Update and restart** to close the player, install changes and restart with your graphics preference. The [update instructions](../README.md#update-the-mod) cover older copies and the full ZIP fallback. The launcher rebuilds native code or refreshes dependencies on the next DirectX launch when needed.
 
 The startup menu and desktop shortcuts handle returning to the title after a save. Running the Node entry point directly offers save and exit only. Font spacing can differ from WebGL. Image details can vary with the GPU, driver and supported sample count. The tests cover selected scenes and engine transitions. They do not run the entire campaign.
 

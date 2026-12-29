@@ -20,11 +20,11 @@ function Save-Preview([string]$Path, [int]$Height) {
 $file = New-TemporaryFile
 try {
     Set-PreferredPlayer $file.FullName 'WebGL'
-    Assert-Launcher ((Get-PreferredPlayer $file.FullName 'DirectX12') -eq 'WebGL') 'Did not remember WebGL'
+    Assert-Launcher ((Get-PlayerPreference $file.FullName 'DirectX12').Name -eq 'WebGL') 'Did not remember WebGL'
     Set-PreferredPlayer $file.FullName 'DirectX12'
-    Assert-Launcher ((Get-PreferredPlayer $file.FullName 'WebGL') -eq 'DirectX12') 'Did not remember DirectX'
+    Assert-Launcher ((Get-PlayerPreference $file.FullName 'WebGL').Name -eq 'DirectX12') 'Did not remember DirectX'
     Set-Content -LiteralPath $file.FullName -Value ' directx 12  '
-    Assert-Launcher ((Get-PreferredPlayer $file.FullName 'WebGL') -eq 'DirectX12') 'Manual edit ignored'
+    Assert-Launcher ((Get-PlayerPreference $file.FullName 'WebGL').Name -eq 'DirectX12') 'Manual edit ignored'
     Set-Content -LiteralPath $file.FullName -Value 'node.exe : Error [ERR_MODULE_NOT_FOUND]: Cannot find module ',"'avatar-portraits.js' imported from save-store.js"
     $failure = Get-UltimaStartupFailure $file.FullName
     Assert-Launcher ($failure -match 'avatar-portraits.js') 'Missing path in startup error'
@@ -47,29 +47,47 @@ try {
         Assert-Launcher ($watch.Pending.AsyncWaitHandle.WaitOne(3000)) 'Watchdog did not stop after startup'
         Assert-Launcher (!$watch.Task.HadErrors) 'Watchdog could not initialize'
     } finally { Stop-UltimaStartupWatch $watch }
-    Assert-Launcher ((Get-PreferredPlayer $file.FullName 'WebGL') -eq 'WebGL') 'Broken setting was not ignored'
+    Assert-Launcher ((Get-PlayerPreference $file.FullName 'WebGL').Name -eq 'WebGL') 'Broken setting was not ignored'
 } finally {
     Remove-Item -LiteralPath $file.FullName
 }
 
 $scratch = New-Item -Type Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString()))
 try {
-    $uncertain = Get-UltimaLaunchPlan -Root $scratch.FullName -DefaultRenderer DirectX12 -Renderer Saved -DryRun
-    Assert-Launcher ($uncertain.FirstRun -and $uncertain.Chooser) 'Must ask before first play'
-    Set-PreferredPlayer $uncertain.Preference 'WebGL'
-    $again = Get-UltimaLaunchPlan -Root $scratch.FullName -DefaultRenderer DirectX12 -DryRun
-    Assert-Launcher (!$again.FirstRun -and $again.Chooser -and $again.Renderer -eq 'WebGL') 'Startup menu forgot choice'
+    $initial = Get-UltimaLaunchPlan -Root $scratch.FullName -DryRun
+    Assert-Launcher ($initial.FirstRun -and $initial.Chooser -and $initial.Renderer -eq 'DirectX12') 'First launch must offer DirectX 12'
+    Assert-Launcher (Get-UltimaLaunchPlan -Root $scratch.FullName -Renderer Saved -DryRun).Chooser 'Must ask before first play'
+    Set-Content -LiteralPath $initial.Preference -Value 'WebGL' -Encoding Ascii
+    $again = Get-UltimaLaunchPlan -Root $scratch.FullName -DryRun
+    Assert-Launcher (!$again.FirstRun -and $again.Chooser -and $again.Renderer -eq 'DirectX12') 'Legacy settings must still offer DirectX 12'
+    $last = Get-UltimaLaunchPlan -Root $scratch.FullName -Renderer Saved -DryRun
+    Assert-Launcher (!$last.Chooser -and $last.Renderer -eq 'WebGL') 'Saved must still use the last selection'
+    foreach ($mode in 'WebGL','DirectX12') {
+        Set-PreferredPlayer $initial.Preference $mode -AlwaysUse
+        $automatic = Get-UltimaLaunchPlan -Root $scratch.FullName -DryRun
+        Assert-Launcher (!$automatic.Chooser -and $automatic.Renderer -eq $mode) "Did not start $mode automatically"
+        $reopened = Get-UltimaLaunchPlan -Root $scratch.FullName -Renderer Choose -DryRun
+        Assert-Launcher ($reopened.Chooser -and $reopened.Renderer -eq $mode) "Could not reopen menu for $mode"
+        Set-PreferredPlayer $initial.Preference $mode
+        $normal = Get-UltimaLaunchPlan -Root $scratch.FullName -DryRun
+        Assert-Launcher ($normal.Chooser -and $normal.Renderer -eq 'DirectX12') 'Clearing Always use this must restore the default'
+    }
+    Set-Content -LiteralPath $initial.Preference -Value 'Unknown','Always' -Encoding Ascii
+    $invalid = Get-UltimaLaunchPlan -Root $scratch.FullName -DryRun
+    Assert-Launcher ($invalid.FirstRun -and $invalid.Chooser -and $invalid.Renderer -eq 'DirectX12') 'Invalid mode bypassed menu'
     Set-Content -LiteralPath $again.Preference -Value 'DirectX12' -Encoding Ascii
     $edited = Get-UltimaLaunchPlan -Root $scratch.FullName -DefaultRenderer WebGL -Renderer Saved -DryRun
     Assert-Launcher (!$edited.FirstRun -and !$edited.Chooser -and $edited.Renderer -eq 'DirectX12') 'Manual change ignored'
     $marker = Join-Path $scratch.FullName 'campaigns-v1'
     $campaignFile = Join-Path $scratch.FullName 'campaign.txt'
     [IO.File]::WriteAllText($marker, 'both')
+    Set-PreferredPlayer $initial.Preference 'DirectX12' -AlwaysUse
     $both = Get-UltimaLaunchPlan -Root $scratch.FullName -CampaignHome $scratch.FullName -DryRun
-    Assert-Launcher ($both.Renderer -eq 'DirectX12' -and $both.Campaign -eq 'WebGL') 'Campaign followed the renderer'
+    Assert-Launcher (!$both.Chooser -and $both.Renderer -eq 'DirectX12' -and $both.Campaign -eq 'WebGL') 'Campaign followed the renderer'
     Set-PreferredPlayer $campaignFile 'DirectX12'
     $other = Get-UltimaLaunchPlan -Root $scratch.FullName -CampaignHome $scratch.FullName -Renderer WebGL -DryRun
-    Assert-Launcher ($other.Campaign -eq 'DirectX12') 'Changing renderer lost the selected campaign'
+    Assert-Launcher ($other.Renderer -eq 'WebGL' -and $other.Campaign -eq 'DirectX12') 'Changing renderer lost the selected campaign'
+    Assert-Launcher ((Get-PlayerPreference $initial.Preference).Name -eq 'DirectX12') 'One-time override changed the saved renderer'
     [IO.File]::WriteAllText($marker, 'single')
     $single = Get-UltimaLaunchPlan -Root $scratch.FullName -CampaignHome $scratch.FullName -DryRun
     Assert-Launcher (!$single.Campaign) 'Offered a second adventure when only one exists'
@@ -80,7 +98,7 @@ try {
     Remove-Item -LiteralPath (Join-Path $scratch.FullName 'renderer.txt') -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $scratch.FullName
 }
-$window = New-UltimaPlayerChoice $root 'WebGL' -FirstRun
+$window = New-UltimaPlayerChoice $root 'DirectX12' -FirstRun
 try {
     $panel = $window.Content
     $panel.Measure([Windows.Size]::new(760,424))
@@ -91,13 +109,15 @@ try {
     Assert-Launcher ($window.FindName('Prompt').Text.Contains('prefer')) 'Missing first-run question'
     $how = $window.FindName('HowToChange').Text
     Assert-Launcher ($how.Contains('share your saves') -and $window.FindName('Campaigns').Visibility -eq 'Collapsed') 'Incorrect save information'
-    Assert-Launcher ($how.Contains('startup menu') -and $how.Contains('renderer.txt')) 'Missing switching instructions'
-    Assert-Launcher ($web.IsChecked -and !$native.IsChecked) 'Incorrect initial selection'
-    $native.IsChecked = $true
-    $panel.UpdateLayout()
-    Assert-Launcher (!$web.IsChecked -and $native.IsChecked) 'Choices must be mutually exclusive'
+    Assert-Launcher ($how.Contains('Ctrl') -and $how.Contains('reopen')) 'Missing switching instructions'
+    $always = $window.FindName('AlwaysUse')
+    Assert-Launcher ($always.Content -eq 'Always use this' -and !$always.IsChecked -and $always.ActualHeight -gt 0) 'Automatic launch must be opt-in'
+    Assert-Launcher ($native.IsChecked -and !$web.IsChecked) 'Incorrect initial selection'
     Assert-Launcher ($window.FindName('Play').IsDefault) 'Enter must accept the selected version'
     if ($Preview) { Save-Preview $Preview 424 }
+    $web.IsChecked = $true
+    $panel.UpdateLayout()
+    Assert-Launcher ($web.IsChecked -and !$native.IsChecked -and !$always.IsChecked) 'Switching mode must not enable automatic launch'
 } finally {
     $window.Close()
 }
@@ -106,7 +126,7 @@ function Invoke-TestButton([string]$Name) {
     $window.FindName($Name).RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
     $panel.UpdateLayout()
 }
-$window = New-UltimaPlayerChoice $root 'DirectX12' -Campaign WebGL -CampaignHome $SampleHome
+$window = New-UltimaPlayerChoice $root 'DirectX12' -AlwaysUse -Campaign WebGL -CampaignHome $SampleHome
 try {
     $panel = $window.Content
     $panel.Measure([Windows.Size]::new(760,542))
@@ -116,6 +136,7 @@ try {
     Assert-Launcher ($window.FindName('Adventures').Visibility -eq 'Collapsed') 'Second question is still visible'
     Assert-Launcher (!$window.FindName('FromWebGL') -and !$window.FindName('FromDirectX12')) 'Renderer names are still offered twice'
     Assert-Launcher ($window.FindName('CurrentName').Text -and $window.FindName('CurrentDetails').Text) 'Missing save details'
+    Assert-Launcher ($window.FindName('AlwaysUse').IsChecked) 'Reopened menu must show the saved checkbox'
     if ($CampaignPreview) {
         Save-Preview $CampaignPreview 542
     }
@@ -128,6 +149,7 @@ try {
     Invoke-TestButton 'ChangeAdventure'
     Invoke-TestButton 'SecondAdventure'
     Assert-Launcher ($window.FindName('WebGL').IsChecked -and $window.FindName('Campaigns').Tag -eq 'DirectX12') 'Changing saves altered graphics mode'
+    Assert-Launcher ($window.FindName('AlwaysUse').IsChecked) 'Changing saves cleared automatic launch'
     Assert-Launcher ($window.FindName('Play').IsDefault -and $window.FindName('Adventures').Visibility -eq 'Collapsed') 'Play did not return'
     $window.FindName('DirectX12').IsChecked = $true
     Assert-Launcher ($window.FindName('Campaigns').Tag -eq 'DirectX12') 'Graphics changed the adventure'
@@ -137,19 +159,22 @@ try {
 } finally { $window.Close() }
 
 $original = if (Test-Path -LiteralPath "$root\dist\engine-3d\static.tsv") { 'Play Ultima VII 3D Mod.exe' } else { 'scripts\launch-3d.mjs' }
+$expected = Get-UltimaLaunchPlan -Root $root -DryRun
 foreach ($entry in 'Play Ultima VII 3D.cmd','Play Ultima VII DirectX 12.cmd') {
     $cmd = Join-Path $root $entry
     $plan = & $cmd -DryRun | ConvertFrom-Json
-    Assert-Launcher $plan.Chooser "$entry skipped the chooser"
+    Assert-Launcher ($plan.Chooser -eq $expected.Chooser -and $plan.Renderer -eq $expected.Renderer) "$entry ignored the launch preference"
+    $plan = & $cmd -Renderer Choose -DryRun | ConvertFrom-Json
+    Assert-Launcher $plan.Chooser "$entry cannot reopen the menu"
     $plan = & $cmd -Renderer WebGL -DryRun | ConvertFrom-Json
     Assert-Launcher (!$plan.Chooser -and $plan.Entry.EndsWith($original)) "$entry WebGL routing"
     $plan = & $cmd -Renderer WebGL -Test -DryRun | ConvertFrom-Json
     Assert-Launcher (!$plan.Chooser -and $plan.Entry.EndsWith('native\main.mjs')) "$entry test bypass"
 }
 $plan = & "$PSScriptRoot\run.ps1" -Desktop -Fullscreen -DryRun | ConvertFrom-Json
-Assert-Launcher $plan.Chooser 'Existing desktop shortcut must reach the chooser'
+Assert-Launcher ($plan.Chooser -eq $expected.Chooser -and $plan.Renderer -eq $expected.Renderer) 'Desktop launch ignored the preference'
 $direct = & "$PSScriptRoot\run.ps1" -Renderer DirectX12 -DryRun | ConvertFrom-Json
 Assert-Launcher (!$direct.Chooser -and $direct.Entry.EndsWith('native\main.mjs')) 'DirectX bypass'
 $saved = & "$PSScriptRoot\run.ps1" -Renderer Saved -DryRun | ConvertFrom-Json
-Assert-Launcher ($saved.Chooser -eq $plan.FirstRun -and $saved.Renderer -eq $plan.Renderer) 'Saved and preselected renderer differ'
+Assert-Launcher ($saved.Chooser -eq $plan.FirstRun -and $saved.Renderer -eq (Get-PlayerPreference $plan.Preference 'DirectX12').Name) 'Saved launch ignored the last choice'
 Write-Host 'Launcher checks passed'

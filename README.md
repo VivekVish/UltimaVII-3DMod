@@ -6,7 +6,9 @@ Play **The Black Gate** and **Forge of Virtue** in first or third person, with v
 
 ## Install and play
 
-On first launch, choose **WebGL** (original) or **DirectX 12** (native). Change this in the startup menu or edit `renderer.txt` in the mod folder to contain `WebGL` or `DirectX12`. Each version checks the installed game. WebGL needs no compiler or Node.js. DirectX 12 downloads its build tools on first use and runs without a browser or WebView2. See [setup, tests and current limitations](native/README.md).
+The startup menu selects **DirectX 12** (native) by default. You can also choose **WebGL** (original). To skip the menu on future launches, check **Always use this** and press **Play**. Hold **Ctrl** while launching to reopen the menu. Clear the checkbox and press **Play** to see the menu every time.
+
+Both modes check the installed game. DirectX 12 downloads its build tools on first use and runs without a browser or WebView2. WebGL needs no compiler or Node.js. See [setup, tests and current limitations](native/README.md).
 
 **Switching versions** — Press **F5**, wait for **Game saved**, close the player and choose **Continue adventure** in the other version. Both desktop players share your saves. If you already had progress in both versions, the launcher shows a summary of the selected adventure under **Saved games**. Use **Change** to pick the other adventure. Switching graphics modes keeps the same adventure selected.
 
@@ -74,7 +76,7 @@ Auto-eat is off by default. It shares carried rations with nearby hungry travell
 
 ## Update the mod
 
-Choose **Check for updates** on the title screen in WebGL or DirectX 12. When a new version is available, choose **Update and restart**. The player closes and the updater compares the two versions on GitHub. It downloads only new or changed files, verifies them before installing, removes obsolete mod files and reopens the startup menu. Keep the mod folder writable and wait for the updater to finish.
+Choose **Check for updates** on the title screen in WebGL or DirectX 12. When a new version is available, choose **Update and restart**. The player closes and the updater compares the two versions on GitHub. It downloads only new or changed files, verifies them before installing, removes obsolete mod files and restarts the launcher with your graphics preference. Keep the mod folder writable and wait for the updater to finish.
 
 **Older copies with only a ZIP button** can use the [standalone Windows updater](https://raw.githubusercontent.com/VivekVish/UltimaVII-3DMod/main/Update%20Ultima%20VII%203D%20Mod.exe). Close the game, save the updater beside `Play Ultima VII 3D Mod.exe` and run it once. If your copy has no version stamp, choose **Download mod ZIP** and extract it to a clean folder.
 

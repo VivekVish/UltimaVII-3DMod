@@ -6,7 +6,7 @@ param(
     [switch]$Test,
     [switch]$InstallShortcut,
     [switch]$Desktop,
-    [ValidateSet('WebGL','DirectX12','Saved')][string]$Renderer,
+    [ValidateSet('WebGL','DirectX12','Saved','Choose')][string]$Renderer,
     [ValidateSet('WebGL','DirectX12')][string]$DefaultRenderer='DirectX12',
     [switch]$DryRun
 )
@@ -42,6 +42,11 @@ function Get-PlayerRuntime {
 try {
     Set-Location -LiteralPath $root
     . "$PSScriptRoot\renderer-choice.ps1"
+    # The EXE captures Ctrl immediately. Also support launching a .cmd or this script directly.
+    if (!$Renderer -and !$DryRun -and !$Test -and !$InstallShortcut) {
+        Add-Type -AssemblyName System.Windows.Forms
+        if ([Windows.Forms.Control]::ModifierKeys -band [Windows.Forms.Keys]::Control) { $Renderer = 'Choose' }
+    }
     $campaignHome = Join-Path $env:LOCALAPPDATA 'UltimaVII-3DMod'
     $desktopPlayer = Join-Path $root 'Play Ultima VII 3D Mod.exe'
     if (!$Test -and !$InstallShortcut -and !$DryRun) {

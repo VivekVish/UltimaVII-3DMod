@@ -39,19 +39,20 @@ internal static class Program
                 return 0;
             }
             string startup = Path.Combine(root, "native", "run.ps1");
-            if (args.Length == 0 && (Control.ModifierKeys & Keys.Shift) == 0 && File.Exists(startup))
+            Keys modifiers = Control.ModifierKeys;
+            if (args.Length == 0 && (modifiers & Keys.Shift) == 0 && File.Exists(startup))
             {
                 string powershell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
                 var start = new System.Diagnostics.ProcessStartInfo(powershell,
                     "-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File \"" + startup +
-                    "\" -DefaultRenderer WebGL -Desktop -Fullscreen");
+                    "\" -Desktop -Fullscreen" + ((modifiers & Keys.Control) != 0 ? " -Renderer Choose" : ""));
                 start.WorkingDirectory = root;
                 start.UseShellExecute = false;
                 start.CreateNoWindow = true;
                 System.Diagnostics.Process.Start(start);
                 return 0;
             }
-            bool choose = (Control.ModifierKeys & Keys.Shift) != 0 || (args.Length == 1 && args[0] == "--choose");
+            bool choose = (modifiers & Keys.Shift) != 0 || (args.Length == 1 && args[0] == "--choose");
             string initial = !choose && args.Length == 1 && args[0] != "--webgl" ? args[0] : null;
             byte[] data = FindGame(choose, initial);
             if (data == null) return 1;

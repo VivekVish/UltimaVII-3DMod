@@ -1,16 +1,23 @@
 # The renderer and the choice between pre-existing adventures are independent.
-function Get-PreferredPlayer([string]$Path, [string]$Fallback) {
+function Get-PlayerPreference([string]$Path, [string]$Fallback = '') {
+    # A one-line renderer.txt records the last mode for -Renderer Saved. Skipping the menu is opt-in.
     if (Test-Path -LiteralPath $Path -PathType Leaf) {
-        switch (([IO.File]::ReadAllText($Path).Trim() -replace '\s', '')) {
-            'WebGL' { return 'WebGL' }
-            'DirectX12' { return 'DirectX12' }
+        $lines = [IO.File]::ReadAllText($Path).Trim() -split '\r?\n'
+        $always = $lines.Count -eq 2 -and $lines[1].Trim() -eq 'Always'
+        if ($lines.Count -eq 1 -or $always) {
+            $name = $lines[0] -replace '\s', ''
+            foreach ($player in 'DirectX12','WebGL') {
+                if ($name -eq $player) { return [pscustomobject]@{ Name=$player; AlwaysUse=$always } }
+            }
         }
     }
-    return $Fallback
+    return [pscustomobject]@{ Name=$Fallback; AlwaysUse=$false }
 }
 
-function Set-PreferredPlayer([string]$Path, [ValidateSet('DirectX12','WebGL')][string]$Name) {
-    [IO.File]::WriteAllText($Path, $Name + [Environment]::NewLine)
+function Set-PreferredPlayer([string]$Path, [ValidateSet('DirectX12','WebGL')][string]$Name, [switch]$AlwaysUse) {
+    $lines = @($Name)
+    if ($AlwaysUse) { $lines += 'Always' }
+    [IO.File]::WriteAllLines($Path, $lines)
 }
 
 function Get-AdventureLabel([string]$Root, [string]$CampaignHome, [string]$Key, [int]$Number) {
@@ -104,7 +111,7 @@ function Initialize-AdventurePanel($Window, [string]$Root, [string]$CampaignHome
     }.GetNewClosure())
 }
 
-function New-UltimaPlayerChoice([string]$Root, [string]$Selected, [switch]$FirstRun, [string]$Campaign, [string]$CampaignHome) {
+function New-UltimaPlayerChoice([string]$Root, [string]$Selected, [switch]$FirstRun, [string]$Campaign, [string]$CampaignHome, [switch]$AlwaysUse) {
     Add-Type -AssemblyName PresentationFramework
     $window = [Windows.Markup.XamlReader]::Parse(
         [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'renderer-choice.xaml')))
@@ -127,7 +134,8 @@ function New-UltimaPlayerChoice([string]$Root, [string]$Selected, [switch]$First
     }
     if ($Campaign) { Initialize-AdventurePanel $window $Root $CampaignHome $Campaign }
     $window.FindName('HowToChange').ToolTip = (Join-Path $Root 'renderer.txt') +
-        [Environment]::NewLine + 'Use one line containing WebGL or DirectX12.'
+        [Environment]::NewLine + 'Keep only WebGL or DirectX12 on one line to show this menu again.'
+    $window.FindName('AlwaysUse').IsChecked = $AlwaysUse.IsPresent
     $window.FindName($Selected).IsChecked = $true
     $window.Add_Loaded({ $window.FindName($Selected).Focus() | Out-Null }.GetNewClosure())
     $window.FindName('Play').Add_Click({ $window.DialogResult = $true }.GetNewClosure())
@@ -135,7 +143,7 @@ function New-UltimaPlayerChoice([string]$Root, [string]$Selected, [switch]$First
 }
 
 function Get-UltimaLaunchPlan {
-    param([string]$Root, [string]$Renderer, [string]$DefaultRenderer,
+    param([string]$Root, [string]$Renderer, [string]$DefaultRenderer='DirectX12',
           [switch]$Test, [switch]$InstallShortcut, [switch]$DryRun, [string]$CampaignHome)
     $path = Join-Path $Root 'renderer.txt'
     $campaign = ''
@@ -143,7 +151,7 @@ function Get-UltimaLaunchPlan {
         $marker = Join-Path $CampaignHome 'campaigns-v1'
         if ((Test-Path -LiteralPath $marker) -and [IO.File]::ReadAllText($marker).Trim() -eq 'both') {
             $campaignFile = Join-Path $CampaignHome 'campaign.txt'
-            $campaign = Get-PreferredPlayer $campaignFile 'WebGL'
+            $campaign = (Get-PlayerPreference $campaignFile 'WebGL').Name
         }
     }
     $choose = $false
@@ -153,15 +161,17 @@ function Get-UltimaLaunchPlan {
     } elseif ($Renderer -eq 'WebGL' -or $Renderer -eq 'DirectX12') {
         $choice = $Renderer
     } else {
-        $choice = Get-PreferredPlayer $path ''
-        $first = !$choice
-        if ($first) { $choice = $DefaultRenderer }
-        $choose = $first -or $Renderer -ne 'Saved'
+        $preference = Get-PlayerPreference $path
+        $first = !$preference.Name
+        $useSaved = !$first -and ($preference.AlwaysUse -or $Renderer -eq 'Saved')
+        $choice = if ($useSaved) { $preference.Name } else { $DefaultRenderer }
+        $choose = !$useSaved -or $Renderer -eq 'Choose'
         if ($choose -and !$DryRun) {
-            $window = New-UltimaPlayerChoice $Root $choice -FirstRun:$first -Campaign $campaign -CampaignHome $CampaignHome
+            $window = New-UltimaPlayerChoice $Root $choice -FirstRun:$first -AlwaysUse:$preference.AlwaysUse `
+                -Campaign $campaign -CampaignHome $CampaignHome
             if (!$window.ShowDialog()) { return }
             $choice = if ($window.FindName('WebGL').IsChecked) { 'WebGL' } else { 'DirectX12' }
-            Set-PreferredPlayer $path $choice
+            Set-PreferredPlayer $path $choice -AlwaysUse:($window.FindName('AlwaysUse').IsChecked)
             if ($campaign) {
                 $campaign = $window.FindName('Campaigns').Tag
                 Set-PreferredPlayer $campaignFile $campaign
