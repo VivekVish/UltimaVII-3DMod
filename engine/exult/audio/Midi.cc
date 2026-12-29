@@ -1017,6 +1017,11 @@ bool MyMidiPlayer::ogg_play_track(
 		return false;
 	}
 
+#ifdef U7_FIRST_PERSON
+	// Keep the logical cue before resolving paths. The 3D score player
+	// looks up the corresponding sequence in the verified installation.
+	const string cue = ogg_name;
+#endif
 	const bool flex_source = ogg_name == filename;
 	auto       ds          = [&ogg_name, &basepath, num, flex_source,
                this]() -> std::unique_ptr<IDataSource> {
@@ -1077,8 +1082,8 @@ bool MyMidiPlayer::ogg_play_track(
 	// callback can stall for seconds while the first 3D scene compiles.
 	if (EM_ASM_INT({
 			return Module.fpMusic && Module.fpMusic.play(
-				HEAPU8.subarray($0, $0 + $1), !!$2, $3) ? 1 : 0;
-		}, recording, compressed_size, repeat, ogg_volume)) {
+				HEAPU8.subarray($0, $0 + $1), !!$2, $3, UTF8ToString($4)) ? 1 : 0;
+		}, recording, compressed_size, repeat, ogg_volume, cue.c_str())) {
 		ogg_instance_id = web_score;
 		oggfailed.clear();
 		return true;

@@ -1,0 +1,486 @@
+instrument	root	layer	cents	ms	library	file	sha256
+Pizz	28	1	-8	980	vsco	Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_E0_v1_rr1.wav	7901d4aa056d2a6057a264ce98fc9e66a7ce48575d077a30f14083aa798cd188
+Pizz	28	1	-12	980	vsco	Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_E0_v1_rr2.wav	5287fecaedbfce87737d53c77bc19aa78322ef498f143ca2b71bc1ee8dc17845
+Pizz	30	1	-14	980	vsco	Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_F#0_v1_rr1.wav	8d1337d6ba2b8e65e52d0623df7afa66b4b8d1863116cc6f798f629b7e27634b
+Pizz	30	1	-12	980	vsco	Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_F#0_v1_rr2.wav	4709783a0fbbbf7290cb19e7fb39686f9deecbefec1f736da912b60f7b01ca96
+Pizz	31	1	-15	980	vsco	Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_G0_v1_rr1.wav	6c8ed06c816b2aee6443a3df4d8c24dd05d1e6fa72595d47b0e3755cd251e60f
+Pizz	31	1	-17	980	vsco	Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_G0_v1_rr2.wav	805a41b3a153a8601c9308a106c33604030ff7f3c0c944a92b25663a1baa7873
+Pizz	34	1	-3	980	vsco	Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_A#0_v1_rr1.wav	c172382a1c8db63d1893e909da3c0f7f96a60371dce0cfe712e64fd622066fbe
+Pizz	34	1	-3	980	vsco	Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_A#0_v1_rr2.wav	a82a509344a7e03e81f937b0daf647d55c3d47ec01867deeb41463d1d39209af
+Pizz	36	1	-10	980	vsco	Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_C1_v1_rr1.wav	5591160a867b21ba193d601390c9e1f35ec8d5deb0de686a410d25a98a103b06
+Pizz	36	1	-12	980	vsco	Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_C1_v1_rr2.wav	d880b29cafc4b537a5097c9b65a7e20d1be15d60efaf7ceb15e20517b6ad455b
+Pizz	38	1	7	980	vsco	Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_D1_v1_rr1.wav	c4db29ae6949cb6c0d24201bb444c1d5b3806505bae47785cb199f5f0f4f02d2
+Pizz	38	1	0	980	vsco	Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_D1_v1_rr2.wav	4f17f7c828a9d9123c8c6498a27aa6b7a2772a5b937183f3d622f41f56ce21ce
+Sustain	54	2	1	1780	vcsl	Aerophones/Edge-blown Aerophones/Baroque Bass Recorder/Sustain/BassRecorder_Sus_F#2_rr1_Main.wav	f36eb0ce9617816beb37b0c7dc77ca790f8b7829bc61342d9c3904fe29a47b21
+Sustain	56	2	1	1780	vcsl	Aerophones/Edge-blown Aerophones/Baroque Bass Recorder/Sustain/BassRecorder_Sus_G#2_rr1_Main.wav	67b38d3d6654a1b3f92aa82d54f126d1a45ac52f8ddc6a4fe56ff038a8b1f40f
+Sustain	58	2	-4	1780	vcsl	Aerophones/Edge-blown Aerophones/Baroque Bass Recorder/Sustain/BassRecorder_Sus_A#2_rr1_Main.wav	885836e9a0d137dffec9a2433248d8f122e4a179428b29fee5c5271cc95ac1e4
+Sustain	60	2	4	1780	vcsl	Aerophones/Edge-blown Aerophones/Baroque Bass Recorder/Sustain/BassRecorder_Sus_C3_rr1_Main.wav	688091d0e49e972ae0462c81aa89035c34c448f40c445cdef0ca0551a8bf8cf2
+bell	72	2	8	1039	vcsl	Idiophones/Struck Idiophones/Tubular Bells 2/TB_hit_C4_v2_1.wav	a0a3cb432ed46c166ee5228c67b8a8a88a06fe24550a5b954547ef1528ffb0fd
+bell	74	2	8	1039	vcsl	Idiophones/Struck Idiophones/Tubular Bells 2/TB_hit_D4_v2_1.wav	b1cfe7ba1e981f1d39487d4be03876c7ed932dd0e299444b1550279ef9f08d05
+bell	76	2	8	1039	vcsl	Idiophones/Struck Idiophones/Tubular Bells 2/TB_hit_E4_v2_1.wav	e1d7ae40d1d8632dbd44b6b6e1b32f3978e7bc52a22126919263dccf171c218d
+bell	79	2	8	1039	vcsl	Idiophones/Struck Idiophones/Tubular Bells 2/TB_hit_G4_v2_1.wav	6e7d2c65a88cc22203f25af7da82a1e075b5a702b52d043a80cce083b0bf50d3
+bell	81	2	8	1039	vcsl	Idiophones/Struck Idiophones/Tubular Bells 2/TB_hit_A4_v2_1.wav	1adb591ce8d5cf491a7e2a9fb9c2a4bc8ad6dd9f19f73e09e228f4ee1d1097d4
+bell	83	2	8	1039	vcsl	Idiophones/Struck Idiophones/Tubular Bells 2/TB_hit_B4_v2_1.wav	4442f49d2484136651bcb87759e3406f474b949d450390db89517ae1a695d8f3
+bell	84	2	8	1039	vcsl	Idiophones/Struck Idiophones/Tubular Bells 2/TB_hit_C5_v2_1.wav	816b398d78d7bb0881c88e64ba781aaec4a1816495401f9ff4674854f4b70bec
+bell	88	2	8	1039	vcsl	Idiophones/Struck Idiophones/Tubular Bells 2/TB_hit_E5_v2_1.wav	441d548b7feea9262dba6b1bc60a31e147e1f5f10d685bfa55c8114998215cce
+big	40.8	2	0	1341	vsco	Percussion/BDrumNewhit_v6_rr1_Sum.wav	bb8966b0478cf77e3ed7e484fcfb212c1b9df356cc9a56017e1d3b4c5f6341bc
+big	40.8	2	0	1341	vsco	Percussion/BDrumNewhit_v6_rr2_Sum.wav	7d82f466e07e586da3f13c569abb6c4074afd3d1bafb786fe31fc566f0026207
+cb	28	1	-6	352	vsco	Strings/Solo Contrabass/Spic/BKCtbss_Spic_E0_v1_rr1.wav	5a3e8c3d036507382040514d7f577ff40f37cdbc9b1b69e10c8673066a20d2ca
+cb	28	1	-6	352	vsco	Strings/Solo Contrabass/Spic/BKCtbss_Spic_E0_v1_rr2.wav	020a9bef474c9c1841b09f30ce061e86fbd5190041dc44f77e3890718a4d34a5
+cb	28	3	-3	352	vsco	Strings/Solo Contrabass/Spic/BKCtbss_Spic_E0_v3_rr1.wav	c15c0e4c51a0c7da1f23c84ab103203125cc069a59a077cd77af035975fa856c
+cb	28	3	-4	352	vsco	Strings/Solo Contrabass/Spic/BKCtbss_Spic_E0_v3_rr2.wav	a5a0ae323c7eab3dc9a89a667c9fb55fb82bfb279957372cb7c7754c50563535
+cb	30	1	-29	352	vsco	Strings/Solo Contrabass/Spic/BKCtbss_Spic_F#0_v1_rr1.wav	17c2f1ad53b7a8884422820e5acb3c1562d8b00fdac2ae91f78fd4a60086927c
+cb	30	1	-14	352	vsco	Strings/Solo Contrabass/Spic/BKCtbss_Spic_F#0_v1_rr2.wav	4465678e19dad22a20754166290a263abf6398ce8b66826568537743fc81f89d
+cb	30	3	-13	352	vsco	Strings/Solo Contrabass/Spic/BKCtbss_Spic_F#0_v3_rr1.wav	738f8354b1c08fb9036ae2de9a2f3c65ef4762a955a97b72b1213eec3fa9b4e4
+cb	30	3	-12	352	vsco	Strings/Solo Contrabass/Spic/BKCtbss_Spic_F#0_v3_rr2.wav	daf065a9d93cd7b991e7c7327415a260cf70cfeff7fc91ad0c6f34b35ed8ac7e
+cb	31	1	15	352	vsco	Strings/Solo Contrabass/Spic/BKCtbss_Spic_G0_v1_rr1.wav	eb98fd107d5a34730061c72f2efb1889103c2a33d1848f8be9c0b26b4fccf96d
+cb	31	1	16	352	vsco	Strings/Solo Contrabass/Spic/BKCtbss_Spic_G0_v1_rr2.wav	f035ce46cbf1753b8e4e466b5a619f9bd9ccb04cab822022d18e132b37c25799
+cb	31	3	15	352	vsco	Strings/Solo Contrabass/Spic/BKCtbss_Spic_G0_v3_rr1.wav	239a927ce98a3135e8325d91ef1ee462b5217587fb745c8f64a7951398d0fe79
+cb	31	3	9	352	vsco	Strings/Solo Contrabass/Spic/BKCtbss_Spic_G0_v3_rr2.wav	496b393a6e4e74ea04000fe84885a064870c62efccf8d5cf04d5dd2fe1df13d0
+cb	34	1	6	352	vsco	Strings/Solo Contrabass/Spic/BKCtbss_Spic_A#0_v1_rr1.wav	39d13610eb3aa3f40e510b0b4821422e16dbe942719a4f1516424951f481e68e
+cb	34	1	11	352	vsco	Strings/Solo Contrabass/Spic/BKCtbss_Spic_A#0_v1_rr2.wav	70bff5a8cad019cb82f5fe9ab36aaf8a14d394344c64f83180e455fd850299d3
+cb	34	3	5	352	vsco	Strings/Solo Contrabass/Spic/BKCtbss_Spic_A#0_v3_rr1.wav	34280d744690957c3668e650f9c5d86a3d5a71a524c42742b34c8ec7ffb8c6eb
+cb	34	3	1	352	vsco	Strings/Solo Contrabass/Spic/BKCtbss_Spic_A#0_v3_rr2.wav	b5f819e0869d215a7e9336c8203e637cebc93b73af8d48931e5f5b8d64f766e9
+cb	36	1	-2	352	vsco	Strings/Solo Contrabass/Spic/BKCtbss_Spic_C1_v1_rr1.wav	8a6f149e558e3fe2459c0d2acb640a0e6c2186ea2618372c4d5cd67fb3fd3332
+cb	36	1	5	352	vsco	Strings/Solo Contrabass/Spic/BKCtbss_Spic_C1_v1_rr2.wav	b43d452a585bcb4157233ce039bd8321c67532372871bf8ae9bdd9792984bfba
+cb	36	3	3	352	vsco	Strings/Solo Contrabass/Spic/BKCtbss_Spic_C1_v3_rr1.wav	4bca4ab782cdbddeb75069135a4a8b0e4bc4f3570a5033b7f0729b5285719ae2
+cb	36	3	-2	352	vsco	Strings/Solo Contrabass/Spic/BKCtbss_Spic_C1_v3_rr2.wav	de2dafcc37ed8ea565836a64d919c6860e1a57779b6f4bbefc5d557dc0254739
+cb	38	1	0	352	vsco	Strings/Solo Contrabass/Spic/BKCtbss_Spic_D1_v1_rr1.wav	2a529cacb20e87c4787be25d2516d73b9740f0ad7eecd150dbc66954280d9b93
+cb	38	1	0	352	vsco	Strings/Solo Contrabass/Spic/BKCtbss_Spic_D1_v1_rr2.wav	2a08c752b6f2a3ff7adc0d53daa6aa36f2036cdfc430115f33b640dae70728c9
+cb	38	3	-11	352	vsco	Strings/Solo Contrabass/Spic/BKCtbss_Spic_D1_v3_rr1.wav	39b0d060f6781ed356f4b9153b1fcd96ad79b8548164ece0be5314fb8e48d21b
+cb	38	3	-16	352	vsco	Strings/Solo Contrabass/Spic/BKCtbss_Spic_D1_v3_rr2.wav	f6d56d8a3b58d8ebc2c2f32724e89f7e5c4b513c78af4461ed51f2c8dab37191
+cb	40	1	-11	352	vsco	Strings/Solo Contrabass/Spic/BKCtbss_Spic_E1_v1_rr1.wav	870196e13eb76affd55e386b0a1e5d12f2db9a4d6750cd24c0aabff082607ee4
+cb	40	1	2	352	vsco	Strings/Solo Contrabass/Spic/BKCtbss_Spic_E1_v1_rr2.wav	bb4d709a57d2e81a1161fd9d4590bf43835d2605b9ba55a8a61cd7c5d0dbe0f3
+cb	40	3	-1	352	vsco	Strings/Solo Contrabass/Spic/BKCtbss_Spic_E1_v3_rr1.wav	08209aecd7ab8d6de7f3f4a442f12b108327f6c95ceb7fdff2657e149de03040
+cb	40	3	2	352	vsco	Strings/Solo Contrabass/Spic/BKCtbss_Spic_E1_v3_rr2.wav	9cc0f8272f00ee56c5bc85caccca76099d91f86ac6063d615cb5e283bfd84b4e
+cb	42	1	-13	352	vsco	Strings/Solo Contrabass/Spic/BKCtbss_Spic_F#1_v1_rr1.wav	e410c1f3115cf0f8d5b2f75f4ccae558bc43460b6832c63807505d186df4d428
+cb	42	1	-13	352	vsco	Strings/Solo Contrabass/Spic/BKCtbss_Spic_F#1_v1_rr2.wav	6520b1971de211c1e0ef86492b180c3d41fdf90eacd45fd962c86f92f8d178ef
+cello	36	1	0	1830	vsco	Strings/Cello Section/susvib/susvib_C1_v1_1.wav	abdcea431f384e135c469b0f3e4ac2a437f282f521dc5bcbe22abc221536e8de
+cello	40	1	-1	1830	vsco	Strings/Cello Section/susvib/susvib_E1_v1_1.wav	de31a61b02d4e1d5a79b8bc432b0f35fe2e434290ad34402cc0f2dd7dc278cde
+cello	43	1	-2	1830	vsco	Strings/Cello Section/susvib/susvib_G1_v1_1.wav	9e5d24e8e28d6c7f650f9bb2b33d43c13e341a8bd33124c64e23881378b181ba
+cello	47	1	-2	1830	vsco	Strings/Cello Section/susvib/susvib_B1_v1_1.wav	4f95c087c4b8d87ee591e9d39c3c9caf085c6f1b9125eac3ca9e4e637da628ee
+cello	50	1	5	1830	vsco	Strings/Cello Section/susvib/susvib_D2_v1_1.wav	e8640dec9febc6e39fcf06b19d2c95a85d5ff8c38f13c9879e69f551eaf38ab8
+cello	53	1	-1	1830	vsco	Strings/Cello Section/susvib/susvib_F2_v1_1.wav	162054eab4ba118924f8f8986cf1b17ccfd65211d1945743ffbae30b4953f901
+cello	57	1	-2	1830	vsco	Strings/Cello Section/susvib/susvib_A2_v1_1.wav	c97a003184fdcb153d6b6c0bae8d82a90592a1b04b06bd7caaeda8b9776d5284
+cello	60	1	0	1830	vsco	Strings/Cello Section/susvib/susvib_C3_v1_1.wav	a614ee7ca821b44660236e47b89620cf914ec6ad27a99bc0d9764f47dbe512e1
+clarinet	50	2	2	1510	vsco	Woodwinds/Clarinet/susLong/DCClar_susLong_D2_v2_rr1_sum.wav	b1a793ff45d8f068dd83b591924b1a29bbece98e6e8177b31fc003f2f426fe00
+clarinet	53	2	1	1510	vsco	Woodwinds/Clarinet/susLong/DCClar_susLong_F2_v2_rr1_sum.wav	36348e1fd1a1e53485c7f48983cfd758ced036f6af1a832671bf5ef1f8b00448
+clarinet	58	2	1	1510	vsco	Woodwinds/Clarinet/susLong/DCClar_susLong_A#2_v2_rr1_sum.wav	82be872b7915c833e06910846e3398b55591f69bfe6474c39dd4051742db2700
+clarinet	62	2	1	1510	vsco	Woodwinds/Clarinet/susLong/DCClar_susLong_D3_v2_rr1_sum.wav	30e686ffc58caa48bbfae309a06f1c27c75b192fb653729ffdf8586cbd9b8405
+clarinet	65	2	5	1510	vsco	Woodwinds/Clarinet/susLong/DCClar_susLong_F3_v2_rr1_sum.wav	3c9a237651cd049cacdf4052ef85ff406da1d9e5d4f59439c20f45a7578ff431
+clarinet	70	2	2	1510	vsco	Woodwinds/Clarinet/susLong/DCClar_susLong_A#3_v2_rr1_sum.wav	779e2cad84f6f5103272f17cb4637a94d8e9c533a5811233595960cad61b391f
+clarinet	74	2	2	1510	vsco	Woodwinds/Clarinet/susLong/DCClar_susLong_D4_v2_rr1_sum.wav	4bdc53f3ef917cc9146e10cec5eb33744524e8b510c4a39c080dc5c774b3c956
+clarinet	77	2	3	1510	vsco	Woodwinds/Clarinet/susLong/DCClar_susLong_F4_v2_rr1_sum.wav	9988142d8fd2856af4217e3983316a42ef1d91b6381afd9fa138072d91122c2e
+clarinet	82	2	3	1510	vsco	Woodwinds/Clarinet/susLong/DCClar_susLong_A#4_v2_rr1_sum.wav	569e902693e7d04ecd20507f0a3dd0be92a7a3cdf14ab685d89aefacff2a34cb
+conga	64	2	0	377	vsco	Percussion/Conga-HitN_v2_rr1_Sum.wav	13d322c0e7a830cdbcbdc5a6e05566dfe3f5a073b7b82a3262d3f6fc10f96764
+conga	64	2	0	377	vsco	Percussion/Conga-HitN_v2_rr2_Sum.wav	4f52f6619fd12d1d0e1e942e67cdf77fcad06fef6de44eba8bab6df99ade4acd
+crash	49	2	0	1592	vsco	Percussion/cymbal-crash1_mf_rr1.wav	3b4a6ed42627eedca39f6480e9825dedeaab538197fc734f85be13ba655aa6aa
+crash	49	2	0	1592	vsco	Percussion/cymbal-crash1_mf_rr2.wav	88534fac7b69522738fa6ae39f305c424a26418c274a18ca5a08a1302e4c60a2
+cymbal	51	2	0	1257	vsco	Percussion/susCymb1-hit_f_rr1.wav	42a8ece91eccec9b7063793e6644d037a9005c01d5b76f6bec358e8d53fb92a5
+cymbal	51	2	0	1257	vsco	Percussion/susCymb1-hit_f_rr2.wav	0854260c65e14da1204f3dae4ea69517e3cccf13dfd65801691e662041f294f5
+finger	41	1	-12	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringLowE_Vel01Finger_F2_01.ogg	f1d8c42a1e2e49aab669082d2282ea7e27f09e99a320141a99e52f22429307f2
+finger	43	1	7	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringLowE_Vel01Finger_G2_01.ogg	ad7558174f93be08f3f99c56fdbbda1700156751357160ce623ac43ad7e7f088
+finger	45	1	3	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringA_Vel01Finger_A2_01.ogg	bdccb28f3c24422351d9f8aece2c53efbb8b8ef69df571457aadc6612a882d9d
+finger	47	1	-1	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringA_Vel01Finger_B2_01.ogg	ec56cfbdc0659aebb17c17cd3fa38f598f44e158fd7307a630e411398cd2677f
+finger	49	1	-5	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringA_Vel01Finger_Cs3_01.ogg	4d200de2a8b9a39be75e0a94a70605a92dd8ff84b84909331479469d5faa3ebf
+finger	51	1	-4	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringD_Vel01Finger_Ds3_01.ogg	6c0cff1892497b1c9790d35c3cea48793813b002b3de64ef496b7496abc80010
+finger	53	1	-13	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringD_Vel01Finger_F3_01.ogg	284562ba17dc0737e6b6a461de228bfe74621067dfb6f4133f7092aa9e824c53
+finger	55	1	5	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringG_Vel01Finger_G3_01.ogg	f02c4b08753e037e03e7445414159ebe515401361fb2a85c185b90f554931d31
+finger	57	1	4	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringG_Vel01Finger_A3_01.ogg	b920b3aa7eb3597acd7a7f1498f082785feb537a548fcf20cb076aee1ebca96c
+finger	58	1	-3	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringG_Vel01Finger_As3_01.ogg	9d3cd572dd2a51ce68531e9444bb3e5dfe613507462c22c56ff3050c3b7d13fc
+finger	59	1	-9	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringB_Vel01Finger_B3_01.ogg	dda8784fa36a36decddd7b39e729258755c89f74817bdfc18c842e5b50f02d7c
+finger	60	1	-7	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringB_Vel01Finger_C4_01.ogg	61921298564aa209f0e228dcf48e47fb5cb612e048c88cd66d99a212a33ed55f
+finger	60	1	-4	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringG_Vel01Finger_C4_01.ogg	533c744a20b9b561e2e7ed25d487d8c8a507b6be677234059b37dce4c8708b9f
+finger	61	1	-10	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringB_Vel01Finger_Cs4_01.ogg	69ad3f2979339d6fe63e05cbb165880ab1b27048a7cc72a3d8dcebd53cfb09f4
+finger	61	1	-1	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringG_Vel01Finger_Cs4_01.ogg	ec89f5fc022225ecbf4974362fc6903a118c29a2b95866740ab54c74b6af5b85
+finger	62	1	-15	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringB_Vel01Finger_D4_01.ogg	8421ff65db84f4ab166fb95a9b44805245601e49f36f59cd64e99de905c0faee
+finger	62	1	-6	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringG_Vel01Finger_D4_01.ogg	f7539aa1bd52f3c178c9b4061fef8e65fe6c2c7a141c3498a13b3ad8e9ae04f2
+finger	63	1	-14	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringB_Vel01Finger_Ds4_01.ogg	fc759679f42854eef0a3e2d136a42d8a2c38fbf4a9966a180706c8f5e03fbdb0
+finger	63	1	-9	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringG_Vel01Finger_Ds4_01.ogg	12e97155d66e17a0768def260dad0737cfd60d0e33a6bd4b685036747bf9b210
+finger	64	1	-20	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringB_Vel01Finger_E4_01.ogg	40be3cd8a3e32e9f5da03d5a51dff7b4367df126a8dad5bd5cc929d9b22c971c
+finger	64	1	-5	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel01Finger_E4_01.ogg	7743bd063c273a2e9e01252d74352ab86e0fc6d14a8206e9f53d5d2f98db0e65
+finger	65	1	-24	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringB_Vel01Finger_F4_01.ogg	7f1b1aa9f93e8203bedc57cc7a1e6e4ee5bf9c1f84a1f01d4f3638954904d3f3
+finger	65	1	-5	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel01Finger_F4_01.ogg	70c3bfc3830a5faff48b4d714d2fa5782c5fc9d2fa3e201c4bf1e912d999b7a0
+finger	66	1	-25	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringB_Vel01Finger_Fs4_01.ogg	d287bcac109a2fbedad70936909b888ee79419917ffa9630dcb8abf3b51566aa
+finger	66	1	-8	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel01Finger_Fs4_01.ogg	4af385c3178a8f091a9eca1deb01bb15b65b468ef156f5075338e8aeeb2ee039
+finger	67	1	-25	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringB_Vel01Finger_G4_01.ogg	f6198f683385f85afa61058002fa95ba3ed7ae3753dcc6acc738af5af0fd2d40
+finger	67	1	-12	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel01Finger_G4_01.ogg	fb75da29d5b76d90f617a9f5ba5813e0bed4cac8c087741b6f78d5b586d20a30
+finger	68	1	-27	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringB_Vel01Finger_Gs4_01.ogg	2ac3ce6fb43a674cd41ff50678093c514b3e6331696908bfe79196b931471d6d
+finger	68	1	-14	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel01Finger_Gs4_01.ogg	36a2694582dee670e11257f9a924398ecff2e3c08bb850bbd060bea1d1c1a76a
+finger	69	1	-32	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringB_Vel01Finger_A4_01.ogg	f176f33ac1a6e4a0b9c725776e2f3313e87975e6ce792b4ad005d9acea87b075
+finger	69	1	-17	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel01Finger_A4_01.ogg	3fdd6e8979442633ed2093a8584df66b03109e3926714fa91b6eeeed062ee03c
+finger	70	1	-29	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringB_Vel01Finger_As4_01.ogg	fc860e977247c23a98584db1c6289d48f59df062146c0959d547124a4d43a15c
+finger	70	1	-24	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel01Finger_As4_01.ogg	000a1e8514fb95d2728dc9400acd044e782f3f8c179121f2e2877af8b77a969f
+finger	71	1	-27	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringB_Vel01Finger_B4_01.ogg	c680214fd4fc08c99f59afce6b3936392c581bdd9c3b2fc9c3977c6d9599e3dd
+finger	71	1	-20	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel01Finger_B4_01.ogg	e432ba2c6f43464c964b254186827a3087c89661513eb306ddc8cbbdfc37f43c
+finger	72	1	-30	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringB_Vel01Finger_C5_01.ogg	974b52c4cfd820c97d304c18bfea956a42efe8298d954f535200908ff2196863
+finger	72	1	-19	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel01Finger_C5_01.ogg	df6ebe090857222e3f7679f696f1c54a69248211f9b3f7e561e617fbf4350d13
+finger	73	1	-23	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringB_Vel01Finger_Cs5_01.ogg	f90d49735b56e75ace900dc93dd7d81bf52dacacbc40ea8496a926c30bdb627b
+finger	73	1	-23	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel01Finger_Cs5_01.ogg	0e8bd6827f4c36381b1ed249b7ddab924a6fb77f3add10160093d922423726bd
+finger	74	1	-19	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringB_Vel01Finger_D5_01.ogg	ae5010227d5cc3179fc8961a984480d3db26348cfc1652b0a31268326a8e2312
+finger	74	1	-30	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel01Finger_D5_01.ogg	ff4de1840951cf2e628622581b89d22cd926dbe983a8368abdbce8fdbf325edd
+finger	75	1	-26	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringB_Vel01Finger_Ds5_01.ogg	937269e320134de02894c9e87adbe1a6e32be24a0955ce49f6ecbfc96a168c45
+finger	75	1	-25	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel01Finger_Ds5_01.ogg	99ac9b46b246ba7c7ae7485acb896a344964a17706b56b87cea7eaea787c1b5d
+finger	76	1	-28	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringB_Vel01Finger_E5_01.ogg	d556500964ec14d9ce24bca2a63fe91a883e64e3c9e1645f16c78ef725301d01
+finger	76	1	-23	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel01Finger_E5_01.ogg	57f9c073cd1ee1365857151fb378c9fa452942eaf8a08de7d2a3a7beb12134a8
+finger	77	1	-25	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel01Finger_F5_01.ogg	4bca4cfbc5c53b9541d4129c7ff1525c3249a0799eef73bc121fcf93338a8b63
+finger	78	1	-27	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel01Finger_Fs5_01.ogg	411956d066c34dbfd05337a494a2dbda0fb5a5bed4baf5aa03578de624823077
+finger	79	1	-26	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel01Finger_G5_01.ogg	4f258f3d279ba879bbf72e604965beae90a90be7fa7b2df6ae5f060836212ca7
+finger	80	1	-28	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel01Finger_Gs5_01.ogg	775cc5a4642c51b8987b78d9fbda884b3e8464fa1d54c578b84d9609c215ff71
+finger	81	1	-31	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel01Finger_A5_01.ogg	f01bccae8b556bf9defc0fa8d4abdef65a6d3fd76f37be2773848c97d9dc304d
+finger	82	1	-24	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel01Finger_As5_01.ogg	aefaf0a981bc9961db7116144bb4b4ffba82bca932e35dc30ae979a31e912305
+finger	83	1	-39	1458	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel01Finger_B5_01.ogg	3c6a7deb256f9a54fad4e3967ba9d364415ffb6fd02f5717ec713b0ebcb2c558
+fl	69	2	-5	318	vsco	Woodwinds/Flute/stac/LDFlute_stac_A3_v2_rr1.wav	d951b3e2883a6011c16cce815d92454da66b0b698c7567ec00b3dda2b41264f3
+fl	69	2	-10	318	vsco	Woodwinds/Flute/stac/LDFlute_stac_A3_v2_rr2.wav	9add50ce4ecad6b1ab503ee018c1654a04b00c2e6fe64f450ba5b4b78b0aa5a2
+fl	72	2	-6	318	vsco	Woodwinds/Flute/stac/LDFlute_stac_C4_v2_rr1.wav	dc1938d6becee0d3c175b69899490cb7a24e1ad8d73a57668835afd2ae516838
+fl	72	2	-7	318	vsco	Woodwinds/Flute/stac/LDFlute_stac_C4_v2_rr2.wav	cd6598682fc02f15a7ba2eb7bfda54415dfba41bc749d8760bbbc501c24c1869
+fl	76	2	-3	318	vsco	Woodwinds/Flute/stac/LDFlute_stac_E4_v2_rr1.wav	0d57d2bae924f0c0ad587165013030f167429b1f116b0b3332b56ff6cc043549
+fl	76	2	-3	318	vsco	Woodwinds/Flute/stac/LDFlute_stac_E4_v2_rr2.wav	9d60b93762fbff2c3d06ffefd84f8d5440cc3329067038c7a89bed6459e404d6
+fl	81	2	0	318	vsco	Woodwinds/Flute/stac/LDFlute_stac_A4_v2_rr1.wav	92b4993b763f185209a6b2aad79cc163465ed9f94dcec360a2e3b24cc0b57ed8
+fl	81	2	-3	318	vsco	Woodwinds/Flute/stac/LDFlute_stac_A4_v2_rr2.wav	1a5a2abab7f7171ae05c2b256f78c1556084b3acad36f23577b740cfb8b3f035
+fl	84	2	4	318	vsco	Woodwinds/Flute/stac/LDFlute_stac_C5_v2_rr1.wav	11eefb155e4d6dced1059363a00915c3b606ab05e41c98bd83e19e57cd1ca9e7
+fl	84	2	4	318	vsco	Woodwinds/Flute/stac/LDFlute_stac_C5_v2_rr2.wav	824e91dd5ddcbe28bf577fe4286ceb2c98e455710810b19482be3e5c5dc9cb20
+fl	88	2	-2	318	vsco	Woodwinds/Flute/stac/LDFlute_stac_E5_v2_rr1.wav	af5eac8faf4416fef53574f537d612f29778810d9faa5dcc1f2b5db38cd91e52
+fl	88	2	-2	318	vsco	Woodwinds/Flute/stac/LDFlute_stac_E5_v2_rr2.wav	a5a50b87bda3fc15781a8d20a66f8d0dedbad082df4e88673e93b2887c1194d5
+frame	40.3	2	0	754	vcsl	Membranophones/Struck Membranophones/Frame Drum/HDrumL_Hit_v3_rr1_Sum.wav	e0fa5a60d459df12fa2e79080fc2db514e58a70a47d3300c5363d6ad113dfd0c
+frame	40.3	2	0	754	vcsl	Membranophones/Struck Membranophones/Frame Drum/HDrumL_Hit_v3_rr2_Sum.wav	908e4e5bb6bc83dc1ae8dac86a869974eb6398578d131e278eb3d025cf736ca2
+harp	35	2	-17	1441	vsco	Strings/Harp/KSHarp_B1_mf.wav	284034807efbb429cb63f6fb744834b18e6281a4914e6460de0a5818b5d0d0e6
+harp	41	2	-9	1441	vsco	Strings/Harp/KSHarp_F2_mf.wav	d5c0fb42c176af334fd6f6d1b97858556619c51e177efb5b0c6c23bc19ce6dad
+harp	45	2	-6	1441	vsco	Strings/Harp/KSHarp_A2_mf.wav	1df9f4d138ca3931fcb458bcdf01304cadf2e5f4eef67bbc17b0e42c0e60fce6
+harp	52	2	-6	1441	vsco	Strings/Harp/KSHarp_E3_mf.wav	aafa9d41ec0f77da8f2891055af8b3f9557e0ba1f1df93d53ae6e1fda07afae5
+harp	59	2	-13	1441	vsco	Strings/Harp/KSHarp_B3_mf.wav	f6f71be8c640822ef48a448b245585659acdfcc7ed5774e10f37be2fc02fcab4
+harp	65	2	-1	1441	vsco	Strings/Harp/KSHarp_F4_mf.wav	db27ebbb37334c10e06f2ae63f4d9ff555e4d11704fcc6f0bcf503863867e577
+harp	69	2	-9	1441	vsco	Strings/Harp/KSHarp_A4_mf.wav	3665f3975cad4a33f46784aa4f896f4b4319ba2b7831e892d975bc38c9f09f23
+harp	76	2	-11	1441	vsco	Strings/Harp/KSHarp_E5_mf.wav	95dd9ddb0bd15bee7687906e00f25aafcaa43020cc9501f0e8b6cabf0e9a53ec
+harp	83	2	-8	1441	vsco	Strings/Harp/KSHarp_B5_mf.wav	f2757b674c6b7301bed52e17a1ae3e3d34d628b3f7edc5773ebb25798d2541f7
+harpsichord	34	2	-2	980	vcsl	Chordophones/Zithers/Harpsichord, French/Sustains/Harpsi2_Normal_A#0_rr1_Main.wav	cd1aa9ff623f340bba9d20e853a17d9891e7ce4fbbf3fef3bec365cd571bc793
+harpsichord	38	2	-3	980	vcsl	Chordophones/Zithers/Harpsichord, French/Sustains/Harpsi2_Normal_D1_rr1_Main.wav	163a626f80bc1ffab7b74c2fb581d93aae5ff2f11dc4a64d641545851aa875fd
+harpsichord	42	2	-3	980	vcsl	Chordophones/Zithers/Harpsichord, French/Sustains/Harpsi2_Normal_F#1_rr1_Main.wav	f65ebd89ff31eb0664c0d1d31c18e30ce68718227470ed9062a957b20325f185
+harpsichord	46	2	-2	980	vcsl	Chordophones/Zithers/Harpsichord, French/Sustains/Harpsi2_Normal_A#1_rr1_Main.wav	75765a8d665ae519945e3da120052d620eab15ada1008d959a70379f4def6576
+harpsichord	50	2	-2	980	vcsl	Chordophones/Zithers/Harpsichord, French/Sustains/Harpsi2_Normal_D2_rr1_Main.wav	c5551574bde8881040064d6fa497782fa84207ea87ada1d9ca0f8cf05e57bcda
+harpsichord	54	2	-2	980	vcsl	Chordophones/Zithers/Harpsichord, French/Sustains/Harpsi2_Normal_F#2_rr1_Main.wav	27a5c43fa40e83a26ba4bbe8e7d00a8a593adb4f219cbed369447a18bb835135
+harpsichord	58	2	-2	980	vcsl	Chordophones/Zithers/Harpsichord, French/Sustains/Harpsi2_Normal_A#2_rr1_Main.wav	13ef6fa88c2f50a37a5f74e2f15531fe5e67eccbc955adedd7162c380f0cb933
+harpsichord	62	2	-2	980	vcsl	Chordophones/Zithers/Harpsichord, French/Sustains/Harpsi2_Normal_D3_rr1_Main.wav	4ebb136e126cb74715c9201345383fab4f21962ed301d2aa805e383c9542b9e8
+harpsichord	66	2	-1	980	vcsl	Chordophones/Zithers/Harpsichord, French/Sustains/Harpsi2_Normal_F#3_rr1_Main.wav	d772b155098456ab2ba771b712ab5aa56c95f6b650fe5e4316d591162fbdb6a0
+harpsichord	70	2	-2	980	vcsl	Chordophones/Zithers/Harpsichord, French/Sustains/Harpsi2_Normal_A#3_rr1_Main.wav	33e39db50a57d2108749b3c8170b276190d7384705ec026973daa93da07c8990
+harpsichord	74	2	-2	980	vcsl	Chordophones/Zithers/Harpsichord, French/Sustains/Harpsi2_Normal_D4_rr1_Main.wav	92dbadc65d3d8263671ff17057a4ec64043fccab22ad22eae4b08c4204afc9ff
+harpsichord	78	2	-1	980	vcsl	Chordophones/Zithers/Harpsichord, French/Sustains/Harpsi2_Normal_F#4_rr1_Main.wav	c921aa5d861c8e1429fae1b03b7ebe93883258f85bd13515c2d6e08e5a126f0a
+harpsichord	82	2	-4	980	vcsl	Chordophones/Zithers/Harpsichord, French/Sustains/Harpsi2_Normal_A#4_rr1_Main.wav	5a6b6246e722513b39fab14a9b9ce330ff026201c256d6809999dd078e36d3a2
+horn-stac	50	2	2	310	vsco	Brass/F Horn/stac/MOHorn_stac_D2_v2_rr1.wav	aa488c9a79b1ddca82d82e216b912be61a33c649a1d58841882556883d1b0654
+horn-stac	50	2	1	310	vsco	Brass/F Horn/stac/MOHorn_stac_D2_v2_rr2.wav	5bcc9100969986ec20b7252096c2ee5d8769cb8dc86ac8e236d3fe997e1adc1c
+horn-stac	50	3	0	310	vsco	Brass/F Horn/stac/MOHorn_stac_D2_v3_rr1.wav	1960b9d7f8c3cd4e0532fc540d60c3b323e8c91e9e5d3a0b0bf2fbf0803f0951
+horn-stac	50	3	-1	310	vsco	Brass/F Horn/stac/MOHorn_stac_D2_v3_rr2.wav	27bb5ce82f25a12ca7cc0ef3cd6e38ff3dc8288fc5e6725c7c5160e73e192ecd
+horn-stac	53	2	-2	310	vsco	Brass/F Horn/stac/MOHorn_stac_F2_v2_rr1.wav	13e10aa9d65c9dfac0926db82b87b83eae460c8806b8c909f537f684db05c0af
+horn-stac	53	2	-1	310	vsco	Brass/F Horn/stac/MOHorn_stac_F2_v2_rr2.wav	a8d056d5e0333417b97e89814c899b02e2d1b83abaa0358c6d616fc872251941
+horn-stac	53	3	1	310	vsco	Brass/F Horn/stac/MOHorn_stac_F2_v3_rr1.wav	1f6df484f8b62e31f1add13ea2599ecfcfeec5ecbe4701b26480f13478df7ba8
+horn-stac	53	3	1	310	vsco	Brass/F Horn/stac/MOHorn_stac_F2_v3_rr2.wav	c9b75a0334b160b068c259319255fd9b37329c4d84ad909ab0006eb68b1185ef
+horn-stac	57	2	0	310	vsco	Brass/F Horn/stac/MOHorn_stac_A2_v2_rr1.wav	1f7159887489a01fe61a53c47ed09c3f460d59e25f391a1bd851e725c039228c
+horn-stac	57	2	2	310	vsco	Brass/F Horn/stac/MOHorn_stac_A2_v2_rr2.wav	bdfcde94e020d394761d7055eb7dc6f03683184d0ec8750cfa0b24a28b07b04b
+horn-stac	57	3	1	310	vsco	Brass/F Horn/stac/MOHorn_stac_A2_v3_rr1.wav	71941b2d1ee773e2330aba86d0dc02985cac76cd3ea59d2f6a083935dc8d8410
+horn-stac	57	3	0	310	vsco	Brass/F Horn/stac/MOHorn_stac_A2_v3_rr2.wav	b5ad95cae32d0c9a3f30ecc9baafa7de8fe7dd7cb731db0be9873fce45e5b1fe
+horn-stac	60	2	4	310	vsco	Brass/F Horn/stac/MOHorn_stac_C3_v2_rr1.wav	fdaf3d5ad1e732a6e8e466ee232b101fe83b4cc79e79941315fba3037666eedf
+horn-stac	60	2	4	310	vsco	Brass/F Horn/stac/MOHorn_stac_C3_v2_rr2.wav	5c030d793aea9e7f07c31b8ed6f9b65ad183bfca87f424bf8c1545843aa734b1
+horn-stac	60	3	1	310	vsco	Brass/F Horn/stac/MOHorn_stac_C3_v3_rr1.wav	7ea5a48590310d32b29aa3046f7ca2708b8f233067352001e6043095d6dac1b6
+horn-stac	60	3	4	310	vsco	Brass/F Horn/stac/MOHorn_stac_C3_v3_rr2.wav	404a4a516d397bc64f2dd1986dc3efa69ab361763ff814c562ce29e6d64ba3d8
+horn-stac	74	2	-1	310	vsco	Brass/F Horn/stac/MOHorn_stac_D4_v2_rr1.wav	06003ac8bfaa154949296447bf6b5cf74df9656137402564ab0717e91bd00714
+horn-stac	74	2	-1	310	vsco	Brass/F Horn/stac/MOHorn_stac_D4_v2_rr2.wav	e96e04228c61ec6895e9b1c3f7c9e742e4e5e4e0a3761ee0d2a8ba09dedab456
+horn-stac	74	3	-3	310	vsco	Brass/F Horn/stac/MOHorn_stac_D4_v3_rr1.wav	14724f3fc89936848381cd8a2399653bacd551364f8118673c0b98ce4d16160f
+horn-stac	74	3	3	310	vsco	Brass/F Horn/stac/MOHorn_stac_D4_v3_rr2.wav	39dd7864c154d126a549eb075e67a8e2b4894bf4341b7593365625f917a627fe
+horn-sus	50	3	0	1190	vsco	Brass/F Horn/sus/MOHorn_sus_D2_v3_1.wav	0ed065bfe87f9391c175850bb898132b7deb0e834ee10310819198382dacfd7b
+horn-sus	53	3	-2	1190	vsco	Brass/F Horn/sus/MOHorn_sus_F2_v3_1.wav	87351ffabbfb953553edb38d0f53c5f2a3f95a9085024461346ea977afb296bc
+horn-sus	57	3	-2	1190	vsco	Brass/F Horn/sus/MOHorn_sus_A2_v3_1.wav	7ca89d390ac4f9d680d8052a0df0adac9051d844f6fca9154f29cc7aa8b4095a
+horn-sus	60	3	-2	1190	vsco	Brass/F Horn/sus/MOHorn_sus_C3_v3_1.wav	75156ce041d9c60e4de0099b4c6d81cafffd34f45be7bca3e6fa7ebff0eadb80
+horn-sus	74	1	2	1190	vsco	Brass/F Horn/sus/MOHorn_sus_D4_v1_1.wav	2866520e737f3826ee9f53693f148109a9cc2d2e54235db0b92f78b2c100b8f7
+oboe	62	2	0	310	vsco	Woodwinds/Oboe/Stacc/Oboe_Stacc_D3_v2_rr1_Main.wav	667d0f86d42d9867e3f5147c483425147c164ccabd8dd1c435ed441ef5737a8d
+oboe	62	2	-2	310	vsco	Woodwinds/Oboe/Stacc/Oboe_Stacc_D3_v2_rr2_Main.wav	6cd35950d69d52e05bd9a03a95d3f8f246a2699025e897e362956ec3c0fa5168
+oboe	65	2	4	310	vsco	Woodwinds/Oboe/Stacc/Oboe_Stacc_F3_v2_rr1_Main.wav	5e21d568b987257dcbd0b6c5affef8339fd8573a684c785a04ec18610dcd229c
+oboe	65	2	0	310	vsco	Woodwinds/Oboe/Stacc/Oboe_Stacc_F3_v2_rr2_Main.wav	307c6cf57eec233b93555965e0c54c464c1edef25823ebb97179322ce7a9d464
+oboe	70	2	0	310	vsco	Woodwinds/Oboe/Stacc/Oboe_Stacc_A#3_v2_rr1_Main.wav	8e1db2f16d8384263df8b7714b1e7a47997608d924151defdad44bcbb612e6a7
+oboe	70	2	1	310	vsco	Woodwinds/Oboe/Stacc/Oboe_Stacc_A#3_v2_rr2_Main.wav	121a9bdcb77b2f8723887e07b8f8009fd199b7cdac570dbf86f44ed30a8bb28a
+organ	36	2	2	1400	vcsl	Aerophones/Edge-blown Aerophones/Pipe Organ/Loud/Rode_Man3Open_C1.wav	655578ef565eb845785935baca41600ca620f19dae8ba0c102ef53d4128febd4
+organ	42	2	4	1400	vcsl	Aerophones/Edge-blown Aerophones/Pipe Organ/Loud/Rode_Man3Open_F#1.wav	03e8a7f44599f0df9975566fff56ece53990d61851f9051f264fa6506f1e075e
+organ	48	2	1	1400	vcsl	Aerophones/Edge-blown Aerophones/Pipe Organ/Loud/Rode_Man3Open_C2.wav	6a45ea670fd525c8d9c6e26c2d0c0cf5248972b3aa9cc98521b826208aba03c7
+organ	54	2	3	1400	vcsl	Aerophones/Edge-blown Aerophones/Pipe Organ/Loud/Rode_Man3Open_F#2.wav	0fccf2e5ad86e2ef4ea2475a69fdb4d6c2687e69f83a15d06cbae03e34ac5eee
+organ	60	2	-4	1400	vcsl	Aerophones/Edge-blown Aerophones/Pipe Organ/Loud/Rode_Man3Open_C3.wav	1524a5631561e898617154a2f1b6bdc6fbdacb383549255d78d14eb53b588f8b
+organ	66	2	0	1400	vcsl	Aerophones/Edge-blown Aerophones/Pipe Organ/Loud/Rode_Man3Open_F#3.wav	5b0043d88777245103c73f04a5569b9e4e2cd143e21eeebdffd8b3684eec9df6
+organ	72	2	-2	1400	vcsl	Aerophones/Edge-blown Aerophones/Pipe Organ/Loud/Rode_Man3Open_C4.wav	9f3b80ef47d908b8acae4d6e7898a28e8179c3e090d6ee1ff4c326d35ea1d945
+organ	78	2	0	1400	vcsl	Aerophones/Edge-blown Aerophones/Pipe Organ/Loud/Rode_Man3Open_F#4.wav	bc9f4e8f0f20484a7b8eb1e35c2800c3658b59a1d8d28a8fc2f88b0ab788e28d
+organ	84	2	0	1400	vcsl	Aerophones/Edge-blown Aerophones/Pipe Organ/Loud/Rode_Man3Open_C5.wav	abcfa8821cd0ff1279f427b71cfad6467d39b0a56481fda4f164880df8f6ddcc
+organ	90	2	-1	1400	vcsl	Aerophones/Edge-blown Aerophones/Pipe Organ/Loud/Rode_Man3Open_F#5.wav	02ad4cf4038e4934a6de35ce9e9a6928bb2191e2e23a7ceddce0a2e0f83be532
+piano	31	2	-15	989	vsco	Keys/Upright Nr1/UR1_G1_mf_RR1.wav	878f95f1023ff31f7f0811663e2dbcefa1d76e46bf03db57679150d083785c36
+piano	36	2	-11	989	vsco	Keys/Upright Nr1/UR1_C2_mf_RR1.wav	2c865da6c7e27d5e8cbffcc1394ddaccf06f3c4513a184d65d08e33b72bdc160
+piano	43	2	-6	989	vsco	Keys/Upright Nr1/UR1_G2_mf_RR1.wav	28828bbeaf891b1814ef738b7460e4eb37b8ef6038348d796deaaeef8d57b5c6
+piano	48	2	-3	989	vsco	Keys/Upright Nr1/UR1_C3_mf_RR1.wav	4b14e4babc7acab16fb8cafe6c286e347a99437c217bed5e125fc56c316b1579
+piano	55	2	-3	989	vsco	Keys/Upright Nr1/UR1_G3_mf_RR1.wav	f5285e48d4a4c6083216e0efdbb47d5d87304206fd0dedac062136cf0f20a166
+piano	60	2	-4	989	vsco	Keys/Upright Nr1/UR1_C4_mf_RR1.wav	9f3a820c2ccbfb60209ff21ab8e80082d6bb7f09f7ff29027380d6cc43c69997
+piano	67	2	0	989	vsco	Keys/Upright Nr1/UR1_G4_mf_RR1.wav	dcd0789e9d06c26d405e327e032d446481295f4251c21d6049796095bd91d50c
+piano	72	2	1	989	vsco	Keys/Upright Nr1/UR1_C5_mf_RR1.wav	dacba2dd26c3fd581c093d8131321d2b46fb0f52d5031aad6f173aa7e357b0fb
+piano	79	2	0	989	vsco	Keys/Upright Nr1/UR1_G5_mf_RR1.wav	16407000a20cafb6602078ea61e19bddbeb709810f7d1b931528e86b3dd96787
+piano	84	2	6	989	vsco	Keys/Upright Nr1/UR1_C6_mf_RR1.wav	425938849f04921dddc5251cfc74f7192d5f6b733ee51e58c4f8dd2cf2c3f547
+pick	40	2	-6	1064	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringLowE_Vel02Pick_E2_01.ogg	e09f5cc4f8dd171e467fcfdfab52a5439797f933b3187369657da83825471bc5
+pick	43	2	9	1064	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringLowE_Vel02Pick_G2_01.ogg	9811677b8dadc9b20a57565e650ab92517bb75b73916228fb115dac9478d6d8e
+pick	46	2	2	1064	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringA_Vel02Pick_As2_01.ogg	625beb126f980801cb32e5f6979619903f057ed89a47bb29184cf815628a259e
+pick	49	2	-3	1064	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringA_Vel02Pick_Cs3_01.ogg	04f66c8e6082935b23dfbc3abfe4b4ad10c0a0d5f7fb7bae29ad13944b2f07a5
+pick	52	2	-6	1064	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringD_Vel02Pick_E3_01.ogg	f4d233e6aacf008afc0db2f501850897c105b26a3a4a562008d357d09b0240aa
+pick	55	2	2	1064	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringG_Vel02Pick_G3_01.ogg	9b0189aed03b9a3ba60b0673abe88961b932e6fa367bc876bcadc1b6b20d8863
+pick	57	2	5	1064	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringG_Vel02Pick_A3_01.ogg	3868fb5d21b2fc5a3fae471c9b6fe1d7822df05d3cadacb58e813598b7ae111a
+pick	59	2	-8	1064	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringB_Vel02Pick_B3_01.ogg	31afb1de95133b65cdc772988ec9476c7ce139898e56f54fb1d4c0ea724d3aba
+pick	61	2	-10	1064	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringB_Vel02Pick_Cs4_01.ogg	63b4453867dbd02eff17ddfd0bc7d1882437322a59c8adfc4d2d73f154ab9b25
+pick	63	2	-13	1064	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringB_Vel02Pick_Ds4_01.ogg	dd067befa3fe4c75364410773ffa7f08faf7c168878c75a083921792bec90c50
+pick	65	2	-5	1064	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel02Pick_F4_01.ogg	a59f97da015a54beaf5497e701256e7aad56735a7fe4372e4269611c976c0ddb
+pick	67	2	-12	1064	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel02Pick_G4_01.ogg	1abac816b9da39f145881bda26d064d8fff7a93b63032ca5db1702c8df30c4d7
+pick	69	2	-17	1064	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel02Pick_A4_01.ogg	a78ac99f02659ad30bd6d4db24ca323b318d56bd09c0cb3271229aaf9f32d9b4
+pick	71	2	-18	1064	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel02Pick_B4_01.ogg	696991a367361b169688835484f794a9284e36c8cc51c3d919587becc354a31d
+pick	73	2	-21	1064	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel02Pick_Cs5_01.ogg	09feffdfd48d6641a741a048a14b84b9b6af1d55e37f3f62f7a5ca114c71ca4b
+pick	75	2	-25	1064	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel02Pick_Ds5_01.ogg	092c3e87dac6bd8a78cc4832df9c15b23a39d8964c309c43feb62bc66b0ec261
+pick	77	2	-26	1064	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel02Pick_F5_01.ogg	7b59d7cb3cfa83fea3ca7f9448b97e0bb4edaf6c51328dfff3b2d4906bd893f0
+pick	79	2	-19	1064	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel02Pick_G5_01.ogg	7cb1460013bc7195ecf6b613992a2348f1699685173080709cc946a08aacd1be
+pick	81	2	-23	1064	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel02Pick_A5_01.ogg	62806f60576fc3725a5f3203597ad32119e68f15418821abcf9c31c8df00d912
+pick	83	2	-40	1064	meta	systems/instruments/meta-nylon-guitar/ogg/INSGuitarNylon_StringHighE_Vel02Pick_B5_01.ogg	353a57c288876202c134c297db3760d53be4f47050602086444dfa4d6799d960
+pizz	48	1	1	645	vsco	Strings/Viola Section/pizz/ViolaEns_pizz_C2_v1_rr1.wav	7c1486574972c944e0fd795869eb3dc5cc2678abc260a40fbeaa62a6759b07ba
+pizz	48	1	0	645	vsco	Strings/Viola Section/pizz/ViolaEns_pizz_C2_v1_rr2.wav	20b30bc1c439a504bef2bb50168fbd9a3ad90c81733f9315cdb40f8031f29d97
+pizz	52	1	2	645	vsco	Strings/Viola Section/pizz/ViolaEns_pizz_E2_v1_rr1.wav	bd8ef240cf0c1e8db5fe1ab5dba119346127a0cdcbc6fc4299517daf3aeab01e
+pizz	52	1	-5	645	vsco	Strings/Viola Section/pizz/ViolaEns_pizz_E2_v1_rr2.wav	2da89a78806c57209e709ada2821a7f0055e42d3f22dc9f6cf4b7fb24f78ff1c
+pizz	55	1	-4	645	vsco	Strings/Viola Section/pizz/ViolaEns_pizz_G2_v1_rr1.wav	ca80be7af88078d7f241020bb31a4cb0da4856e9bdd7d0b9d3a61f7549024855
+pizz	55	1	4	645	vsco	Strings/Viola Section/pizz/ViolaEns_pizz_G2_v1_rr2.wav	31b601bd3217bea300d72a6f08c28019eb739f60cdc85de6d2278e2318279418
+pizz	59	1	-17	645	vsco	Strings/Viola Section/pizz/ViolaEns_pizz_B2_v1_rr1.wav	3114d2e9350a71196602d4fa7887b7cb4e4d8b3a01c4ee8d43394f22272a49e2
+pizz	59	1	-2	645	vsco	Strings/Viola Section/pizz/ViolaEns_pizz_B2_v1_rr2.wav	82af1a63240d194f0a9047797bc9afe666bf93c08c2e7e40ba1e23b754d3425b
+pizz	62	1	-8	645	vsco	Strings/Viola Section/pizz/ViolaEns_pizz_D3_v1_rr1.wav	411baec47dcad3627ec9f774e8a78c0a6c39ff8ec7a16fec9bbd4039b85ad765
+pizz	62	1	-17	645	vsco	Strings/Viola Section/pizz/ViolaEns_pizz_D3_v1_rr2.wav	e1d253bec46fe74fdca4be3f5283bf13d99d56ccfd2dde98ecada5a131647e95
+pizz	65	1	1	645	vsco	Strings/Viola Section/pizz/ViolaEns_pizz_F3_v1_rr1.wav	7ff4e7d2c5d311577ec4ee301248dc25464a5f971b3c31436134ebe8e8134c38
+pizz	65	1	5	645	vsco	Strings/Viola Section/pizz/ViolaEns_pizz_F3_v1_rr2.wav	d00fbddf0426cff8d2d1865d321b34af94e5e792c6492def965929710fe2bd38
+pizz	69	1	12	645	vsco	Strings/Viola Section/pizz/ViolaEns_pizz_A3_v1_rr1.wav	b90bbeee2427b90f8a9bd91e755d4b0265f6ef33d9dda8dacc696c72effc50cc
+pizz	69	1	8	645	vsco	Strings/Viola Section/pizz/ViolaEns_pizz_A3_v1_rr2.wav	af663d1ffacd36e638bdc2742b21f3fcfbbcbb748b73e63363528b85089bd691
+pizzT	47	1	-14	729	vsco	Strings/Cello Section/pizzT/pizzT_B1_v1_RR1.wav	33bbfc9664e8536e8931fba5c53ab4e06abeb6f75fc3b6186bcdb159d6000604
+pizzT	47	1	-5	729	vsco	Strings/Cello Section/pizzT/pizzT_B1_v1_RR2.wav	197600ab555da6f29b368b898a089f7b8d79f9a6b7388ff3fe86560ad9ca6186
+pizzT	50	1	-4	729	vsco	Strings/Cello Section/pizzT/pizzT_D2_v1_RR1.wav	434925e6b7d154cfa7c17e89ccc8e4a126e01a970cabee22fe09a9fb0e462bb6
+pizzT	50	1	-4	729	vsco	Strings/Cello Section/pizzT/pizzT_D2_v1_RR2.wav	f23062710e77ca46c33fe453874f8730e80b1f7f7a769bcafdf7bcd0b6254460
+pizzT	53	1	14	729	vsco	Strings/Cello Section/pizzT/pizzT_F2_v1_RR1.wav	ff44e135372083b7c7989fc741c2ebc97bf91f11c5ba7d3c99bcf2c967f6c4e8
+pizzT	53	1	9	729	vsco	Strings/Cello Section/pizzT/pizzT_F2_v1_RR2.wav	f8a1804d48d1b0dfc48ec63e8f8de07834ed1efc83fa9a25584bc295235cc196
+pizzT	57	1	-1	729	vsco	Strings/Cello Section/pizzT/pizzT_A2_v1_RR1.wav	3ef328e9c07e58797bb65831edef89b1fc946013a736826b6e380776c91b1f83
+pizzT	57	1	-2	729	vsco	Strings/Cello Section/pizzT/pizzT_A2_v1_RR2.wav	819d73e9b58d28c3d3888ed566fa9802b3cb6bf5cdd314931ddeafa529ba1408
+pizzT	60	1	-2	729	vsco	Strings/Cello Section/pizzT/pizzT_C3_v1_RR1.wav	63353870ad00cebe9882b96abcceae12480d37b78b62ded6228fb638871e8a81
+pizzT	60	1	-4	729	vsco	Strings/Cello Section/pizzT/pizzT_C3_v1_RR2.wav	87abaf14ffe66902002c378a504147861102b67af5f562bb5594835c3d647c33
+pizzT	64	1	-11	729	vsco	Strings/Cello Section/pizzT/pizzT_E3_v1_RR1.wav	f0ef78c07d2468a5f762aae1bb23806e0439f5372d872b68fa8967943808f1da
+pizzT	64	1	-4	729	vsco	Strings/Cello Section/pizzT/pizzT_E3_v1_RR2.wav	816d282efedc9dcdd67374e2ae7c92433f4dba379150962995e1ed4496eb1fcb
+recorder	65	2	3	1650	vcsl	Aerophones/Edge-blown Aerophones/Baroque Alto Recorder/Sustain/AltRecorder_Sus_F3_rr1_Main.wav	9cbe89054b204a78d353b3c05495d79ab5e0273a023abe005aad49b38133b085
+recorder	70	2	2	1650	vcsl	Aerophones/Edge-blown Aerophones/Baroque Alto Recorder/Sustain/AltRecorder_Sus_A#3_rr1_Main.wav	3ef10396bb7e921891ce1a3e72c33ff2115a1357aa89fd407385bd571041ebd3
+recorder	74	2	3	1650	vcsl	Aerophones/Edge-blown Aerophones/Baroque Alto Recorder/Sustain/AltRecorder_Sus_D4_rr1_Main.wav	a6e2944f433b427574a3c7078ebae2a39991a74f5906f2dead3a35b11262f0a4
+recorder	78	2	7	1650	vcsl	Aerophones/Edge-blown Aerophones/Baroque Alto Recorder/Sustain/AltRecorder_Sus_F#4_rr1_Main.wav	c06e6de1961371bdaec39bf63c32eff13e4405872e25f6ee60fdbb7a9592d7ad
+recorder	82	2	1	1650	vcsl	Aerophones/Edge-blown Aerophones/Baroque Alto Recorder/Sustain/AltRecorder_Sus_A#4_rr1_Main.wav	a95ce4629a1415eb82a0e207df50e75f7f2a5a8aa6f4abf105b36371d99a2418
+shaker	69	2	0	251	vcsl	Idiophones/Struck Idiophones/Shaker, Large/LShaker_Shake1D_rr2_Mid.wav	e83a95d7f1f493246afc77c2709d8093112342486efa92150e6fcf0a345871cb
+shaker	69	2	0	251	vcsl	Idiophones/Struck Idiophones/Shaker, Large/LShaker_Shake1D_rr3_Mid.wav	afd3562238b1ce31a39e07adc4eed0ca5b69e10d6275a7cb9c4be16b55d4f741
+shakeup	69	2	0	251	vcsl	Idiophones/Struck Idiophones/Shaker, Large/LShaker_Shake1U_rr1_Mid.wav	f6bbd4b897a18af5d567cf7925d402a8b854a8f31c1cf3c706f91bf96815b7c7
+shakeup	69	2	0	251	vcsl	Idiophones/Struck Idiophones/Shaker, Large/LShaker_Shake1U_rr4_Mid.wav	b07a454696598c9aed241e13af9383f5d160a760455f9b7b03ae46b634189619
+snare	38	2	0	469	vsco	Percussion/Snare2-HitNS_v6_rr1_Sum.wav	99eb971d52c61be663b8da57701b6476726a669a2457705d8469ad638394c998
+snare	38	2	0	469	vsco	Percussion/Snare2-HitNS_v6_rr2_Sum.wav	e153d7881c06e5fa612729f4195a2252cc73e713acbb5dbe5cd8556d217d1992
+strings	48	1	0	1900	vsco	Strings/Viola Section/susvib/ViolaEns_susvib_C2_v1_1.wav	8b4e0e0985d245ac9ddc39cdd06cec5bd74fa80056c074736d6eb38fdccfe636
+strings	50	1	-2	1900	vsco	Strings/Viola Section/susvib/ViolaEns_susvib_D2_v1_1.wav	49b09bcaec177f67382644913da5ca5582fe1d1d74a9f097edb6e0b5db43d35f
+strings	52	1	2	1900	vsco	Strings/Viola Section/susvib/ViolaEns_susvib_E2_v1_1.wav	5c4c636583ce43b694583e8cbf7a14d1f3efcb0e871fe7dedff8a6b354c432bf
+strings	55	1	-5	1900	vsco	Strings/Viola Section/susvib/ViolaEns_susvib_G2_v1_1.wav	557c2e033951015c30765bf18266bce0dd0412e3ca646dd1a225c32422c60662
+strings	59	1	-1	1900	vsco	Strings/Viola Section/susvib/ViolaEns_susvib_B2_v1_1.wav	ad96d747c5125adec8f069c49091ee3ba937efd4a5b909d3c4938f17e3c8513d
+strings	62	1	-4	1900	vsco	Strings/Viola Section/susvib/ViolaEns_susvib_D3_v1_1.wav	61ab4cfc0ea90c683433a7c50b3bb4fa86a81c9d4854589562707d54ed028349
+strings	65	1	-1	1900	vsco	Strings/Viola Section/susvib/ViolaEns_susvib_F3_v1_1.wav	7a37f00ecb58fcaa5c32427a5ffb30950787b40c247409a8e18cfe0880955fd8
+sus	37	1	0	1950	vsco	Woodwinds/Bassoon/sus/PSBassoon_C#1_v1_1.wav	fa4a7503610fa847815e8369d30eb14e99dccbcbf3a5948dab79055dddca9140
+sus	41	1	0	1950	vsco	Woodwinds/Bassoon/sus/PSBassoon_F1_v1_1.wav	608e46b7b18cee5ebfe6a8d385eb57038cc3ef89f408c1448ded53e1cc123a29
+sus	45	1	0	1950	vsco	Woodwinds/Bassoon/sus/PSBassoon_A1_v1_1.wav	6d123ad58cd31d085d0d6c16f498e5ef9305f7fd0f25b1788968de6e00089c26
+sus	46	1	0	1950	vsco	Woodwinds/Bassoon/sus/PSBassoon_A#1_v1_1.wav	2e0fc56aacb70e26631a3979069b5c379ae18fb6a48dc944ea0e48f2d332127d
+sus	48	1	0	1950	vsco	Woodwinds/Bassoon/sus/PSBassoon_C2_v1_1.wav	709401175aa7010b579e3bd1b5b9709797e489cbfdb9b5c4a8ab504098a61239
+sus	55	1	0	1950	vsco	Woodwinds/Bassoon/sus/PSBassoon_G2_v1_1.wav	ab779b251e22d0e39dfacd9b760d032ab9c3381eda89c86236c28ae14cfbfcf4
+sus	60	1	0	1950	vsco	Woodwinds/Bassoon/sus/PSBassoon_C3_v1_1.wav	facb567a76b81e7859253f0bf2dc750e05d4c4170f70824ce48887547ca9aaf3
+sus	63	1	1	1950	vsco	Woodwinds/Bassoon/sus/PSBassoon_D#3_v1_1.wav	b615ff978c0e61ed49eaff82178b2a3cb87398d561ac3a83355ba745529f8cc8
+sus	68	1	0	1950	vsco	Woodwinds/Bassoon/sus/PSBassoon_G#3_v1_1.wav	64cb998236ef9ae04c8a3d6048db551f1f1e02918ffc4a60db163193ab9da10f
+sus	69	1	0	1950	vsco	Woodwinds/Bassoon/sus/PSBassoon_A3_v1_1.wav	a029039844afafbf1aff59870d47401fd3a253b9edb47f35122651f6140b9a63
+sus	72	1	0	1950	vsco	Woodwinds/Bassoon/sus/PSBassoon_C4_v1_1.wav	d5b66ec79aacc7563620ace09f7e20610b48040ad08aff2fec7b0146aaa00748
+susNV	60	1	-4	1840	vsco	Woodwinds/Flute/susNV/LDFlute_susNV_C3_v1_1.wav	4f221909317e257e4d0bc49f10479643c80cb213a0486455c1bdc1d6ed13a450
+susNV	64	1	-2	1840	vsco	Woodwinds/Flute/susNV/LDFlute_susNV_E3_v1_1.wav	87c667c2af888ed86dff87f2452248de3e3d958fc93848a4426b7c16f85f09da
+susNV	69	1	0	1840	vsco	Woodwinds/Flute/susNV/LDFlute_susNV_A3_v1_1.wav	6fc8d707afddfaaf3003551b95a83b52f514adbe488bfea1c8c5250080a07278
+susNV	72	1	0	1840	vsco	Woodwinds/Flute/susNV/LDFlute_susNV_C4_v1_1.wav	105a6dbced98de7ae04a317bdd3ba1a5c6b90dc94034439b68cce6635e2781df
+susNV	76	1	0	1840	vsco	Woodwinds/Flute/susNV/LDFlute_susNV_E4_v1_1.wav	b609d37fb577e2a0f64f20800fba4bed067151375349bf713c0d4e803f862580
+susNV	81	1	0	1840	vsco	Woodwinds/Flute/susNV/LDFlute_susNV_A4_v1_1.wav	c8fd15bb561dbdac6d35ffd9c5e49413131d96f8948d5bdf03d4a03fa344c5c0
+susVib	66	1	0	1930	vsco	Strings/Violin Section/susVib/VlnEns_susVib_F#3_v1.wav	8dc13d197373f0d1fe1b0744de57796800bde372906d3667398c55d473a383ea
+susVib	69	1	-4	1930	vsco	Strings/Violin Section/susVib/VlnEns_susVib_A3_v1.wav	72817a53dfd2eb61eca94658c14e1cab6017629ca2f27bab8e394c6675bfaad7
+susVib	72	1	3	1930	vsco	Strings/Violin Section/susVib/VlnEns_susVib_C4_v1.wav	c07edd5b2119fa1da2207aba996961b50dd616f69bbcf2300ab271bc6c16239f
+susVib	76	1	2	1930	vsco	Strings/Violin Section/susVib/VlnEns_susVib_E4_v1.wav	787fb4bcfb47d5c88ee1573c8db15f32d345386301be4a8eea6a825847413ae2
+susVib	79	1	0	1930	vsco	Strings/Violin Section/susVib/VlnEns_susVib_G4_v1.wav	ed2a89cf254432d2af073699fa43ebfa16cfbc5552c7fc964a184fc434eaaa39
+susVib	83	1	1	1930	vsco	Strings/Violin Section/susVib/VlnEns_susVib_B4_v1.wav	ec4cea41ac77f251bf5f4158fe9cbeeae13755e3785106e505808de18fdddc0d
+susVib	86	1	3	1930	vsco	Strings/Violin Section/susVib/VlnEns_susVib_D5_v1.wav	f8d870457826c94270b9c3ead8e8ec02cb7e6c4a3481cded055641b7fab7df62
+susvib	60	1	-2	1840	vsco	Woodwinds/Flute/susvib/LDFlute_susvib_C3_v1_1.wav	073631c8442b275d803e608e840c2ce6cad3b08320018e08510cf3cb57373154
+susvib	64	1	-1	1840	vsco	Woodwinds/Flute/susvib/LDFlute_susvib_E3_v1_1.wav	831386b21a704a5fccf204b18a536d638ea191f1b56662200192241215e21abd
+susvib	69	1	1	1840	vsco	Woodwinds/Flute/susvib/LDFlute_susvib_A3_v1_1.wav	4ea04a7a2ba152752e1b475798619a62f2546f54972caa6ddcd88f29a2046c81
+susvib	72	1	2	1840	vsco	Woodwinds/Flute/susvib/LDFlute_susvib_C4_v1_1.wav	e88a0ff35e6b8c29fd88bc778a4c817d955b2c3a2934def97a7d093b72e2ae97
+susvib	76	1	-1	1840	vsco	Woodwinds/Flute/susvib/LDFlute_susvib_E4_v1_1.wav	83d4eed0c54ebfe25fe9dfb0475fb90a88a43d11777bc2afac879b8b695e494c
+susvib	81	1	0	1840	vsco	Woodwinds/Flute/susvib/LDFlute_susvib_A4_v1_1.wav	cf3c1c30943b8b8ef8b5b9ced89430c014987a037204098d002f86e424391ba9
+tambourine	54	2	0	494	vsco	Percussion/Tamb1-Hit_v2_rr1_Sum.wav	7bfc01a7d8b51bcc0a2e3dab986de8e06980d136f0ad645b798820d8ecd5eb37
+tambourine	54	2	0	494	vsco	Percussion/Tamb1-Hit_v2_rr2_Sum.wav	2666d711d49fa7dc5d1fa520e1d338b7322a87694cc8ce023403fc2923966965
+tbn-stac	41	3	-2	310	vsco	Brass/Tenor Trombone/stac/tenortbn_stac_F1_v3_rr1.wav	f13097ea48b5427ac7d34b49afcd4ab48c5b25883c0c3df0718a72bba3e1258f
+tbn-stac	41	3	-1	310	vsco	Brass/Tenor Trombone/stac/tenortbn_stac_F1_v3_rr2.wav	c951dfd9aa9548e4d63edc0e9a24240617b68a2a36ee98793f4084d51d4d4676
+tbn-stac	41	4	2	310	vsco	Brass/Tenor Trombone/stac/tenortbn_stac_F1_v4_rr1.wav	678152687030323cd3e205f74cc39f834c69e88a1c7cf9efe8a074b20bd9b7ba
+tbn-stac	41	4	7	310	vsco	Brass/Tenor Trombone/stac/tenortbn_stac_F1_v4_rr2.wav	aad9c37bb7979bceabd9dd8fd1e1806d1cd5fe264233bd5048849ddedbc4b706
+tbn-stac	46	3	-2	310	vsco	Brass/Tenor Trombone/stac/tenortbn_stac_A#1_v3_rr1.wav	c71af28710d365bbfb7e6a02df01c8cc6fd966e85bc3e9122c8cd5e9d3314ae9
+tbn-stac	46	3	4	310	vsco	Brass/Tenor Trombone/stac/tenortbn_stac_A#1_v3_rr2.wav	91e40a027a74a9b7b05a6c1a8215917f06fc21827a3de6634954131628c40e38
+tbn-stac	46	4	0	310	vsco	Brass/Tenor Trombone/stac/tenortbn_stac_A#1_v4_rr1.wav	5f825bebf5638d1216e50bcad6a265628fc8472e10c52808319a6d0544f75ea5
+tbn-stac	46	4	-1	310	vsco	Brass/Tenor Trombone/stac/tenortbn_stac_A#1_v4_rr2.wav	a800bb69d69bd557cf30962652b333d49c4496aeba621a3fc3762836d908edf9
+tbn-stac	53	3	-1	310	vsco	Brass/Tenor Trombone/stac/tenortbn_stac_F2_v3_rr1.wav	ecae67d794c2d0f3494e6613ce49c4c53c25eeda5fb95beb75a00237c0471908
+tbn-stac	53	3	-5	310	vsco	Brass/Tenor Trombone/stac/tenortbn_stac_F2_v3_rr2.wav	a8656a33b541010729190e0c65503cafb52506c97ec4f25768e4525cb4e5028b
+tbn-stac	53	4	-4	310	vsco	Brass/Tenor Trombone/stac/tenortbn_stac_F2_v4_rr1.wav	378b9f790ef731c18f9c8468faf973b0e848b8ff797795681d20812abbb25674
+tbn-stac	53	4	-4	310	vsco	Brass/Tenor Trombone/stac/tenortbn_stac_F2_v4_rr2.wav	8477fa7bfa3ed4c6f0cf656a10b52813b98fca6d77151c2cee9150a446b0fae5
+tbn-stac	58	3	-1	310	vsco	Brass/Tenor Trombone/stac/tenortbn_stac_A#2_v3_rr1.wav	c8749500734290d012793a583429dd7da7c95578176d9acd98825a09549e6b55
+tbn-stac	58	3	-1	310	vsco	Brass/Tenor Trombone/stac/tenortbn_stac_A#2_v3_rr2.wav	799ec9c49c5eb18dd619ec181e09f5d43aee97f73f5a0394b5fa857dd9a93396
+tbn-stac	58	4	-5	310	vsco	Brass/Tenor Trombone/stac/tenortbn_stac_A#2_v4_r2.wav	265f2a57eaad42a972d775d4b5f12917a2e4eb91b0abc442326f074482444389
+tbn-stac	58	4	0	310	vsco	Brass/Tenor Trombone/stac/tenortbn_stac_A#2_v4_rr1.wav	27829f7d7a636ef38df6129a83f3eff92f3a5058297a1a49d028464dc2f9d0bb
+tbn-stac	62	3	1	310	vsco	Brass/Tenor Trombone/stac/tenortbn_stac_D3_v3_rr1.wav	9e6539decc3eff4ccb635161a7337da7a2230b92b96812d31058685266461547
+tbn-stac	62	3	1	310	vsco	Brass/Tenor Trombone/stac/tenortbn_stac_D3_v3_rr2.wav	6705e51b4873b572600a5035a79a7798094d93e838ca18cc9702fe7882709be3
+tbn-stac	62	4	-2	310	vsco	Brass/Tenor Trombone/stac/tenortbn_stac_D3_v4_rr1.wav	15fc0a2625e4cf3f6f55b4d4e251bb445d52bda4c1b59be49f816168ceec22fb
+tbn-stac	62	4	-4	310	vsco	Brass/Tenor Trombone/stac/tenortbn_stac_D3_v4_rr2.wav	9dc4bb103b1fe85a9afe03c0a6a691b2253c9896ac188c289e5c933015d09bbb
+tbn-stac	65	3	-1	310	vsco	Brass/Tenor Trombone/stac/tenortbn_stac_F3_v3_rr1.wav	98d9751f85c1a5d9107d47cb608068ec30f42992e6a5177acc0765f65811a93b
+tbn-stac	65	3	-3	310	vsco	Brass/Tenor Trombone/stac/tenortbn_stac_F3_v3_rr2.wav	8da448495c03a3ea6ac3605bb351c06f5771467971b689a50fd35b8ca75ae1e1
+tbn-stac	65	4	-5	310	vsco	Brass/Tenor Trombone/stac/tenortbn_stac_F3_v4_rr1.wav	bc3ba076da4ae7a1a7e528daa7906faa2507c86754d0478965d59e8cb0ea1d95
+tbn-stac	65	4	-6	310	vsco	Brass/Tenor Trombone/stac/tenortbn_stac_F3_v4_rr2.wav	8f06e79804de956fe5f04fe149cd13f063f4ec52f1d239439718c25d3bb6d54d
+tbn-sus	41	3	0	1190	vsco	Brass/Tenor Trombone/sus/tenortbn_sus_F1_v3_1.wav	7993b96b4a0643f413332cd1321ce992c31a883343a992511d343b9b6ff979b6
+tbn-sus	46	3	0	1190	vsco	Brass/Tenor Trombone/sus/tenortbn_sus_A#1_v3_1.wav	9385dcf9b1a1b32db2d29b696d051fe8fe00aac9bfbd81270ff3570c57970d39
+tbn-sus	50	3	0	1190	vsco	Brass/Tenor Trombone/sus/tenortbn_sus_D2_v3_1.wav	aad670ae4e1c97487c000c7e8b47f90486d1b835e6244de4ddad18e06b70465b
+tbn-sus	53	3	0	1190	vsco	Brass/Tenor Trombone/sus/tenortbn_sus_F2_v3_1.wav	675abd9954c0bb01bd6049cb7f5dcf908f627c673668ac9393226a09ba0fad2a
+tbn-sus	60	3	0	1190	vsco	Brass/Tenor Trombone/sus/tenortbn_sus_C3_v3_1.wav	ba3760e74edf6c25f96a0deb526bf87eba2bf74be94ba76bf31d0d6592efe687
+tbn-sus	61	3	0	1190	vsco	Brass/Tenor Trombone/sus/tenortbn_sus_C#3_v3_1.wav	7d70f3324d34c2f1d34d210b11bc2b43158f47b7dc77fa2f65c7157f0d786404
+tbn-sus	63	3	0	1190	vsco	Brass/Tenor Trombone/sus/tenortbn_sus_D#3_v3_1.wav	289630ed8e777ff4f2542b010654e2aad372b8f4addb4635ef21ee1536eec615
+tbn-sus	65	3	0	1190	vsco	Brass/Tenor Trombone/sus/tenortbn_sus_F3_v3_1.wav	6f27199604f9f14254ae2fca7368b08cb17039f7401402fa95b9d9e2b7943420
+timp	41.48	3	0	712	vsco	Percussion/Timpani/Timpani1_Hit_v3_rr1_Sum.wav	8b39a785901d08dee14dd89914bdf2201e16ee418965e4d903fdb8e280a14d24
+timp	41.48	3	0	712	vsco	Percussion/Timpani/Timpani1_Hit_v3_rr2_Sum.wav	ac6ae66048e162024d188f1ea01f6b8b6bd9184d35e164258bab6a383eb7ff93
+timp	46.78	3	0	712	vsco	Percussion/Timpani/Timpani2_Hit_v3_rr1_Sum.wav	69e5d604effd3f29c86117d22ad2335f73e43f5d47868dc57d8fa593975ee241
+timp	46.78	3	0	712	vsco	Percussion/Timpani/Timpani2_Hit_v3_rr2_Sum.wav	828019517a0475cb9b42d1e40e2cb0a62159f3a9de1d67a5c238f3687e41761e
+timp	46.78	4	0	712	vsco	Percussion/Timpani/Timpani2_Hit_v4_rr1_Sum.wav	b737b4bde0c2f54f57866ea7cdce79bc2e67162e37906a6820614fbc57324940
+timp	46.78	4	0	712	vsco	Percussion/Timpani/Timpani2_Hit_v4_rr2_Sum.wav	d2a6e02a97f484147ab52e779477398e9a91a408fe455df7ff203996dd3adc81
+timp	49.43	3	0	712	vsco	Percussion/Timpani/Timpani3_Hit_v3_rr1_Sum.wav	46cd2ba3798f9e3a6be515b13dbc37d2ef65c82afb0d0e9e34121e4524bfcd3a
+timp	49.43	3	0	712	vsco	Percussion/Timpani/Timpani3_Hit_v3_rr2_Sum.wav	8eb961265ed1e07249dd2fc164f20b82f3e544c3e19ab3c9efef43a51e1c9575
+timp	49.43	4	0	712	vsco	Percussion/Timpani/Timpani3_Hit_v4_rr1_Sum.wav	59a58eb828dc109e3cc7b7744a0f84e47182cadf2cf548a0c0b94ae5581cdc60
+timp	49.43	4	0	712	vsco	Percussion/Timpani/Timpani3_Hit_v4_rr2_Sum.wav	cd85951fa4e74ce9128bc10c58365538b041d71dd28de21ac21048ab7a8f37dd
+timp	52.27	3	0	712	vsco	Percussion/Timpani/Timpani4_Hit_v3_rr1_Sum.wav	05170757d30297aa680bfbc082c6e438deb1d1d72c5e757610d0b1bbd525968f
+timp	52.27	3	0	712	vsco	Percussion/Timpani/Timpani4_Hit_v3_rr2_Sum.wav	ff4a34bdf6c98489dbe496c92671020bac7b3e92331f310fc8542085fb75d014
+timp	52.27	4	0	712	vsco	Percussion/Timpani/Timpani4_Hit_v4_rr1_Sum.wav	71161169062458913095b6d87d0eacb1bc344622e28832fef9458c7f142c8860
+timp	52.27	4	0	712	vsco	Percussion/Timpani/Timpani4_Hit_v4_rr2_Sum.wav	fa78ee249f1011bf5a66522bfa8387eb0cc952a637701fc924ed98e0a9b51600
+timp	54.55	3	0	712	vsco	Percussion/Timpani/Timpani5_Hit_v3_rr1_Sum.wav	da8212316bb05e3c06c730d6a67ae4b3c8ed90ca5ec8c52410cb9d0cde1bddb4
+timp	54.55	3	0	712	vsco	Percussion/Timpani/Timpani5_Hit_v3_rr2_Sum.wav	e1195b473349412495d9c398840dc19b3fb1bf7530b4b85ab78a6d448caa9c40
+timp	54.55	4	0	712	vsco	Percussion/Timpani/Timpani5_Hit_v4_rr1_Sum.wav	520bcf3b2f5d974076d0eb0eb3ba5201de0be5098860e9d752c6deaa295ae3ba
+timp	54.55	4	0	712	vsco	Percussion/Timpani/Timpani5_Hit_v4_rr2_Sum.wav	1f34a78ec7d5ce9f1a5ded7ccffd04da806507f43503b6ba9f380d315623a6ce
+tpt-stac	57	2	0	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_A2_v2_rr1.wav	541fc8058d47837d0d71424eb103b933446ea8a3fab0616d249320a0b9a8a889
+tpt-stac	57	2	0	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_A2_v2_rr2.wav	25e03e28e9c97cad48dbbb8f1bb6430be293d3a9afbbb5e15afedb0b5176c57b
+tpt-stac	57	3	-10	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_A2_v3_rr1.wav	cc991b1ef7e436ad472a118696dcb069127bae73733091c0bd358b5a99ddfe0f
+tpt-stac	57	3	-2	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_A2_v3_rr2.wav	3264779a0c3bc85a18a4acacc8496fd5ead43f902a2f44ec1c9ed9fff24736d1
+tpt-stac	60	2	6	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_C3_v2_rr1.wav	dcd3d370fe299ca76b222066d7facd0034a549a105051ed474f8dd1f478f1afa
+tpt-stac	60	2	2	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_C3_v2_rr2.wav	6669483b585f9f3ef21bcacd9cad9eab0e2d3c784673634b4922f116d1932bf3
+tpt-stac	60	3	22	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_C3_v3_rr1.wav	6ee12d20bfc94165d3d900e40274c8d4343e683fed2fee64f1bfcb5e94d99aa4
+tpt-stac	60	3	7	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_C3_v3_rr2.wav	1796a2247243d7ec76dca6a30543e4a7c8e3f98ebfb6bebb9217abfbb9d91a2f
+tpt-stac	63	2	-2	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_D#3_v2_rr1.wav	f032aa47913409ff845bdd521ced7f7275c83642edc94447f71cd0c4141af170
+tpt-stac	63	2	-3	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_D#3_v2_rr2.wav	6beb473258b317efbe6934de25f4b423aff4461f1fb288917625777c2006e420
+tpt-stac	63	3	3	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_D#3_v3_rr1.wav	04d9ce75dcb30cd9ff32cf6b6cd1b4dcf756e6c99acfe9e4dbe3cdead7a1ac0c
+tpt-stac	63	3	1	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_D#3_v3_rr2.wav	e138e254fb93df7dbe08835d40e41d92524b66e4478ba14b6e7d4310e0b2da29
+tpt-stac	65	2	4	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_F3_v2_rr1.wav	2c134b65498f84486690a2abb7f6dfe3af41e082d720096632ac702a98b9b9ba
+tpt-stac	65	2	-1	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_F3_v2_rr2.wav	8d91552ce28745d2f2d238f234c572e89c7750f97813c3b563dc75e2fe3928ab
+tpt-stac	65	3	-1	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_F3_v3_rr1.wav	f7804f6694c8b0259337a03816de36540c1329d1e418001db65986060c35554c
+tpt-stac	65	3	-1	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_F3_v3_rr2.wav	d32fabbd40ff9ac7cc8605f62536f5c365fd45f11829ffc5eec9330af7d3a426
+tpt-stac	67	2	3	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_G3_v2_rr1.wav	1819a3fab5c2c6ffb1eb76f7d3880886db4e4a3a713f8c323cdc10ad1332a128
+tpt-stac	67	2	1	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_G3_v2_rr2.wav	525ead627af5063a38981fb00fb5b6b2cae9694ff6ffb8bbbbac405470b0f9a3
+tpt-stac	67	3	2	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_G3_v3_rr1.wav	fc88e87885839b5fb45e2fb63cc70afef0b3c0f13c129c7d0ee4aee3458f293d
+tpt-stac	67	3	4	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_G3_v3_rr2.wav	3176c42a66cde0fe21bd50166b31906c099f78710835f2b970e144e28e1ecac1
+tpt-stac	70	2	1	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_A#3_v2_rr1.wav	d8cbce4381ae171e4ba19963da5c9d8c5a140164775e0c5ca0ec5afcdadd1d57
+tpt-stac	70	2	2	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_A#3_v2_rr2.wav	c6d7fcb0aca04e913d712c8e4e3d8dbad9f49fb6dee3ef36c6f8da9b77f6593e
+tpt-stac	70	3	3	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_A#3_v3_rr1.wav	24860bfae8f7825130698c1ea73e129c63d8c817edf59c57c99a9116fe11f024
+tpt-stac	70	3	9	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_A#3_v3_rr2.wav	59e1d452e4ad11beeb4416afc7200633efc2603c9b1a398364a2d3602f0105a2
+tpt-stac	74	2	0	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_D4_v2_rr1.wav	a817b4b11b818e04cf73197a382b380c5dd8576f1e7f7d1ee359559d0542eb8a
+tpt-stac	74	2	1	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_D4_v2_rr2.wav	043cf7ce0c16474c077291f2eda7671fa89841c27646ce597c450f51b5e3f7fe
+tpt-stac	74	3	5	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_D4_v3_rr1.wav	7dcf2aec74e544c9cd139e2713c8a8bf358c26633b2fb3be254e998a0b010df9
+tpt-stac	74	3	1	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_D4_v3_rr2.wav	ed782dc33b9774aeb46feae6053c89ae22d9bb2ae648ff9f7b633043c4dfefa1
+tpt-stac	77	2	5	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_F4_v2_rr1.wav	624f8ff3ba6845dd5acfaec1730d7bfcc6bf05fd2260bd4023d00a7dacffbaa2
+tpt-stac	77	2	-1	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_F4_v2_rr2.wav	90a6a74f3b3a56b50620a82d76e7e4372049983f1fb5909fa2413625c9ef7d5e
+tpt-stac	77	3	10	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_F4_v3_rr1.wav	437da7831e11cab33263eadefc015b8eea4cd3fad81ebcdea6597b50198d4520
+tpt-stac	77	3	6	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_F4_v3_rr2.wav	9376f49083e30349c75d8a7d022607a9b847306ef725426070042432c7c2fbf3
+tpt-stac	81	2	1	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_A4_v2_rr1.wav	d28cae30c146c8df5da21ff31ebe2ee570b8f77f18793c11f05bdbc1b16b4d7f
+tpt-stac	81	2	3	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_A4_v2_rr2.wav	f44da529f373fd2fadf77d32364f324712409de9033fa752f0f73cb3fb686159
+tpt-stac	81	3	6	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_A4_v3_rr1.wav	e73b02d4a76541915c2b4806659e6a5946bdba4a3ce2b43572cf4437aeb0d62e
+tpt-stac	81	3	5	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_A4_v3_rr2.wav	ca41e4c7824a9103bdb6c2d48d0f6a655b27b58f1764d4083c023d7760eafdac
+tpt-stac	84	2	0	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_C5_v2_rr1.wav	17dd7aad381f8663dbb5d5657319c9bece2ea4b6331ce2e8a233dc73de77be2d
+tpt-stac	84	2	4	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_C5_v2_rr2.wav	49f1e9eae6b4d8af01cc31b9c3ee1639bdab1d9b1fde769352074397001bae50
+tpt-stac	84	3	5	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_C5_v3_rr1.wav	9a66e31c9417825230870e5de2668363a374d0780a06d23b388f096273ee237b
+tpt-stac	84	3	-4	310	vsco	Brass/Trumpet/stac/Sum_SHTrumpet_stac_C5_v3_rr2.wav	7878d6ff852cea721355e7d168b400a22c191820bea90ee6dec861b368766a93
+tpt-sus	57	3	-3	1190	vsco	Brass/Trumpet/sus/Sum_SHTrumpet_sus_A2_v3_rr1.wav	6c331fb59ab6668e4f77ce59c19445fc52d1082f376df853c9282ed518205a5f
+tpt-sus	60	3	-1	1190	vsco	Brass/Trumpet/sus/Sum_SHTrumpet_sus_C3_v3_rr1.wav	4a55ab4d867cfa3499fbcf1c5d8d530f757621a9979aee5b46d3fd69a2931c99
+tpt-sus	63	3	-1	1190	vsco	Brass/Trumpet/sus/Sum_SHTrumpet_sus_D#3_v3_rr1.wav	8cf8ffb7948c8d787fa9dd2469ff7fc60ad26f079721ed038c9d6a9d6b402318
+tpt-sus	67	3	5	1190	vsco	Brass/Trumpet/sus/Sum_SHTrumpet_sus_G3_v3_rr1.wav	e916631d4ef5c7d2afa356b76cb0d3a18ba2702d1229535edf4fb6d73c2e521c
+tpt-sus	70	3	1	1190	vsco	Brass/Trumpet/sus/Sum_SHTrumpet_sus_A#3_v3_rr1.wav	c931621fae92e22cc73ee43924c0d30ee629764bb37c30cc427b59411198461d
+tpt-sus	74	3	3	1190	vsco	Brass/Trumpet/sus/Sum_SHTrumpet_sus_D4_v3_rr1.wav	71d77fc5c3c43b9453f17293c6039bf8554dec6581ca15c14c45893f8bc57566
+tpt-sus	77	3	-3	1190	vsco	Brass/Trumpet/sus/Sum_SHTrumpet_sus_F4_v3_rr1.wav	4138d1dc994d485f8b7deecbe7811c2152006d5e8cde8d4c1256c72be7179af3
+tpt-sus	81	3	2	1190	vsco	Brass/Trumpet/sus/Sum_SHTrumpet_sus_A4_v3_rr1.wav	0cd9d6d4dedadc6bfb9625045e632f84f6cd7b2a005f72b7efd198e5b0571172
+tpt-sus	84	3	-3	1190	vsco	Brass/Trumpet/sus/Sum_SHTrumpet_sus_C5_v3_rr1.wav	ba7dc7050f277c5bba6c59a6dd330c2d50e29dc1d97bd19fb6bcbba4a8cad4d5
+triangle	81	2	0	1089	vsco	Percussion/Triangle3-Hit_v2_rr1_Sum.wav	c25a33345123c6fa0d0b7ccf725c62445df7713b0085abd8e016051ae20a09bb
+triangle	81	2	0	1089	vsco	Percussion/Triangle3-Hit_v2_rr2_Sum.wav	e5f73f0bceab31eafc85fd3bedb763c0579cbb4377bd573175af797d6833ca62
+tuba-stac	34	2	-1	310	vsco	Brass/Tuba/stac/Tuba3_stac_A#0_v2_rr1_Sum.wav	8ffdd2adcb4f77136461d437feda1f093920307fc83ea290c14b3664e0a5064b
+tuba-stac	34	2	-9	310	vsco	Brass/Tuba/stac/Tuba3_stac_A#0_v2_rr2_Sum.wav	011b97d0fc8031334a36d86782084748792d895365015736130bfb417c61cc78
+tuba-stac	39	2	1	310	vsco	Brass/Tuba/stac/Tuba3_stac_D#1_v2_rr1_Sum.wav	62450773c01a68affba727ae23539e09d43e760a2ecdf7192ba2dd2c3daae636
+tuba-stac	39	2	6	310	vsco	Brass/Tuba/stac/Tuba3_stac_D#1_v2_rr2_Sum.wav	6e4a95791ac5af718924d5b50f6d8462b072a5557a25d4038721b7baa8095c55
+tuba-stac	41	2	2	310	vsco	Brass/Tuba/stac/Tuba3_stac_F1_v2_rr1_Sum.wav	d70368b6c3e3ae067f285201637860fc6c9f15fdc85e553feb5cd05e1585b102
+tuba-stac	41	2	9	310	vsco	Brass/Tuba/stac/Tuba3_stac_F1_v2_rr2_Sum.wav	e7cc81bfa1e421607005cdd927f3573e67612d8ec9b6ca398599b63152b18525
+tuba-stac	46	2	-7	310	vsco	Brass/Tuba/stac/Tuba3_stac_A#1_v2_rr1_Sum.wav	15a09f4ccccd48c69ad6a3771a75e01c16b206fcfbf5bc925432d326c8480168
+tuba-stac	46	2	0	310	vsco	Brass/Tuba/stac/Tuba3_stac_A#1_v2_rr2_Sum.wav	9caab6e48f267888485fc4d6fd2329966be466b1db5070b7807529f9c5052e5a
+tuba-stac	50	2	-6	310	vsco	Brass/Tuba/stac/Tuba3_stac_D2_v2_rr1_Sum.wav	4ed9b5455e0c8b2532e9cac41e32a9218e96a4260a0104008b0a86083d3b7ce2
+tuba-stac	50	2	-2	310	vsco	Brass/Tuba/stac/Tuba3_stac_D2_v2_rr2_Sum.wav	5d38c8a95b96c3c9924388c74abd3137d78979e6f37193fbbd72a1187be9f37c
+tuba-stac	53	2	-3	310	vsco	Brass/Tuba/stac/Tuba3_stac_F2_v2_rr1_Sum.wav	85b1e4d289417593141ff062262a7ce11f1829db6d018d164d9df3e0fe16d830
+tuba-stac	53	2	8	310	vsco	Brass/Tuba/stac/Tuba3_stac_F2_v2_rr2_Sum.wav	54b7fb533e17bc3d4610d226a4e6f4ce53bf60b532dafecbd14f2a70069c4798
+tuba-stac	58	2	-11	310	vsco	Brass/Tuba/stac/Tuba3_stac_A#2_v2_rr1_Sum.wav	ff8a307edd5af7efa2690d66ebf8dde0bb185d31ac3d0552bb90458c2118fc73
+tuba-stac	58	2	-4	310	vsco	Brass/Tuba/stac/Tuba3_stac_A#2_v2_rr2_Sum.wav	0eb1f9941717a2ba1756302b7f6cecf0f96fa82f692b8cd237ff7bb0f69cb079
+tuba-stac	62	2	1	310	vsco	Brass/Tuba/stac/Tuba3_stac_D3_v2_rr1_Sum.wav	f00c8b0c259e6901e6f84f5151dfce61fce75a18dfc4748eea9b638db7d71041
+tuba-stac	62	2	9	310	vsco	Brass/Tuba/stac/Tuba3_stac_D3_v2_rr2_Sum.wav	9498d7012cbc86acb409464110115f8576b8dacf8a85d443a612f51bbca1881d
+tuba-sus	34	3	-1	1190	vsco	Brass/Tuba/sus/Tuba3_sus_A#0_v3_rr1_Mid.wav	13617e024fcfc70d3b93430909d96e2a2c551505eb8c0a94b0de63b2612bc74d
+tuba-sus	39	3	4	1190	vsco	Brass/Tuba/sus/Tuba3_sus_D#1_v3_rr1_Mid.wav	c267f4e366f2521b4a00b3e99de648441928fa84998f882d31aa80be30f4a360
+tuba-sus	41	3	3	1190	vsco	Brass/Tuba/sus/Tuba3_sus_F1_v3_rr1_Mid.wav	f1e7a7834d7e1bc906cad605507d83876b52becc707cb0d77ef3dbd629ffe4cf
+tuba-sus	46	3	2	1190	vsco	Brass/Tuba/sus/Tuba3_sus_A#1_v3_rr1_Mid.wav	b69c9899debceb9f37ada54bc85f5fba9df5e7c8dc85356e5c01091383b77a0a
+tuba-sus	50	3	-2	1190	vsco	Brass/Tuba/sus/Tuba3_sus_D2_v3_rr1_Mid.wav	714f93eab4ac32aaa88b1265ac12261d39bd97798cea0a81e7fd20afd977af81
+tuba-sus	53	3	-3	1190	vsco	Brass/Tuba/sus/Tuba3_sus_F2_v3_rr1_Mid.wav	0d60f5d3dd72d4a1b79d6f1366249a1b834e19f38a87b04645cad3bbf5982c0a
+tuba-sus	58	3	0	1190	vsco	Brass/Tuba/sus/Tuba3_sus_A#2_v3_rr1_Mid.wav	6c527d8ded1c71114971b60c718fb3a533b4a66c75ebfe69519d36b0ec7bda05
+vc	36	2	-4	318	vsco	Strings/Cello Section/spic/spic_C1_v2_RR1.wav	92de035cdbfab6e41f94115b2c23716a9e93554a4c23c1cc4b946f7492d9c927
+vc	36	2	-5	318	vsco	Strings/Cello Section/spic/spic_C1_v2_RR2.wav	3ddc16dc8f2a95c80388e20ebaa2e5a418bc66255927dd8b2b92cc0e4976f045
+vc	40	2	1	318	vsco	Strings/Cello Section/spic/spic_E1_v2_RR1.wav	c7fec3551d21e326c2478ce9073cf8239485de835042c01e34c85fd692bf1ff4
+vc	40	2	10	318	vsco	Strings/Cello Section/spic/spic_E1_v2_RR2.wav	3ef89c9e64a719046cc77dd06af6cda941d0dace8556e24d6bf3ae12fc00a735
+vc	43	2	-2	318	vsco	Strings/Cello Section/spic/spic_G1_v2_RR1.wav	7f536c013e9e24c0cde3577416bf27111b741fd331a0d041ff75e53eaa6102fa
+vc	43	2	0	318	vsco	Strings/Cello Section/spic/spic_G1_v2_RR2.wav	cfdd4fae88dd559359ef65836663cf8d324f2f1f4bd81e2bc6f4e751251244c5
+vc	47	2	-1	318	vsco	Strings/Cello Section/spic/spic_B1_v2_RR1.wav	3883a65c6d301bf6f61b21d5ec6e27f9740ba219b5b022a9e5f3a67c62aeaa2a
+vc	47	2	-3	318	vsco	Strings/Cello Section/spic/spic_B1_v2_RR2.wav	d59af5e67b221405d69294434f72b2e3523cbf88f378bc888136839a5f4eff7a
+vc	50	2	-8	318	vsco	Strings/Cello Section/spic/spic_D2_v2_RR1.wav	c647723304b5f4b2d3af02739017e38bc4e85244c15355ebd6f8443c1445b5ab
+vc	50	2	-7	318	vsco	Strings/Cello Section/spic/spic_D2_v2_RR2.wav	798af63a9273d686805c94427fe977c13362ba3263357ba5f1ec7db38efc628e
+vc	53	2	-6	318	vsco	Strings/Cello Section/spic/spic_F2_v2_RR1.wav	840ea94753ece4334d62da823cd74a83c3fc8ff28166ff8a71f589d75fc6e591
+vc	53	2	-3	318	vsco	Strings/Cello Section/spic/spic_F2_v2_RR2.wav	f00536e596eadd7b61f944f812e7d08683ee0d7ddfedac6573516657585dfbbe
+vc	57	2	5	318	vsco	Strings/Cello Section/spic/spic_A2_v2_RR1.wav	a0f0d6a225e5a31debd902b518b96987b322e064bd38c29f891196c06ed4b7be
+vc	57	2	6	318	vsco	Strings/Cello Section/spic/spic_A2_v2_RR2.wav	ddec2ced000c1e948a32c9d4d1dc8625ff52c60fd37df89948aace604c736df2
+vc	60	2	8	318	vsco	Strings/Cello Section/spic/spic_C3_v2_RR1.wav	278a14177cd3ffffc5418e403d9583af22778a8ce8fc548f88ea707e044a62d4
+vc	60	2	5	318	vsco	Strings/Cello Section/spic/spic_C3_v2_RR2.wav	8ac75e28eaeaf48e92c536bf16b01eaa6b21172a0072cf96650a0e80cb443438
+vc	64	2	-2	318	vsco	Strings/Cello Section/spic/spic_E3_v2_RR1.wav	1daf39c60a6c83dfa941418a2ab51328f79ae738fe7c3e302e8395774eac8681
+vc	64	2	3	318	vsco	Strings/Cello Section/spic/spic_E3_v2_RR2.wav	38ba726d9c4d30870b84e06caad28fc39f84458dee439ccb016df4bbdc743809
+vibes	53	2	1	1131	vcsl	Idiophones/Struck Idiophones/Vibraphone/Soft Mallets/Vibes_soft_F2_v2_rr1_Main.wav	14c3f7a2492f6a87aecd6463611bbbbfe2094383bfa267a2df67f94766e00df5
+vibes	57	2	0	1131	vcsl	Idiophones/Struck Idiophones/Vibraphone/Soft Mallets/Vibes_soft_A2_v2_rr1_Main.wav	683d2b5a9ece5e5bcf421a9ae62d74e5004b40493e1b5893f125bb96fd52cb64
+vibes	64	2	0	1131	vcsl	Idiophones/Struck Idiophones/Vibraphone/Soft Mallets/Vibes_soft_E3_v2_rr1_Main.wav	268f0a703ca5e394533913bce3760e8c06661a5d72841601ade887ea72a00312
+vibes	71	2	0	1131	vcsl	Idiophones/Struck Idiophones/Vibraphone/Soft Mallets/Vibes_soft_B3_v2_rr1_Main.wav	9d2466c4d3375f2eb24c57f17e15736052a5492d6c84b876c1d0a4997eea99a0
+vibes	77	2	0	1131	vcsl	Idiophones/Struck Idiophones/Vibraphone/Soft Mallets/Vibes_soft_F4_v2_rr1_Main.wav	76c2813ea1e87870dfbf3035360af46aee54214eda5e95b03bffb83f64a89b1c
+vibes	81	2	0	1131	vcsl	Idiophones/Struck Idiophones/Vibraphone/Soft Mallets/Vibes_soft_A4_v2_rr1_Main.wav	fb507c5cb2f2023289fdf1384092f3c5e13f03a2b5b1c39f6792cc57aa77d58d
+vibes	88	2	0	1131	vcsl	Idiophones/Struck Idiophones/Vibraphone/Soft Mallets/Vibes_soft_E5_v2_rr1_Main.wav	7e854b01269cd206cd863025c5b61416bba90362fa965597a7b174851d07648e
+vn	55	2	-4	310	vsco	Strings/Violin Section/Spic/VlnEns_Spic_G2_v2_rr1.wav	a6bee065f0a171d3fabc42b218e941f66916a6de53a55809da724eeefeae2653
+vn	55	2	-1	310	vsco	Strings/Violin Section/Spic/VlnEns_Spic_G2_v2_rr2.wav	287b66d9a215ce5ea1787a8b691f61d58a482eef0320eea9cf792a6f1ff8f7e8
+vn	57	2	-6	310	vsco	Strings/Violin Section/Spic/VlnEns_Spic_A2_v2_rr1.wav	e90695e2a2a3d6ba9a043c8cfa9317fb6a9e6273f50e1fabdd40f55c4b137eba
+vn	57	2	-8	310	vsco	Strings/Violin Section/Spic/VlnEns_Spic_A2_v2_rr2.wav	72f7fac30e46c9ce76a5386f621b6783b9c998e724f708108e7db693193750e7
+vn	59	2	-11	310	vsco	Strings/Violin Section/Spic/VlnEns_Spic_B2_v2_rr1.wav	ee4aa779919171e33053b71c02691f026fd0b13c299da86f84c066e52ce3a4ec
+vn	59	2	-12	310	vsco	Strings/Violin Section/Spic/VlnEns_Spic_B2_v2_rr2.wav	a67bd97acd98c3e22c70b1ec2ff9090ab4355ddc76bae87dcdf1a4adf1c2208f
+vn	62	2	-4	310	vsco	Strings/Violin Section/Spic/VlnEns_Spic_D3_v2_rr1.wav	36105c7bc208181a10b41a468aab1e8ca4f31a9eae43834dd90d8d533a48e650
+vn	62	2	2	310	vsco	Strings/Violin Section/Spic/VlnEns_Spic_D3_v2_rr2.wav	d456becd26000dce6e7b9551f4d2b0ce6160f823d49a21d1580a26ad260d5a71
+vn	66	2	0	310	vsco	Strings/Violin Section/Spic/VlnEns_Spic_F#3_v2_rr1.wav	b24b5f833660b73c9ea8beade5faa73989a7016916cf5f1bece93bdb4938b221
+vn	66	2	-4	310	vsco	Strings/Violin Section/Spic/VlnEns_Spic_F#3_v2_rr2.wav	c310364866ff7e0c15a442bf23ba2d4b2bc874682d35a44817d1b00d19e215a7
+vn	69	2	-3	310	vsco	Strings/Violin Section/Spic/VlnEns_Spic_A3_v2_rr1.wav	ce5d025e7c2ac71e220a3f6487c5a2ce431a150e808c93276570f19536568a5e
+vn	69	2	5	310	vsco	Strings/Violin Section/Spic/VlnEns_Spic_A3_v2_rr2.wav	f64465f4248514f785abab573a3b1440ee016b525f6550612c0fcb189e67ba47
+vn	72	2	-6	310	vsco	Strings/Violin Section/Spic/VlnEns_Spic_C4_v2_rr1.wav	a14e9795677e0c418f1e18f7b640bc27b8cb3aef4cfef766e18caf38549ffe56
+vn	72	2	0	310	vsco	Strings/Violin Section/Spic/VlnEns_Spic_C4_v2_rr2.wav	a6dbe1a0118aceb93665afb4d8bf1fab249d0842c75801745bf9d3526bddcf73
+woodblock	76	2	0	251	vcsl	Idiophones/Struck Idiophones/Woodblock/wood_click_f_rr1.wav	86b690a393ad62d65dc6832948adb0cc164fe22f544a8065809f000c65d615fc
+woodblock	76	2	0	251	vcsl	Idiophones/Struck Idiophones/Woodblock/wood_click_f_rr2.wav	661e25cc1233a9d3d85bde188762d23fbbd69ac6af68af5c8db8fdd36fe25608
+xylo	67	2	13	503	vsco	Percussion/Xylo/Xylo_Medium_G3_ff_01_far.wav	7fd42d4a659886367b7a54275e4050328385294e680de33eba5ee0007e53eb7c
+xylo	72	2	12	503	vsco	Percussion/Xylo/Xylo_Medium_C4_ff_01_far.wav	ef8650516f0734369c5f409f726315db13544e508f59cb82cf46f4206c10518d
+xylo	79	2	14	503	vsco	Percussion/Xylo/Xylo_Medium_G4_ff_01_far.wav	f7e72d629db9b1f7d37b050cc1abf18bbde9629d616c91647d7abe5d7fb249b8
+xylo	84	2	15	503	vsco	Percussion/Xylo/Xylo_Medium_C5_ff_01_far.wav	b2ceeb64877d9975afbdf2fafb8892c416ac760c63bb2bc544007ef2331d35fd
+xylo	91	2	16	503	vsco	Percussion/Xylo/Xylo_Medium_G5_ff_01_far.wav	d5b45edd0c164356c0425b663b9307bbb77a647ba7554423c6a8aa455ac8b2b3
+xylo	96	2	17	503	vsco	Percussion/Xylo/Xylo_Medium_C6_ff_01_far.wav	183d04381c44705f65c3750383f28695f4b2576311ace8fdbe567134f416ff27

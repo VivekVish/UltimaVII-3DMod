@@ -48,6 +48,7 @@ export async function loadEngine({dist,saveDir,gameDir,audio=true,log=()=>{},onE
       try {
         if(started&&!failed)await module.flush();
       } finally {
+        module.fpMusic?.close?.();
         profile?.close();
         await stopAudio?.();
       }

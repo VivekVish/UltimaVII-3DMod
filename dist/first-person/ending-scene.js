@@ -49,7 +49,7 @@ export function createEndingScene(canvas,readFile,{victory=true,subtitles=false,
       console.error('Ending shader',gl.getShaderInfoLog(vs),gl.getShaderInfoLog(fs))
     }
     return {
-      duration:timeline.duration,caption:timeline.caption,audio,
+      duration:timeline.duration,caption:timeline.caption,audio,musicChange:timeline.speech[1],
       draw(t){
         const pose=timeline.at(t), h=pose.sinceHit
         if(pose.stage===4)return 4

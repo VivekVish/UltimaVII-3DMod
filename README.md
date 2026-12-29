@@ -92,6 +92,8 @@ Git users need a clean `main` branch with the official HTTPS origin and Git on t
 
 The mod ships the 3D renderer, a WebAssembly build of Exult, supplemental resources, and new voice performances. The original `STATIC` files and complete engine preload are excluded. The player reads the selected installation in read-only mode, checks file sizes and SHA-256 digests, builds the missing portion of the preload in memory, and verifies the complete result before opening the game. WebView2 receives it directly from the player. No local web server, account sign-in, or upload of game files is involved. The check establishes that compatible data is present. It cannot verify a store purchase.
 
+WebGL and DirectX 12 play 55 musical cues from your installation with [sampled instruments](dist/first-person/orchestra/CREDITS.md) in 48 kHz stereo. The original MIDI and XMIDI data supply the notes, tempo changes and timing. The player uses acoustic instruments for some custom synthesizer sounds. It prepares the battle and victory cues at the title screen so they can start promptly. Ambience and the separate Exult theme keep their existing recordings. The recordings also serve as a fallback if a score or instrument is unavailable.
+
 The voice indexes use identifiers derived from the game's dialogue, including variable lines such as prices. Characters speak their own lines. Fir narrates the descriptions and stage directions between them. Dialogue advances as you listen and waits for you to choose a reply. Press **Space** to skip ahead or continue if a recording is missing.
 
 You can keep moving and fighting while the Guardian speaks during exploration. His subtitles disappear automatically. Press **N** to reread them in the journal.
@@ -105,6 +107,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launcher\build.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launcher\updater-test.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launcher\checkout-update-test.ps1
 node --test scripts/updates.test.mjs native/ui-title-test.mjs
+node --test scripts/score-reader.test.mjs scripts/music.test.mjs native/score-test.mjs
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launcher\test.ps1 -GamePath "C:\Program Files\GOG Galaxy\Games\Ultima 7" -Launch -StartupFailures
 ```
 
@@ -118,5 +121,6 @@ Ultima VII and its original game content belong to their respective rights holde
 - [Three.js](dist/first-person/lib/LICENSE.txt) and [Microsoft WebView2](launcher/third-party/WebView2-LICENSE.txt) with [notices](launcher/third-party/WebView2-NOTICE.txt)
 - The Guardian uses Epic Games’ MetaHuman Creator and MetaHuman Animator, with sculpting and lighting in Blender. The facial controls and dental textures use material from [Create Game Characters](https://github.com/creategamecharacters/metahuman-to-glb) under the [MIT license](dist/first-person/atelier/LICENSE-CGC.txt).
 - [Characters](dist/first-person/people/CREDITS.md), [materials](dist/first-person/materials/CREDITS.md), [landscapes](dist/first-person/wilds/CREDITS.md), and [book sounds](dist/first-person/sounds/CREDITS.md)
-- Music by JD Harding and Roland recordings and sound effects by Simon Quinn from the [Exult audio packs](https://exult.info/download.html)
+- [Instrument samples](dist/first-person/orchestra/CREDITS.md) from Versilian Studios, Meta and contributors
+- Fallback music by JD Harding and Roland recordings and sound effects by Simon Quinn from the [Exult audio packs](https://exult.info/download.html)
 

@@ -1,16 +1,16 @@
-// Run the original scenery generators on Node worker threads. Only geometry
-// and indexes cross this boundary. GPU work stays on the game thread.
+// Run the shared scenery and score workers on Node worker threads.
+// GPU work and the audio device stay on the game thread.
 import {Worker as Thread,isMainThread,parentPort,workerData} from 'node:worker_threads'
 import {fileURLToPath} from 'node:url'
 
 const dist=new URL('../dist/',import.meta.url)
-const entries=new Set(['arch-worker.js','town-worker.js'].map(file=>
+const entries=new Set(['arch-worker.js','town-worker.js','score-worker.js'].map(file=>
   new URL('first-person/'+file,dist).href))
 
 class SceneWorker {
   #worker
   constructor(url) {
-    if(!entries.has(url.href))throw Error('Unknown scenery worker')
+    if(!entries.has(url.href))throw Error('Unknown game worker')
     this.#worker=new Thread(new URL(import.meta.url),{workerData:{entry:url.href}})
     this.#worker.on('message',data=>this.onmessage?.({data}))
     this.#worker.on('messageerror',error=>this.onmessageerror?.(error))

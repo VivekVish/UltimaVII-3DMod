@@ -1,6 +1,6 @@
-// Exult chooses the recording and loop points. Use the audio device clock
+// Exult chooses the cue and repeat mode. Use the audio device clock
 // for playback so compiling a scene cannot repeat an old block of music.
-export function createMusic(device){
+export function createMusic(device,score){
   let current=null,ready=false,failed=false;
   const dialogueLevel=.1;
   let output,ducked=false;
@@ -8,7 +8,7 @@ export function createMusic(device){
   function offset(track){
     if(!track.source)return track.offset;
     const time=track.offset+track.ctx.currentTime-track.start;
-    return track.loop?time%track.buffer.duration:Math.min(time,track.buffer.duration);
+    return track.loop?time%track.loopEnd:Math.min(time,track.buffer.duration);
   }
   function silence(track){
     if(!track.source)return;
@@ -29,6 +29,7 @@ export function createMusic(device){
     const source=track.source=track.ctx.createBufferSource();
     source.buffer=track.buffer;
     source.loop=track.loop;
+    source.loopEnd=track.loopEnd;
     source.connect(track.gain);
     source.onended=()=>{if(track.source===source)stop();};
     track.start=track.ctx.currentTime;
@@ -50,7 +51,15 @@ export function createMusic(device){
     if(talking)output.gain.setTargetAtTime(dialogueLevel,now,.025);
     else output.gain.setTargetAtTime(1,now+.2,.16);
   }
-  function play(bytes,loop,level){
+  async function decode(ctx,name,bytes,loop=false,active=()=>true){
+    // The engine releases the compressed bytes immediately after play().
+    // Keep a private copy for ambience or a failed instrument render.
+    const recording=new Uint8Array(bytes);
+    const buffer=await score?.buffer(ctx,name,loop,active);
+    if(!active())return null;
+    return buffer??ctx.decodeAudioData(recording.buffer);
+  }
+  function play(bytes,loop,level,name){
     stop();
     const ctx=device();
     if(failed||!ctx?.decodeAudioData||ctx.state==='closed')return false;
@@ -65,11 +74,10 @@ export function createMusic(device){
       output.connect(ctx.destination);
     }
     track.gain.connect(output);
-    // The engine releases the compressed bytes immediately after play().
-    // Only retain the decoded recording for as long as it is current.
-    ctx.decodeAudioData(bytes.slice().buffer).then(buffer=>{
+    decode(ctx,name,bytes,loop,()=>track===current).then(buffer=>{
       if(track!==current)return;
       track.buffer=buffer;
+      track.loopEnd=score?.loopEnd?.(buffer)??buffer.duration;
       start();
     }).catch(error=>{
       if(track!==current)return;
@@ -97,11 +105,12 @@ export function createMusic(device){
     current.loop=loop;
   }
   return {
-    play,stop,pause,repeat,volume,duck,
+    play,stop,pause,repeat,volume,duck,decode,
+    close(){stop();score?.close();output?.disconnect();},
     // Preserve the first note even if decoding finishes during loading.
     ready(){ready=true;start();},
     playing:()=>!!current,
     position:()=>current?Math.floor(offset(current)*1000):-1,
-    length:()=>current?.buffer?Math.floor(current.buffer.duration*1000):-1
+    length:()=>current?.buffer?Math.floor((current.loop?current.loopEnd:current.buffer.duration)*1000):-1
   };
 }

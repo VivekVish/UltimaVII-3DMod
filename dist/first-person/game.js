@@ -54,6 +54,7 @@ import {createCaveDial} from './cave-dial.js';
 import {timeBarrier} from './arch-shrine.js';
 import {createAmbience} from './ambience.js';
 import {createMusic} from './music.js';
+import {createScorePlayer} from './score-player.js';
 import {weatherCycle} from './weather-cycle.js';
 import {travelHeading,travelTurn} from './travel.js';
 import {travelTime} from './travel-time.js';
@@ -80,7 +81,8 @@ import {fieldWarning,spikeJump} from './field-effects.js';
 
 const $=id=>document.getElementById(id), canvas=$('world'), engine=window.Module;
 const startup=window.ultimaStartup;
-engine.fpMusic=createMusic(()=>engine.SDL2?.audioContext);
+const scorePlayer=createScorePlayer(engine);
+engine.fpMusic=createMusic(()=>engine.SDL2?.audioContext,scorePlayer);
 const player=window.ultimaPlayer&&window.chrome?.webview;
 if(player){
   $('neutralAttack').textContent='Ctrl + click';
@@ -3391,6 +3393,7 @@ function frame(now,prepared) {
 }
 engine.onViewReady=()=>{
   if(startup.failed)return;
+  scorePlayer.prepare().then(scorePlayer.warmBattle);
   $('start').textContent=engine.resume?'Continue adventure':'Enter Britannia';
   $('loadGame').hidden=!saves.entries().length;
   $('newGame').textContent=engine.resume?'New adventure':'Create character';

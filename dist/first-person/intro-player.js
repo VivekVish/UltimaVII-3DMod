@@ -7,15 +7,18 @@ function sizeCanvas(canvas){
   canvas.height=canvas.width*9/16;
 }
 
-// Use the same local recordings as Exult's Black Gate INTROMUS mapping.
-// Keep their stereo channels separate from the mono speech and effects.
-function introMusic(context,fs){
-  return Promise.all(['00bg.ogg','02bg.ogg','01bg.ogg'].map(async name=>{
+// Match Exult's intro and ending selections, including the instrument
+// player and its fallback. Keep stereo music separate from mono dialogue.
+function movieMusic(context,engine,ending,active){
+  const names=ending?['end01bg.ogg','end02bg.ogg']:['00bg.ogg','02bg.ogg','01bg.ogg'];
+  return Promise.all(names.map(async name=>{
     try{
-      return await context.decodeAudioData(new Uint8Array(fs.readFile('/music/'+name)).buffer);
+      const bytes=engine.FS.readFile('/music/'+name);
+      if(!engine.fpMusic?.decode)return await context.decodeAudioData(new Uint8Array(bytes).buffer);
+      return await engine.fpMusic.decode(context,name,bytes,false,active);
     }catch(error){
       // A missing Vorbis decoder should still leave the movie playable.
-      console.warn('Could not play intro music',name,error);
+      console.warn('Could not play movie music',name,error);
       return null;
     }
   }));
@@ -182,7 +185,7 @@ export function installMovies(engine){
       context??=new AudioContext();
       const [movie,music,data]=await Promise.all([
         ending?import('./ending-scene.js'):import('./intro-scene.js'),
-        ending?null:introMusic(context,fs),face,context.resume()
+        movieMusic(context,engine,ending,()=>dialog.open&&current===session),face,context.resume()
       ]);
       if(!dialog.open||current!==session)return;
       const readFile=resources(data);
@@ -192,7 +195,12 @@ export function installMovies(engine){
       buffer.copyToChannel(samples,0);
       // Leave headroom for the stereo score at full master volume.
       addTrack(buffer,scene.audio.start,scene.duration,ending?1:.94);
-      if(music){
+      if(ending){
+        // In the campaign Exult makes this switch at the second voice.
+        // Replay owns its own clock, including when the user seeks.
+        addTrack(music[0],0,scene.musicChange,.34);
+        addTrack(music[1],scene.musicChange,scene.duration,.34);
+      }else{
         const [birds,guardian,home]=music;
         const times=scene.times;
         addTrack(birds,times.birds,times.guardian);

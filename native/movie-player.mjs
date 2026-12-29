@@ -14,6 +14,7 @@ export function installMovies(engine) {
   // callbacks as they arrive, including cleanup if a scene fails to draw.
   installPlayer({
     FS:engine.FS,
+    fpMusic:engine.fpMusic,
     set fpFilmStart(start){
       engine.fpFilmStart=(victory,subtitles)=>{
         const started=start(victory,subtitles);
