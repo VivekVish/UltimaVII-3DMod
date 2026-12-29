@@ -650,13 +650,29 @@ public:
                 return v;
             })",0);
         const std::string prefix="Texture2D tex:register(t0); SamplerState s:register(s0); float4 main(float4 p:SV_Position,float2 uv:TEXCOORD0):SV_Target {";
-        mip.ps=compile(prefix+"return tex.SampleLevel(s,uv,0);}",1);
+        // A single bilinear tap covers a 2x2 box, but misses whole rows
+        // or columns when halving odd sizes (including the bloom pyramid).
+        // For 2n+1 -> n, output i overlaps three source texels in the ratio
+        // (n-i) : n : (i+1). Two equal bilinear taps give those weights.
+        mip.ps=compile(prefix+R"(
+            uint w,h;
+            tex.GetDimensions(w,h);
+            bool x=w>1 && (w&1), y=h>1 && (h&1);
+            if(!x && !y)return tex.SampleLevel(s,uv,0);
+            float2 size=float2(w,h),odd=float2(x,y);
+            float2 lo=lerp(uv,(2*p.xy-.5+2*p.xy/size)/size,odd);
+            float2 hi=lo+odd*(1+1/size)/size;
+            float4 sum=tex.SampleLevel(s,lo,0)+tex.SampleLevel(s,hi,0);
+            if(!x || !y)return .5*sum;
+            return .25*(sum+tex.SampleLevel(s,float2(lo.x,hi.y),0)
+                            +tex.SampleLevel(s,float2(hi.x,lo.y),0));
+        })",1);
         overlay.ps=compile(hudShader,1);
         flip.ps=compile(prefix+"return tex.SampleLevel(s,float2(uv.x,1-uv.y),0);}",1);
         // Blur the scene under a modal, in window rather than internal
         // render pixels. The menu texture itself stays crisp. Match CSS
         // compositing by blending premultiplied Skia colors in sRGB here.
-        panel.ps=mip.ps;
+        panel.ps=compile(prefix+"return tex.SampleLevel(s,uv,0);}",1);
         blur.ps=compile(prefix+R"(
             float2 pixel=float2(ddx(uv.x),ddy(uv.y));
             uv.y=1-uv.y;
