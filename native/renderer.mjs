@@ -4,7 +4,7 @@ import {DirectContext} from './context.mjs';
 // One D3D12 device serves independent camera, portrait and film contexts.
 // Movie and world frames stay on the GPU. Only small transparent portraits
 // need a CPU copy, for drawing onto the game's existing 2D inventory art.
-export function installRenderer(player,{cacheDir,deviceName,onFrame}){
+export function installRenderer(player,{cacheDir,deviceName,onFrame,library}){
   let next=0,world=null,movie=null;
   const alloc=()=>++next;
   const contexts=new WeakMap();
@@ -20,7 +20,7 @@ export function installRenderer(player,{cacheDir,deviceName,onFrame}){
       }
       return data?player.stream(packet,data):player.stream(packet);
     }
-    const context=new DirectContext({player,cacheDir,deviceName,canvas,attrs,send,alloc,
+    const context=new DirectContext({player,cacheDir,deviceName,canvas,attrs,send,alloc,library,
       notify(){if(canvas===world||canvas===movie)onFrame(1);}});
     context.dispose=()=>{
       for(const [id,op] of resources)player.stream(Uint32Array.of(op,id));
@@ -44,6 +44,14 @@ export function installRenderer(player,{cacheDir,deviceName,onFrame}){
     const context=obtain(canvas,options);
     const renderer=new ThreeCommands({antialias:true,...options,canvas,context});
     renderer.isDirectX12=true;
+    // The game's scenery streamer explicitly prepares incoming groups.
+    // Only those speculative links can run in the background.
+    const compile=renderer.compile;
+    renderer.compile=function(...args){
+      context.preparing=true;
+      try{return compile.apply(this,args);}
+      finally{context.preparing=false;}
+    };
     if(canvas!==world&&!film(canvas)){
       const render=renderer.render;
       renderer.render=function(...args){
@@ -56,6 +64,7 @@ export function installRenderer(player,{cacheDir,deviceName,onFrame}){
     return renderer;
   };
   return {
+    prepare(progress){return library.prepare({player,alloc,cacheDir},progress);},
     display(){
       const id=contexts.get(movie??world)?.resolveSurface()??0;
       player.stream(Uint32Array.of(10,id,+!!movie));

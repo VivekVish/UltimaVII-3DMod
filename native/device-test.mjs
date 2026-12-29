@@ -2,12 +2,12 @@
 // window, registering for input, playing sound, or loading any game data.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
+import {loadBinary} from './binaries.mjs';
 import {readFileSync} from 'node:fs';
 import {DirectContext} from './context.mjs';
 import {pollInput} from './input.mjs';
 
-const player=createRequire(import.meta.url)('../build/dx12/player.node');
+const player=loadBinary('player.node');
 
 test('hardware rendering, depth, texture replacement, HUD and odd-sized resize',()=>{
   try {

@@ -1,14 +1,14 @@
 // Only a hidden hardware device and a temporary shader cache are used.
 import assert from 'node:assert/strict';
 import {before,after,test} from 'node:test';
-import {createRequire} from 'node:module';
+import {loadBinary} from './binaries.mjs';
 import {mkdtempSync,readFileSync,readdirSync,writeFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {GL} from '@luma.gl/constants';
 import {ProgramState} from './program-state.mjs';
 
-const device=createRequire(import.meta.url)('../build/dx12/player.node');
+const device=loadBinary('player.node');
 let serial=0;
 before(()=>device.init(320,180,1,readFileSync(new URL('world.hlsl',import.meta.url),'utf8')));
 after(()=>device.close());

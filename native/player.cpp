@@ -12,7 +12,9 @@ struct Player {
     std::unique_ptr<Raster> raster;
     bool hidden=false;
 };
-static std::unique_ptr<Player> player;
+// A shader worker may use D3DCompile without a window or device. Its
+// environment cleanup must never release the game thread's player.
+static thread_local std::unique_ptr<Player> player;
 
 struct Args {
     napi_env env;
@@ -43,7 +45,7 @@ struct Args {
         return {ptr,UINT(n)};
     }
 };
-enum Op {Init,Poll,Toggle,Capture,Resize,Hud,Present,Close,Compile,Program,Stream,Samples};
+enum Op {Init,Poll,Toggle,Capture,Resize,Hud,Present,Close,Compile,Program,Stream,Samples,Warm,PipelineStats};
 
 template<Op op> static napi_value run(napi_env e,napi_callback_info info) {
     napi_value result=nullptr;
@@ -61,22 +63,25 @@ template<Op op> static napi_value run(napi_env e,napi_callback_info info) {
             player=std::move(p);
             return result;
         }
-        if(!player)throw std::runtime_error("Player is closed");
-        auto& g=player->gpu;
-        auto& window=player->window;
+        if(!player&&op!=Compile)throw std::runtime_error("Player is closed");
         if(op==Compile||op==Stream){
             std::vector<BYTE> output;
             if(op==Compile){
-                window.pump();
+                if(player)player->window.pump();
                 output=Raster::compile(a.text(0),a.num(1));
             }
             else{
                 auto packet=a.array(0,napi_uint32_array);
                 auto data=a.count>1?a.array(1,napi_uint8_array):Args::Data{};
+                const auto before=player->raster->pipelineStats().lazy;
                 output=player->raster->execute((UINT*)packet.ptr,packet.length,(BYTE*)data.ptr,data.length);
+                if(before!=player->raster->pipelineStats().lazy)napi_get_boolean(e,true,&result);
             }
             if(!output.empty()&&napi_create_buffer_copy(e,output.size(),output.data(),nullptr,&result)!=napi_ok)throw std::bad_alloc();
+            return result;
         }
+        auto& g=player->gpu;
+        auto& window=player->window;
         if(op==Program){
             auto bytes=[&](UINT i){
                 auto data=a.array(i,napi_uint8_array);
@@ -84,6 +89,24 @@ template<Op op> static napi_value run(napi_env e,napi_callback_info info) {
                 return data.length?std::vector<BYTE>(ptr,ptr+data.length):std::vector<BYTE>{};
             };
             player->raster->program(a.num(0),bytes(1),bytes(2),bytes(3));
+        }
+        if(op==Warm){
+            window.pump();
+            auto packet=a.array(0,napi_uint32_array);
+            const bool created=player->raster->warm((const UINT*)packet.ptr,packet.length);
+            napi_get_boolean(e,created,&result);
+        }
+        if(op==PipelineStats){
+            const auto counts=player->raster->pipelineStats();
+            napi_create_object(e,&result);
+            auto add=[&](const char* key,UINT count){
+                napi_value value;
+                napi_create_uint32(e,count,&value);
+                napi_set_named_property(e,result,key,value);
+            };
+            add("warmed",counts.warmed);
+            add("lazy",counts.lazy);
+            add("fullscreen",counts.fullscreen);
         }
         if(op==Toggle)window.toggle();
         if(op==Capture)window.capture(a.num(0)!=0);
@@ -123,6 +146,7 @@ NAPI_MODULE_INIT() {
     napi_property_descriptor methods[]={
         METHOD(init,Init),METHOD(poll,Poll),METHOD(toggle,Toggle),METHOD(capture,Capture),METHOD(resize,Resize),
         METHOD(compile,Compile),METHOD(program,Program),METHOD(stream,Stream),
+        METHOD(warm,Warm),METHOD(pipelineStats,PipelineStats),
         METHOD(samples,Samples),METHOD(hud,Hud),METHOD(present,Present),METHOD(close,Close)
     };
     napi_define_properties(env,exports,std::size(methods),methods);

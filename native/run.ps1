@@ -40,17 +40,13 @@ try {
     Set-Location -LiteralPath $root
     $node = Get-PlayerRuntime
     $env:Path = (Split-Path -Parent $node) + ';' + $env:Path
-    $binary = Join-Path $build 'player.node'
+    $revision = & $node "$PSScriptRoot\binaries.mjs"
+    if ($LASTEXITCODE -or $revision -notmatch '^bin-[0-9a-f]{16}$') { throw 'Unable to identify the graphics build.' }
+    $binaries = Join-Path $build $revision
     $installed = Join-Path $PSScriptRoot 'node_modules\.package-lock.json'
     $deps = !(Test-Path -LiteralPath $installed) -or
         (Get-Item "$PSScriptRoot\package-lock.json").LastWriteTimeUtc -gt (Get-Item $installed).LastWriteTimeUtc
-    $compile = !(Test-Path -LiteralPath $binary) -or !(Test-Path -LiteralPath "$build\compiler.node")
-    if (!$compile) {
-        $stamp = (Get-Item $binary).LastWriteTimeUtc
-        $compile = @(Get-ChildItem -LiteralPath $PSScriptRoot -File | Where-Object {
-            $_.Extension -in @('.cpp','.h') -and $_.LastWriteTimeUtc -gt $stamp
-        }).Count -gt 0
-    }
+    $compile = !(Test-Path -LiteralPath "$binaries\player.node") -or !(Test-Path -LiteralPath "$binaries\compiler.node")
     if ($compile) {
         Write-Host 'Building the DirectX 12 player. The first build downloads the compiler and runtime dependencies.'
         & "$PSScriptRoot\build.ps1" -SkipInstall:(!$deps)

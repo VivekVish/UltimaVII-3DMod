@@ -16,7 +16,7 @@ if (!(Test-Path -LiteralPath "$src\spirv_hlsl.cpp")) {
     & tar.exe -xf $archive -C $ToolRoot
     if ($LASTEXITCODE) { throw 'Cannot extract SPIRV-Cross' }
 }
-$cache = Join-Path $Build "$package-$(Split-Path (Split-Path (Split-Path $Compiler -Parent) -Parent) -Leaf)"
+$cache = Join-Path (Split-Path $Build -Parent) "$package-$(Split-Path (Split-Path (Split-Path $Compiler -Parent) -Parent) -Leaf)"
 New-Item -ItemType Directory -Force -Path $cache | Out-Null
 $flags = @('-std=c++17','-O2','-DNDEBUG','-DNOMINMAX','-DNAPI_VERSION=9',"-I$src","-I$Headers\include\node")
 $objects = @()

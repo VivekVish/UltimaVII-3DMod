@@ -66,8 +66,11 @@ export class DirectContext extends ProgramState {
     }
   }
   getShaderPrecisionFormat(){return {rangeMin:127,rangeMax:127,precision:23};}
-  getExtension(name){return extensions[name]??null;}
-  getSupportedExtensions(){return Object.keys(extensions);}
+  getExtension(name){
+    if(name==='KHR_parallel_shader_compile'&&this.library)return GL;
+    return extensions[name]??null;
+  }
+  getSupportedExtensions(){return Object.keys(extensions).concat(this.library?['KHR_parallel_shader_compile']:[]);}
   getError(){return GL.NO_ERROR;}
   isContextLost(){return false;}
   enable(cap){this.capabilities.add(cap);}
@@ -287,7 +290,8 @@ export class DirectContext extends ProgramState {
     }
     for(let j=0;j<attrs.length;j++)this.attribute(packet,33+j*8,attrs[j]);
     packet.set(samplers,33+attrs.length*8);
-    this.send(packet,program.bytes);
+    this.library?.capture?.draw(packet,color,depth);
+    if(this.send(packet,program.bytes)===true)this.library?.learn(program.key,packet,color,depth);
     if(!this.drawTarget){this.dirty=true;this.notify();}
   }
   drawArrays(mode,start,count){this.draw(mode,start,count,1);}

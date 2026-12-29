@@ -11,16 +11,27 @@ import {TextureState} from './texture-state.mjs';
 const programs=new WeakMap();
 const digest=data=>createHash('sha256').update(data).digest();
 const version=createHash('sha256');
-// Include binding rules, the pinned translators and native compilation flags.
-for(const file of ['compiler.mjs','compiler.cpp','compiler.ps1','raster.h','package-lock.json','program-state.mjs']){
-  version.update(digest(readFileSync(new URL(file,import.meta.url))));
+// Shader model, compilation options and the inputs affecting translation.
+// Normalize checkout line endings so both editions use the same library.
+version.update('sm5.1-O1-row-major-v1');
+for(const file of ['compiler.mjs','compiler.cpp','compiler.ps1','package-lock.json']){
+  version.update(digest(readFileSync(new URL(file,import.meta.url),'utf8').replaceAll('\r\n','\n')));
 }
-const compilerHash=version.digest();
+export const compilerHash=version.digest('hex');
+function sourceDigest(text){
+  // Three injects a material name for diagnostics. Distinct display names
+  // do not change a program unless the shader actually references the macro.
+  if(text.includes('SHADER_NAME')){
+    const stripped=text.replace(/^#define SHADER_NAME .*$/m,'');
+    if(!stripped.includes('SHADER_NAME'))text=stripped;
+  }
+  return digest(text.replaceAll('\r\n','\n'));
+}
 function shaderKey(vs,ps,locations){
   return createHash('sha256').update(compilerHash).update(JSON.stringify([...locations].sort()))
-    .update(digest(vs)).update(digest(ps)).digest('hex');
+    .update(sourceDigest(vs)).update(sourceDigest(ps)).digest('hex');
 }
-function readCache(path){
+export function readCache(path){
   try {
     const file=readFileSync(path),data=file.subarray(32);
     if(digest(data).equals(file.subarray(0,32)))return deserialize(data);
@@ -34,23 +45,42 @@ function writeCache(path,record){
     renameSync(temp,path);
   }catch{} // Read-only installations can still run from the in-memory cache.
 }
-function link(context,vertex,fragment,locations){
+export function registerProgram({player,alloc},key,record){
+  if(!programs.has(player))programs.set(player,new Map());
+  const shared=programs.get(player);
+  if(shared.has(key))return shared.get(key);
+  const id=alloc();
+  player.program(id,...record.stages);
+  const compiled={id,key,...record.layout};
+  shared.set(key,compiled);
+  return compiled;
+}
+export function buildProgram(player,vertex,fragment,locations){
+  const {vs,ps,gs,...layout}=compileProgram(vertex,fragment,locations);
+  const stages=[vs,ps,gs].map((source,index)=>source?player.compile(source,index):Buffer.alloc(0));
+  return {layout,stages};
+}
+function link(context,vertex,fragment,locations,preparing){
   const {player,cacheDir}=context;
   const key=shaderKey(vertex,fragment,locations);
   const shared=programs.get(player);
   if(shared.has(key))return shared.get(key);
   const path=cacheDir&&join(cacheDir,key+'.bin');
   let record=path&&readCache(path);
+  if(!record&&preparing&&context.library&&!context.library.capture){
+    return context.library.queue(key,vertex,fragment,locations).then(data=>{
+      if(shared.has(key))return shared.get(key);
+      if(path)writeCache(path,data);
+      return registerProgram(context,key,data);
+    });
+  }
+  context.library?.miss(key,!!record);
   if(!record){
-    const {vs,ps,gs,...layout}=compileProgram(vertex,fragment,locations);
-    const stages=[vs,ps,gs].map((source,index)=>source?player.compile(source,index):Buffer.alloc(0));
-    record={layout,stages};
+    record=buildProgram(player,vertex,fragment,locations);
     if(path)writeCache(path,record);
   }
-  const id=context.alloc();
-  player.program(id,...record.stages);
-  const compiled={id,...record.layout};
-  shared.set(key,compiled);
+  const compiled=registerProgram(context,key,record);
+  context.library?.capture?.program(key,compiled.id,record);
   return compiled;
 }
 
@@ -80,6 +110,7 @@ export class ProgramState extends TextureState {
     super(options);
     this.program=null;
     this.player=options.player;
+    this.library=options.library;
     this.cacheDir=options.cacheDir;
     if(!programs.has(this.player))programs.set(this.player,new Map());
     if(this.cacheDir){
@@ -112,23 +143,42 @@ export class ProgramState extends TextureState {
   bindAttribLocation(p,index,name){p.bindings.set(name,index);}
   linkProgram(p){
     const vs=p.shaders.get(GL.VERTEX_SHADER),ps=p.shaders.get(GL.FRAGMENT_SHADER);
-    try {
-      if(!vs?.compiled||!ps?.compiled)throw Error('Missing vertex or pixel shader');
-      Object.assign(p,link(this,vs.source,ps.source,p.bindings));
+    const finish=compiled=>{
+      Object.assign(p,compiled);
       uniforms(p);
       p.linked=true;
-      p.error=null;
-    }catch(error){
+      p.pending=p.error=null;
+    };
+    const fail=error=>{
       p.linked=false;
+      p.pending=null;
       p.error=error;
+    };
+    try {
+      if(!vs?.compiled||!ps?.compiled)throw Error('Missing vertex or pixel shader');
+      const result=link(this,vs.source,ps.source,p.bindings,this.preparing);
+      if(result instanceof Promise){
+        p.pending=result;
+        result.then(compiled=>{if(p.pending===result)finish(compiled);},
+          error=>{if(p.pending===result)fail(error);});
+      }else finish(result);
+    }catch(error){fail(error);}
+  }
+  // A material that becomes visible before the streamer has finished must
+  // still use its own correct shader, including all attributes and lights.
+  ready(p){
+    if(p?.pending){
+      this.preparing=false;
+      this.linkProgram(p);
     }
   }
   validateProgram(p){p.valid=p.linked;}
   getProgramInfoLog(p){return p.error?.message??'';}
   getProgramParameter(p,name){
+    if(name===GL.COMPLETION_STATUS_KHR)return !p.pending;
+    this.ready(p);
     switch(name){
       case GL.LINK_STATUS:return p.linked;
-      case GL.COMPLETION_STATUS_KHR:return true;
       case GL.DELETE_STATUS:return p.deleted;
       case GL.VALIDATE_STATUS:return p.valid??p.linked;
       case GL.ATTACHED_SHADERS:return p.shaders.size;
@@ -142,6 +192,7 @@ export class ProgramState extends TextureState {
   getAttribLocation(p,name){return p.attributes.find(a=>a.name===name)?.location??-1;}
   getUniformLocation(p,name){return p.uniformLocations?.get(name)??null;}
   useProgram(p){
+    this.ready(p);
     if(p&&!p.linked)throw p.error??Error('Unlinked shader program');
     this.program=p;
   }

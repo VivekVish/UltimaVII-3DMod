@@ -1,4 +1,4 @@
-import {createRequire} from 'node:module';
+import {loadBinary} from './binaries.mjs';
 import {readFileSync,writeFileSync,mkdtempSync,mkdirSync} from 'node:fs';
 import {readFile} from 'node:fs/promises';
 import {join,relative,isAbsolute,resolve,extname} from 'node:path';
@@ -16,18 +16,22 @@ import {pollInput} from './input.mjs';
 
 const {values:options}=parseArgs({options:{
   test:{type:'boolean'},'test-movies':{type:'boolean'},'test-effects':{type:'boolean'},
+  'test-variants':{type:'boolean'},'record-shaders':{type:'boolean'},'verify-shaders':{type:'boolean'},
   'game-dir':{type:'string'},silent:{type:'boolean'},fullscreen:{type:'boolean'}
 }});
 const root=resolve(import.meta.dirname,'..'),dist=join(root,'dist'),build=join(root,'build','dx12');
-const player=createRequire(import.meta.url)(join(build,'player.node'));
-const testModule=options['test-movies']?'./movie-qa.mjs':options['test-effects']?'./effects-qa.mjs':options.test?'./qa.mjs':null;
+const player=loadBinary('player.node');
+const testModule=options['test-movies']?'./movie-qa.mjs':options['test-effects']?'./effects-qa.mjs':
+  options['test-variants']?'./variants-qa.mjs':options.test?'./qa.mjs':null;
 const testing=!!testModule;
+const record=!!options['record-shaders'],verify=!!options['verify-shaders'];
+if((record||verify)&&(!testing||record&&verify))throw Error('Select one shader check and a hidden test suite');
 const sandbox=testing?mkdtempSync(join(build,'test-')):null;
 const saveDir=testing?join(sandbox,'profile'):join(process.env.LOCALAPPDATA,profileName,'DirectX12');
 const start=performance.now();
 const log=(...args)=>console.log(Math.round(performance.now()-start)+' ms',...args);
 if(testing)log('Test output',sandbox);
-let engine,quit=false;
+let engine,library,quit=false;
 const stop=()=>{quit=true;};
 
 function assets(){
@@ -88,8 +92,10 @@ async function run(){
   const tick=animationClock();
   let sceneCount=0,draws=0;
   const {installRenderer}=await import('./renderer.mjs');
+  const {ShaderLibrary}=await import('./shader-library.mjs');
+  library=new ShaderLibrary({record});
   const renderer=installRenderer(player,{
-    cacheDir:join(build,'shaders'),deviceName,
+    cacheDir:join(verify?sandbox:build,'shaders'),deviceName,library,
     onFrame(count){
       if(!sceneCount)log('First 3D pass',count,'draws');
       sceneCount++;
@@ -108,6 +114,19 @@ async function run(){
   };
   drawHud();
   player.present(0);
+  await renderer.prepare(async (ready,count)=>{
+    pollInput(player,hud,stop);
+    if(quit)return false;
+    document.getElementById('status').textContent='Preparing shaders  '+ready+' / '+count;
+    window.invalidateOverlay();
+    drawHud();
+    player.present(0);
+    await sleep(0);
+  });
+  if(quit)return;
+  document.getElementById('status').textContent='';
+  window.invalidateOverlay();
+  log('DirectX startup',library.stats(player));
   engine=await loadEngine({dist,saveDir,gameDir:options['game-dir'],onExit:stop,
     audio:testing||options.silent?'silent':true});
   await import('../dist/first-person/game.js');
@@ -128,6 +147,11 @@ async function run(){
     const mark=await qa?.step({index,sceneCount,now});
     if(mark==='done'){
       if(!draws)throw Error('No world draw calls');
+      if(record)library.capture.save(join(sandbox,'materials.json'));
+      const stats=library.stats(player);
+      log('DirectX shaders',stats);
+      if(verify&&(!stats.prepared||stats.compiled||stats.diskHits||stats.lazy!==0))
+        throw Error('Unprepared DirectX shaders or pipelines');
       log('Native frame count',index,'draws',draws);
       break;
     }
@@ -159,8 +183,11 @@ try {
   console.error(error);
   process.exitCode=1;
 } finally {
-  player.close();
+  // Scenery preparation can still dispose GPU buffers while saves flush.
+  // Close the device last, immediately before leaving the event loop.
   try {await engine?.close();}catch(error){console.error(error);process.exitCode=1;}
+  await library?.close();
+  player.close();
 }
 // Emscripten's suspended main loop and game timers have process lifetime.
 process.exit(process.exitCode||0);

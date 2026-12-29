@@ -8,7 +8,9 @@ $version = (& node -p "process.versions.node").Trim()
 if ($LASTEXITCODE -or [version]$version -lt [version]'24.0.0' -or (& node -p "process.arch") -ne 'x64') {
     throw 'Install the Windows x64 release of Node.js 24 or later.'
 }
-$build = Join-Path $root 'build\dx12'
+$revision = & node "$PSScriptRoot\binaries.mjs"
+if ($LASTEXITCODE -or $revision -notmatch '^bin-[0-9a-f]{16}$') { throw 'Unable to identify the graphics build.' }
+$build = Join-Path (Join-Path $root 'build\dx12') $revision
 New-Item -ItemType Directory -Force -Path $ToolRoot,$build | Out-Null
 function Get-CheckedDownload([string]$url,[string]$path,[string]$hash) {
     if (!(Test-Path -LiteralPath $path) -or (Get-FileHash -LiteralPath $path).Hash -ne $hash) {

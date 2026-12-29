@@ -6,6 +6,10 @@
 // class owns the graphics API objects. Coordinates in offscreen surfaces use
 // the game's bottom-left origin. Flip once when presenting or reading pixels.
 class Raster {
+public:
+    struct PipelineStats {UINT warmed=0,lazy=0,fullscreen=0;};
+private:
+    PipelineStats stats;
     Device& d;
     using Heap=ComPtr<ID3D12DescriptorHeap>;
     using PSO=ComPtr<ID3D12PipelineState>;
@@ -16,6 +20,14 @@ class Raster {
     static constexpr auto Present=D3D12_RESOURCE_STATE_PRESENT;
     static constexpr auto Unorm=DXGI_FORMAT_R8G8B8A8_UNORM;
     static constexpr auto Depth=DXGI_FORMAT_D32_FLOAT;
+    // Shared by surface allocation, startup pipeline descriptors and mip passes.
+    struct Surface {DXGI_FORMAT format;UINT stride;};
+    static constexpr Surface surfaces[]={
+        {Unorm,4},{DXGI_FORMAT_R8G8B8A8_UNORM_SRGB,4},
+        {DXGI_FORMAT_R16G16B16A16_FLOAT,8},{DXGI_FORMAT_R32G32B32A32_FLOAT,16},
+        {DXGI_FORMAT_R8_UNORM,1},{Depth,4},{DXGI_FORMAT_R32_FLOAT,4},
+        {DXGI_FORMAT_R16_FLOAT,2},{DXGI_FORMAT_R8G8_UNORM,2},{DXGI_FORMAT_R16G16_FLOAT,4}
+    };
     static constexpr auto Views=D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
     static constexpr auto Samplers=D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER;
     static constexpr auto RTV=D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
@@ -63,6 +75,10 @@ class Raster {
     UINT screen=0;
     bool cinema=false;
     static void ensure(bool valid,const char* reason){if(!valid)throw std::runtime_error(reason);}
+    static Surface surface(UINT type){
+        ensure(type<std::size(surfaces),"Unknown surface format");
+        return surfaces[type];
+    }
     ID3D12GraphicsCommandList* cmd()const {return d.list.Get();}
     Heap heap(D3D12_DESCRIPTOR_HEAP_TYPE type,UINT count,bool visible){
         Heap result;
@@ -132,21 +148,7 @@ class Raster {
         UINT id=p[1],w=p[2],h=p[3],layers=p[4],type=p[5],levels=p[6],samples=p[7],kind=p[8];
         ensure(w&&w<=16384&&h&&h<=16384&&layers&&layers<=2048&&levels&&levels<=15,"Invalid surface dimensions");
         release(id);
-        DXGI_FORMAT format;
-        UINT stride=4;
-        switch(type){
-        case 0:format=Unorm;break;
-        case 1:format=DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;break;
-        case 2:format=DXGI_FORMAT_R16G16B16A16_FLOAT;stride=8;break;
-        case 3:format=DXGI_FORMAT_R32G32B32A32_FLOAT;stride=16;break;
-        case 4:format=DXGI_FORMAT_R8_UNORM;stride=1;break;
-        case 5:format=Depth;break;
-        case 6:format=DXGI_FORMAT_R32_FLOAT;break;
-        case 7:format=DXGI_FORMAT_R16_FLOAT;stride=2;break;
-        case 8:format=DXGI_FORMAT_R8G8_UNORM;stride=2;break;
-        case 9:format=DXGI_FORMAT_R16G16_FLOAT;break;
-        default:throw std::runtime_error("Unknown surface format");
-        }
+        const auto [format,stride]=surface(type);
         bool depth=format==Depth;
         D3D12_RESOURCE_DESC desc{};
         desc.Dimension=kind==3?D3D12_RESOURCE_DIMENSION_TEXTURE3D:D3D12_RESOURCE_DIMENSION_TEXTURE2D;
@@ -427,38 +429,33 @@ class Raster {
             cmd()->ClearDepthStencilView(dsv(t),D3D12_CLEAR_FLAG_DEPTH,asFloat(p[8]),0,0,nullptr);
         }
     }
-    // Header fields shared with context.mjs. Attribute streams have separate
-    // slots even when they share the same interleaved source buffer.
-    void draw(const UINT* p,UINT length,const BYTE* constants,UINT bytes){
-        UINT n=p[31],textures=p[32];
-        ensure(n<=32&&textures<=Bindings&&length==33+8*n+2*textures&&bytes<=65536,"Invalid draw packet");
+    static void validateDraw(const UINT* p,UINT length){
+        ensure(length>=33&&p[0]==7&&p[31]<=32&&p[32]<=Bindings&&
+            length==33+8*p[31]+2*p[32],"Invalid draw packet");
+    }
+    // Startup and draw use the same PSO key. Buffer identities, offsets,
+    // textures, and disabled depth/blend parameters do not affect the PSO.
+    ID3D12PipelineState* drawState(const UINT* p,DXGI_FORMAT format,UINT samples,bool depth,bool warm){
         auto& shader=shaders.at(p[1]);
-        Image *color=p[2]?&image(p[2]):nullptr,*depth=p[3]?&image(p[3]):nullptr;
-        ensure(color||depth,"Missing attachment");
-        auto& target=color?*color:*depth;
-        DXGI_FORMAT format=color?color->format:DXGI_FORMAT_UNKNOWN;
-        std::array<D3D12_VERTEX_BUFFER_VIEW,32> views;
-        std::array<D3D12_INPUT_ELEMENT_DESC,32> attrs;
-        std::array<UINT,20+32*3> key{};
-        key[0]=format;key[1]=target.samples;key[2]=depth!=nullptr;key[3]=p[12];
+        const UINT n=p[31],mode=p[12];
+        std::array<UINT,17+32*3> key;
+        key[0]=format;key[1]=samples;key[2]=depth;key[3]=mode;
         std::copy_n(p+18,13,key.data()+4);
+        if(!depth||!p[18])key[4]=key[5]=0;
+        if(!p[27])std::fill_n(key.data()+9,6,0u);
         for(UINT i=0;i<n;i++){
             auto a=p+33+8*i;
-            const auto& v=buffers.at(a[1]);
-            ensure(a[6]<=v.size,"Invalid attribute offset");
-            views[i]={v.address+a[6],v.size-a[6],a[5]};
-            auto f=attribute(a[2],a[3],a[4]);
-            attrs[i]={"TEXCOORD",a[0],f,i,0,a[7]?D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA:
-                D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA,a[7]};
-            key[20+3*i]=a[0];key[21+3*i]=f;key[22+3*i]=a[7];
+            key[17+3*i]=a[0];key[18+3*i]=attribute(a[2],a[3],a[4]);key[19+3*i]=a[7];
         }
-        auto& state=shader.pipelines[std::string((char*)key.data(),(20+3*n)*4)];
-        UINT mode=p[12];
-        D3D12_PRIMITIVE_TOPOLOGY topology=mode==0?D3D_PRIMITIVE_TOPOLOGY_POINTLIST:
-            mode==1?D3D_PRIMITIVE_TOPOLOGY_LINELIST:mode==3?D3D_PRIMITIVE_TOPOLOGY_LINESTRIP:
-            mode==5?D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP:D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
+        auto& state=shader.pipelines[std::string((char*)key.data(),(17+3*n)*sizeof(UINT))];
         if(!state){
-            auto desc=pipeline(shader,format,target.samples,depth!=nullptr);
+            std::array<D3D12_INPUT_ELEMENT_DESC,32> attrs;
+            for(UINT i=0;i<n;i++){
+                const UINT* a=key.data()+17+3*i;
+                attrs[i]={"TEXCOORD",a[0],DXGI_FORMAT(a[1]),i,0,a[2]?D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA:
+                    D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA,a[2]};
+            }
+            auto desc=pipeline(shader,format,samples,depth);
             desc.InputLayout={attrs.data(),n};
             desc.PrimitiveTopologyType=mode==0?D3D12_PRIMITIVE_TOPOLOGY_TYPE_POINT:
                 mode<4?D3D12_PRIMITIVE_TOPOLOGY_TYPE_LINE:D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
@@ -482,8 +479,29 @@ class Raster {
                 b.BlendOp=operation(p[27]);b.BlendOpAlpha=operation(p[28]);
             }
             DX(d.device->CreateGraphicsPipelineState(&desc,IID_PPV_ARGS(&state)));
+            if(warm)++stats.warmed;else ++stats.lazy;
         }
-        cmd()->SetPipelineState(state.Get());
+        return state.Get();
+    }
+    void draw(const UINT* p,UINT length,const BYTE* constants,UINT bytes){
+        validateDraw(p,length);
+        ensure(bytes<=65536,"Invalid constant buffer size");
+        const UINT n=p[31],textures=p[32],mode=p[12];
+        Image *color=p[2]?&image(p[2]):nullptr,*depth=p[3]?&image(p[3]):nullptr;
+        ensure(color||depth,"Missing attachment");
+        auto& target=color?*color:*depth;
+        DXGI_FORMAT format=color?color->format:DXGI_FORMAT_UNKNOWN;
+        std::array<D3D12_VERTEX_BUFFER_VIEW,32> views;
+        for(UINT i=0;i<n;i++){
+            auto a=p+33+8*i;
+            const auto& v=buffers.at(a[1]);
+            ensure(a[6]<=v.size,"Invalid attribute offset");
+            views[i]={v.address+a[6],v.size-a[6],a[5]};
+        }
+        D3D12_PRIMITIVE_TOPOLOGY topology=mode==0?D3D_PRIMITIVE_TOPOLOGY_POINTLIST:
+            mode==1?D3D_PRIMITIVE_TOPOLOGY_LINELIST:mode==3?D3D_PRIMITIVE_TOPOLOGY_LINESTRIP:
+            mode==5?D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP:D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
+        cmd()->SetPipelineState(drawState(p,format,target.samples,depth!=nullptr,false));
         cmd()->SetGraphicsRootSignature(signature.Get());
         if(bytes){
             auto data=reserve(bytes);
@@ -510,7 +528,7 @@ class Raster {
     }
     static constexpr UINT Overlay=UINT_MAX;
     Shader mip,flip,depthResolve,overlay;
-    void fullscreen(Shader& shader,UINT source,DXGI_FORMAT format,UINT width,UINT height,int level=-1){
+    ID3D12PipelineState* fullscreenState(Shader& shader,DXGI_FORMAT format,bool warm){
         const bool depth=format==Depth;
         auto& state=shader.pipelines[std::to_string(format)];
         if(!state){
@@ -526,9 +544,13 @@ class Raster {
                 b.DestBlend=b.DestBlendAlpha=D3D12_BLEND_INV_SRC_ALPHA;
             }
             DX(d.device->CreateGraphicsPipelineState(&desc,IID_PPV_ARGS(&state)));
+            if(warm)++stats.fullscreen;else ++stats.lazy;
         }
+        return state.Get();
+    }
+    void fullscreen(Shader& shader,UINT source,DXGI_FORMAT format,UINT width,UINT height,int level=-1){
         cmd()->SetGraphicsRootSignature(signature.Get());
-        cmd()->SetPipelineState(state.Get());
+        cmd()->SetPipelineState(fullscreenState(shader,format,false));
         UINT pair[]={source,10+16+32};
         bindings(pair,1,level);
         float w=float(width),h=float(height);
@@ -637,11 +659,28 @@ public:
         overlay.ps=compile(hudShader,1);
         flip.ps=compile(prefix+"return tex.SampleLevel(s,float2(uv.x,1-uv.y),0);}",1);
         depthResolve.ps=compile("Texture2DMS<float> tex:register(t0);float main(float4 p:SV_Position):SV_Depth{return tex.Load(int2(p.xy),0);}",1);
+        fullscreenState(overlay,Device::SRGB,true);
+        fullscreenState(flip,Unorm,true);
+        fullscreenState(depthResolve,Depth,true);
+        for(const auto& s:surfaces)if(s.format!=Depth)fullscreenState(mip,s.format,true);
     }
     ~Raster(){try{d.wait(d.serial);}catch(...){}}
     void program(UINT id,std::vector<BYTE> vs,std::vector<BYTE> ps,std::vector<BYTE> gs){
         shaders.try_emplace(id,Shader{std::move(vs),std::move(ps),std::move(gs),{}});
     }
+    // No command list or live buffers are required. Replace the draw's
+    // attachment IDs and viewport X with color format, depth flag and samples.
+    bool warm(const UINT* p,UINT length){
+        validateDraw(p,length);
+        const auto format=p[2]==UINT_MAX?DXGI_FORMAT_UNKNOWN:surface(p[2]).format;
+        ensure(p[3]<=1&&format!=Depth&&(p[3]||format!=DXGI_FORMAT_UNKNOWN),"Invalid pipeline attachments");
+        ensure(p[4]==1||p[4]==2||p[4]==4,"Invalid pipeline sample count");
+        ensure(shaders.count(p[1]),"Unknown pipeline program");
+        const UINT before=stats.warmed;
+        drawState(p,format,p[4],p[3]!=0,true);
+        return before!=stats.warmed;
+    }
+    PipelineStats pipelineStats()const{return stats;}
     std::vector<BYTE> execute(const UINT* p,UINT size,const BYTE* bytes,UINT length){
         static const UINT minimum[]={0,10,9,2,3,2,9,33,3,2,3,3};
         ensure(size&&p[0]&&p[0]<std::size(minimum)&&size>=minimum[p[0]],"Malformed raster command");

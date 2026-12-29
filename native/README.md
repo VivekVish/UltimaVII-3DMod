@@ -4,7 +4,7 @@ Run **Play Ultima VII DirectX 12.cmd** from the extracted game folder on 64-bit 
 
 The first launch needs an internet connection, a writable project folder and space for the local compiler and runtime. It uses x64 Node.js 24 or newer when available. Otherwise it downloads Node.js into `.tools`. The build script downloads LLVM-MinGW and SPIRV-Cross, verifies their checksums, obtains matching Node headers and installs the locked dependencies. Further launches use the local build in `build/dx12`. No administrator privileges, WebView2 runtime or local server are required.
 
-The first time you enter a scene or open a preview, the game compiles its materials for DirectX. This may pause the first frame. Compiled shaders stay in `build/dx12/shaders` for later runs. Changes to a material or the compiler automatically update the cache.
+The player loads precompiled shaders from `native/materials.dx12.br` and prepares graphics pipelines for the current GPU before the title screen. Updated scenery can compile in the background. An unseen material or render state needed immediately can still pause a frame. The player stores extra shaders and pipeline descriptions locally in `build/dx12/shaders` for future launches. Each native build has its own `bin-*` folder, so an update can leave a running game open.
 
 Keep the mod extracted beside its `dist` folder. The DirectX player checks the saved installation location, GOG registry entries and conventional game folders. To use another folder, run `.\native\run.ps1 -GameDir 'D:\Games\Ultima 7'`. Each run verifies the 193 original files against the size and checksum manifest and checks the complete package in memory. Missing or altered data stops launch. The original files stay in the game installation. For the engine tests, a nonstandard location can be supplied with `$env:U7_TEST_GAME_DIR`.
 
@@ -44,10 +44,16 @@ Use these commands from the project root with x64 Node.js 24 or newer and a prep
 .\native\build.ps1
 node --test --test-concurrency=1 (Get-ChildItem native/*-test.mjs).FullName
 .\native\run.ps1 -Test
-node native/main.mjs --test-effects
-node native/main.mjs --test-movies
+foreach ($suite in '--test','--test-effects','--test-movies','--test-variants') {
+    node native/main.mjs $suite --verify-shaders
+    if ($LASTEXITCODE) { throw "Shader check failed for $suite" }
+}
 ```
 
 The integrated tests use a hidden window, silent audio and fresh profiles under `build/dx12/test-*`. They leave screenshots there for inspection. The gameplay test checks character creation, dialogue, walking, both camera modes, inventory controls and saves. The effects test compares fixed-camera frames for moving water, weather, lightning, night, particles, reflections and glow. The movie test checks playback controls, captions, key frames of both endings and the return to the title.
+
+The variants test draws additional scenery, spells, creatures, vehicles and equipment. The `--verify-shaders` flag starts each test with an empty local cache and fails if rendering needs extra shader compilation, a local cache read or a new pipeline.
+
+After changing shaders or the translator, rebuild the library with `node native/bake-shaders.mjs` and rerun the checks. This records all four hidden suites and packs only shader bytecode, reflection metadata and graphics pipeline descriptions. To combine more runs, pass the paths of their `materials.json` files as arguments to the same command. Create those files by replacing `--verify-shaders` with `--record-shaders`. Keep the test profiles and recordings local.
 
 Device and engine tests cover shader compilation, textures, depth, hardware animation, resizing, the stereo mixer, quicksave, resume and the exclusive save lock. For graphics diagnostics on systems with the Windows Graphics Tools installed, set `$env:U7_DX12_DEBUG=1` before running a test.

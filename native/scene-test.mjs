@@ -4,13 +4,13 @@ import test,{before,after} from 'node:test'
 import assert from 'node:assert/strict'
 import {resolve} from 'node:path'
 import {readFileSync} from 'node:fs'
-import {createRequire} from 'node:module'
+import {loadBinary} from './binaries.mjs'
 import {Window} from 'happy-dom'
 import {registerModules} from './modules.mjs'
 import {installWorkers} from './scene-worker.mjs'
 
 registerModules(resolve(import.meta.dirname,'../dist'))
-const player=createRequire(import.meta.url)('../build/dx12/player.node')
+const player=loadBinary('player.node')
 const side=256
 const ui=new Window({width:side,height:side})
 Object.assign(globalThis,{window:ui,self:ui,document:ui.document})

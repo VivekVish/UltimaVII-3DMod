@@ -1,9 +1,9 @@
 // The game links each complete pair of expanded GLSL stages synchronously.
 // glslang parses the source and preprocessor, SPIRV-Cross generates SM 5.1.
-import {createRequire} from 'node:module'
+import {loadBinary} from './binaries.mjs'
 import {GL} from '@luma.gl/constants'
 
-const cross=createRequire(import.meta.url)('../build/dx12/compiler.node')
+const cross=loadBinary('compiler.node')
 // Use the synchronous entry points from the pinned glslang-wasm 1.2.2
 // Emscripten module after its one-time asynchronous initialization.
 const {default:load}=await import(new URL('./glslang.js',import.meta.resolve('glslang-wasm')))

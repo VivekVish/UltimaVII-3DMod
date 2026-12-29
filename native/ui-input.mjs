@@ -58,6 +58,13 @@ export function inputBridge(hitTest,scroll,redraw){
   }
   function keyboard(data){
     const dialog=modal();
+    if(!dialog&&data.type==='keydown'&&!$('speech').hidden&&['PageUp','PageDown'].includes(data.code)){
+      const area=$('line').nativeScrollMax?$('line'):$('answers');
+      if(area.nativeScrollMax){
+        scrollArea(area,area.nativeRect.height*.85*(data.code==='PageUp'?-1:1));
+        return;
+      }
+    }
     if(menu){
       if(data.type==='keyup')return;
       if(data.code==='ArrowDown'||data.code==='ArrowUp'){
@@ -110,18 +117,21 @@ export function inputBridge(hitTest,scroll,redraw){
     event.dataTransfer=drag;
     return !target.dispatchEvent(event);
   }
+  function scrollArea(region,delta){
+    region.scrollTop=Math.min(region.nativeScrollMax,Math.max(0,region.scrollTop+delta/region.nativeScale));
+    region.dispatchEvent(new Event('scroll'));
+    redraw();
+  }
   function mouse(data){
     const {type,x,y,button=0,movementX=0,movementY=0}=data;
     const target=capture()?$('world'):hitTest(x,y)||modal()||$('world');
     const options={...data,clientX:x,clientY:y,button,bubbles:true,cancelable:true,isPrimary:true,pointerId:1,pointerType:'mouse'};
     if(type==='wheel'){
       if(menu)return;
-      if(target.dispatchEvent(new WheelEvent('wheel',options))&&modal()){
+      if(target.dispatchEvent(new WheelEvent('wheel',options))){
         const region=target.closest('[data-native-scroll]');
-        if(region&&region.nativeScrollMax){
-          region.scrollTop=Math.min(region.nativeScrollMax,Math.max(0,region.scrollTop+data.deltaY/region.nativeScale));
-          region.dispatchEvent(new Event('scroll'));
-        }else scroll(data.deltaY);
+        if(region?.nativeScrollMax)scrollArea(region,data.deltaY);
+        else if(modal())scroll(data.deltaY);
       }
       return;
     }

@@ -176,9 +176,25 @@ export async function createTest({engine,hud,window}){
       break;
     case 'arrival':
       if(!sceneCount||!$('title').hidden||$('skip').hidden||!$('skip').nativeRect)break;
+      transition('opening');
+      return 'arrival';
+    case 'opening':
+      if($('speech').hidden||!$('answers').firstElementChild?.nativeRect){
+        if(now-entered>400&&!$('next').hidden&&$('next').nativeRect){
+          click($('next'));
+          entered=now;
+        }
+        break;
+      }
+      assert.equal($('speech').nativeRect.width,window.innerWidth);
+      assert.ok($('line').textContent.trim());
+      transition('opening-line');
+      break;
+    case 'opening-line':
+      if(now-entered<350)break;
       click($('skip'));
       transition('dialogue');
-      return 'arrival';
+      return 'conversation';
     case 'dialogue': {
       if($('speech').hidden){
         if(choice===2&&hud.capture()){
