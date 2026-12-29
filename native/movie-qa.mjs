@@ -13,24 +13,31 @@ async function inspect(directory) {
   async function sample(name){
     ctx.drawImage(await loadImage(join(directory,name+'.png')),0,0,320,180);
     const p=ctx.getImageData(48,12,224,115).data;
-    let red=0,light=0,energy=0;
+    let red=0,light=0,energy=0,orange=0;
     for(let i=0;i<p.length;i+=4){
       const r=p[i],g=p[i+1],b=p[i+2];
       if(r>60&&r>2*g&&r>1.6*b)red++;
+      if(r>150&&r>1.35*g&&g>55&&g>2*b)orange++;
       if(r>122&&g>97&&b>58)light++;
       energy+=r+g+b;
     }
     assert.ok(energy>p.length*1.5,'Blank cinematic frame: '+name);
-    return {red,light,energy};
+    return {red,light,energy,orange};
   }
   const sky=await sample('intro-plasma'),face=await sample('intro-voice');
   assert.ok(face.red>sky.red+300,'Missing animated portrait');
   assert.ok((await sample('intro-credit')).light>200,'Missing opening credit');
   const forest=await sample('intro-forest'),wings=await sample('intro-butterfly');
-  assert.notEqual(forest.energy,wings.energy,'Butterfly did not appear');
+  assert.ok(wings.orange>forest.orange+200,'Butterfly did not fly past the title');
+  assert.ok((await sample('intro-perched')).orange>forest.orange+80,'Butterfly did not land');
   const desk=await sample('intro-desk'),map=await sample('intro-map');
-  assert.notEqual(desk.energy,map.energy,'Desk pan did not reach the map');
-  assert.ok((await sample('intro-gate')).red>500,'Missing moongate');
+  assert.ok(desk.light>(await sample('intro-slap')).light+500,'Monitor did not come back on');
+  assert.ok(desk.light>map.light+500,'Desk pan did not reach the map');
+  const trees=await sample('intro-trees'),gate=await sample('intro-gate');
+  assert.ok(gate.red>trees.red+500,'Trees did not part to reveal the moongate');
+  assert.ok((await sample('intro-rush')).light>gate.light*2,'Camera did not enter the gate');
+  // Seeking back from the 3D clearing must restore the portrait's GPU state.
+  assert.deepEqual(await sample('intro-rewind'),sky,'Portrait changed after seeking back');
   // The original narration is part of the picture, even with captions off.
   async function cyan(name,x,y,w,h){
     ctx.drawImage(await loadImage(join(directory,'intro-'+name+'.png')),0,0,320,180);
@@ -117,7 +124,7 @@ export function createTest({engine,hud,sandbox}){
     yield* still(times.part+2,'trees');
     yield* still(times.run-1,'gate');
     yield* still(times.run+.68,'rush');
-    jump(times.guardian+4.85);
+    yield* still(times.guardian+4.85,'rewind');
     click(dialog.querySelector('canvas'));
     assert.equal($('introPlay').textContent,'Pause');
     while(played()<times.guardian+5.1)yield;

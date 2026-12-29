@@ -3,6 +3,7 @@ import {decodeIntroSpeech} from './intro-speech.js'
 import {mixIntroAudio} from './intro-mix.js'
 import {createRenderer} from './intro-render.js'
 import {readIntroArt} from './intro-art.js'
+import {createStory} from './intro-story.js'
 import {introTimeline, storyPose} from './intro-timeline.js'
 
 // Keep the original mod's three attempts, stare and CRT shutdown on the
@@ -53,18 +54,34 @@ export function createIntroScene(canvas, readFile) {
   const portrait = introTiming(voice.duration)
   const times = introTimeline(portrait)
   const audio = mixIntroAudio(resources, voice, times)
-  const renderer = createRenderer(canvas, art, readIntroArt(shapes, palettes, resources))
+  const renderer = createRenderer(canvas, art)
+  let story, showingPortrait = false
+  try {
+    story = createStory(canvas, readIntroArt(shapes, palettes, resources))
+  } catch (error) {
+    renderer.dispose()
+    throw error
+  }
   return {
     duration: times.duration,
     audio, times,
     caption: t => track.caption(t - times.guardian - portrait.speech),
     draw(t) {
       const shot = storyPose(t, times)
-      if (shot.chapter === 'guardian') {
+      const portraitShot = shot.chapter === 'guardian'
+      if (portraitShot !== showingPortrait) {
+        story.reset()
+        if (portraitShot) renderer.bind()
+        showingPortrait = portraitShot
+      }
+      if (showingPortrait) {
         const local = t - times.guardian
         renderer.draw(local, introPose(local, portrait, track, art))
-      } else renderer.story(t, shot)
+      } else story.draw(t, shot)
     },
-    dispose: renderer.dispose
+    dispose() {
+      renderer.dispose()
+      story.dispose()
+    }
   }
 }
