@@ -86,7 +86,8 @@ async function run(){
   if(options.fullscreen&&!testing)player.toggle();
   mkdirSync(saveDir,{recursive:true});
   registerModules(dist);
-  const window=setupDom({dist,saveDir,width,height,onQuit:stop,onFullscreen:()=>player.toggle()});
+  const window=setupDom({dist,saveDir,width,height,onQuit:stop,
+    confirmQuit:()=>player.confirmQuit(),onFullscreen:()=>player.toggle()});
   globalThis.ProgressEvent=window.ProgressEvent;
   assets();
   installWorkers();
@@ -136,7 +137,7 @@ async function run(){
   let index=0,lastDraw=0;
   let total=0,game=0,ui=0,gpu=0,n=0;
   while(!quit){
-    pollInput(player,hud,stop);
+    pollInput(player,hud,window.requestQuit);
     if(quit)break;
     const now=performance.now(),before=sceneCount;
     tick(now);

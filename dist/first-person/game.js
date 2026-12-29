@@ -90,9 +90,8 @@ if(player){
   quit.textContent='Exit game';
   quit.onclick=()=>player.postMessage('quit');
   document.querySelector('#title footer').append(quit);
-  const leave=quit.cloneNode(true);
-  leave.onclick=quit.onclick;
-  $('manageSaves').after(leave);
+  $('exitGame').onclick=quit.onclick;
+  $('exitGame').hidden=false;
   window.addEventListener('keydown',event=>{
     if(event.code!=='F11'&&!(event.altKey&&event.code==='Enter'))return;
     event.preventDefault();

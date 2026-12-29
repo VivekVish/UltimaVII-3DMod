@@ -4,13 +4,13 @@ import {chrome,gold,ivory,system,clamp,read,all} from './ui-chrome.mjs';
 
 export function paintControls(ui){
   const {g,W,H,dialog,hit}=ui;
-  const {find,hover,focus,rect,gradient,radial,frame,caps,wrap,label,close,scroll}=chrome(ui);
-  const narrow=W<=760,short=H<=660;
+  const {find,hover,focus,rect,gradient,radial,frame,caps,wrap,measure,label,close,scroll}=chrome(ui);
+  const narrow=W<=760,short=H<=660,compact=W<=420;
   const width=Math.min(W*(narrow?.96:.94),1100),height=Math.min(H*(short?.95:.92),730);
   const x=(W-width)/2+9,y=(H-height)/2+9,w=width-18,h=height-18;
   const pad=narrow?12:clamp(15,W*.024,34),py=short?6:clamp(9,H*.0165,16);
   const title=clamp(22,H*.037,31),head=py*2+title*1.15+1;
-  const cta=clamp(13,W*.0106,22),bh=cta*1.15+(short?16:cta*2.2)+2,foot=bh+py*2+1;
+  const cta=compact?12:clamp(13,W*.0106,22),bh=cta*1.15+(short?16:cta*2.2)+2,foot=bh+py*2+1;
   const top=y+head,bottom=y+h-foot,view=bottom-top;
   const right=narrow?w:clamp(287,w*.31,346),left=narrow?w:w-right;
   const dx=x+pad,dw=left-pad*2,split=x+w-right;
@@ -128,18 +128,32 @@ export function paintControls(ui){
     scroll(options,split,settingsY,right,view,optH,paintOptions);
   }
   rect(x,bottom,w,foot,'#0b1215');rect(x,bottom,w,1,'#b297604f');
-  const back=find('form button'),buttonW=clamp(98,cta*9.7,218);
-  const bx=x+w-pad-buttonW,by=bottom+py+1;
-  rect(bx,by,buttonW,bh,hover(back)?'#594828':gradient(0,by,0,by+bh,'#1e2826ab','#0c171bf2'),'#bb9455');
-  rect(bx+4,by+4,buttonW-8,bh-8,null,'#cfa66859');
-  label(read(back).toUpperCase(),bx+buttonW/2,by+bh/2,cta,'#ffecc2',buttonW-15,'center','',undefined,.18*cta);
-  hit(back,bx,by,buttonW,bh);
-  const saves=find('#manageSaves');
+  // Mirror the fixed footer in controls.css. Exit stays available even
+  // when the game cannot open the saved-game gallery (e.g. dialogue).
+  const back=find('form button'),saves=find('#manageSaves'),exit=find('#exitGame');
+  const by=bottom+py+1,gap=narrow?6:19,spacing=(compact?.06:.18)*cta;
+  const insetX=compact?7:narrow?14:cta*2.2;
+  const buttonWidth=el=>measure(read(el).toUpperCase(),cta)+read(el).length*spacing+2*insetX+2;
+  const saveSize=compact?13:narrow?14:16,saveW=saves.hidden?0:measure(read(saves),saveSize)+(compact?4:12);
+  const exitW=exit.hidden?0:buttonWidth(exit),backW=buttonWidth(back);
+  const available=w-2*pad-gap*(Number(!exit.hidden)+Number(!saves.hidden));
+  const fit=Math.min(1,available/(exitW+saveW+backW));
+  function action(el,bx,bw){
+    const active=hover(el)||focus(el);
+    const fill=el===exit?(active?'#694135':gradient(0,by,0,by+bh,'#412b22','#261a18')):
+      active?'#594828':gradient(0,by,0,by+bh,'#1e2826ab','#0c171bf2');
+    rect(bx,by,bw,bh,fill,active?gold:'#bb9455');
+    rect(bx+4,by+4,bw-8,bh-8,null,'#cfa66859');
+    label(read(el).toUpperCase(),bx+bw/2,by+bh/2,cta,active?'white':'#ffecc2',bw-12,'center','',undefined,spacing);
+    hit(el,bx,by,bw,bh);
+  }
+  action(back,x+w-pad-backW*fit,backW*fit);
+  if(!exit.hidden)action(exit,dx,exitW*fit);
   if(!saves.hidden){
-    const bw=Math.min(122,bx-dx-6);
-    label(read(saves),dx+bw/2,by+bh/2,narrow?14:16,hover(saves)?'white':gold,bw,'center');
-    rect(dx,by+bh/2+17,bw,1,'#c2a16d88');
-    hit(saves,dx,by,bw,bh);
+    const bx=dx+(exit.hidden?0:exitW*fit+gap),bw=saveW*fit;
+    label(read(saves),bx+bw/2,by+bh/2,saveSize,hover(saves)||focus(saves)?'white':gold,bw,'center');
+    rect(bx,by+bh/2+saveSize,bw,1,'#c2a16d88');
+    hit(saves,bx,by,bw,bh);
   }
   return 0;
 }

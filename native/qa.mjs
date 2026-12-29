@@ -149,7 +149,20 @@ export async function createTest({engine,hud,window}){
     assert.ok(tabs.every(b=>b.nativeRect&&b.nativeRect.y===tabs[0].nativeRect.y));
     assert.ok(guide.nativeRect.right<options.nativeRect.left);
     assert.ok(help.querySelector('form button').nativeRect.top>=options.nativeRect.bottom);
+    const leave=$('exitGame'),saves=$('manageSaves');
+    assert.equal(leave.hidden,false);
+    assert.match(leave.textContent,/exit game/i);
+    assert.ok(leave.nativeRect.right<saves.nativeRect.left);
     yield 'controls';
+    // Exercise the actual menu handler. The hidden device takes the
+    // confirmation's safe default without displaying a Windows prompt.
+    const quit=window.requestQuit;
+    let requested=false;
+    window.requestQuit=()=>{requested=true;quit();};
+    try {click(leave);} finally {window.requestQuit=quit;}
+    assert.ok(requested,'Exit game did not reach the desktop player');
+    yield;
+    assert.equal(help.open,true);
     mouse(guide,'wheel',{deltaY:240});
     yield;
     assert.ok(guide.scrollTop>0&&options.scrollTop===0);

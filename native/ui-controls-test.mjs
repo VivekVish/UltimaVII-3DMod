@@ -8,12 +8,17 @@ import {createHud} from './hud.mjs';
 
 const find=selector=>document.querySelector(selector);
 let hud,profile,help;
+let prompts=0,quits=0,accept=false;
 before(async()=>{
   profile=mkdtempSync(join(tmpdir(),'dx12-controls-'));
-  const w=setupDom({dist:resolve(import.meta.dirname,'../dist'),saveDir:profile,width:1280,height:720});
+  const w=setupDom({dist:resolve(import.meta.dirname,'../dist'),saveDir:profile,width:1280,height:720,
+    confirmQuit(){prompts++;return accept;},onQuit(){quits++;}});
   await w.titleArt;
   find('#title').hidden=true;
   help=find('#help');
+  find('#manageSaves').hidden=false;
+  find('#exitGame').hidden=false;
+  find('#exitGame').onclick=()=>w.chrome.webview.postMessage('quit');
   help.showModal();
   hud=createHud();
   hud.draw();
@@ -40,7 +45,7 @@ function press(code){
 }
 
 test('Esc guide layout tracks viewport dimensions while the footer stays visible',()=>{
-  for(const [width,height] of [[920,540],[1280,760],[1440,900],[2560,1440],[390,844]]){
+  for(const [width,height] of [[920,540],[1280,760],[1440,900],[2560,1440],[390,844],[320,480]]){
     resize(width,height);
     const r=help.nativeRect;
     const narrow=width<=760;
@@ -48,6 +53,10 @@ test('Esc guide layout tracks viewport dimensions while the footer stays visible
     assert.ok(Math.abs(r.x*2+r.width-width)<1);
     const close=find('#help header button').nativeRect;
     const back=find('#help form button').nativeRect;
+    const exit=find('#exitGame').nativeRect,saves=find('#manageSaves').nativeRect;
+    assert.ok(exit.left>=r.left&&exit.width>=78&&exit.height>=30);
+    assert.ok(exit.right<saves.left&&saves.right<back.left);
+    assert.equal(exit.y,back.y);
     assert.ok(close.right<=r.right&&close.top>=r.top);
     assert.ok(back.bottom<=r.bottom&&back.right<=r.right);
     const tabs=[...help.querySelectorAll('.guide-tabs button')].map(el=>el.nativeRect);
@@ -59,12 +68,40 @@ test('Esc guide layout tracks viewport dimensions while the footer stays visible
       hud.event({type:'wheel',x:p.left+4,y:p.top+8,deltaY:2000});
       hud.draw();
       assert.ok(find('#resolution').nativeRect.bottom<=back.top);
+      assert.equal(find('#exitGame').nativeRect.y,exit.y);
     }else{
       const guide=find('#exploreGuide').nativeRect,settings=find('.options').nativeRect;
       assert.ok(guide.right<settings.left&&guide.top>settings.top);
       assert.ok(guide.bottom<=back.top&&settings.bottom<=back.top);
     }
   }
+});
+test('Exit stays clickable without Saved games, supports keyboard and defaults to cancel',()=>{
+  const leave=find('#exitGame');
+  click(leave);
+  assert.equal(prompts,1);
+  assert.equal(quits,0);
+  assert.equal(help.open,true);
+  find('#manageSaves').hidden=true;
+  resize(1280,720);
+  leave.focus();
+  press('Enter');
+  assert.equal(prompts,2);
+  assert.equal(quits,0);
+  accept=true;
+  click(leave);
+  assert.equal(prompts,3);
+  assert.equal(quits,1);
+  // Both paths bypass the in-game warning: the title has no unsaved
+  // play, and the save gallery calls reload only after its own prompt.
+  accept=false;
+  location.reload();
+  find('#title').hidden=false;
+  window.requestQuit();
+  assert.equal(prompts,3);
+  assert.equal(quits,3);
+  find('#title').hidden=true;
+  find('#manageSaves').hidden=false;
 });
 test('dragging the settings scrollbar leaves the guide fixed and sliders take keyboard input',()=>{
   resize(1280,720);

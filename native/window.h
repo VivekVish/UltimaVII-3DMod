@@ -101,6 +101,15 @@ public:
             SetCursor(LoadCursorW(nullptr,IDC_ARROW));
         }
     }
+    bool confirmQuit() {
+        // Hidden QA windows must never prompt or take focus. Exercise
+        // the safe default just as if the player had chosen No.
+        if(hidden)return false;
+        capture(false);
+        return MessageBoxW(hwnd,
+            L"Quit to the desktop? Progress since your last save will be lost.",
+            L"Ultima VII", MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)==IDYES;
+    }
     void toggle() {
         if(hidden)return;
         capture(false);

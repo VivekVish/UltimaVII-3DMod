@@ -45,7 +45,7 @@ struct Args {
         return {ptr,UINT(n)};
     }
 };
-enum Op {Init,Poll,Toggle,Capture,Resize,Hud,Present,Close,Compile,Program,Stream,Samples,Warm,PipelineStats};
+enum Op {Init,Poll,Toggle,Capture,Resize,Hud,Present,Close,Compile,Program,Stream,Samples,Warm,PipelineStats,ConfirmQuit};
 
 template<Op op> static napi_value run(napi_env e,napi_callback_info info) {
     napi_value result=nullptr;
@@ -109,6 +109,7 @@ template<Op op> static napi_value run(napi_env e,napi_callback_info info) {
             add("fullscreen",counts.fullscreen);
         }
         if(op==Toggle)window.toggle();
+        if(op==ConfirmQuit)napi_get_boolean(e,window.confirmQuit(),&result);
         if(op==Capture)window.capture(a.num(0)!=0);
         if(op==Poll) {
             auto values=window.poll();
@@ -146,7 +147,7 @@ NAPI_MODULE_INIT() {
     napi_property_descriptor methods[]={
         METHOD(init,Init),METHOD(poll,Poll),METHOD(toggle,Toggle),METHOD(capture,Capture),METHOD(resize,Resize),
         METHOD(compile,Compile),METHOD(program,Program),METHOD(stream,Stream),
-        METHOD(warm,Warm),METHOD(pipelineStats,PipelineStats),
+        METHOD(warm,Warm),METHOD(pipelineStats,PipelineStats),METHOD(confirmQuit,ConfirmQuit),
         METHOD(samples,Samples),METHOD(hud,Hud),METHOD(present,Present),METHOD(close,Close)
     };
     napi_define_properties(env,exports,std::size(methods),methods);

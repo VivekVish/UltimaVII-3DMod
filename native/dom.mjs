@@ -132,7 +132,7 @@ function preferences(saveDir) {
   };
 }
 
-export function setupDom({dist,saveDir,width,height,onFullscreen,onQuit}) {
+export function setupDom({dist,saveDir,width,height,onFullscreen,onQuit,confirmQuit}) {
   const w=new Window({width,height,url:'https://game.invalid/',settings:{
     disableJavaScriptEvaluation:true,disableJavaScriptFileLoading:true,
     disableCSSFileLoading:true,disableIframePageLoading:true
@@ -153,6 +153,11 @@ export function setupDom({dist,saveDir,width,height,onFullscreen,onQuit}) {
   // finished. In the native player that operation closes the process.
   const location=new URL(w.location.href);
   location.reload=()=>onQuit?.();
+  // Menu exits and window closes share the same unsaved-progress prompt.
+  // The title and the already-confirmed save-and-exit path bypass it.
+  w.requestQuit=()=>{
+    if(!$('title').hidden||confirmQuit?.())onQuit?.();
+  };
   Object.assign(globalThis,{window:w,self:w,document:doc,location,screen:w.screen,
     localStorage:preferences(saveDir),devicePixelRatio:1});
   property(globalThis,'navigator',{get:()=>w.navigator});
@@ -289,7 +294,7 @@ export function setupDom({dist,saveDir,width,height,onFullscreen,onQuit}) {
     postMessage(message){
       if(message.startsWith('look:'))w.lookSession=Number(message.slice(5));
       else if(message==='fullscreen')onFullscreen?.();
-      else if(message==='quit')onQuit?.();
+      else if(message==='quit')w.requestQuit();
     }
   }};
   w.moveRelative=(dx,dy)=>events.dispatchEvent(new w.MessageEvent('message',{data:{look:w.lookSession,dx,dy}}));

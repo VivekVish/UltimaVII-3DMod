@@ -54,7 +54,11 @@
 #help .options p{font:14px/1.42 Georgia;color:#b7c8c7;border-top:1px solid #bfa56b44;padding-top:12px;margin:0}
 #help .help-actions{justify-content:flex-end;flex-direction:row-reverse;border-top:1px solid #b297604f;border-bottom:0;background:#0b1215}
 #help .help-actions form{margin:0 0 0 auto}
-#help #manageSaves{margin:0}
+#help .help-actions button{white-space:nowrap}
+#help #manageSaves{margin:0;color:var(--gold);border-bottom:1px solid #c2a16d88;padding-block:.45em}
+#help #manageSaves:is(:hover,:focus-visible){color:white}
+#help #exitGame{background:linear-gradient(#412b22,#261a18)}
+#help #exitGame:is(:hover,:focus-visible){background:#694135;color:white}
 @media(max-height:660px){
   #help{height:95dvh}
   #help header,#help .help-actions{padding-block:6px}
@@ -64,7 +68,8 @@
   #help .options input[type=range]{margin:0}
 }
 @media(max-width:760px){
-  #help{width:96vw;--pad:12px}
+  #help{width:96vw;max-width:96vw;--pad:12px}
+  #help[open]{grid-template-columns:minmax(0,1fr)}
   #help .control-page{display:block;overflow:auto}
   #help .guide{padding-bottom:10px}
   #help .guide-tabs button{padding-inline:0;font-size:clamp(13px,3.6vw,16px);letter-spacing:0}
@@ -73,4 +78,14 @@
   #help .options{padding:14px 20px;border-top:1px solid #bda47940}
   #help .help-actions{gap:6px;font-size:14px}
   #help .gold{padding-inline:14px}
+}
+@media(max-width:420px){
+  #help .gold{padding-inline:7px;font-size:12px;letter-spacing:.06em}
+  #help #manageSaves{font-size:13px;padding-inline:2px}
+}
+@media(max-width:319px){
+  #help .help-actions{display:grid;grid-template-columns:1fr auto;padding-inline:6px}
+  #help .help-actions form{grid-area:1/2}
+  #help #exitGame{grid-area:1/1;justify-self:start}
+  #help #manageSaves{grid-area:2/1/3/3;justify-self:center}
 }
