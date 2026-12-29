@@ -697,7 +697,14 @@ export function planArchitecture(objects, state) {
       for (let i=.18;i<w;i+=.37) b.box('iron',iron,i-w*.5,h*.5,0,.09,h,.09)
       for (const t of [.14,.48,.86]) b.box('iron',iron,0,h*t,0,w,.095,.12)
     } else if (s===935 || s===936) continue
-    else if (s===290 || s===291 || s===322 || s===372) shutters(b,o,w,h)
+    else if (s===290 || s===291 || s===322 || s===372) {
+      // A Moonglow shutter starts one lift inside its sill. Seat both
+      // states on the low wall so the closed leaves reach the lintel.
+      const sill=mounts.get(y*4096+x)
+      if (sill?.h===2 && sill.z===z-1 && sill.x===x && sill.y===y && sill.w===o.w && sill.d===o.d)
+        b.origin(cx,(sill.z+sill.h)*.5,cz,o.d>o.w?-half:0)
+      shutters(b,o,w,h)
+    }
     else if (s===420 || s===421 || s===422 || s===378 || s===538) fence(b,w,h)
     else if (isStair(o)) stairs(b,w,h)
     else if (s===889 || s===526) lightPost(b,s===526)

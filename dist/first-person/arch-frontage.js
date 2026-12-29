@@ -142,6 +142,10 @@ export function shutters(b,o,w,h) {
   const width=open?w*.172:(w-.89)*.5
   const color=pigments[(o.frame+o.x+o.y)%pigments.length]
   if(o.x===2688&&o.y===1673&&o.z===2&&o.w===1&&o.d===4)workShelf(b)
+  // These bays have no separate casement. Recess a continuous timber
+  // backing behind both faces of the closed leaves. Run each end into
+  // the post or returning wall, which can sit .105 inside its tile.
+  if (!open) b.block('wood',walnut,0,h/2,0,w+.24,h,.56)
   for (const s of sides) {
     const x=s*(open ? w*.429 : width*.505)
     if (open) {

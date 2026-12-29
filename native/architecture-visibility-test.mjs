@@ -129,6 +129,38 @@ test('Timber bays, closed doors and window frames hide their panel edges',()=>{
   inspect('stone window',piece(732,4,3))
   inspect('Trinsic window',piece(732,4,3,1,1065,2180))
 })
+test('Closed shutters cover the bay from post to post, including at an angle',()=>{
+  // The last bay has Moonglow's one-lift overlap with the wall below.
+  for(const [vertical,lift] of [[false,2],[true,2],[false,1]]){
+    const [closed,open,sill]=vertical?[291,322,374]:[290,372,358]
+    const w=vertical?1:4,d=vertical?4:1
+    for(const shape of [closed,open])for(const distance of [0,30]){
+      const shutter=piece(shape,w,3,d,1620,1232,lift)
+      const {x,y}=shutter
+      const objects=[shutter,piece(sill,w,2,d),
+        ...[-4,1].map(i=>piece(497,1,5,1,vertical?x:x+i,vertical?y+i:y))]
+      const scene=new T.Scene()
+      const state={x:x+distance,y,z:0,map:0,radius:52,objects}
+      for(const batch of planArchitecture(objects,state).batches){
+        if(batch.finish!=='shadow')scene.add(new T.Mesh(batchGeometry(batch),new T.MeshBasicMaterial()))
+      }
+      const centre=new T.Vector3(x-(w-1)/2,1.75,y-(d-1)/2)
+      for(const slope of [0,-.35,.35]){
+        // Project the whole opening and a sliver of each post onto the image.
+        const half=2.1/Math.hypot(1,slope)
+        const camera=new T.OrthographicCamera(-half,half,.75,-.75,.045,135)
+        camera.position.copy(centre).add(vertical?new T.Vector3(3,0,3*slope):new T.Vector3(3*slope,0,3))
+        camera.lookAt(centre)
+        const {pixels}=compare(scene,camera)
+        const view='shape '+shape+' at lift '+lift+', distance '+distance+', slope '+slope
+        if(shape===closed){
+          for(let i=0;i<pixels.length;i+=4)if(!pixels[i])assert.fail(view+' has a gap at pixel '+i/4)
+        }else assert.equal(pixels[4*(side/2*side+side/2)],0,view+' should be open')
+      }
+      dispose(scene)
+    }
+  }
+})
 test('Roof-specific facades leave no competing trim at wall ends',()=>{
   for(const roof of [156,170]){
     inspect('wall under roof '+roof,piece(151),roof)
