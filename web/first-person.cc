@@ -218,6 +218,12 @@ struct Selection {
 };
 Selection selection;
 
+struct TargetReach {
+    int range = 10;
+    int blackrock = 0;
+};
+TargetReach target_reach;
+
 // An id is valid for this instance of an object, even when an address is
 // recycled after changing maps or unloading a distant chunk. The renderer
 // must never keep unloaded objects alive.
@@ -1767,6 +1773,26 @@ Game_object* u7_fp_loot() {
     return root->get_chunk() ? item.get() : nullptr;
 }
 
+// Scope the extra reach to this usecode prompt, including wands used
+// directly in the world. Rudyom's script attacks blackrock with weapon
+// 704. Its separate Black Gate branch relies on nearby barrier checks.
+bool u7_fp_click_on_item(int function, int& x, int& y) {
+    TargetReach reach;
+    if (!classic && Game::get_game_type() == BLACK_GATE) {
+        if (function == 771) {
+            if (const auto* blast = ShapeID::get_info(704).get_weapon_info())
+                reach.blackrock = blast->get_range();
+        } else if (function == 629 || function == 630) {
+            if (const auto* wand = ShapeID::get_info(function).get_weapon_info())
+                reach.range = wand->get_range();
+        }
+    }
+    const auto previous = std::exchange(target_reach, reach);
+    const bool picked = Get_click(x, y, Mouse::greenselect, nullptr, true);
+    target_reach = previous;
+    return picked;
+}
+
 // Called from Get_click, once per suspended script frame. The coordinates
 // also let legacy callers that only accept a screen point work as before.
 // Return -1 for Escape, 0 to keep waiting, or 1 for a confirmed target.
@@ -2158,6 +2184,8 @@ static const char* read_state(int detailed, bool bulk) {
     field("skipLift", eye.vision ? 4 : flying ? 255 : window->get_render_skip_lift());
     field("gump", gumps_open(window));
     field("dialog", wait_depth != 0);
+    if (target_reach.range != 10) field("targetRange", target_reach.range);
+    if (target_reach.blackrock) field("blackrockRange", target_reach.blackrock);
     // The native boarding script lets each party member walk to a seat.
     // Its temporary captain is not part of a save until the ship is active.
     const bool boarding = changing_altitude(ship) || (!ship && u7_fp_is_sailor(boarding_sail.lock().get()));
@@ -2621,13 +2649,15 @@ EMSCRIPTEN_KEEPALIVE void u7_fp_cancel_target() {
 EMSCRIPTEN_KEEPALIVE int u7_fp_target(unsigned id, int dx, int dy) {
     if (!wait_depth || classic || selection.pending) return 0;
     auto* avatar = Game_window::get_instance()->get_main_actor();
-    if (!avatar || std::abs(dx) > 10 || std::abs(dy) > 10) return 0;
+    if (!avatar || std::abs(dx) > target_reach.range || std::abs(dy) > target_reach.range) return 0;
     selection = {};
     if (id) {
         const auto item = resolve(id);
         if (!item || item->inside_locked()) return 0;
+        const int range = item->get_shapenum() == 914 && target_reach.blackrock
+            ? target_reach.blackrock : target_reach.range;
         if (item->get_outermost() != avatar && (item->get_owner() || !item->get_chunk()
-            || item->get_map() != avatar->get_map() || avatar->distance(item.get()) > 10
+            || item->get_map() != avatar->get_map() || avatar->distance(item.get()) > range
             || !visible(item.get(), avatar))) return 0;
         selection.object = item;
     } else if (dx || dy) {
@@ -2693,6 +2723,7 @@ void u7_fp_clear() {
     eye = {};
     ready = false;
     wait_depth = 0;
+    target_reach = {};
     desired = walking = {};
     pending = {};
     take_result = transfer_result = take_excess = 0;

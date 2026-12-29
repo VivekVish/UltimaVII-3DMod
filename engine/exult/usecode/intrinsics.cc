@@ -1087,7 +1087,12 @@ USECODE_INTRINSIC(click_on_item) {
 	} else {
 		int x;
 		int y;    // Allow dragging while here:
+#ifdef U7_FIRST_PERSON
+		extern bool u7_fp_click_on_item(int, int&, int&);
+		if (!u7_fp_click_on_item(frame->function->id, x, y)) {
+#else
 		if (!Get_click(x, y, Mouse::greenselect, nullptr, true)) {
+#endif
 			return Usecode_value(0);
 		}
 		// Get abs. tile coords. clicked on.

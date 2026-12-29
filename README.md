@@ -48,6 +48,8 @@ For a desktop shortcut, right-click the executable and select **Show more option
 
 Third person keeps a fixed distance by default. Walls, trees and other scenery fade where they block your view of the Avatar. For a camera that moves in near walls, press **H** and choose **Settings → Third person → Move closer**.
 
+Choose **Use** on Rudyom’s Wand in your inventory, aim at blackrock up to **31 tiles** away and press **E**. Hold **Z** to zoom. If the blast warning appears, press **Esc** and back away before trying again. Fire and lightning wands can target objects or ground up to **16 tiles** away.
+
 At Buccaneer’s Den, Virtue Roulette, Rat Race and Triples accept up to **100 gold per square** from the Avatar and nearby companions combined. The amount starts at 1. The picker shows party gold before and after the bet. The Avatar pays first, then companions cover the rest. Press **E** on an unplayed bet or winnings to pick up the gold.
 
 Press **M** for the world atlas and **J** for nearby streets or explored cave passages. Press the current map key again to close it. You can always place pins. Choose **Use** on the cloth map in inventory to unfold it.

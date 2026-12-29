@@ -789,7 +789,11 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       screened=foe.obstructed!==0&&bodies.some(({o,box})=>o.party&&probe.intersectBox(box,hit)&&eye.distanceTo(hit)<length-.2);
       return foe;
     }
-    const limit=state.targeting?10:state.combat?Math.max(9,state.reach||0):6;
+    const reach=state.targeting?state.targetRange??10:state.combat?Math.max(9,state.reach||0):6;
+    // Rudyom's longer ray must still stop at intervening scenery.
+    // Only the blackrock itself can be selected beyond normal reach.
+    const limit=state.targeting&&state.blackrockRange||reach;
+    const inReach=(o,distance)=>distance<reach+offset||o.shape===914;
     const fixedView=behind&&fixedCamera;
     // Ignore foreground hits up to the plane through the Avatar's eyes.
     const start=fixedView?ray.direction.dot(candidate.subVectors(eye,ray.origin))-.04:offset-.85;
@@ -823,7 +827,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
         if(!beside||distance<beside.distance)beside={o,distance};
         continue;
       }
-      near=distance;choice=active?o:null;
+      near=distance;choice=active&&inReach(o,distance)?o:null;
       gateAhead=!!footpad&&!state.combat&&!state.targeting;
     }
     if(choice?.party&&state.combat&&!zoom){
@@ -864,7 +868,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       const miss=hit.distanceTo(candidate)/range;
       if(miss>=error)continue;
       const length=ray.origin.distanceTo(candidate);
-      if(length>=near||length<start)continue;
+      if(length>=near||length<start||!inReach(o,length))continue;
       if(!occluded(state,fixedView?eye:ray.origin,candidate,.01,o)){choice=o;error=miss;}
     }
     if(choice||zoom||!state.combat)return choice;
@@ -1688,7 +1692,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs) {
       aimRay();
       if(ray.direction.y>=0)return null;
       const t=(state.z*.5-camera.position.y)/ray.direction.y;
-      if(t<0||t>10)return null;
+      if(t<0||t>(state.targetRange??10))return null;
       if(occluded(state,behind&&fixedCamera?eye:ray.origin,ray.at(t,candidate),.01))return null;
       return {dx:Math.round(camera.position.x+ray.direction.x*t-state.x),
         dy:Math.round(camera.position.z+ray.direction.z*t-state.y)};

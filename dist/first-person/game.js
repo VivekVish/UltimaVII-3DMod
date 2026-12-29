@@ -2482,6 +2482,9 @@ function hud() {
   const carried=socket&&!socket.filled&&engine._u7_fp_party_has(socket.shape,socket.frame,-1);
   const gateway=!placing&&!state.combat&&blackGateState(hover,lastScene);
   const hasWand=gateway==='open'&&engine._u7_fp_party_has(771,-1,-1);
+  // The blast reaches five tiles along each axis from the rock's anchor.
+  const blastRisk=targeting&&state.blackrockRange&&hover?.shape===914&&
+    Math.max(Math.abs(hover.x-state.x),Math.abs(hover.y-state.y))<=5;
   const winch=!state.combat&&bridgeAction(hover,lastScene.objects);
   const deck=!state.combat&&deckHint(hover,lastScene.objects);
   const keyReady=!state.combat&&hover?.matchingKey;
@@ -2505,7 +2508,7 @@ function hud() {
   const label=[post?.speaker?.id,post?.speaker?.name,cell?.speaker.id,cell?.speaker.name,cell?.gate.id,cell?.gate.matchingKey,hover?.id,hover?.name,spirit,winch,(hover?.door||isCurtain(hover)||courageLever(hover))&&hover.frame,hover?.quality,hover?.schedule,hover?.asleep,hover?.z,hover?.theft,hover?.locked,hover?.magicLock,keyReady,hover?.pickable,hover?.party,hover?.hostile,state.combat,targeting,readingSign,view.focused,view.screened,hover?.obstructed,tooFar,
     inspection,deck,hop,animalInReach,socket?.filled,socket?.occupied?.id,socket?.hint,carried,gateway,hasWand,usingWand,lab?.count,lab?.wrong,rite?.label,rite?.hint,audience,listening?.id,hive,hover?.fleeing,hover?.downed,hover?.incapacitated,placing?.item.id,hover?.result,view.support?.id,view.blocker?.id,hover?.x,hover?.y,boardingHint,lockPrompt?.hint,
     spikes,pouring,awaken,rite?.result?.id,tower?.label,tower?.hint,state.ship?.id,state.ship?.blocked,state.ship?.landable,state.boarding,carpetDanger,view.deckView,autoWalk,!!vehicleRoute,vehicleRoute?.local,!!dest,state.wizardEye,aimedSpell,view.gateAhead,orb,gate?.bearing,gateRoute?.index,orb&&state.hp<=3,greeting?.follow].join();
-  const prompt=label+ground+(play?.label||'')+landing+!!vehicleRoute?.docking;
+  const prompt=label+ground+(play?.label||'')+landing+!!vehicleRoute?.docking+!!blastRisk;
   if(prompt===lastTarget)return;
   lastTarget=prompt;
   const box=$('target');box.replaceChildren();
@@ -2604,6 +2607,11 @@ function hud() {
       use.textContent='E';cancel.textContent='Esc';
       box.append(use,' Destroy the Black Gate · ',cancel,' Cancel');
       return;
+    }
+    if(blastRisk){
+      const warning=document.createElement('em');
+      warning.textContent='You’re within the blast radius';
+      box.append(warning,document.createElement('br'));
     }
     if(aimedSpell>=0)box.append(spells[aimedSpell][0],document.createElement('br'));
     for(const [code,description] of [['E',hover?relicName(hover):'Choose target'],['R','Self'],['I','Item'],['Esc','Cancel']]){

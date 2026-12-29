@@ -17,6 +17,7 @@ import {sceneSnapshot} from '../dist/first-person/scene-snapshot.js';
 import {createSaveStore} from '../dist/first-person/save-store.js';
 import {createMusic} from '../dist/first-person/music.js';
 import {checkPawsSale} from './paws-qa.mjs';
+import {checkWand} from './wand-qa.mjs';
 
 const dist=resolve(import.meta.dirname,'../dist'),engine=join(dist,'engine-3d');
 const gameDir=process.env.U7_TEST_GAME_DIR;
@@ -41,8 +42,9 @@ async function session(saveDir,mode) {
   assert.equal(game.resume,resume);
   assert.ok(installUsecodeFixes(game.FS,game.FS.readFile('/blackgate/static/usecode')));
   const saves=createSaveStore(game);
-  if(mode.startsWith('paws-')){
-    await checkPawsSale(game,saves,mode);
+  if(mode==='wand'||mode.startsWith('paws-')){
+    if(mode==='wand')await checkWand(game);
+    else await checkPawsSale(game,saves,mode);
     await game.close();
     return;
   }
@@ -99,6 +101,11 @@ if(process.argv[2]==='--test-session') {
       execFileSync(process.execPath,[import.meta.filename,'--test-session',profile,mode],
         {windowsHide:true,timeout:90000});
     }
+  });
+
+  test('Rudyom’s wand detonates blackrock 20 tiles away without hurting the Avatar',t=>{
+    execFileSync(process.execPath,[import.meta.filename,'--test-session',temporary(t),'wand'],
+      {windowsHide:true,timeout:90000});
   });
 
   for(const [mode,outcome] of [
