@@ -46,7 +46,22 @@ export async function createTest({engine,hud,window}){
   }
   // Yield at frame boundaries so the original animation callbacks run and
   // every check is made against the actual composited preview.
+  function* selectDisplay(id,value){
+    const select=$(id);
+    click(select);yield;
+    click([...select.options].find(el=>el.value===value));yield;
+    assert.equal(select.value,value);
+    assert.equal(JSON.parse(window.localStorage.getItem('u7.3d.controls'))[id],value);
+  }
   function* character(){
+    click($('titleDisplay'));yield;
+    assert.ok($('displayOptions').open);
+    checkControls($('displayOptions'));
+    yield 'display-title';
+    yield* selectDisplay('resolution','1080p');
+    assert.match($('displayReadout').textContent,/1920 × 1080/);
+    click($('displayBack'));yield;
+    assert.ok(!$('displayOptions').open);
     click(find('#title [data-help]'));
     yield;
     assert.ok($('help').open);
@@ -177,6 +192,20 @@ export async function createTest({engine,hud,window}){
     assert.match(leave.textContent,/exit game/i);
     assert.ok(leave.nativeRect.right<saves.nativeRect.left);
     yield 'controls';
+    click($('openDisplay'));yield;
+    assert.ok($('displayOptions').open&&help.open&&engine.u7Paused);
+    assert.equal($('resolution').value,'1080p');
+    assert.deepEqual([$('world').width,$('world').height],[1920,1080]);
+    yield* selectDisplay('resolution','720p');
+    yield* selectDisplay('uiScale','1.25');
+    assert.deepEqual([$('world').width,$('world').height],[1280,720]);
+    assert.match($('displayReadout').textContent,/1280 × 720/);
+    checkControls($('displayOptions'));
+    yield 'display-game';
+    yield* selectDisplay('uiScale','1');
+    yield* selectDisplay('resolution','auto');
+    press('Escape');yield;
+    assert.ok(!$('displayOptions').open&&help.open&&engine.u7Paused);
     // Exercise the actual menu handler. The hidden device takes the
     // confirmation's safe default without displaying a Windows prompt.
     const quit=window.requestQuit;

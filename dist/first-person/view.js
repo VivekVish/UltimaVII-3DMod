@@ -61,6 +61,7 @@ import {findSeat,idleAngle,playerSeat,trackSteps,playerStride,strideRemaining,ad
 import {isBed,bedSleeper,turnedDown} from './arch-bed.js';
 import {stairSurfaces} from './stairs.js';
 import {optics} from './optics.js';
+import {displayViewport,renderSize} from './display-resolution.js';
 import {magicEffects} from './magic-effects.js';
 import {explosionSource} from './scene-snapshot.js';
 import {createStillFlow} from './still-flow.js';
@@ -402,7 +403,7 @@ function targets(objects,fallen) {
   }
   return result;
 }
-export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics) {
+export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics,resolution='auto') {
   const renderer=globalThis[Symbol.for('u7.dx12')]?.(canvas)??
     new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
   const gl=renderer.getContext?.(),gpu=gl?.getExtension('WEBGL_debug_renderer_info');
@@ -462,11 +463,14 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
   let conversation=conversationMotion();
   let yaw=-1.16,pitch=.045,first=true,quality=1,automatic=true,looking=false,fieldOfView=65;
   function resize() {
-    camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
-    // In DirectX the ratio converts the UI layout back to the full window.
-    const density=automatic&&!renderer.isDirectX12?Math.min(devicePixelRatio,1.5):devicePixelRatio;
-    renderer.setPixelRatio(Math.min(density*quality,(compact?800:3840)/innerWidth,3840/innerHeight));
-    renderer.setSize(innerWidth,innerHeight,false);
+    if(!innerWidth||!innerHeight)return;
+    const viewport=displayViewport();
+    camera.aspect=viewport.width/viewport.height;camera.updateProjectionMatrix();
+    const size=renderSize(resolution,{...viewport,directX:renderer.isDirectX12,compact,quality});
+    automatic=size.automatic;
+    // Pass physical pixels at Three's default 1:1 ratio. Changing the ratio
+    // first would resize the old window's buffer before applying the new size.
+    if(canvas.width!==size.width||canvas.height!==size.height)renderer.setSize(size.width,size.height,false);
   }
   resize();window.addEventListener('resize',resize);
   // Keep the last complete layer in view while new GPU programs compile.
@@ -1782,9 +1786,10 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     },
     setFov(degrees){fieldOfView=T.MathUtils.clamp(degrees,50,90);},
     resolution(value) {
-      automatic=value==='auto';quality=automatic?1:Number(value);
+      resolution=value;quality=1;
       samples=total=0;resize();
     },
+    get renderSize(){return {width:canvas.width,height:canvas.height};},
     get yaw(){return yaw;},
     get pitch(){return pitch;},
     faceStation(o,state,dt){

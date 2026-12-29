@@ -52,6 +52,7 @@
       <button id="watchIntro" hidden>Watch intro</button>
       <button id="watchEnding" hidden>Replay ending</button>
       <button data-help>Controls</button>
+      <button type="button" id="titleDisplay" aria-haspopup="dialog">Display options</button>
     </div>
     <div id="loading"><progress id="progress" aria-label="Game data"></progress><p id="status" role="status"></p></div>
   </section>
@@ -253,6 +254,7 @@
     </section>
     <div class="options">
       <h3>Settings</h3>
+    <button type="button" id="openDisplay" aria-haspopup="dialog">Display options</button>
     <label>Volume <input id="volume" type="range" min="0" max="100" value="70"></label>
     <label>Look speed <input id="speed" type="range" min="2" max="24" value="10"></label>
     <label>Ambience <input id="ambience" type="range" min="0" max="100" value="55"></label>
@@ -279,15 +281,6 @@
         <option value="2">Veteran</option>
       </select>
     </label>
-    <label class="resolution">3D resolution
-      <select id="resolution">
-        <option value="auto">Automatic</option>
-        <option value="0.75">75%</option>
-        <option value="1">Native</option>
-        <option value="1.25">125%</option>
-        <option value="1.5">150%</option>
-      </select>
-    </label>
     <p>Three autosaves cover travel, rest and safe stops after combat. Continue adventure follows your last manual save or load.</p>
     </div>
   </div>
@@ -296,6 +289,46 @@
     <button type="button" id="manageSaves" hidden>Saved games</button>
     <button type="button" id="exitGame" class="gold" hidden>Exit game</button>
   </div>
+</dialog>
+<dialog id="displayOptions" aria-labelledby="displayHeading">
+  <h2 id="displayHeading">Display options</h2>
+  <p id="displayOutput"></p>
+  <label><span>Display mode</span>
+    <select id="displayMode" autofocus>
+      <option value="fullscreen">Fullscreen</option>
+      <option value="windowed">Windowed</option>
+    </select>
+  </label>
+  <label><span>3D resolution</span>
+    <select id="resolution">
+      <option value="auto" selected>Automatic</option>
+      <option value="1">Native</option>
+      <option value="720p">1280 × 720</option>
+      <option value="900p">1600 × 900</option>
+      <option value="1080p">1920 × 1080</option>
+      <option value="1440p">2560 × 1440</option>
+      <option value="2160p">3840 × 2160</option>
+      <option value="0.5">50%</option>
+      <option value="0.75">75%</option>
+      <option value="1.25">125%</option>
+      <option value="1.5">150%</option>
+    </select>
+  </label>
+  <label><span>Interface size</span>
+    <select id="uiScale">
+      <option value="0.8">80%</option>
+      <option value="1" selected>100% (default)</option>
+      <option value="1.15">115%</option>
+      <option value="1.25">125%</option>
+      <option value="1.5">150%</option>
+    </select>
+  </label>
+  <p id="displayReadout" aria-live="polite"></p>
+  <p id="displayHint"></p>
+  <footer>
+    <button type="button" id="displayDefaults">Reset defaults</button>
+    <button type="button" class="gold" id="displayBack">Done</button>
+  </footer>
 </dialog>
 <aside id="startupNotice" hidden>
   <div id="failure" hidden role="alert"></div>

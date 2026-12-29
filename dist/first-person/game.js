@@ -1,4 +1,5 @@
 import {createView} from './view.js';
+import {installDisplayOptions} from './display-options.js';
 import {createDirector} from './cinematics/controller.js';
 import {installMovies} from './intro-player.js';
 import {sceneSnapshot} from './scene-snapshot.js';
@@ -100,7 +101,7 @@ if(player){
     if(event.code!=='F11'&&!(event.altKey&&event.code==='Enter'))return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    if(!event.repeat)player.postMessage('fullscreen');
+    if(!event.repeat)display.toggle();
   },true);
 }
 const {PI,round,sin,cos}=Math;
@@ -302,7 +303,11 @@ const errors=['','This item is no longer available.','Too heavy to carry.','No r
 const keyMessages=['','Unlocked','The lock did not turn.','Move closer to the lock.','Locked · No matching key',
   'Carry a lockpick in your inventory to try this lock.','Still locked','This door needs Unlock Magic'];
 const jumpErrors=['','Not enough headroom.','No clear landing here.'];
-const settings=['volume','speed','ambience','fov','invert','autoEat','thirdCamera','resolution','difficulty','autosave'];
+const settings=['volume','speed','ambience','fov','invert','autoEat','thirdCamera','resolution','difficulty','autosave','uiScale'];
+if(player){
+  settings.push('displayMode');
+  $('displayMode').value=window.ultimaFullscreen===false?'windowed':'fullscreen';
+}
 const preferences='u7.3d.controls';
 let showCaveMap=true;
 const steer=travelHeading(),flight=carpetHelm();
@@ -323,7 +328,7 @@ try {
 }catch{}
 for(const id of settings)$(id).addEventListener('input',applyPreferences);
 $('volume').dispatchEvent(new Event('input'));
-$('resolution').onchange=()=>view?.resolution($('resolution').value);
+const display=installDisplayOptions({player,view:()=>view,save:applyPreferences});
 $('difficulty').onchange=()=>engine._u7_fp_difficulty(Number($('difficulty').value));
 
 const sprintNotice='Enemies nearby · Running speed reduced';
@@ -1846,6 +1851,11 @@ function gameKeyDown(event) {
   if(confirmSpell&&shortcutIndex(event.code)!==confirmSpell.index)confirmSpell=null;
   const code=event.code;
   if(engine.u7Exited||event.metaKey||event.altKey)return;
+  if($('displayOptions').open){
+    if(code==='Escape'&&event.repeat)event.preventDefault();
+    event.stopImmediatePropagation();
+    return;
+  }
   // The desktop player owns its window. Keep movement responsive when
   // the player is holding Ctrl to strike, without intercepting browser keys.
   if(event.ctrlKey&&!(player&&state?.combat&&canFight()&&/^Key[WASD]$/.test(code)))return;
@@ -2010,10 +2020,7 @@ function gameKeyDown(event) {
   if(code==='Escape'&&(readingSign||inspecting)){readingSign=inspecting=0;return;}
   if(opening&&!dialogue.active&&['Space','Enter','KeyE'].includes(code))return advanceOpening();
   if(code==='KeyF'&&!dialogue.active){
-    if(player)return player.postMessage('fullscreen');
-    const mode=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();
-    mode?.catch(()=>notice('Use the browser fullscreen command.'));
-    return;
+    return display.toggle();
   }
   if(dialogue.active) {
     const idx=options.indexOf(event.key.toLowerCase());
@@ -3516,9 +3523,8 @@ $('start').onclick=()=>{
     const surface=terrainReader(engine.FS);
     planSailing=(from,to)=>shipRoute(from,to,elapsed,surface,engine.FS,lastScene?.objects);
     startup.step('Starting WebGL 2');
-    view=createView(canvas,surface,signs,doorSwing,engine.FS,cinematics);
+    view=createView(canvas,surface,signs,doorSwing,engine.FS,cinematics,$('resolution').value);
     startup.step('Preparing maps and sound');
-    view.resolution($('resolution').value);
     $('difficulty').onchange();
     const roads=createRoads(surface,engine.FS);
     const makeWalker=()=>walkingRoute(roads,(x,y,z)=>engine._u7_fp_footing(x,y,z),

@@ -90,7 +90,7 @@ async function run(){
   if(options.fullscreen&&!testing)player.toggle();
   mkdirSync(saveDir,{recursive:true});
   registerModules(dist);
-  const window=setupDom({dist,saveDir,width,height,onQuit:stop,
+  const window=setupDom({dist,saveDir,width,height,fullscreen:!!options.fullscreen&&!testing,onQuit:stop,
     // Exit 42 asks run.ps1 to reopen this renderer without the chooser.
     // Any failure flushing or cleaning up below overrides that request.
     onTitle:options.launcher||testing?()=>{process.exitCode=42;stop();}:null,

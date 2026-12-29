@@ -58,8 +58,9 @@ progress{accent-color:var(--gold);height:4px;border:0;width:36%}
 #native.ending{background:black;backdrop-filter:none}
 #native.ending p{display:none}
 #endingFilm{position:fixed;z-index:3;inset:0;width:100%;height:100%;object-fit:contain;background:black;pointer-events:none}
-#title:has(#watchEnding:not([hidden])) .commands{gap:min(1vh,10px);margin-top:4vh}
-@media(max-height:580px){.commands:has(#watchEnding:not([hidden])) button:not(#start){padding-block:5px}}
+#title:has(#loadGame:not([hidden])) .commands{gap:min(1vh,10px);margin-top:4vh}
+@media(max-height:750px){#title .commands button:not(#start){padding-block:5px}}
+@media(max-height:480px){#title .commands{gap:4px;margin-top:12px}#title .commands button:not(#start){padding-block:3px}}
 #native.ending #canvas{width:min(100vw,160vh)!important;outline:none}
 #canvas{width:min(96vw,138vh,1280px)!important;height:auto!important;aspect-ratio:1.6;image-rendering:pixelated;outline:1px solid var(--line);outline-offset:4px;cursor:none}
 #native p{margin:22px auto 0;font-size:15px}
@@ -215,7 +216,7 @@ form{text-align:center;margin-top:1.5em}
 .options{font:14px system-ui;grid-template-columns:1fr 1fr;gap:1em}
 input{accent-color:var(--gold);width:100%;margin:.6em 0}
 .resolution{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between}
-#resolution,#difficulty,#thirdCamera{color:var(--ivory);background:var(--ink);border:1px solid var(--line);font:inherit;width:48%;padding:.35em}
+#difficulty,#thirdCamera{color:var(--ivory);background:var(--ink);border:1px solid var(--line);font:inherit;width:48%;padding:.35em}
 #status{margin:.5em 0;font:clamp(13px,1vw,18px) system-ui}
 #startupNotice{position:fixed;z-index:12;inset:auto 4vw 10vh;margin:auto;width:min(42rem,92vw);max-height:78vh;overflow:auto;padding:clamp(14px,2vw,26px);background:#10191dfc;border:1px solid var(--line);box-shadow:0 8px 36px #000a;text-align:center;font:clamp(15px,1.1vw,20px)/1.5 system-ui;overflow-wrap:anywhere;user-select:text}
 #failure{color:#ffdcbd}

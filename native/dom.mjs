@@ -132,17 +132,28 @@ function preferences(saveDir) {
   };
 }
 
-export function setupDom({dist,saveDir,width,height,onFullscreen,onQuit,onTitle,confirmQuit}) {
+export function setupDom({dist,saveDir,width,height,fullscreen=false,onFullscreen,onQuit,onTitle,confirmQuit}) {
   const w=new Window({url:'https://game.invalid/',settings:{
     disableJavaScriptEvaluation:true,disableJavaScriptFileLoading:true,
     disableCSSFileLoading:true,disableIframePageLoading:true
   }});
   // Win32 reports physical pixels. Lay out the UI in the same space as
   // 1080p at 4K, while leaving small and short windows at their normal size.
+  let uiScale=1;
+  w.ultimaFullscreen=fullscreen;
+  w.ultimaDisplayRatio=1; // Win32 raw mouse counts are independent of interface size.
   w.resizeViewport=(width,height)=>{
-    const ratio=Math.max(1,Math.min(width/1920,height/1080));
+    const recommended=Math.max(1,Math.min(width/1920,height/1080));
+    const limit=Math.max(1,Math.min(width/800,height/450));
+    const ratio=Math.min(limit,recommended*uiScale);
     w.nativeFrame={width,height};
     w.happyDOM.setViewport({width:width/ratio,height:height/ratio,devicePixelRatio:ratio});
+  };
+  w.ultimaSetUIScale=scale=>{
+    if(uiScale===scale||![.8,1,1.15,1.25,1.5].includes(scale))return;
+    uiScale=scale;
+    w.resizeViewport(w.nativeFrame.width,w.nativeFrame.height);
+    w.invalidateOverlay?.();
   };
   w.resizeViewport(width,height);
   const doc=w.document;
@@ -310,11 +321,7 @@ export function setupDom({dist,saveDir,width,height,onFullscreen,onQuit,onTitle,
       else if(message==='quit')w.requestQuit();
     }
   }};
-  // Raw mouse counts are independent of UI scale. The shared mouse-look
-  // handler expects pixel deltas and divides them by the device ratio.
-  w.moveRelative=(dx,dy)=>events.dispatchEvent(new w.MessageEvent('message',{
-    data:{look:w.lookSession,dx:dx*w.devicePixelRatio,dy:dy*w.devicePixelRatio}
-  }));
+  w.moveRelative=(dx,dy)=>events.dispatchEvent(new w.MessageEvent('message',{data:{look:w.lookSession,dx,dy}}));
   w.titleArt=loadImage(join(dist,'first-person','britannia.png')).catch(()=>null);
   w.panelArt={};
   w.titleArt.then(img=>w.panelArt.title=img);

@@ -30,6 +30,16 @@ The installation check replaces the cloth-map and printed-book quizzes. You stil
 
 For a desktop shortcut, right-click the executable and select **Show more options → Send to → Desktop (create shortcut)**. Leave the actual executable with its files.
 
+## Display options
+
+Choose **Display options** on the title screen or press **Esc** or **H** during play and select **Settings → Display options**. Changes take effect immediately. Both desktop players remember your choices for the selected adventure.
+
+- **Display mode** switches between a resizable window and borderless fullscreen. Fullscreen uses your desktop resolution and leaves your Windows display settings alone.
+- **3D resolution** controls the detail of the game world. **Automatic** can lower it to improve performance. Choose **Native** to match the window, a percentage to follow the window size, or a fixed resolution to keep the same detail as you resize. The list adapts to your aspect ratio. The renderer supports up to 3840 pixels on either side.
+- **Interface size** adjusts text, menus and controls independently. On a 4K screen, try **1920 × 1080** for the world and **125%** for larger controls. **100%** uses the standard scaling for your display.
+
+**Reset defaults** restores fullscreen, Automatic resolution and 100% interface size.
+
 ## Controls
 
 | Action | Control |

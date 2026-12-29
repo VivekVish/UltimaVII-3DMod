@@ -63,7 +63,7 @@ function checkBounds(elements){
 
 test('all title commands, including replay, updates and exit, keep their own area and keyboard action',()=>{
   const buttons=[...document.querySelectorAll('#title button')];
-  assert.equal(buttons.length,8);
+  assert.equal(buttons.length,9);
   for(const [w,h] of [[3840,2160],[1440,900],[1280,720],[920,540],[800,600],[640,360],[390,844],[320,480]]){
     resize(w,h);
     checkBounds(buttons);
@@ -192,9 +192,10 @@ test('Tab reaches the guide, ten settings, Return, Saved games and Exit with the
     resize(w,h);
     $('#help header button').focus();
     const tabs=[...help.querySelectorAll('.guide-tabs button')];
-    const settings=[...help.querySelectorAll('.options input,.options select')];
+    const settings=[...help.querySelectorAll('.options button,.options input,.options select')];
     assert.equal(tabs.length,4);
     assert.equal(settings.length,10);
+    assert.equal(settings[0].id,'openDisplay');
     const footer=[...help.querySelectorAll('.help-actions button')];
     assert.equal(footer.length,3);
     for(const el of [...tabs,...(w>760?[guide]:[]),...settings,...footer]){

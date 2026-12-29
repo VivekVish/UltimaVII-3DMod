@@ -70,7 +70,7 @@ test('Esc guide layout tracks viewport dimensions while the footer stays visible
       const p=page.nativeRect;
       hud.event({type:'wheel',x:p.left+4,y:p.top+8,deltaY:2000});
       hud.draw();
-      assert.ok(find('#resolution').nativeRect.bottom<=back.top);
+      assert.ok(find('#difficulty').nativeRect.bottom<=back.top);
       assert.equal(find('#exitGame').nativeRect.y,exit.y);
     }else{
       const guide=find('#exploreGuide').nativeRect,settings=find('.options').nativeRect;

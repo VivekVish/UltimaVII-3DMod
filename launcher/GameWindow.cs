@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
@@ -157,6 +158,41 @@ internal sealed class GameWindow : Form
         fullscreen = !fullscreen;
     }
 
+    // WebView zoom changes the layout without resizing the physical window.
+    // Use the page's actual pixel ratio, which can differ from WinForms DPI.
+    private void ApplyUiScale(string message)
+    {
+        if (view.IsDisposed || view.ClientSize.IsEmpty || WindowState == FormWindowState.Minimized) return;
+        string[] parts = message.Split(':');
+        double dpi, scale;
+        if (parts.Length != 3 || !double.TryParse(parts[2], NumberStyles.AllowDecimalPoint,
+            CultureInfo.InvariantCulture, out dpi) || !(dpi >= 0.5 && dpi <= 8)) return;
+        switch (parts[1])
+        {
+            case "0.8": scale = 0.8; break;
+            case "1": scale = 1; break;
+            case "1.15": scale = 1.15; break;
+            case "1.25": scale = 1.25; break;
+            case "1.5": scale = 1.5; break;
+            default: return;
+        }
+        double fit = Math.Min(view.ClientSize.Width / 800.0, view.ClientSize.Height / 450.0);
+        double zoom = Math.Min(scale, Math.Max(1, fit / dpi));
+        if (Math.Abs(view.ZoomFactor - zoom) < .0001) return;
+        view.CoreWebView2.PostWebMessageAsJson("{\"uiZoom\":" + zoom.ToString(CultureInfo.InvariantCulture) + "}");
+        view.ZoomFactor = zoom;
+    }
+
+    // innerWidth and innerHeight are rounded CSS pixels. Give the game
+    // exact window dimensions at fractional Windows DPI and interface zoom.
+    private void ReportOutputSize()
+    {
+        var size = view.ClientSize;
+        if (view.IsDisposed || size.Width <= 0 || size.Height <= 0 || WindowState == FormWindowState.Minimized) return;
+        view.CoreWebView2.PostWebMessageAsJson("{\"outputSize\":{\"width\":" + size.Width +
+            ",\"height\":" + size.Height + "}}");
+    }
+
     // Git checkouts lack the revision stamp added to exported ZIPs.
     private static string CheckoutRevision(string git)
     {
@@ -257,6 +293,7 @@ internal sealed class GameWindow : Form
             Disposed += delegate { campaign.Dispose(); };
             await web.AddScriptToExecuteOnDocumentCreatedAsync(campaign.Script(Url));
             var mouse = new RelativeMouse(this, view);
+            view.SizeChanged += delegate { ReportOutputSize(); };
             web.WebMessageReceived += (s, e) =>
             {
                 if (e.Source != Url) return;
@@ -264,6 +301,12 @@ internal sealed class GameWindow : Form
                 try { message = e.TryGetWebMessageAsString(); }
                 catch (ArgumentException) { return; }
                 if (campaign.Handle(web, Url, message)) return;
+                if (message == "output-size") { ReportOutputSize(); return; }
+                if (message.StartsWith("ui-scale:", StringComparison.Ordinal))
+                {
+                    ApplyUiScale(message);
+                    return;
+                }
                 if (startup.HandleMessage(message) || mouse.HandleMessage(message) || smoke) return;
                 if (Regex.IsMatch(message, @"\Aupdate:[0-9a-f]{40}\z") && !closing && updateRevision == null)
                 {
@@ -281,6 +324,32 @@ internal sealed class GameWindow : Form
             };
             string revision = CheckoutRevision(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, ".git"));
             string stamp = revision == null ? "" : "window.ultimaCheckoutRevision = '" + revision + "';";
+            // Returning to the title reloads the page in the same window.
+            stamp += @"if (window === top) {
+                const host = chrome.webview;
+                let zoom = Number(sessionStorage.getItem('u7.webgl.zoom')) || 1;
+                window.ultimaFullscreen = (sessionStorage.getItem('u7.webgl.fullscreen') ?? '" + (fullscreen ? "true" : "false") + @"') === 'true';
+                window.addEventListener('pagehide', () => sessionStorage.setItem('u7.webgl.fullscreen', window.ultimaFullscreen));
+                Object.defineProperty(window, 'ultimaDisplayRatio', {get: () => window.devicePixelRatio / zoom});
+                let requested = 1;
+                const apply = () => host.postMessage('ui-scale:' + requested + ':' + window.ultimaDisplayRatio);
+                window.ultimaSetUIScale = scale => { requested = scale; apply(); };
+                window.addEventListener('resize', () => { if (requested > 1) apply(); });
+                host.addEventListener('message', ({data}) => {
+                    if (data?.uiZoom) {
+                        zoom = data.uiZoom;
+                        sessionStorage.setItem('u7.webgl.zoom', zoom);
+                    }
+                    if (data?.outputSize) {
+                        const prev = window.ultimaOutputSize;
+                        const {width, height} = data.outputSize;
+                        if (width === prev?.width && height === prev?.height) return;
+                        window.ultimaOutputSize = data.outputSize;
+                        window.dispatchEvent(new Event('resize'));
+                    }
+                });
+                host.postMessage('output-size');
+            }";
             if (!smoke && File.Exists(Updater))
                 stamp += @"if (window === top) window.ultimaInstallUpdate = sha => new Promise((resolve, reject) => {
                     if (!navigator.userActivation.isActive || !/^[a-f0-9]{40}$/.test(sha)) return reject();

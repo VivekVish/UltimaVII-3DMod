@@ -17,8 +17,8 @@ export function mouseLook(canvas,{enabled,turn,click,release,escape,dragStart,de
   }
   desktop?.addEventListener('message',({data})=>{
     if(!session||data?.look!==session||!aiming||!enabled()||doc.hidden)return;
-    // Native samples are physical pixels, the look speed uses CSS pixels.
-    const scale=doc.defaultView.devicePixelRatio||1;
+    // Screen DPI affects desktop deltas. Menu magnification must not change look speed.
+    const scale=doc.defaultView.ultimaDisplayRatio||doc.defaultView.devicePixelRatio||1;
     turn(data.dx/scale,data.dy/scale);
   });
   function suspend() {

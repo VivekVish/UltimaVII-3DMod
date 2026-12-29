@@ -42,10 +42,11 @@ export function paintControls(ui){
   const settingsY=narrow?top+guideH:top;
   const step=short?7:clamp(6,H*.016,15),sPad=narrow?20:Math.min(W*.02,25);
   const sTop=narrow?14:clamp(12,H*.02,23),sx=split+sPad,sw=right-2*sPad,fs=short?13:14;
-  const items=all(options,'h3,label,p').map(el=>{
+  const items=all(options,'h3,button,label,p').map(el=>{
     const control=el.querySelector('select,input');
     const lines=el.tagName==='P'?wrap(read(el),sw,14):null;
-    const height=lines?lines.length*20+13:!control?25:control.type==='range'?(short?33:40):
+    const height=lines?lines.length*20+13:el.tagName==='BUTTON'?(short?30:36):
+      !control?25:control.type==='range'?(short?33:40):
       control.type==='checkbox'?18:31;
     return {el,control,lines,height};
   });
@@ -89,6 +90,12 @@ export function paintControls(ui){
       if(lines){
         rect(sx,t,sw,1,'#bfa56b44');
         lines.forEach((line,i)=>label(line,sx,t+23+i*20,14,'#b7c8c7',sw));
+      }else if(el.tagName==='BUTTON'){
+        const active=hover(el)||focus(el);
+        rect(sx,t,sw,height,active?'#594828':gradient(sx,t,sx,t+height,'#24322e','#0c171b'),active?gold:'#a68d5e');
+        caps(read(el),sx+12,cy,short?16:18,active?'white':gold,sw-42);
+        label('›',sx+sw-15,cy-1,22,gold,16,'center','',system);
+        limits(el,sx,t,sw,height);
       }else if(!control)caps(read(el),sx,cy,21,'#efcf93',sw);
       else {
         const name=[...el.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim();

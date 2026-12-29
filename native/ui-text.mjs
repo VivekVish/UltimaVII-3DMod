@@ -328,7 +328,7 @@ export function createTextOverlay(g,hit,input,redraw){
     const total=logo+(logo?H*.015:0)+titleSize+H*.012+sub*1.2+startGap+mainHeight+
       Math.max(0,buttons.length-1)*(gap+smallHeight);
     g.save();
-    // Keep the last command above both footer actions even with all six
+    // Keep the last command above both footer actions even with all seven
     // commands unlocked, a short window or a pending loading message.
     const fy=H-Math.max(22,H*.04+9),fs=W<=680?10:12;
     const room=fy-24-($('loading').hidden?0:36);
