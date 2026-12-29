@@ -7,6 +7,7 @@ import { runInNewContext } from 'node:vm';
 const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
 const latest = 'a'.repeat(40);
 const previous = 'b'.repeat(40);
+const tick = () => new Promise(resolve => setImmediate(resolve));
 function title(revision, checkout, ultimaInstallUpdate) {
   const checkUpdates = { hidden: true, dataset: { revision } };
   const updateStatus = {};
@@ -16,17 +17,94 @@ function title(revision, checkout, ultimaInstallUpdate) {
   const updates = { showModal() { this.open = true; } };
   const elements = { checkUpdates, updateStatus, installUpdate, downloadUpdate, closeUpdates, updates };
   const requests = [];
+  const delays = [];
   runInNewContext(read('dist/first-person/updates.js'), {
     document: { getElementById: id => elements[id] },
     window: { ultimaCheckoutRevision: checkout, ultimaInstallUpdate }, AbortSignal,
+    setTimeout(resolve, ms) { delays.push({ resolve, ms }); },
     fetch(url, options) {
-      return new Promise(resolve => requests.push({ url, options, resolve }));
+      return new Promise((resolve, reject) => requests.push({ url, options, resolve, reject }));
     }
   });
   assert.equal(checkUpdates.hidden, false);
   assert.equal(requests.length, 0);
-  return { check: checkUpdates.onclick, ...elements, requests };
+  return { check: checkUpdates.onclick, ...elements, requests, delays };
 }
+
+test('a temporary failure gets one delayed retry with a fresh timeout and no automatic install', async () => {
+  for (const failure of [new TypeError('offline'), new DOMException('timeout', 'TimeoutError'), 408, 500, 502, 503, 504]) {
+    const page = title(previous, undefined, assert.fail);
+    const checking = page.check();
+    const first = page.requests[0];
+    if (typeof failure === 'number') first.resolve(new Response(null, { status: failure }));
+    else first.reject(failure);
+    await tick();
+    await page.check();
+    assert.equal(page.requests.length, 1);
+    assert.equal(page.delays.length, 1);
+    assert.equal(page.delays[0].ms, 1000);
+    page.delays[0].resolve();
+    await tick();
+    const second = page.requests[1];
+    assert.equal(second.url, first.url);
+    assert.notEqual(second.options.signal, first.options.signal);
+    second.resolve(Response.json({ object: { sha: latest } }));
+    await checking;
+    assert.equal(page.installUpdate.hidden, false);
+  }
+});
+
+test('repeated failure suggests the standalone updater only when available', async () => {
+  for (const install of [undefined, assert.fail]) {
+    const page = title(previous, undefined, install);
+    const checking = page.check();
+    page.requests[0].reject(new TypeError('offline'));
+    await tick();
+    page.delays[0].resolve();
+    await tick();
+    page.requests[1].resolve(new Response(null, { status: 502 }));
+    await checking;
+    assert.equal(page.delays.length, 1);
+    assert.match(page.updateStatus.textContent, /HTTP 502/);
+    assert.equal(page.updateStatus.textContent.includes('Update Ultima VII 3D Mod.exe'), !!install);
+    assert.ok(page.installUpdate.hidden && page.downloadUpdate.hidden);
+  }
+});
+
+test('rate limits, Retry-After, permanent failures and invalid versions are never retried', async () => {
+  for (const [reply, expected] of [
+    [new Response(null, { status: 429 }), /request limit/],
+    [new Response(null, { status: 403, headers: { 'X-RateLimit-Remaining': '0' } }), /request limit/],
+    [new Response(null, { status: 503, headers: { 'Retry-After': '60' } }), /HTTP 503/],
+    [new Response(null, { status: 404 }), /HTTP 404/],
+    [new Response('not json'), /Invalid version/],
+    [Response.json({ object: { sha: 'invalid' } }), /Invalid version/]
+  ]) {
+    const page = title(previous, undefined, assert.fail);
+    const checking = page.check();
+    page.requests[0].resolve(reply);
+    await checking;
+    assert.equal(page.delays.length, 0);
+    assert.match(page.updateStatus.textContent, expected);
+    if ([429, 403, 503].includes(reply.status)) assert.doesNotMatch(page.updateStatus.textContent, /\.exe/);
+    assert.ok(page.installUpdate.hidden && page.downloadUpdate.hidden);
+  }
+});
+
+test('closing the dialog cancels the retry even if another check starts before the delay ends', async () => {
+  const page = title(previous, undefined, assert.fail);
+  const first = page.check();
+  page.requests[0].reject(new TypeError('offline'));
+  await tick();
+  page.updates.open = false;
+  const second = page.check();
+  page.delays[0].resolve();
+  await first;
+  assert.equal(page.requests.length, 2);
+  page.requests[1].resolve(Response.json({ object: { sha: previous } }));
+  await second;
+  assert.match(page.updateStatus.textContent, /up to date/);
+});
 
 test('the ZIP stamp and the player checkout both identify the current mod', async () => {
   assert.match(read('.gitattributes'), /^dist\/3d\.html export-subst$/m);

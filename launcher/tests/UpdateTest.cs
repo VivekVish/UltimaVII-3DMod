@@ -3,8 +3,11 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading.Tasks;
 
 internal sealed class UpdateTest
 {
@@ -51,6 +54,58 @@ internal sealed class UpdateTest
     private static void Check(bool condition, string message)
     {
         if (!condition) throw new Exception(message);
+    }
+
+    private static byte[] Reply(string status, string body = "", int? length = null)
+    {
+        return Encoding.ASCII.GetBytes("HTTP/1.1 " + status + "\r\nConnection: close\r\nContent-Length: " +
+            (length ?? body.Length) + "\r\n\r\n" + body);
+    }
+
+    // Exercise the real HTTP reader, including a connection closed partway through a file.
+    private static void Fetch(string work, string expectedError, params byte[][] replies)
+    {
+        var server = new TcpListener(IPAddress.Loopback, 0);
+        server.Start();
+        try {
+            string url = "http://" + server.LocalEndpoint + "/file";
+            string path = Path.Combine(work, Path.GetRandomFileName());
+            var fetch = Task.Run(() => {
+                using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write)) {
+                    try { GitHub.Fetch(url, Added, file); }
+                    catch (IOException error) { return error.Message; }
+                    return null;
+                }
+            });
+            var timer = Stopwatch.StartNew();
+            int requests = 0;
+            while (!fetch.IsCompleted) {
+                Check(timer.ElapsedMilliseconds < 15000, "Timed out waiting for " + url);
+                if (!server.Pending()) { System.Threading.Thread.Sleep(10); continue; }
+                Check(requests < replies.Length, "Unexpected retry for " + expectedError);
+                using (var client = server.AcceptTcpClient()) {
+                    client.ReceiveTimeout = client.SendTimeout = 3000;
+                    var stream = client.GetStream();
+                    using (var reader = new StreamReader(stream)) {
+                        Check(reader.ReadLine().StartsWith("GET /file "), "Unexpected HTTP request");
+                        while (!string.IsNullOrEmpty(reader.ReadLine())) { }
+                        byte[] response = replies[requests++];
+                        stream.Write(response, 0, response.Length);
+                    }
+                }
+            }
+            string failure = fetch.GetAwaiter().GetResult();
+            Check(requests == replies.Length, "Wrong attempt count for " + (failure ?? url));
+            if (expectedError == null) {
+                Check(failure == null, failure);
+                Check(File.ReadAllText(path) == "done", "Retry left partial data in the staged file");
+            } else {
+                Check(failure != null && failure.Contains(Added) && failure.Contains(expectedError),
+                    "Expected file name and HTTP " + expectedError + " in error: " + failure);
+                if (expectedError == "403" || expectedError == "429")
+                    Check(failure.Contains("request limit"), "Missing rate limit advice");
+            }
+        } finally { server.Stop(); }
     }
 
     private void Apply()
@@ -126,6 +181,15 @@ internal sealed class UpdateTest
                 }
             }
             string work = args[0];
+            WebRequest.DefaultWebProxy = null;
+            Fetch(work, null, Reply("503 Unavailable"), Reply("200 OK", "partial body", 20), Reply("200 OK", "done"));
+            var gateway = Reply("502 Bad Gateway");
+            Fetch(work, "502", gateway, gateway, gateway);
+            Fetch(work, "404", Reply("404 Not Found"));
+            Fetch(work, "403", Reply("403 Forbidden\r\nX-RateLimit-Remaining: 0"));
+            Fetch(work, "429", Reply("429 Too Many Requests"));
+            Fetch(work, "503", Reply("503 Unavailable\r\nRetry-After: 120"));
+            Console.WriteLine("PASS transient HTTP retries, interrupted transfers, retry limits and diagnostics");
             new UpdateTest(work, "restamp").Success(false);
             var large = new UpdateTest(work, "new title");
             for (int i = 0; i < 301; ++i) large.after.Add("dist/voices/" + i + ".ogg", "voice " + i);

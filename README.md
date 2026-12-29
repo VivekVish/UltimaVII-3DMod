@@ -104,7 +104,9 @@ Auto-eat is off by default. It shares carried rations with nearby hungry travell
 
 Choose **Check for updates** on the title screen in WebGL or DirectX 12. When a new version is available, choose **Update and restart**. The player closes and the updater compares the two versions on GitHub. It downloads only new or changed files, verifies them before installing, removes obsolete mod files and restarts the launcher with your graphics preference. Keep the mod folder writable and wait for the updater to finish.
 
-**Older copies with only a ZIP button** can use the [standalone Windows updater](https://raw.githubusercontent.com/VivekVish/UltimaVII-3DMod/main/Update%20Ultima%20VII%203D%20Mod.exe). Close the game, save the updater beside `Play Ultima VII 3D Mod.exe` and run it once. If your copy has no version stamp, choose **Download mod ZIP** and extract it to a clean folder.
+**Download problems** — The updater automatically retries interrupted downloads. If GitHub reports a request limit, wait before trying again. To retry manually, close the game and run `Update Ultima VII 3D Mod.exe` in your mod folder. If the problem continues, include the full error message in your report.
+
+**Older copies with only a ZIP button or a recurring download error** can use the [latest standalone Windows updater](https://raw.githubusercontent.com/VivekVish/UltimaVII-3DMod/main/Update%20Ultima%20VII%203D%20Mod.exe). Close the game, save the updater beside `Play Ultima VII 3D Mod.exe` and run it once. If your copy has no version stamp, choose **Download mod ZIP** and extract it to a clean folder.
 
 If a local edit would be overwritten, the updater stops. Back up the edit and restore the original file, or extract the full ZIP into a new folder. Saves and your installation path remain in `%LOCALAPPDATA%\UltimaVII-3DMod`. To back them up, close the game and copy that directory. The updater leaves your original game installation and `renderer.txt` alone.
 

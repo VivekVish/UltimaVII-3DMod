@@ -48,10 +48,7 @@ internal static class Updater
         catch (Exception error)
         {
             if (error is AggregateException) error = ((AggregateException)error).Flatten().InnerExceptions[0];
-            string message = error is WebException
-                ? "Could not download the update from GitHub. Check your connection and try again later."
-                : error.Message;
-            MessageBox.Show(message, Title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(error.Message, Title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return 1;
         }
     }
