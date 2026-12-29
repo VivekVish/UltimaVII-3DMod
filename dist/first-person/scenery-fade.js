@@ -87,6 +87,8 @@ function prepare(material,prepared,torso,fragment,key){
   let version=material.version;
   finish.onBeforeRender=function(...args){
     material.onBeforeRender(...args);
+    // Window tints change with daylight without invalidating the shader.
+    finish.color.copy(material.color);
     if(version!==material.version){
       version=material.version;
       finish.copy(material);
@@ -114,7 +116,6 @@ function companionMaterial(material){
   if(finish!==material){
     finish.visible=material.visible;
     finish.opacity=material.opacity;
-    finish.color.copy(material.color);
   }
   return finish;
 }
@@ -137,7 +138,9 @@ export function drawCompanions(people,camera,foot,itemDepth,draw){
     mesh.material=Array.isArray(m)?m.map(companionMaterial):companionMaterial(m);
   }
   try{
-    for(const {model,o} of people.values())if(o.party)model.traverseVisible(apply);
+    // Three selects the current hair and beard detail during render. The
+    // levels hidden on the previous frame can already be at the lens now.
+    for(const {model,o} of people.values())if(o.party&&model.visible)model.traverse(apply);
     return draw();
   }finally{
     for(let i=0;i<meshes.length;i++)meshes[i].material=originals[i];
