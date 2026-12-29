@@ -60,6 +60,8 @@ On the surface, anyone in the party can carry a **sextant** to reveal your posit
 
 On foot, press **P** once to follow consecutive directions for a tracked quest. The party opens hinged doors along the way if they’re unlocked or anyone carries the matching key. Other locks stop the walk. You decide when to use lockpicks, cast spells or operate switches.
 
+You can check your inventory, journal or maps during travel. Close the panel with **Esc** or its usual key to resume. **Pass time** stays on if you enabled it. Changing the tracked quest or waypoint stops the old route. In the world, press **WASD**, **Esc** or the travel key again to stop.
+
 Aim at the bars and press **E** to speak to a guard at a closed Trinsic gate or to Ian at the locked Meditation Retreat gate while he’s at his post. Once the party has the Retreat key, **E** unlocks and opens the gate.
 
 In Yew, press **E** at the bars to talk to Gharl or D’Rel, or to call Goth from inside your cell. In Castle Britannia, Weston can hear you through his cell door and the barred window on the wall walk. When **E** offers to talk through a door, **R** tries the lock or uses a matching key.

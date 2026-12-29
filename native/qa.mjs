@@ -238,6 +238,90 @@ export async function createTest({engine,hud,window}){
     assert.match(find('.journal-list').textContent,/Ab/);
     click(find('#journal [data-tab="0"]'));yield;
   }
+  function* autoPath(){
+    // Let the fresh party navigate without adding anything to its inventory.
+    const has=engine._u7_fp_party_has;
+    let sampled=false;
+    engine._u7_fp_party_has=(shape,...args)=>{
+      if(shape!==650)return has(shape,...args);
+      sampled=true;
+      return 1;
+    };
+    const following=()=>assert.ok(!$('travel').hidden,'Lost route · '+$('notice').textContent);
+    function* start(){
+      press('KeyM');yield;
+      assert.ok($('atlas').open&&!$('you').hidden);
+      click([...$('chart').querySelectorAll('button')].find(b=>b.textContent==='Trinsic'));
+      const since=performance.now();
+      while($('followRoute').hidden){
+        assert.ok(performance.now()-since<5000,'Trinsic route · '+$('roadInfo').textContent);
+        yield;
+      }
+      press('KeyP');yield;
+      assert.ok(!$('atlas').open);
+      following();
+    }
+    function* advance(tiles){
+      const from=read(),since=performance.now();
+      for(;;){
+        following();
+        const at=read();
+        if(Math.max(Math.abs(at.x-from.x),Math.abs(at.y-from.y))>=tiles)return;
+        assert.ok(performance.now()-since<5000,'Travel did not resume');
+        yield;
+      }
+    }
+    try{
+      while(!sampled)yield;
+      yield* start();
+      // Windows maps volume keys to Unidentified. Browsers name them.
+      for(const code of ['Unidentified','AudioVolumeUp','AudioVolumeDown','AudioVolumeMute','F8']){
+        press(code);following();
+      }
+      // Move beyond the planner's two-tile cache before previewing the route.
+      yield* advance(3);
+      press('KeyT');
+      for(const [code,panel] of [['KeyI','.inventory'],['KeyN','#journal'],['KeyM','#atlas'],['KeyK','#company'],['KeyH','#help']]){
+        press(code);yield;
+        assert.ok(find(panel+'[open]')&&engine.u7Paused,'Did not pause for '+panel);
+        if(code==='KeyM'){
+          press('KeyJ');yield;
+          assert.ok(find('#atlas.local[open]'));
+        }
+        press(code==='KeyN'?'KeyN':'Escape');
+        assert.ok(!find('dialog[open]'));
+        yield* advance(1);
+        assert.match($('travel').textContent,/Passing time/);
+      }
+      press('KeyT');
+      for(const code of ['KeyW','KeyP','Escape']){
+        press(code);yield;
+        assert.ok($('travel').hidden,code+' did not stop travel');
+        if(code==='Escape')press('Escape');
+        press('KeyP');yield;
+        following();
+      }
+      press('KeyN');yield;
+      click(find('#journal [data-cmd=track]'));
+      assert.equal(find('#journal [data-cmd=track]').textContent,'Stop tracking');
+      press('Escape');yield;
+      assert.ok($('travel').hidden,'Tracking a quest kept the old route');
+      yield* start();
+      press('KeyM');yield;
+      click($('clearPin'));
+      assert.ok($('clearPin').disabled);
+      press('Escape');yield;
+      assert.ok($('travel').hidden,'Clearing the waypoint kept the old route');
+      press('KeyQ');
+      press('KeyI');yield;
+      assert.ok(find('.inventory[open]'));
+      press('KeyI');yield;
+      assert.ok(!find('.inventory[open]'));
+      following();
+      press('KeyQ');
+      assert.ok($('travel').hidden,'Q did not stop cruising');
+    }finally{engine._u7_fp_party_has=has;}
+  }
   // Split the engine callbacks across frames even on machines where the
   // next page normally arrives in the same tick. Iolo is beside us here.
   function* conversationCamera(){
@@ -438,8 +522,8 @@ export async function createTest({engine,hud,window}){
       if(!hud.capture())break;
       assert.equal($('world').dataset.view,'first');
       if(panel>=panels.length){
-        press('F5');
-        transition('save');
+        sequence=autoPath();
+        transition('auto-path');
       }else{
         const code=panels[panel][0];
         press(code,code==='Escape'?'Escape':code.slice(-1).toLowerCase());
@@ -462,6 +546,10 @@ export async function createTest({engine,hud,window}){
       assert.ok(!document.querySelector('dialog[open]'),'Escape must return from '+panels[panel][2]);
       panel++;
       transition('panel');
+      break;
+    case 'auto-path':
+      press('F5');
+      transition('save');
       break;
     case 'save':
       assert.ok(now-entered<8000,'Quicksave failed · '+$('notice').textContent);

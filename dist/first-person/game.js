@@ -123,7 +123,7 @@ const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 let readingSign=0,inspecting=0,deskViewer;
 const options='123456789abcdefghijklmnopqrstuvwxyz';
 let atlas,autoWalk=false,lastStep=0,region='',arrivalTimer,sound;
-let walker,journey=0,planning=false,routeStep,manualLook=0,greeting,talkOnArrival,waypointTurn;
+let walker,journey=0,planning=false,routeStep,manualLook=0,greeting,talkOnArrival,waypointTurn,menuRoute;
 let inventory=null,inventoryAction='',openingItem=false,targeting=false,tryingLock=false;
 let usingOrb=false,usingWand=false,crossing=null;
 let carpetUse=null,vehicleRoute=null,planSailing,travelLabel='';
@@ -162,14 +162,17 @@ const company=createParty({
     if(!canTreat(patient)||live.locked||live.spellPending)return notice('Cannot cast now.');
     const error=castShortcut(engine,live,spell);
     if(error)return notice(error);
+    release();
     directSpell={id:person.id,spell};
   },
-  finish(){resume();lastRead=0;engine.canvas.focus({preventScroll:true});}
+  finish(){
+    if(company.advancing)release();
+    resume();lastRead=0;engine.canvas.focus({preventScroll:true});
+  }
 });
 function openParty(){
   if(!playing||paused||native||!canSave()||company.advancing||placing||state.wizardEye)return;
-  menuCursor();
-  engine._u7_web_pause(1);paused=true;
+  pauseForMenu();
   try {company.show(stateFromEngine(0),localPlace(state));}
   catch(error){resume();console.error(error);notice('Could not open the party panel.');}
 }
@@ -179,6 +182,7 @@ const gallery=createSaveGallery(saves,{
   close(loaded,prompt=false) {
     if(playing) {
       if(loaded){
+        release();
         lastRead=0;
         state=hover=null;
         dialogue.targetId=null;
@@ -232,6 +236,7 @@ const grimoire=createGrimoire({
       if(spell>=0)return false;
       engine._u7_fp_dismiss_book();
     }
+    if(spell>=0)release();
     resume();
     refresh=1;
     engine.canvas.focus({preventScroll:true});
@@ -244,7 +249,7 @@ const updateCombat=createCombatHud($('hud'));
 const fight=createFight({
   attack(id,heavy,force){
     const accepted=engine._u7_fp_attack(id,heavy,force,Number(input.has('KeyZ')),facing(view.yaw));
-    if(accepted){lastRead=0;autoWalk=false;travel.stop();$('travel').hidden=true;}
+    if(accepted){lastRead=0;if(travelling())release();}
     return accepted;
   },
   guard(held,heading){
@@ -389,21 +394,30 @@ function showTravel(label=travelLabel){
   bar.hidden=false;
   $('hud').classList.add('navigating');
 }
+const followingRoute=()=>planning||walker?.running||!!vehicleRoute;
+const travelling=()=>autoWalk||followingRoute();
 function release() {
   travel.stop();
-  waypointTurn=null;
-  confirmSpell=null;
-  pendingFocus=null;
+  menuRoute=null;
   journey++;planning=false;routeStep=null;greeting=null;
   vehicleRoute=talkOnArrival=null;
   walker?.stop();
   if(journal?.caves.waypoint?.instruction)journal.caves.retrace(null);
   $('hud').classList.remove('navigating');
-  view?.unlock();
-  fight.cancel();
   autoWalk=false;
   steer(null);
   $('travel').hidden=true;
+  releaseControls();
+}
+// Browsing a panel stops engine movement, including during the brief
+// simulation ticks used for inventory transfers. The next world frame
+// checks the live route again before issuing a fresh movement command.
+function releaseControls(){
+  waypointTurn=null;
+  confirmSpell=null;
+  pendingFocus=null;
+  view?.unlock();
+  fight.cancel();
   input.clear();
   if(playing&&!engine.u7Exited)engine._u7_fp_move(0,0,0,0);
   lastMovement='';
@@ -528,7 +542,7 @@ function disembark(){
   showTravel(vehicleRoute.label);
 }
 async function followRoute(findGround=false,speakTo=null,resumeFast=false){
-  if(walker?.running||planning||vehicleRoute){release();return;}
+  if(followingRoute()){release();return;}
   if(!state?.ready||state.locked||state.boarding||state.wizardEye||paused||native||jumping||
     dialogue.active||placing||waiting||opening||targeting)return;
   if(state.map)return notice('Return to the surface to follow a route.');
@@ -644,6 +658,23 @@ function freeMouse() {
   release();
   mouse.suspend();
 }
+function routeSelection(){
+  return JSON.stringify([journal.tracking,atlas.manual,journal.caves.waypoint,journal.carpet.detour]);
+}
+function beginBrowsing(){
+  openingItem=false;
+  menuRoute=travelling()?routeSelection():null;
+  releaseControls();
+  mouse.suspend();
+}
+function endBrowsing(){
+  if(menuRoute&&menuRoute!==routeSelection())release();
+  menuRoute=null;
+}
+function pauseForMenu(){
+  beginBrowsing();
+  if(playing){engine._u7_web_pause(1);paused=true;}
+}
 function snapshot() {
   const {day,hour,minute}=state,location=localPlace(state);
   const pack=JSON.parse(engine.ccall('u7_fp_pack','string',['number'],[0]));
@@ -662,8 +693,7 @@ function openSaves() {
   if(!playing){gallery.open();return;}
   if(!canLoad())return notice('Finish the current action before opening saved games.');
   if(state.recovery&&!saves.entries().length)return;
-  cancelPlacement();menuCursor();
-  engine._u7_web_pause(1);paused=true;
+  cancelPlacement();pauseForMenu();
   try {gallery.open(state.recovery?{}:snapshot(),!!state.recovery);}
   catch(error){resume();console.error(error);notice('Could not open saved games.');}
 }
@@ -674,7 +704,7 @@ async function quickSave(){
   // Only report success once this write has reached browser storage.
   notice('Saving…');
   if(saves.capturing){saveWhenReady=true;return;}
-  release();
+  releaseControls();
   engine._u7_web_pause(1);paused=true;
   try {
     await saves.request(-1,false,'Quicksave',snapshot());
@@ -753,8 +783,7 @@ function help() {
   if($('help').open){$('help').close();return;}
   cancelPlacement();
   stopAdvance();
-  menuCursor();
-  if(playing){engine._u7_web_pause(1);paused=true;}
+  pauseForMenu();
   $('manageSaves').hidden=!playing||!canLoad();
   $('help').showModal();
   $('help').querySelector('.control-page').scrollTop=0;
@@ -764,22 +793,22 @@ function returnToWorld(){
   if(paused)resume();
   if(playing)engine.canvas.focus({preventScroll:true});
 }
-$('atlas').onclose=$('help').onclose=returnToWorld;
+// Resume before the one-shot Save or Follow listener in either renderer.
+$('help').addEventListener('close',returnToWorld);
+$('atlas').addEventListener('close',returnToWorld);
 function openAtlas(nearby=false) {
   if(paused||native||!state?.ready||state.locked||state.recovery||waiting||opening||jumping)return;
   cancelPlacement();
-  menuCursor();
+  pauseForMenu();
   try {
     atlas.open(state,view.yaw,nearby);
-    engine._u7_web_pause(1);paused=true;
-  } catch(error){console.error(error);notice('The world atlas could not be opened.');}
+  } catch(error){$('atlas').close();resume();console.error(error);notice('The world atlas could not be opened.');}
 }
 $('mapKey').onclick=()=>openAtlas();
 $('localKey').onclick=()=>openAtlas(true);
 function openJournal(){
   if(paused||native||!canSave())return;
-  cancelPlacement();menuCursor();
-  engine._u7_web_pause(1);paused=true;
+  cancelPlacement();pauseForMenu();
   try{journal.open(state);}
   catch(error){
     $('journal').close();resume();
@@ -878,10 +907,12 @@ const numbers=numberPrompt(key);
 engine.fpClothMap=(x,y,sextant)=>{
   if(classic||!playing||!atlas)return;
   gallery.yieldToPrompt();
-  menuCursor();
+  // The cloth map runs inside Exult's own paused click loop.
+  beginBrowsing();
   try{cloth.show(atlas,x,y,sextant);}
   catch(error){
     // Leave the original click wait and painted chart available.
+    release();
     cloth.dismiss();
     console.error(error);
   }
@@ -1017,7 +1048,7 @@ document.addEventListener('visibilitychange',()=>{
   if(!document.hidden&&dialogue.active&&!dialogue.choosing&&submitted!==dialogSerial)playPage();
 });
 engine.fpWaiting=(active,conversation,x,y,w,h,selecting=false)=>{
-  if(active&&travel.active)release();
+  if(active&&travel.active&&!cloth.open)release();
   // Direct spells and items can submit a target to this prompt only.
   // Leave the next number press free as soon as control returns.
   const direct=active&&selecting?(directSpell?.spell===aimedSpell?directSpell.id:quickPending?.on):null;
@@ -1031,7 +1062,7 @@ engine.fpWaiting=(active,conversation,x,y,w,h,selecting=false)=>{
   if(!active&&reading()){
     if(reader.open)reader.dismiss();
     if(tablet.open)tablet.dismiss();
-    if(cloth.open)cloth.dismiss();
+    if(cloth.open){cloth.dismiss();endBrowsing();}
     engine.canvas.focus({preventScroll:true});
   }
   if(targeting&&!active){
@@ -1174,6 +1205,7 @@ function showChoices() {
 }
 
 function resume() {
+  if(!inventory)endBrowsing();
   engine._u7_web_pause(0);
   paused=false;
   lastTick=performance.now();
@@ -1193,8 +1225,7 @@ function examineStationery(item,detail){
   }
 }
 function showSpells(id) {
-  menuCursor();
-  engine._u7_web_pause(1);paused=true;
+  pauseForMenu();
   try {
     const data=JSON.parse(engine.ccall('u7_fp_grimoire','string',['number'],[id]));
     if(!data)throw Error('Spellbook is no longer available');
@@ -1309,6 +1340,9 @@ function confirmPlacement() {
   else notice(errors[-result]||errors[5]);
   cancelPlacement();
 }
+// Using the cloth map or spellbook opens another panel. Casting a spell
+// or marking a different destination is handled by that panel.
+const opensPanel=item=>item?.shape===178||item?.shape===761;
 function packAction(verb,id,slot=-1,item) {
   if(inventoryAction)return;
   if(state.ship&&(verb==='place'||verb==='drop'))return inventory.refresh(state.ship.carpet?'Land before moving cargo.':'Furl the sails before moving cargo.');
@@ -1334,6 +1368,7 @@ function packAction(verb,id,slot=-1,item) {
       resume();
       return;
     }
+    if(travelling()&&!opensPanel(item))release();
     usingOrb=item?.shape===785;
     usingWand=item?.shape===771;
     tryingLock=true;
@@ -1353,8 +1388,8 @@ function packAction(verb,id,slot=-1,item) {
 function openPack(member=0,initialItem,plaque=null) {
   if(inventory||paused||native||!state?.ready||(!targeting&&(state.locked||state.recovery||waiting||quickPending))||opening||jumping||placementPending)return;
   cancelPlacement();
-  menuCursor();
-  engine._u7_web_pause(1);paused=true;
+  if(plaque||targeting||state.loot)release();
+  pauseForMenu();
   // The engine briefly resumes for each transfer while the panel stays open.
   engine.fpMusic.pause(true,'inventory');
   try {
@@ -1415,7 +1450,8 @@ function useShortcut(index,world){
     if(!engine._u7_fp_quick_item(verb==='eat'?11:verbs[verb],item.id))
       return notice('Finish your current action first.');
     quickPending={verb,name:slot.name};
-    if(slot.kind!=='gear'){
+    if(slot.kind==='eat'||opensPanel(item))lastMovement='';
+    else if(slot.kind!=='gear'){
       release();
       usingOrb=item.shape===785;
       usingWand=item.shape===771;
@@ -1906,18 +1942,17 @@ function gameKeyDown(event) {
     if(code==='KeyL')release();
     return;
   }
-  if((planning||walker?.running||vehicleRoute||autoWalk)&&!dialogue.active&&!waiting){
+  if(travelling()&&!dialogue.active&&!waiting){
     if(code==='KeyT'&&!state.combat){
       if(travel.active)travel.stop();
       else travel.start(state);
       showTravel();
       return;
     }
-    if(quickPending?.verb==='autoEat'&&(/^(Key[WASD]|KeyP|KeyQ)$/.test(code))){
-      release();
-      if(/^Key[WASD]$/.test(code))input.add(code);
-      return;
-    }
+    // Only a deliberate stop or taking over movement interrupts travel.
+    // Media keys can arrive from the desktop as "Unidentified".
+    if(code==='KeyQ'||code==='KeyP'&&(followingRoute()||quickPending))return release();
+    if(/^Key[WASD]$/.test(code)||code==='Escape'||code==='Space'&&!state.ship)release();
   }
   // A second use can replace the native transfer result before the next
   // frame reads it. Leave movement, camera control and queued saves live.
@@ -1985,9 +2020,6 @@ function gameKeyDown(event) {
   }
   if(code!=='KeyE'&&code!=='F5'&&!(code==='KeyR'&&greeting?.npc===144))greeting=null;
   if(code==='KeyL'&&state.ship&&!state.ship.carpet&&!waiting&&!state.boarding)return disembark();
-  if((planning||walker?.running||vehicleRoute)&&!(/^(Arrow|Shift)/.test(code)||['KeyZ','KeyV'].includes(code))){
-    release();if(code==='KeyP'||code==='KeyQ'||(code==='KeyL'&&state.ship))return;
-  }
   if(jumping) {
     if(code==='F5')saveWhenReady=true;
     if(/^(Key[WASDZ]|Arrow|Shift)/.test(code))input.add(code);
@@ -2085,14 +2117,12 @@ function gameKeyDown(event) {
     return packAction('use',orb.id,-1,orb);
   }
   if(code==='KeyQ'&&!opening&&!waiting) {
-    if(autoWalk)return release();
     steer(null);
     autoWalk=true;
     showTravel(state.ship?state.ship.carpet?'Auto-fly':'Auto-sail':'Auto-walk');
     lastStep=elapsed;
     return;
   }
-  if(autoWalk&&['KeyW','KeyS','KeyA','KeyD'].includes(code))release();
   if(code==='KeyG'&&!waiting&&!opening&&!take){
     // Keep the deliberate attack modifier away from browser shortcuts.
     // G still moves loose objects, including while a weapon is drawn.
@@ -2104,7 +2134,7 @@ function gameKeyDown(event) {
   }
   if(code==='KeyE'||code==='KeyR')return interact(code==='KeyR',code==='KeyE');
   if(code==='KeyI')return openPack();
-  if(code==='KeyB'&&!engine._u7_fp_has_book())return notice('No one in the party is carrying a spellbook.');
+  if(code==='KeyB')return engine._u7_fp_has_book()?key(98):notice('No one in the party is carrying a spellbook.');
   if(code==='F5') {
     cancelPlacement();
     return quickSave();
@@ -2115,8 +2145,7 @@ function gameKeyDown(event) {
     else key(99);
     return;
   }
-  const bindings={KeyB:98,Escape:27};
-  if(bindings[code]) {release();key(bindings[code]);return;}
+  if(code==='Escape'){release();key(27);return;}
   input.add(code);
 }
 window.addEventListener('keydown',gameKeyDown,true);
@@ -2148,7 +2177,7 @@ const mouse=mouseLook(canvas,{
   },
   click(event) {
     if(state?.vision)return engine._u7_fp_continue();
-    if(walker?.running||planning||vehicleRoute){release();return;}
+    if(followingRoute()){release();return;}
     if(combatClick){
       combatClick=false;
       if(!mouse.active&&canFight())mouse.start(event);
@@ -2258,7 +2287,7 @@ function control(dt) {
   const turnTime=dt*(input.has('KeyZ')?.4:1);
   view.look(axis('ArrowRight','ArrowLeft')*turnTime*1.9,axis('ArrowDown','ArrowUp')*turnTime*1.25);
   if(state.vision)return;
-  if(targeting||jumping)return;
+  if(targeting||jumping||openingItem&&travelling())return;
   if(waypointTurn!=null&&dt>0){
     if(state.combat||state.locked||elapsed<manualLook)waypointTurn=null;
     else{
@@ -3438,12 +3467,28 @@ $('start').onclick=()=>{
     startup.step('Preparing maps and sound');
     view.resolution($('resolution').value);
     $('difficulty').onchange();
-    walker=walkingRoute(createRoads(surface,engine.FS),(x,y,z)=>engine._u7_fp_footing(x,y,z),
+    const roads=createRoads(surface,engine.FS);
+    const makeWalker=()=>walkingRoute(roads,(x,y,z)=>engine._u7_fp_footing(x,y,z),
       (from,to)=>view.canApproach(from,to,state?.dungeon||to.toward?null:journal.contact),view.clearTo,journal.caves,
       id=>engine._u7_fp_use(id),journal.vehicles);
+    walker=makeWalker();
+    // Planning replaces a walker's current path. Keep the live walk (and
+    // any in-flight search) intact while the atlas previews other routes.
+    let preview;
+    const mapWalker={arrived:walker.arrived,plan(from,to){
+      if(!planning&&!walker.running)return walker.plan(from,to);
+      preview??=makeWalker();
+      preview.survey(lastScene.objects);
+      return preview.plan(from,to);
+    }};
+    $('atlas').addEventListener('close',()=>{preview?.reset();preview=null;});
+    const followFromMap=()=>{
+      if(vehicleRoute?.local||vehicleRoute?.docking)release();
+      if(!followingRoute())followRoute();
+    };
     view.setFov(Number($('fov').value));
     view.setFixedCamera($('thirdCamera').value==='fixed');
-    atlas=createAtlas(engine.FS,signs,journal.manualMark,walker,followRoute,noRoute,journal.caves,journal.carpet,carpetCrossing,planSailing,journal.vehicles);
+    atlas=createAtlas(engine.FS,signs,journal.manualMark,mapWalker,followFromMap,noRoute,journal.caves,journal.carpet,carpetCrossing,planSailing,journal.vehicles);
     journal.connect(atlas);
     sound=createAmbience();
     dialogue.voice=sound.voice;
