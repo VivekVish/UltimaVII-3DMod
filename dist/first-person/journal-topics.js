@@ -10,6 +10,8 @@ import {jobTopics} from './journal-jobs.js';
 const pair=['Elizabeth and Abraham'];
 const projects=['job','Abraham','Elizabeth','Special Projects'];
 const skara={
+  23:['job','homeland','aid','equipment'],
+  74:['job','spells'],
   247:({has})=>has(0x1c0)&&!has(0x1d0)&&!has(0x1aa)?
     ['name','need formula','instructions']:['name','questions','Liche'],
   143:({has})=>has(0x1a8)?['cage made','formula','ingredients']:['job','lives','Caine','ingredients'],

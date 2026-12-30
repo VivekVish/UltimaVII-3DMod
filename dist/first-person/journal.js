@@ -103,6 +103,7 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
   function objectives(flags,at,workshop){
     return quests(flags,flags.has(0x3c)&&!flags.has(0x48)&&engine._u7_fp_stable_key(),history.talks,
       {...supplies,workshop,sawmill:history.sawmill,royalGift:engine.fpRoyalGift,leftItems:history.leftItems,members:at?.companions,
+        get seance(){return spellStatus(engine,38);},
         get sailedAnkh(){return history.sailedAnkh;},
         carpetFound:!!at?.ship?.carpet||!!history.carpet.parked,
         visits:history.visits,party:partyNumbers(at)},at?.map===0?at.objects:[]);
@@ -294,7 +295,7 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
     text.append(panel);
   }
   function magicPanel(slot){
-    // Read the actual party book only when the relevant page is opened.
+    // Refresh the spell and reagent counts when the page opens.
     const spell=spellStatus(engine,slot);
     if(!spell)return;
     const seance=slot===38,live=seance&&engine._u7_fp_flag(0x1b3),name=spells[slot][0];
@@ -627,7 +628,10 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
     get formulaRoute(){return !history.carpet.detour&&!!activeStep(tracker.tracked)?.formula;},
     get shrine(){return !!activeStep(tracker.tracked)?.shrine;},
     get prisonRoute(){return !history.carpet.detour&&tracker.tracked?.id==='weston'&&!!activeStep(tracker.tracked)?.localHint;},
-    get castleRoute(){return !history.carpet.detour&&['weston','royal-store'].includes(tracker.tracked?.id)&&!!activeStep(tracker.tracked)?.localHint;},
+    get castleRoute(){
+      const step=activeStep(tracker.tracked);
+      return !history.carpet.detour&&!!step?.localHint&&(tracker.tracked.id==='weston'||!!step.royalStore);
+    },
     get contact(){return history.carpet.detour?undefined:activeStep(tracker.tracked)?.contact?.[0]??history.point?.npc??supplier;},
     open(state){
       clock=state;

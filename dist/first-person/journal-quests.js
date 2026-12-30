@@ -115,7 +115,7 @@ export const questFlags=[
   0x8f,0x109,0x102,0x11e,0x8e,0x97,0x8d,0x91,
   0x100,0x138,0x154,0x132,0x130,0x12a,0x12b,0x131,0x158,0x155,0x156,
   0x150,0x133,0x17c,0x196,0x157,0x134,0x1d4,0x194,
-  0x1bc,0x1aa,0x1a5,0x1cf,0x1a8,0x1c0,0x1bf,0x1d0,0x1af,
+  0x1b3,0x1bc,0x1aa,0x1a5,0x1cf,0x1a8,0x1c0,0x1bf,0x1d0,0x1af,
   0x1d3,0x1d2,0x00,0x01,0x02,0x07,0x03,0x04,0x12,0x08,0x05,0x13,0x211,0x12d,0x1f6,0x106,0x2c7,
   0x1f8,0x1df,0x1e2,0x65,0x1e0,0x23b,0x257,0x1e1,
   0x1dd,0x1ee,0x1ed,0x1f0,0x09,0x2e7,
@@ -363,7 +363,7 @@ export function guideToContact(quest,locate,at,tracked){
   }
   if(step?.destard&&at?.map===0&&!at.wizardEye&&!at.vision&&destardArrival(step,at))return;
   if(step&&quest.id==='weston'&&tracked==='weston'&&at?.map===0&&!at.wizardEye&&!at.vision)westonArrival(step,at);
-  if(step&&quest.id==='royal-store'&&tracked===quest.id&&at?.map===0&&!at.wizardEye&&!at.vision)royalArrival(step,at);
+  if(step?.royalStore&&tracked===quest.id&&at?.map===0&&!at.wizardEye&&!at.vision)royalArrival(step,at);
   if(step?.fire&&at?.map===0&&!at.wizardEye&&!at.vision)return fireArrival(quest,step,at);
   if(step?.blackGate&&at?.map===0&&!at.wizardEye&&!at.vision)return gateArrival(step,at);
   if(step?.contact===denBranch&&at?.map===0&&!at.wizardEye&&!at.vision){
@@ -531,6 +531,17 @@ function alagnerQuestion(has,heard,nearby,packOf){
   const visit=(text,actor)=>step(text,false,actor[2],actor);
   if(has(0x196))return step('Learn the Tortured One’s answer about life and death.',true);
   if(!has(0x1bc)){
+    // A learned spell can be short of mana or reagents. An active cast
+    // also lets the party speak to spirits without carrying the book.
+    const spell=!has(0x1b3)&&packOf?.seance;
+    if(spell&&!spell.learned){
+      if(!spell.book){
+        if(!packOf.royalGift)return {...visit('Ask Lord British about equipment to get a spellbook for Seance.',king),seance:true};
+        return {...step('Get a spellbook from the castle storeroom before buying Seance.',false,'Castle Britannia'),
+          royalStore:true,study:!partyHas(packOf,641,29,236),seance:true};
+      }
+      return {...visit('Buy Seance from Rudyom in Cove. Look under Fourth Circle.',rudyom),seance:true};
+    }
     // 4f6:025b grants the question. The directions are optional (0287).
     if(heard(246,'Seek him out in Skara Brae.'))return {...visit(
       'Use Seance in Skara Brae. Ask the Tortured One his name, then ask about life and death.',tortured),seance:true};
@@ -1021,9 +1032,9 @@ export function quests(flags,hasKey=false,talks=[],packOf,nearby=[]) {
     const book=partyHas(packOf,761),key=partyHas(packOf,641,29,236);
     const steps=[step('Lord British offered equipment from his locked storeroom.',true)];
     if(!book||key)steps.push({...step(key?'The party has the study key.':
-      'Look for the key in the king’s study.',key,'Castle Britannia'),study:true});
-    if(key||book)steps.push(step(book?'The party has a spellbook.':
-      'Find the spellbook in the castle storeroom. Track for directions through the passages.',book,'Castle Britannia'));
+      'Look for the key in the king’s study.',key,'Castle Britannia'),study:true,royalStore:true});
+    if(key||book)steps.push({...step(book?'The party has a spellbook.':
+      'Find the spellbook in the castle storeroom. Track for directions through the passages.',book,'Castle Britannia'),royalStore:true});
     add('royal-store','The king’s equipment','Castle Britannia',steps);
   }
 
