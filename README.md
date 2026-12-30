@@ -10,7 +10,7 @@ The startup menu selects **DirectX 12** (native) the first time. After that, it 
 
 Hold **Ctrl** while launching to reopen the menu at any time. Clear the checkbox and press **Play** to see the menu every time.
 
-Both modes check the installed game. DirectX 12 downloads its build tools on first use and runs without a browser or WebView2. WebGL needs no compiler or Node.js. See [setup, tests and current limitations](native/README.md).
+Both modes check the installed game. Neither requires Node.js or npm. DirectX 12 downloads a private copy of Bun and its build tools on first use. The `bun.exe` process runs the game locally. WebGL uses WebView2 and needs no compiler or Bun. See [setup, tests and current limitations](native/README.md).
 
 **Switching versions** — Press **F5**, wait for **Game saved**, close the player and choose **Continue adventure** in the other version. Both desktop players share your saves. If you already had progress in both versions, the launcher shows a summary of the selected adventure under **Saved games**. Use **Change** to pick the other adventure. Switching graphics modes keeps the same adventure selected.
 
@@ -154,8 +154,11 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launcher\build.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launcher\updater-test.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launcher\history-update-test.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launcher\checkout-update-test.ps1
-node --test scripts/updates.test.mjs native/ui-title-test.mjs
-node --test scripts/score-reader.test.mjs scripts/music.test.mjs native/score-test.mjs
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\native\launcher-test.ps1 -Launch
+. .\native\runtime.ps1
+$bun = Get-PlayerRuntime
+& $bun test --timeout 60000 ./scripts/updates.test.mjs ./native/ui-title-test.mjs
+& $bun test --timeout 60000 ./scripts/score-reader.test.mjs ./scripts/music.test.mjs ./native/score-test.mjs
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launcher\test.ps1 -GamePath "C:\Program Files\GOG Galaxy\Games\Ultima 7" -Launch -StartupFailures
 ```
 

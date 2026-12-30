@@ -2,9 +2,7 @@
   "name": "britannia-d3d12",
   "private": true,
   "type": "module",
-  "engines": {
-    "node": ">=24"
-  },
+  "packageManager": "bun@1.5.0",
   "dependencies": {
     "@luma.gl/constants": "9.4.2",
     "@napi-rs/canvas": "1.2.1",

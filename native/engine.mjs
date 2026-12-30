@@ -1,4 +1,4 @@
-// Run the existing Exult WebAssembly build directly in V8. Provide its
+// Run the existing Exult WebAssembly build in the player. Provide its
 // loader's resource hooks from disk. No page, server or URL fetch is needed.
 import {compileFunction} from 'node:vm';
 import {readFileSync} from 'node:fs';

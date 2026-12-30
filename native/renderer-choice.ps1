@@ -44,7 +44,7 @@ function Get-AdventureLabel([string]$Root, [string]$CampaignHome, [string]$Key, 
     $details = 'Save details unavailable'
     try {
         if ($CampaignHome) {
-            # Use the launcher's read-only SQLite query. No game or Node
+            # Use the launcher's read-only SQLite query. No game or Bun
             # process is required, even on the first start after upgrading.
             if (!$script:AdventureCatalog) {
                 $binary = Join-Path $Root 'Play Ultima VII 3D Mod.exe'
@@ -205,9 +205,7 @@ function Get-UltimaLaunchPlan {
     }
     $entry = 'native\main.mjs'
     if ($choice -eq 'WebGL') {
-        $entry = if (Test-Path -LiteralPath (Join-Path $Root 'scripts\launch-3d.mjs')) {
-            'scripts\launch-3d.mjs'
-        } else { 'Play Ultima VII 3D Mod.exe' }
+        $entry = 'Play Ultima VII 3D Mod.exe'
     }
     [pscustomobject]@{ Renderer=$choice; Chooser=$choose; FirstRun=$first; Recovery=$recovery; Entry=(Join-Path $Root $entry); Preference=$path; Campaign=$campaign }
 }
@@ -222,7 +220,7 @@ function Get-UltimaStartupFailure([string]$Path) {
             $detail = "The game could not find " + $Matches[1]
         } else {
             $line = $lines | Where-Object { $_ -match '(?:Error|Exception)(?: \[\w+\])?: .+' } | Select-Object -First 1
-            if ($line) { $detail = $line -replace '^node.exe : ','' }
+            if ($line) { $detail = $line -replace '^bun\.exe : ','' }
         }
     }
     return ("The DirectX 12 player stopped." + [Environment]::NewLine + $detail +

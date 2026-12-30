@@ -1,5 +1,5 @@
-# No game, server, visible window, player settings or saves are needed.
-param([string]$Preview, [string]$CampaignPreview, [string]$AdventurePreview, [string]$SampleHome)
+# Only -Launch requires an installed game. It uses a hidden window and a fresh profile.
+param([string]$Preview, [string]$CampaignPreview, [string]$AdventurePreview, [string]$SampleHome, [switch]$Launch)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\renderer-choice.ps1"
 . "$PSScriptRoot\startup-report.ps1"
@@ -25,7 +25,7 @@ try {
     Assert-Launcher ((Get-PlayerPreference $file.FullName 'WebGL').Name -eq 'DirectX12') 'Did not remember DirectX'
     Set-Content -LiteralPath $file.FullName -Value ' directx 12  '
     Assert-Launcher ((Get-PlayerPreference $file.FullName 'WebGL').Name -eq 'DirectX12') 'Manual edit ignored'
-    Set-Content -LiteralPath $file.FullName -Value 'node.exe : Error [ERR_MODULE_NOT_FOUND]: Cannot find module ',"'avatar-portraits.js' imported from save-store.js"
+    Set-Content -LiteralPath $file.FullName -Value 'bun.exe : error: Cannot find module ',"'avatar-portraits.js' imported from save-store.js"
     $failure = Get-UltimaStartupFailure $file.FullName
     Assert-Launcher ($failure -match 'avatar-portraits.js') 'Missing path in startup error'
     $report = New-UltimaStartupReport 'Ultima VII' $failure 'Loading the interface'
@@ -189,7 +189,7 @@ try {
     Assert-Launcher ($window.FindName('DirectX12').IsChecked -and $window.FindName('Campaigns').Tag -eq 'WebGL') 'Could not reselect first campaign'
 } finally { $window.Close() }
 
-$original = if (Test-Path -LiteralPath "$root\dist\engine-3d\static.tsv") { 'Play Ultima VII 3D Mod.exe' } else { 'scripts\launch-3d.mjs' }
+$original = 'Play Ultima VII 3D Mod.exe'
 $expected = Get-UltimaLaunchPlan -Root $root -DryRun
 foreach ($entry in 'Play Ultima VII 3D.cmd','Play Ultima VII DirectX 12.cmd') {
     $cmd = Join-Path $root $entry
@@ -208,4 +208,14 @@ $direct = & "$PSScriptRoot\run.ps1" -Renderer DirectX12 -DryRun | ConvertFrom-Js
 Assert-Launcher (!$direct.Chooser -and $direct.Entry.EndsWith('native\main.mjs')) 'DirectX bypass'
 $saved = & "$PSScriptRoot\run.ps1" -Renderer Saved -DryRun | ConvertFrom-Json
 Assert-Launcher ($saved.Chooser -eq ($plan.FirstRun -or $plan.Recovery) -and $saved.Renderer -eq (Get-PlayerPreference $plan.Preference 'DirectX12').Name) 'Saved launch ignored the last choice'
+if ($Launch) {
+    # Exercise the same setup and game entry as a player without developer tools.
+    $previousPath = $env:Path
+    try {
+        $env:Path = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
+        Assert-Launcher (!(Get-Command node.exe,npm.cmd -ErrorAction SilentlyContinue)) 'Node or npm still on PATH'
+        & "$PSScriptRoot\run.ps1" -Test
+        Assert-Launcher ($LASTEXITCODE -eq 0) 'DirectX player failed without Node.js'
+    } finally { $env:Path = $previousPath }
+}
 Write-Host 'Launcher checks passed'

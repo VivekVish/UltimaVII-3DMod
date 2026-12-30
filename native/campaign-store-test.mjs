@@ -1,4 +1,4 @@
-// Exercise the real Windows WebGL store against Node's SQLite connection.
+// Exercise the real Windows WebGL store against the DirectX player's SQLite connection.
 // Build the test executable and both profiles under a unique ignored folder.
 import assert from 'node:assert/strict';
 import {execFileSync,spawn} from 'node:child_process';
@@ -8,6 +8,48 @@ import {join,resolve} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {test} from 'node:test';
 import {campaignDirectory,openProfile,root} from './engine-profile.mjs';
+
+test('a failed profile flush rolls back and the next save survives reopening',t=>{
+  const parent=resolve(import.meta.dirname,'../build/dx12');
+  mkdirSync(parent,{recursive:true});
+  const dir=mkdtempSync(join(parent,'campaign-rollback-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const stamp=1798505719417;
+  const files=new Map([['quick.sav',Uint8Array.of(0,128,255)],['empty.dat',new Uint8Array()]]);
+  const fs={
+    readdir:()=>[...files.keys()],
+    lstat:()=>({mode:1,mtime:new Date(stamp)}),
+    isDir:()=>false,isFile:()=>true,
+    readFile(path){
+      const bytes=files.get(path.slice(root.length+1));
+      if(!bytes)throw Error('Interrupted profile read');
+      return bytes;
+    }
+  };
+  function snapshot(store){
+    const rows=new Map();
+    store.restore({
+      mkdirTree(){},
+      writeFile(path,bytes){rows.set(path,[...bytes]);},
+      utime(path,atime,mtime){assert.equal(mtime,stamp);}
+    });
+    return rows;
+  }
+  const store=openProfile(dir);
+  try {
+    store.save(fs);
+    files.set('quick.sav',Uint8Array.of(1,128,255)); // Same date and length.
+    files.set('empty.dat',null); // Fail after the first INSERT.
+    assert.throws(()=>store.save(fs),/Interrupted profile read/);
+    assert.deepEqual(snapshot(store),new Map([[root+'/quick.sav',[0,128,255]],[root+'/empty.dat',[]]]));
+    files.delete('empty.dat');
+    store.save(fs);
+    assert.throws(()=>openProfile(dir),/already open/);
+  } finally {store.close();}
+  const reopened=openProfile(dir);
+  try {assert.deepEqual(snapshot(reopened),new Map([[root+'/quick.sav',[1,128,255]]]));}
+  finally {reopened.close();}
+});
 
 test('an imported adventure stays selected across launches without replacing a missing database',t=>{
   const parent=resolve(import.meta.dirname,'../build/dx12');

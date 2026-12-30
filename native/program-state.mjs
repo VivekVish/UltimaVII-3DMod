@@ -14,7 +14,7 @@ const version=createHash('sha256');
 // Shader model, compilation options and the inputs affecting translation.
 // Normalize checkout line endings so both editions use the same library.
 version.update('sm5.1-O1-row-major-v1');
-for(const file of ['compiler.mjs','compiler.cpp','compiler.ps1','package-lock.json']){
+for(const file of ['compiler.mjs','compiler.cpp','compiler.ps1','bun.lock']){
   version.update(digest(readFileSync(new URL(file,import.meta.url),'utf8').replaceAll('\r\n','\n')));
 }
 export const compilerHash=version.digest('hex');

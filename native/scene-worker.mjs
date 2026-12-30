@@ -1,4 +1,4 @@
-// Run the shared scenery and score workers on Node worker threads.
+// Run the shared scenery and score workers on the runtime's worker threads.
 // GPU work and the audio device stay on the game thread.
 import {Worker as Thread,isMainThread,parentPort,workerData} from 'node:worker_threads'
 import {fileURLToPath} from 'node:url'

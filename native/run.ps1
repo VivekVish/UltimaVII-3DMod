@@ -13,31 +13,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $build = Join-Path $root 'build\dx12'
-$tools = Join-Path $root '.tools'
 $mod = Test-Path -LiteralPath (Join-Path $root 'dist\engine-3d\static.tsv')
 $title = if ($mod) { 'Play Ultima VII 3D Mod DirectX 12' } else { 'Play Ultima VII DirectX 12' }
 $log = Join-Path $build "player-$PID.log"
-
-function Get-PlayerRuntime {
-    $local = Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($local -and (& $local.Source -p "Number(process.versions.node.split('.')[0])>=24 && process.arch==='x64'") -eq 'true') {
-        return $local.Source
-    }
-    $package = 'node-v24.24.0-win-x64'
-    $runtime = Join-Path $tools "$package\node.exe"
-    if (!(Test-Path -LiteralPath $runtime)) {
-        Write-Host 'Preparing a project-local copy of Node.js for the game...'
-        New-Item -ItemType Directory -Force -Path $tools | Out-Null
-        $zip = Join-Path $tools "$package.zip"
-        & curl.exe -fLsS --retry 2 "https://nodejs.org/dist/v24.24.0/$package.zip" -o $zip
-        if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $zip).Hash -ne '97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc') {
-            throw 'Node.js download or checksum failed.'
-        }
-        & tar.exe -xf $zip -C $tools
-        if ($LASTEXITCODE) { throw 'Cannot extract the game runtime.' }
-    }
-    return $runtime
-}
 
 $previousStartup = $env:U7_RENDERER_STARTUP
 try {
@@ -65,35 +43,26 @@ try {
     if (!$plan) { return }
     # Arm recovery before setup, including the first DirectX build. A cancelled
     # chooser, a test or shortcut installation must leave any pending retry alone.
-    if (!$Test -and !$InstallShortcut -and ($plan.Renderer -eq 'DirectX12' -or $plan.Entry.EndsWith('.exe'))) {
+    if (!$Test -and !$InstallShortcut) {
         $env:U7_RENDERER_STARTUP = Start-UltimaRendererStartup $root
     }
     if ($plan.Renderer -eq 'WebGL') {
         $title = 'Ultima VII 3D'
-        if ($plan.Entry.EndsWith('.exe')) {
-            if ($GameDir) { & $plan.Entry $GameDir } else { & $plan.Entry --webgl }
-        } else {
-            $node = Get-PlayerRuntime
-            & $node $plan.Entry
-            if ($LASTEXITCODE) { throw 'Could not start the original WebGL player.' }
-        }
+        if ($GameDir) { & $plan.Entry $GameDir } else { & $plan.Entry --webgl }
         return
     }
-    $node = Get-PlayerRuntime
-    $env:Path = (Split-Path -Parent $node) + ';' + $env:Path
-    $revision = & $node "$PSScriptRoot\binaries.mjs"
+    . "$PSScriptRoot\runtime.ps1"
+    $runtime = Get-PlayerRuntime
+    $revision = & $runtime --no-env-file --no-install "$PSScriptRoot\binaries.mjs"
     if ($LASTEXITCODE -or $revision -notmatch '^bin-[0-9a-f]{16}$') { throw 'Unable to identify the graphics build.' }
     $binaries = Join-Path $build $revision
-    $installed = Join-Path $PSScriptRoot 'node_modules\.package-lock.json'
-    $deps = !(Test-Path -LiteralPath $installed) -or
-        (Get-Item "$PSScriptRoot\package-lock.json").LastWriteTimeUtc -gt (Get-Item $installed).LastWriteTimeUtc
+    $deps = !(Test-PlayerPackages)
     $compile = !(Test-Path -LiteralPath "$binaries\player.node") -or !(Test-Path -LiteralPath "$binaries\compiler.node")
     if ($compile) {
         Write-Host 'Building the DirectX 12 player. The first build downloads the compiler and runtime dependencies.'
-        & "$PSScriptRoot\build.ps1" -SkipInstall:(!$deps)
+        & "$PSScriptRoot\build.ps1" -Runtime $runtime -SkipInstall:(!$deps)
     } elseif ($deps) {
-        & npm.cmd ci --prefix $PSScriptRoot --no-audit --no-fund
-        if ($LASTEXITCODE) { throw 'Cannot install the game dependencies.' }
+        Install-PlayerPackages $runtime
     }
     if ($InstallShortcut) {
         $path = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) "$title.lnk"
@@ -111,7 +80,7 @@ try {
         Write-Host "Installed $path"
         return
     }
-    $launch = @($plan.Entry)
+    $launch = @('--no-env-file','--no-install',$plan.Entry)
     if ($Test) { $launch += '--test' }
     if ($GameDir) { $launch += @('--game-dir',$GameDir) }
     if ($Fullscreen) { $launch += '--fullscreen' }
@@ -128,7 +97,7 @@ try {
             } catch { Write-Verbose $_.Exception.Message }
             $ErrorActionPreference = 'Continue'
             try {
-                & $node @launch 2>&1 | ForEach-Object {
+                & $runtime @launch 2>&1 | ForEach-Object {
                     if ($watch -and !$watch.Done) {
                         if ($_ -match '^Startup step (.+)$') { $watch.Stage = $Matches[1] }
                         if ($_ -eq 'Startup ready') { $watch.Stage = '' }
@@ -142,7 +111,7 @@ try {
             }
             if ($LASTEXITCODE -and ($Test -or $LASTEXITCODE -ne 42)) { throw (Get-UltimaStartupFailure $log) }
         } else {
-            & $node @launch
+            & $runtime @launch
             if ($LASTEXITCODE -and ($Test -or $LASTEXITCODE -ne 42)) { throw 'The DirectX 12 player stopped.' }
         }
         if (!$Test -and $LASTEXITCODE -eq 42) {

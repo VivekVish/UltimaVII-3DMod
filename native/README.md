@@ -12,7 +12,9 @@ The launcher records the last mode in `renderer.txt` in the game folder. The fir
 
 Run **Play Ultima VII DirectX 12.cmd** from the extracted game folder on 64-bit Windows 10 or 11 with a Direct3D 12 graphics driver. Press **Enter** to start, **F11** or **Alt + Enter** to toggle fullscreen, **Esc** or **H** for the field guide and controls, **V** for third person, **F5** to quicksave and **F9** to manage saves.
 
-The first launch needs an internet connection, a writable project folder and space for the local compiler and runtime. It uses x64 Node.js 24 or newer when available. Otherwise it downloads Node.js into `.tools`. The build script downloads LLVM-MinGW and SPIRV-Cross, verifies their checksums, obtains matching Node headers and installs the locked dependencies. Further launches use the local build in `build/dx12`. No administrator privileges, WebView2 runtime or local server are required.
+The first DirectX launch after installing or upgrading needs an internet connection and a writable game folder. The launcher downloads a checksum-verified copy of Bun into `.tools`. The build script verifies LLVM-MinGW, SPIRV-Cross and the native API headers, then installs the packages pinned in `native/bun.lock`. Further launches reuse the runtime and the local build in `build/dx12`. No administrator privileges, Node.js installation, npm or local server are required.
+
+In Task Manager, `bun.exe` runs the game scripts and Exult engine while DirectX 12 is selected. WebGL runs through WebView2. If you upgraded from an older version, the launcher leaves any previous Node.js downloads alone and no longer uses them.
 
 The player loads precompiled shaders from `native/materials.dx12.br` and prepares graphics pipelines for the current GPU before the title screen. Updated scenery can compile in the background. An unseen material or render state needed immediately can still pause a frame. The player stores extra shaders and pipeline descriptions locally in `build/dx12/shaders` for future launches. Each native build has its own `bin-*` folder, so an update can leave a running game open.
 
@@ -40,7 +42,7 @@ The title screen offers the introduction and, after a victory, the ending replay
 
 ## How it works
 
-Exult runs from the existing WebAssembly build in Node's V8 runtime. The game scripts still use Three.js for geometry, animation and the camera. Worker threads build scenery. A local, non-rendering DOM holds the control state from the existing interface. The player paints its controls with Skia and mixes audio through a local audio device.
+Exult runs from the existing WebAssembly build in Bun. Bun provides the compatible APIs used by the JavaScript modules and loads the native `.node` libraries directly. The game scripts use Three.js for geometry, animation and the camera. Worker threads build scenery. A local, non-rendering DOM holds the control state from the existing interface. The player paints its controls with Skia and mixes audio through a local audio device.
 
 The native module creates a Win32 window and selects a hardware adapter. Three.js prepares the original scene, lights, materials and draw calls. A local command adapter supplies the graphics interface used by Three.js and the introduction. glslang and SPIRV-Cross translate the game's shader programs to HLSL. Direct3D 12 performs all 3D rendering, including instancing, skinning, point sprites, shadow maps, multisampled HDR color and depth, water, mirrors, focus and glow. The adapter implements the operations used by the game. It does not load a WebGL driver.
 
@@ -50,23 +52,23 @@ World and movie frames stay on the GPU. Inventory models render to transparent o
 
 Choose **Check for updates** on the title screen, then **Update and restart** to close the player, install changes and restart with your graphics preference. The [update instructions](../README.md#update-the-mod) cover older copies and the full ZIP fallback. The launcher rebuilds native code or refreshes dependencies on the next DirectX launch when needed.
 
-The startup menu and desktop shortcuts handle returning to the title after a save. Running the Node entry point directly offers save and exit only. Font spacing can differ from WebGL. Image details can vary with the GPU, driver and supported sample count. The tests cover selected scenes and engine transitions. They do not run the entire campaign.
+The startup menu and desktop shortcuts handle returning to the title after a save. Running `native/main.mjs` directly offers save and exit only. Font spacing can differ from WebGL. Image details can vary with the GPU, driver and supported sample count. The tests cover selected scenes and engine transitions. They do not run the entire campaign.
 
 ## Rebuild and verify
 
-Use these commands from the project root with x64 Node.js 24 or newer and a prepared game installation.
+Use these commands from the project root with a prepared game installation. The launch check runs the player with Node.js and npm excluded from the search path.
 
 ```powershell
-.\native\build.ps1
-.\native\launcher-test.ps1
-node --test --test-concurrency=1 (Get-ChildItem native/*-test.mjs,native/cinematics/*.test.mjs).FullName
-.\native\run.ps1 -Test
+.\native\launcher-test.ps1 -Launch
+. .\native\runtime.ps1
+$bun = Get-PlayerRuntime
+& $bun test --timeout 60000 ./native/modules-test.mjs ./native/campaign-store-test.mjs ./native/frame-pacing-test.mjs ./native/device-test.mjs
 foreach ($suite in '--test','--test-effects','--test-movies','--test-variants','--test-cinematics') {
-    node native/main.mjs $suite --verify-shaders
+    & $bun native/main.mjs $suite --verify-shaders
     if ($LASTEXITCODE) { throw "Shader check failed for $suite" }
 }
-node native/main.mjs --test-stables
-node native/main.mjs --test-greeting
+& $bun native/main.mjs --test-stables
+& $bun native/main.mjs --test-greeting
 ```
 
 The integrated tests use a hidden window, silent audio and fresh profiles under `build/dx12/test-*`. They leave screenshots there for inspection. The gameplay test checks character creation, dialogue, walking, both camera modes, Esc tabs and settings, inventory controls, maps, journal notes and the save gallery. Each gameplay panel also checks its enabled controls against the actual pointer targets, including controls outside the scripted play path. The effects test compares fixed-camera frames for moving water, weather, lightning, night, particles, reflections and glow. The movie test checks playback controls, captions, key frames of both endings and the return to the title.
@@ -75,13 +77,13 @@ The cinematic camera test renders all 18 views against controlled events. The st
 
 The variants test draws additional scenery, spells, creatures, vehicles and equipment. The `--verify-shaders` flag starts each test with an empty local cache and fails if rendering needs extra shader compilation, a local cache read or a new pipeline.
 
-After changing shaders or the translator, rebuild the library with `node native/bake-shaders.mjs` and rerun the checks. This records all five rendering suites and packs only shader bytecode, reflection metadata and graphics pipeline descriptions. To combine more runs, pass the paths of their `materials.json` files as arguments to the same command. Create those files by replacing `--verify-shaders` with `--record-shaders`. Keep the test profiles and recordings local.
+After changing shaders, the translator or `bun.lock`, rebuild the library with `& $bun native/bake-shaders.mjs` and rerun the checks. This records all five rendering suites and packs only shader bytecode, reflection metadata and graphics pipeline descriptions. To combine more runs, pass the paths of their `materials.json` files as arguments to the same command. Create those files by replacing `--verify-shaders` with `--record-shaders`. Keep the test profiles and recordings local.
 
 Device and engine tests cover shader compilation, textures, depth, hardware animation, resizing, the stereo mixer, quicksave, resume and the exclusive save lock. For graphics diagnostics on systems with the Windows Graphics Tools installed, set `$env:U7_DX12_DEBUG=1` before running a test.
 
 ### Checking for flicker
 
-Run the native tests above before comparing screenshots. Use `node native/cast-test.mjs` separately for the full set of fitted appearances. The following checks isolate short flashes that can be hard to catch in a still image.
+Run the native tests above before comparing screenshots. Use `& $bun native/cast-test.mjs` separately for the full set of fitted appearances. The following checks isolate short flashes that can be hard to catch in a still image.
 
 | Trigger | What the check compares |
 | --- | --- |

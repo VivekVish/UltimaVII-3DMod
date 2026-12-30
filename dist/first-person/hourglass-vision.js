@@ -76,6 +76,7 @@ function projection(compact){
   overlay.add(new T.Mesh(plane,veil));
   const clearColor=new T.Color();
   return {
+    get ready(){return lord.userData.castReady;},
     draw(renderer,aspect,age,speaking,delivery){
       lens.position.set(.054*Math.sin(age*.52),1.74+.017*Math.sin(age*.68),2.22);
       lens.lookAt(0,1.72,0);
@@ -124,5 +125,5 @@ export function hourglassVision(renderer,compact){
     }
     image.draw(renderer,aspect,time-started,speaking,delivery);
   }
-  return {update,clear};
+  return {update,clear,get ready(){return image?.ready;}};
 }

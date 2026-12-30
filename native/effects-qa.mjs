@@ -53,7 +53,7 @@ function fixture(renderer,width,height){
     draw(0,1/60,people)
     assert.ok(scene.getObjectByName('Sun').shadow.map,'Missing directional shadow target')
   }
-  function* frames(){
+  async function* frames(){
     light()
     render()
     yield // let the HUD clear and any new material uploads complete
@@ -142,6 +142,9 @@ function fixture(renderer,width,height){
     const vision=hourglassVision(renderer,false)
     try {
       vision.update(true,camera.aspect,0,false)
+      // The first update starts fitting the Time Lord. Even a cached model
+      // finishes asynchronously, before the projection can draw.
+      assert.ok(await vision.ready,'Failed to fit the Time Lord for the hourglass projection')
       vision.update(true,camera.aspect,1,true)
       yield 'vision'
     } finally {vision.clear()}
@@ -397,7 +400,7 @@ export function createTest({engine,window,sandbox}){
   renderer.shadowMap.type=T.PCFSoftShadowMap
   const frames=fixture(renderer,width,height)
   return {async step(){
-    const {done,value}=frames.next()
+    const {done,value}=await frames.next()
     if(!done)return value
     await inspect(sandbox,width,height)
     console.log('DirectX effects checks passed')

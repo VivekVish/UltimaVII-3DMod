@@ -14,7 +14,7 @@ export const nativeImage = source => source?.nativeImage ?? source;
 const property = (object, name, descriptor) =>
   Object.defineProperty(object, name, {configurable:true, ...descriptor});
 
-// Keep Node's Event for the native audio runtime. UI code occasionally
+// Keep the host's Event for the native audio runtime. UI code occasionally
 // dispatches a new Event directly, so adapt it at the UI boundary.
 const dispatch=UIEventTarget.prototype.dispatchEvent;
 UIEventTarget.prototype.dispatchEvent=function(event){
