@@ -1810,6 +1810,10 @@ void Actor::restore_schedule() {
 	// Make sure it's in valid chunk.
 	Map_chunk* olist = get_chunk();
 #ifdef U7_FIRST_PERSON
+	if (olist && schedule_type == Schedule::combat && !get_flag(Obj_flags::asleep)) {
+		extern bool u7_fp_settle_knockout(Actor*);
+		u7_fp_settle_knockout(this);
+	}
 	// NPC_DAT stores the follow schedule number but not its pathfinder.
 	// Without the schedule, Actor::follow falls back to straight lines after
 	// a reload. Defer the first search until link_party has rebuilt the

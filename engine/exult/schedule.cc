@@ -2602,9 +2602,25 @@ void Sleep_schedule::ending(int new_type    // New schedule.
 		return;    // ++++Does this leave NPC's stuck?++++
 	}
 
-	bool                     makebed = false;
-	int                      dir     = 0;
-	const Game_object_shared bed_obj = bed.lock();
+	bool               makebed = false;
+	int                dir     = 0;
+	Game_object_shared bed_obj = bed.lock();
+#ifdef U7_FIRST_PERSON
+	// Taking a hit switches the sleeper to combat even on a knockout.
+	// Only a conscious survivor can get up and walk off the mattress.
+	extern bool u7_fp_classic_mode();
+	if (new_type == combat && (npc->get_framenum() & 15) == Actor::sleep_frame
+		&& !u7_fp_classic_mode()) {
+		extern bool u7_fp_settle_knockout(Actor*);
+		extern Game_object* u7_fp_occupied_bed(Actor*);
+		if (u7_fp_settle_knockout(npc)) {
+			return;
+		}
+		if (!bed_obj) {
+			bed_obj = shared_from_obj(u7_fp_occupied_bed(npc));
+		}
+	}
+#endif
 	// Still in bed?
 	if (bed_obj && (npc->get_framenum() & 0xf) == Actor::sleep_frame
 		&& npc->distance(bed_obj.get()) < 8) {

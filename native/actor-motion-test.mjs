@@ -82,6 +82,21 @@ test('turns ease into the new heading without pulling combat aim sideways',()=>{
   assert.ok(frame(.15)<corner&&frame(.3)<.025)
 })
 
+test('a knockout in bed keeps the sleeping figure instead of starting a standing fall',async t=>{
+  const {createPerson}=await import('../dist/first-person/people.js')
+  const actor={id:1,npc:116,shape:265,hp:16,frame:45,asleep:1,schedule:14}
+  const model=createPerson(actor),sleeper=model.children[0]
+  t.after(()=>model.userData.dispose())
+  const pose=(time,inBed)=>model.userData.animate(time,false,0,actor.frame,false,{actor,inBed})
+  pose(0,true)
+  Object.assign(actor,{hp:-2,downed:1,schedule:0})
+  pose(.1,true)
+  assert.ok(model.children[0]===sleeper)
+  assert.equal(model.userData.falling,undefined)
+  pose(.2,false)
+  assert.ok(model.children[0]!==sleeper,'a knockout on the floor still uses the fallen figure')
+})
+
 test('the front boot steps into guard first and a block rocks the hips back',t=>{
   const {state,step,root,avatar}=traveller(t)
   step()

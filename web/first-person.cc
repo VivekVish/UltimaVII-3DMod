@@ -87,25 +87,25 @@ bool knocked_out(Actor* actor) {
         && !actor->in_usecode_control();
 }
 
-// Taking damage in bed can end the sleep schedule and clear the sleep
-// flag while the unconscious NPC stays in the prone frame, even on reload.
-bool downed_person(Actor* actor) {
+bool knocked_out_person(Actor* actor) {
     return actor->get_npc_num() > 0 && actor->get_info().get_shape_class() == Shape_info::human
-        && (actor->get_framenum() & 15) == Actor::sleep_frame && knocked_out(actor);
+        && knocked_out(actor);
+}
+
+bool downed_person(Actor* actor) {
+    return (actor->get_framenum() & 15) == Actor::sleep_frame && knocked_out_person(actor);
 }
 }
 
 // Sleep_schedule stores a sleeper at the south-east corner of a bed.
-// Match arch-bed.js even after a reload, when the schedule can have lost
-// its bed pointer. Only use this contact tile for the player's weapon.
-Tile_coord u7_fp_bed_contact(Game_object* target, const Tile_coord& from) {
-    const Tile_coord none(-1, -1, 0);
-    auto* actor = target->as_actor();
+// Recover the same bed as arch-bed.js for both targeting and getting
+// up after a reload. The schedule's bed pointer isn't saved.
+Game_object* u7_fp_occupied_bed(Actor* actor) {
     if (!actor || !actor->get_chunk() || (actor->get_framenum() & 15) != Actor::sleep_frame
         || actor->get_info().get_shape_class() != Shape_info::human
         || !(actor->get_flag(Obj_flags::asleep) || actor->get_schedule_type() == Schedule::sleep
             || downed_person(actor)))
-        return none;
+        return nullptr;
     auto anchor = actor->get_tile();
     const int shift = std::max(0, 4 - actor->get_info().get_3d_height());
     anchor.tx += shift;
@@ -117,24 +117,30 @@ Tile_coord u7_fp_bed_contact(Game_object* target, const Tile_coord& from) {
         const int shape = bed->get_shapenum(), frame = bed->get_framenum();
         if (shape != 696 && shape != 1011 && shape != 312 && shape != 363) continue;
         const bool open = frame >= 4 && frame <= 16 && !(frame & 1);
-        if (bed->get_lift() + (open ? 0 : bed->get_info().get_3d_height()) != anchor.tz) continue;
-        // The head, torso and feet occupy the three tiles nearest the
-        // pillow along the outside row. Bedrolls use the middle instead.
-        const int w = bed->get_info().get_3d_xtiles(frame), d = bed->get_info().get_3d_ytiles(frame);
-        auto point = anchor;
-        if (shape == 1011 && (frame & 31) == 17) {
-            point.tx -= w / 2;
-            point.ty -= d / 2;
-        } else if (w > d) {
-            point.tx -= std::clamp(Tile_coord::delta(from.tx, anchor.tx), w - 3, w - 1);
-        } else {
-            point.ty -= std::clamp(Tile_coord::delta(from.ty, anchor.ty), d - 3, d - 1);
-        }
-        point.fixme();
-        ++point.tz;
-        return point;
+        if (bed->get_lift() + (open ? 0 : bed->get_info().get_3d_height()) == anchor.tz) return bed;
     }
-    return none;
+    return nullptr;
+}
+
+Tile_coord u7_fp_bed_contact(Game_object* target, const Tile_coord& from) {
+    auto* bed = u7_fp_occupied_bed(target->as_actor());
+    if (!bed) return Tile_coord(-1, -1, 0);
+    // The head, torso and feet occupy the three tiles nearest the
+    // pillow along the outside row. Bedrolls use the middle instead.
+    const int frame = bed->get_framenum();
+    const int w = bed->get_info().get_3d_xtiles(frame), d = bed->get_info().get_3d_ytiles(frame);
+    auto point = bed->get_tile();
+    if (bed->get_shapenum() == 1011 && (frame & 31) == 17) {
+        point.tx -= w / 2;
+        point.ty -= d / 2;
+    } else if (w > d) {
+        point.tx -= std::clamp(Tile_coord::delta(from.tx, point.tx), w - 3, w - 1);
+    } else {
+        point.ty -= std::clamp(Tile_coord::delta(from.ty, point.ty), d - 3, d - 1);
+    }
+    point.fixme();
+    point.tz = target->get_lift() + 1;
+    return point;
 }
 
 namespace {
@@ -1203,6 +1209,21 @@ bool unlock(Game_window* window, Actor* avatar, Game_object* target) {
 unsigned u7_fp_object_handle(Game_object* item) { return identify(item); }
 bool u7_fp_classic_mode() { return classic; }
 bool u7_fp_guided_move() { return !classic && desired.route_origin != 0; }
+
+// A sleep schedule can outlast its wake timer. Give a newly unconscious
+// sleeper the normal recovery timer, also repairing old combat saves in
+// which the schedule stood the NPC up despite non-positive health.
+bool u7_fp_settle_knockout(Actor* actor) {
+    // Sleep-immune fighters can still have combat HP in reserve.
+    if (classic || !knocked_out_person(actor) || combat_reserve(actor)) return false;
+    const int frame = actor->get_framenum() & 15;
+    if (frame == Actor::standing)
+        actor->change_frame(actor->get_dir_framenum(Actor::sleep_frame));
+    else if (frame != Actor::sleep_frame)
+        return false;
+    actor->force_sleep();
+    return true;
+}
 
 static bool in_generator_range(const Tile_coord& pos) {
     return std::max(std::abs(pos.tx - 2743), std::abs(pos.ty - 879)) <= 10;

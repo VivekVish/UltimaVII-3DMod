@@ -1153,6 +1153,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       if(contact)contact.visible=model.visible&&(!prints||!move.surfaces);
       const headTurn=atan2(dx,dz)-model.rotation.y;
       const context={actor:o,hour:state.hour,distance:hypot(dx,dz),watch:atan2(sin(headTurn),cos(headTurn)),move,greeting:0};
+      if(sleeping)context.inBed=true;
       if(model.userData.collapse&&reduceMotion.matches)context.reduceMotion=true;
       if(state.opening&&o.npc===1&&o.shape===465)context.opening=true;
       if(state.quake&&o.human&&context.distance<14)context.quake=state.quake;

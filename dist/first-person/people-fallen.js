@@ -240,7 +240,8 @@ export function humanFalls(model,obj,create){
   };
   data.animate=(time,walking,speech,frame,framed,context)=>{
     const actor=context?.actor??obj;
-    if(actor.downed||actor.hp<=0&&((frame??actor.frame)&15)===13){
+    // A knockout in bed keeps the resting pose and its pillow alignment.
+    if(!context?.inBed&&(actor.downed||actor.hp<=0&&((frame??actor.frame)&15)===13)){
       if(!body)data.collapse(fallVariant(actor));
       data.falling?.(previous==null||context?.reduceMotion?1:Math.max(0,time-previous));
     }else{
