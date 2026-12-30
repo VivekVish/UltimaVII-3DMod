@@ -1,4 +1,4 @@
-import {beeMouth,honeyLead,inBeeCave} from './bee-cave.js';
+import {beeMouth,honeyLead,hiveTurn,inBeeCave} from './bee-cave.js';
 import {juliusReceipt} from './journal-britain.js';
 
 const nastassia=[75,'Nastassia',{x:1461,y:1384,name:'Cove'}];
@@ -134,8 +134,14 @@ export function hermitArrival(step,at){
       at.caveMarker?.name==='Cave marker'?'Clear your cave marker in J to retrace your path.':
       'Press P to retrace your path to the entrance.';
   }else if(step.hermits&&!step.hunting){
-    step.localHint=at.objects?.some(o=>o.npc===241&&Math.hypot(o.x-at.x,o.y-at.y)<8)?
-      'Ask Papa about the cave, the bees and life with Mama.':
-      'Explore the eastern passage. Look for a place where people live.';
+    const papa=(at.actors??at.objects)?.find(o=>o.npc===241&&Math.hypot(o.x-at.x,o.y-at.y)<8);
+    if(papa||at.x>=404&&at.y<=503){
+      step.localHint=papa?'Ask Papa about the cave, the bees and life with Mama.':'Look for Papa and Mama in this chamber.';
+      step.caveTurn={pause:step.localHint,face:papa&&Math.atan2(papa.x-at.x,at.y-papa.y)};
+    }else{
+      step.localHint=at.walkingRoute?'Following the passage to the hermits.':
+        'Press P to take the eastern passage to the hermits.';
+      step.caveTurn=hiveTurn(at,true);
+    }
   }
 }

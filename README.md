@@ -90,6 +90,8 @@ Press **M** for the world atlas and **J** for nearby streets or explored cave pa
 
 On the surface, anyone in the party can carry a **sextant** to reveal your position, compass bearings, distances and routes. Gargan sells them for 80 gold at the Trinsic shipyard. Beverlea sells one for 20 gold at the House of Items in Paws. If you paid her in an older version and still need to collect it, aim at the sextant between the mirror and the bell on the north table and press **R**. You don’t need to pay again. Cave navigation works without one.
 
+In a cave, face down a passage and press **P** to follow it around bends. When the route branches and the party pauses, face the passage you want and press **P** again. In Bee Cave, tracking the honey or hermit quest guides you through the forks. A marker you place on **J** takes priority.
+
 On foot, press **P** once to follow consecutive directions for a tracked quest. The party opens hinged doors along the way if they’re unlocked or anyone carries the matching key. Other locks stop the walk. You decide when to use lockpicks, cast spells or operate switches.
 
 You can check your inventory, journal or maps during travel. Close the panel with **Esc** or its usual key to resume. **Pass time** stays on if you enabled it. Changing the tracked quest or waypoint stops the old route. In the world, press **WASD**, **Esc** or the travel key again to stop.

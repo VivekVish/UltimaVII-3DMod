@@ -18,6 +18,7 @@ export const hallPlank=o=>o.shape===984&&o.frame===4&&o.z===0&&o.x===2597&&o.y==
   o.w===4&&o.d===1&&o.h===1&&o.solid&&!o.hidden&&!o.invisible&&!o.aboard;
 const crossing=index(2595,2777);
 export const caveHazard=(map,x,y)=>valid(x)&&valid(y)&&map.tile(x,y)===FIELD;
+export const caveWall=(map,x,y)=>valid(x)&&valid(y)&&map.tile(x,y)===ROCK;
 
 // The return crossing in Despise looks like continuous floor. After
 // charting both approaches a route must still stop before the jump.

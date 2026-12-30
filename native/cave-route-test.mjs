@@ -1,0 +1,128 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createCaveMap,caveTerrain} from '../dist/first-person/atlas-caves.js';
+import {walkingRoute} from '../dist/first-person/footpath.js';
+import {honeyArrival} from '../dist/first-person/bee-cave.js';
+import {hermitArrival} from '../dist/first-person/journal-yew.js';
+
+// Chart the next stretch only as the party walks into view of it.
+function cave(x,y,floor,objects=[],blocked=()=>false){
+  const map=createCaveMap();
+  const footing=(i,j)=>floor(i,j)&&!blocked(i,j)?0:-1;
+  const walker=walkingRoute(null,footing,undefined,undefined,map);
+  let state={x,y,z:0,map:0,dungeon:true,hp:20,revision:1,objects},scene,time=0;
+  function survey(){
+    if(!scene||Math.max(Math.abs(state.x-scene.x),Math.abs(state.y-scene.y))>=8){
+      const cells=[];
+      for(let j=-20;j<=20;j++)for(let i=-20;i<=20;i++)cells.push(floor(state.x+i,state.y+j)?1:48);
+      scene={...state,radius:20,cells};
+      map.survey(scene);
+      walker.survey(objects);
+    }
+    map.walk(state);
+  }
+  survey();
+  function follow(yaw,quest){
+    for(let i=0;i<500;i++){
+      if(!walker.running){
+        const turn=quest?.(state);
+        if(turn?.pause)return turn;
+        assert.ok(walker.explore(state,yaw,time,turn),'start at '+[state.x,state.y]);
+      }
+      const step=walker.update(state,map.waypoint,time+=.15);
+      if(step.replan)continue;
+      if(step.message)return step;
+      const {dx,dy}=step;
+      assert.equal(Math.max(Math.abs(dx),Math.abs(dy)),1);
+      function check(x,y){
+        assert.ok(['floor','trail'].includes(caveTerrain(map,x,y)),'charted floor at '+[x,y]);
+        assert.equal(footing(x,y),0,'live footing at '+[x,y]);
+      }
+      if(dx&&dy){check(state.x+dx,state.y);check(state.x,state.y+dy);}
+      check(state.x+dx,state.y+dy);
+      state={...state,x:state.x+dx,y:state.y+dy};
+      survey();
+    }
+    assert.fail('Route did not finish');
+  }
+  return {follow,map,walker,get at(){return state;},get time(){return time;}};
+}
+
+test('Unmarked P rounds consecutive left and right bends on newly charted floor',()=>{
+  for(const width of [1,3,5,8,11]){
+    const r=Math.floor(width/2),within=(n,c)=>n>=c-r&&n<c-r+width;
+    const floor=(x,y)=>within(x,400)&&y>=540-r&&y<=559||
+      within(y,540)&&x>=380-r&&x<400-r+width||within(x,380)&&y>=517&&y<540-r+width;
+    for(const yaw of [0,-Math.PI/6,Math.PI/6]){
+      const run=cave(400,559,floor);
+      run.follow(yaw);
+      assert.equal(run.at.y,517,'width '+width+' heading '+yaw);
+      assert.ok(within(run.at.x,380));
+    }
+  }
+});
+
+test('A closed circuit stops when the party comes back to the same bend',()=>{
+  const loop=cave(400,540,(x,y)=>
+    (x===380||x===400)&&y>=520&&y<=540||(y===520||y===540)&&x>=380&&x<=400);
+  loop.follow(0);
+  assert.deepEqual([loop.at.x,loop.at.y],[400,520]);
+  assert.ok(loop.time>80*.15);
+});
+
+test('Unmarked P pauses at a fork and respects a real obstruction, a field and danger',()=>{
+  const floor=(x,y)=>x===400&&y>=520||y===520;
+  const fork=cave(400,540,floor);
+  assert.match(fork.follow(0).message,/Choose a passage/);
+  assert.deepEqual([fork.at.x,fork.at.y],[400,520]);
+  const blocked=cave(400,540,floor,[],(x,y)=>y===530);
+  assert.match(blocked.follow(0).message,/Path blocked/);
+  assert.equal(blocked.at.y,531);
+  const field=cave(400,540,floor,[{x:400,y:530,z:0,w:1,d:1,h:1,shape:895}]);
+  field.follow(0);
+  assert.equal(field.at.y,531);
+  const danger=cave(400,540,floor,[{x:400,y:521,z:0,hostile:true,hp:5}]);
+  assert.match(danger.follow(0).message,/Danger/);
+  assert.ok(danger.at.y>521);
+});
+
+// Simplified corridors with two competing branches at the entrance,
+// blind side passages, a rock in the lane and a second honey chamber.
+const lanes=[
+  [390,532,393,559],[372,532,411,539],[404,484,411,535],[372,516,379,536],
+  [324,516,395,523],[324,500,331,523],[308,500,331,507],[308,484,315,507],
+  [196,484,315,491],[292,468,299,507],[196,452,203,491],[164,452,235,459],[164,456,187,475]
+];
+const hive=(x,y)=>lanes.some(([l,t,r,b])=>x>=l&&x<=r&&y>=t&&y<=b);
+const seek=at=>{
+  const step={honey:'search'};
+  honeyArrival(step,at);
+  return step.caveTurn;
+};
+const honey={x:228,y:453,z:0,shape:772,id:7,movable:true};
+test('Tracked honey route takes the west turns, aims at loose honey and can retrace the trail',async()=>{
+  const run=cave(392,557,hive,[honey],(x,y)=>x===307&&y===488||x===376&&y===536);
+  assert.equal(run.follow(Math.PI,seek).focus.id,honey.id);
+  assert.ok(run.map.mark(392,557));
+  const marker=run.map.waypoint;
+  assert.ok(await run.walker.plan(run.at,marker));
+  assert.ok(run.walker.begin(run.at,marker,run.time));
+  assert.match(run.follow(0).message,/Arrived/);
+  assert.deepEqual([run.at.x,run.at.y],[392,557]);
+});
+
+test('Resume from a blind spur and reach the other chamber when the first is empty',()=>{
+  const run=cave(296,506,hive,[{...honey,x:170,y:467}]);
+  assert.equal(run.follow(0,seek).focus.x,170);
+});
+
+test('The hermit quest takes the eastern branch and stops by Papa',()=>{
+  const run=cave(392,557,hive,[{npc:241,x:407,y:505,z:0}],(x,y)=>x===407&&y===505);
+  const end=run.follow(-Math.PI/2,at=>{
+    const step={hermits:true};
+    hermitArrival(step,at);
+    return step.caveTurn;
+  });
+  assert.match(end.pause,/Papa/);
+  assert.ok(Math.hypot(run.at.x-407,run.at.y-505)<8);
+});

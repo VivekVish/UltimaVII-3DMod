@@ -1,5 +1,5 @@
 import {caveTerrain,caveHazard} from './atlas-caves.js';
-import {passage} from './passage.js';
+import {passage,passageBend} from './passage.js';
 import {closedCrossings,crossingStop} from './bridge-control.js';
 import {keeperTarget,studyTarget} from './fire-isle.js';
 import {doorFrame,doorOpen,hinged} from './door-motion.js';
@@ -420,17 +420,31 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
     stop();active=true;index=0;progress=Infinity;updated=time;health=s.hp;
     return true;
   }
-  function passagePath(s,plan){
-    return plan.turn?cavePath(caves,s,plan.turn,avoid,true):
-      passage(caves,s,plan.yaw,avoid,plan.sideBudget,p=>doorTiles.has(key(p.x,p.y,p.z)));
+  function passagePath(s,plan,retry=false){
+    if(plan.turn)return cavePath(caves,s,plan.turn,avoid,true);
+    const ahead=()=>passage(caves,s,plan.yaw,avoid,plan.sideBudget,p=>doorTiles.has(key(p.x,p.y,p.z)));
+    const path=ahead();
+    const bend=!retry&&passageBend(caves,path,plan.yaw);
+    if(!bend)return path;
+    if(bend.fork){
+      plan.fork=true;
+      return [path[0]];
+    }
+    // A circuit can be longer than the recent-step history. Stop when
+    // we return to the same turn, even if the entire loop is clear.
+    const here=key(s.x,s.y);
+    if(plan.bends.has(here))return [path[0]];
+    plan.bends.add(here);
+    plan.yaw=bend.yaw;plan.axis=bend.axis;plan.sideBudget=2;
+    return ahead();
   }
   function explore(s,yaw,time,turn){
     if(!caves||!s.dungeon||s.map||s.wizardEye||s.vision||s.ship||s.combat||s.locked||s.jump||s.loot)return false;
     stop();clear();
     const plan={cave:true,explore:true,revision:s.revision,yaw,turn,
-      axis:abs(Math.sin(yaw))>abs(Math.cos(yaw))?'x':'y',sideBudget:2};
+      axis:abs(Math.sin(yaw))>abs(Math.cos(yaw))?'x':'y',sideBudget:2,bends:new Set()};
     points=passagePath(s,plan);
-    if(!points?.[1])return false;
+    if(!points?.[1]&&!plan.fork)return false;
     planned={...plan,from:points[0],to:points.at(-1)};
     measure();
     active=true;index=0;progress=Infinity;updated=time;health=s.hp;
@@ -504,12 +518,15 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
         return finish('Path blocked · Step around the obstacle');
     }
     if(planned.explore){
-      if(planned.turn&&!distance(s,planned.turn)){
+      if(planned.turn&&distance(s,planned.turn)<=(planned.turn.range??0)){
         stop();
         return {replan:true};
       }
-      if(index>=7||!points[index+1]){
+      // Recheck the last few tiles as the bend comes into sight. A
+      // whole side passage can be hidden when the first leg is laid out.
+      if(index>=7||!points[index+1]||!planned.turn&&index>0&&!last&&points.length-index<=5){
         points=passagePath(s,planned);
+        if(planned.fork)return finish('Choose a passage · Look left or right and press P');
         if(!points?.[1])return finish(planned.turn?'Check the passage ahead · J for cave map':'Look along a passage · P to follow');
         index=0;measure();last=null;segment=[];
       }
@@ -528,7 +545,7 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
     while(next.blocked){
       if(++retries>8||avoid.has(key(next.x,next.y)))return finish('Path blocked · Check the cave map');
       avoid.add(key(next.x,next.y));
-      const revised=planned.explore?passagePath(s,planned):cavePath(caves,s,to,avoid);
+      const revised=planned.explore?passagePath(s,planned,true):cavePath(caves,s,to,avoid);
       if(!revised?.[1])return finish('Path blocked · Check the cave map');
       points=revised;index=0;measure();planned.from=points[0];
       last=null;segment=[];updated=time;

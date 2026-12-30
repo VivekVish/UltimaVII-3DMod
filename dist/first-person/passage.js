@@ -1,7 +1,46 @@
-import {caveTerrain,caveHazard} from './atlas-caves.js';
+import {caveTerrain,caveHazard,caveWall} from './atlas-caves.js';
+
+// Look across the lane as we approach a rock wall. Use the chart alone
+// to recognize a bend. A companion, closed door or hazard in the way
+// must never steer us down a different passage.
+export function passageBend(map,path,yaw){
+  if(path.length>5)return;
+  const {x,y}=path[0],end=path.at(-1);
+  const horizontal=Math.abs(Math.sin(yaw))>Math.abs(Math.cos(yaw));
+  const dx=horizontal?Math.sign(Math.sin(yaw)):0,dy=horizontal?0:-Math.sign(Math.cos(yaw));
+  if(!caveWall(map,end.x+dx,end.y+dy)||path.some(p=>caveTerrain(map,p.x,p.y)==='door'))return;
+  function opening(side){
+    // A wide passage can have several tiles of floor on either side
+    // at a dead end. Look for floor extending past the inside corner.
+    let wall=0,crossed=false;
+    for(let i=1;i<=12;i++){
+      const a=x+side*i*dy,b=y-side*i*dx;
+      const kind=caveTerrain(map,a,b);
+      if(kind!=='floor'&&kind!=='trail')return wall>=3?'bend':undefined;
+      for(let j=1;j<=12;j++){
+        const u=a-j*dx,v=b-j*dy;
+        if(caveWall(map,u,v)){wall++;break;}
+        // On an angled approach we may already have passed the corner.
+        // Don't count a short wall followed by our own incoming lane.
+        if(wall&&j>=8&&caveTerrain(map,u,v)){
+          wall=0;crossed=true;break;
+        }
+      }
+    }
+    // A large room can be open on both sides. Count the choice, but
+    // don't start walking around its perimeter looking for an exit.
+    return wall?'bend':crossed?undefined:'open';
+  }
+  const left=opening(1),right=opening(-1);
+  if(left&&right)return {fork:true};
+  if(left==='bend'||right==='bend'){
+    const side=left?1:-1;
+    return {yaw:Math.atan2(side*dy,side*dx),axis:horizontal?'y':'x'};
+  }
+}
 
 // Look up to ten tiles along the bearing the player chose. This is
-// a short march to the next turn, not a search for the quest solution.
+// a short march along one lane. The walker can turn at its end.
 // Only consider the explored floor. The movement controller still
 // tests height, occupants and hazards immediately before each step.
 export function passage(map,from,yaw,avoid,sideBudget=2,canOpen){
