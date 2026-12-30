@@ -66,10 +66,10 @@ function render(ctx,kind,random){
 export function hearthSound(ctx,once,random=Math.random){
   const heard=new WeakSet(),cache=new Map()
   let next=Infinity
-  function play(kind,volume,direction,variation,rate=1){
+  function play(kind,volume,direction,variation){
     const key=kind+Math.floor(random()*(kind==='crackle'?4:2))
     if(!cache.has(key))cache.set(key,render(ctx,kind,random))
-    once(cache.get(key),volume,rate+(random()-.5)*variation,pan(direction))
+    once(cache.get(key),volume,1+(random()-.5)*variation,pan(direction))
   }
   return (sound,now,hammer)=>{
     const event=sound?.event
@@ -86,7 +86,6 @@ export function hearthSound(ctx,once,random=Math.random){
         }
         if(kind==='pump')play(kind,.047*amount,event.pan,.16)
         if(kind==='steam')play(kind,.057*amount,event.pan,.12)
-        if(kind==='sizzle')play('steam',.089*amount,event.pan,.08,1.48)
       }
     }
     const fire=level(sound?.fire)

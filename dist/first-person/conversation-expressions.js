@@ -1,4 +1,4 @@
-import {trentDirections,trentCue} from './trent-dialogue.js';
+import {trentDirections} from './trent-dialogue.js';
 
 // A passage is the narrator's part of a statement, between two turns
 // of the actor's voice. Match actions only inside those passages. Include
@@ -215,7 +215,7 @@ export function playExpressions(plan,face,voice,age,result){
   for(const event of plan.events){
     const t=voice?.directionAge?.(event.run,event.time)??age-event.delay;
     if(event.kind==='trent'){
-      if(t>=0)trentCue(result,event,t,voice);
+      if(t>=0)(result.trent??={})[event.action]=t;
       continue;
     }
     if(t<=0||t>=3.2)continue;

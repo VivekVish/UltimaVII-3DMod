@@ -9,7 +9,6 @@ const directions=[
   ['threat',/for a moment, you think/i],
   ['release',/unclenches his fists/i],
   ['tense',/whole body tenses|like a curse|seems very adamant/i],
-  ['tear',/one hot tear/i],
   ['anguish',/turns to you in anguish/i],
   ['resolve',/determination flickers|tinge of the edge/i],
   ['stop',/holds up one hand/i],
@@ -36,19 +35,6 @@ export function trentDirections(stage,events){
   }
 }
 
-// The same paragraph may wrap across a click. Follow the narrator's
-// clock until the last page, with a reading-time fallback for text only.
-export function trentCue(out,event,t,voice){
-  const cues=out.trent??={};
-  cues[event.action]=t;
-  if(event.action==='tear'){
-    const end=voice?.directionAge?.(event.run,.735);
-    // Let the drop roll for the first part of the sentence. Leave the
-    // final fraction of a second for free fall, ending on "sizzles".
-    cues.contact=end!=null&&t-end>.8?end:t-3.55;
-  }
-}
-
 const clamp=x=>Math.max(0,Math.min(1,x));
 const ease=(t,a,b)=>{const u=clamp((t-a)/(b-a));return u*u*(3-2*u);};
 const held=(t,until,fade=.7)=>t==null?0:1-ease(t,until,until+fade);
@@ -66,7 +52,7 @@ export function trentPerformance(){
     // carry the bowed head or ring into his first blue-eyed line.
     if(blueEyes&&!accepted)previous=null;
     accepted=blueEyes;
-    if(waiting&&previous)return {...previous,sizzle:false};
+    if(waiting&&previous)return previous;
     const c=delivery.trent??{};
     if(!delivery.trent&&!previous)return;
     const p={};
@@ -79,7 +65,6 @@ export function trentPerformance(){
     const threat=held(c.threat,7)*(1-release);
     const brace=max(held(c.tense,4),held(c.resolve,4),held(c.tighten,4),threat);
     const grief=held(c.weep,4.5),slump=max(held(c.slump,5),grief);
-    const tear=c.tear!=null&&c.contact<1.3;
     const slumpWeight=blend('slump',slump,4);
     blend('sob',grief*(.35+.65*sin((c.weep||0)*6.5)**2),13);
     blend('tense',brace);
@@ -93,7 +78,6 @@ export function trentPerformance(){
     blend('whistle',held(c.whistle,3.2));
     blend('renew',held(c.resume,3.2));
     blend('regard',held(c.regard,5));
-    blend('lean',tear?1:0,4);
     const ring=max(held(c.ring,10),grief),bar=held(c.take,3);
     const reach=max(held(c.ring,.55),held(c.take,.55));
     blend('reach',reach,6);
@@ -107,18 +91,10 @@ export function trentPerformance(){
     const gaze=max(held(c.look,13)*(1-release),threat,held(c.anguish,6),held(c.plead,2),
       held(c.stop,4.2),held(c.take,.5),held(c.puzzled,2),held(c.tighten,2),held(c.relax,2));
     blend('look',gaze,6);
-    const pause=max(gaze,threat,slump,ring,bar,tear?1:0,held(c.tense,1.7),held(c.pace,3.3));
+    const pause=max(gaze,threat,slump,ring,bar,held(c.tense,1.7),held(c.pace,3.3));
     blend('rest',pause,6);
     p.pause=pause>.1||p.rest>.18;
-    const pullBack=c.contact==null?0:ease(c.contact,-1.1,-.25);
-    blend('close',max(pause,p.glare*.48,slumpWeight,p.pain*.48)*(1-.76*pullBack),8);
-    if(tear){
-      p.contact=c.contact;
-      p.tear=c.tear;
-      p.drop=ease(c.tear,.28,c.tear-c.contact-.43);
-      p.fall=clamp(1+c.contact/.43);
-      p.sizzle=c.contact>=0&&previous?.fall<1;
-    }
+    blend('close',max(pause,p.glare*.48,slumpWeight,p.pain*.48),8);
     if(!delivery.trent&&!p.pause&&p.close<.001&&!p.search&&!p.whistle&&!p.renew&&!p.regard){
       previous=null;
       return;

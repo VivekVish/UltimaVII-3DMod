@@ -1151,10 +1151,6 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       else if(seat)seatOffset.lerp(candidate.set((seat.x-o.x)*.86,0,(seat.y-o.y)*.86),track);
       else seatOffset.multiplyScalar(move.warp?0:1-track);
       model.position.copy(anchor).add(seatOffset);
-      if(inShot&&acting?.lean){
-        const y=model.position.y;
-        model.position.lerp(cage.point,.48*acting.lean).setY(y);
-      }
       if(acting?.pace&&speaker===o&&!pair){
         model.position.x+=.38*acting.pace*cos(model.rotation.y);
         model.position.z-=.38*acting.pace*sin(model.rotation.y);
@@ -1218,7 +1214,6 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
         entry.stroke??=hammerStroke();
         context.hammer=entry.stroke(frame,dt,talking,inShot?acting:null);
         if(context.hammer.hit)workshop.hammer(cage.point,talking);
-        if(inShot&&acting?.sizzle)workshop.sizzle(cage.point);
       }else if(entry.stroke&&listening!==o)entry.stroke=undefined;
       if(o===stage?.caster)context.casting={raise,point};
       if(o===stage?.caster&&o.shape===528&&(o.frame&15)===12)context.actor={...o,hp:0};
@@ -1393,8 +1388,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       let v=lead?.position??center(speaker);
       if(pair)v=aim.set(pair.x,pair.y,pair.z);
       if(smith)v=aim.set(smith.x,v.y,smith.z).lerp(smith.point,.41).setY(v.y);
-      // Frame his eyes and working hand during the directions. Pull back
-      // in time to follow the tear down to the hot rib.
+      // Frame his eyes and working hand during the directions.
       const close=smith&&acting?.eyes&&!reduceMotion.matches?acting.close:0;
       if(close){
         candidate.copy(acting.eyes).applyQuaternion(lead.quaternion).add(lead.position);
@@ -1438,7 +1432,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       const single=human&&lead?.userData.talkingPortrait&&!pair&&!facePoint&&!delivery.chamber;
       const margin=seatShot||speaker.headgear ? .465 : .381;
       const halfSpan=single ? T.MathUtils.clamp(.27/camera.aspect,margin,.585) : .585;
-      const belowEyes=smith ? mix(.56,mix(.19,.065,acting?.lean||0),close) : golem ? .245 : conceding ? .18 : facePoint ? .035
+      const belowEyes=smith ? mix(.56,.19,close) : golem ? .245 : conceding ? .18 : facePoint ? .035
         : human ? (single ? .30*halfSpan : .176) : .255;
       pitch=mix(pitch,Math.atan2(dy-belowEyes,d),cut?1:track);
       // Maintain headroom for a seated or elevated speaker. Focus on
@@ -1447,7 +1441,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       fov=T.MathUtils.clamp(human?360/PI*Math.atan2(halfSpan,portraitDepth):92/d,8,68);
       if(pair)fov=T.MathUtils.clamp(360/PI*Math.atan2(Math.max(.64,.79/camera.aspect),portraitDepth),8,82);
       if(smith){
-        const span=mix(1.24,mix(.6,.35,acting?.lean||0),close);
+        const span=mix(1.24,.6,close);
         fov=T.MathUtils.clamp(360/PI*Math.atan2(Math.max(span,span*1.07/camera.aspect),d),10,82);
       }
       if(facePoint){

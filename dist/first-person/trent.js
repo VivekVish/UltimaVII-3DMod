@@ -1,7 +1,6 @@
 import {Bone,Matrix4,Vector3,Quaternion,Euler,MathUtils} from 'three';
 import {openCageRibs} from './arch-skara.js';
 import {createTrentHand} from './trent-hand.js';
-import {createTear} from './trent-tear.js';
 
 const {smoothstep,clamp}=MathUtils;
 const {hypot,atan2}=Math;
@@ -107,7 +106,7 @@ export function fitTrent(rig,wardrobe,skin){
     bone.matrix.setPosition(offset.subVectors(start,offset));
   }
   const palm=new Matrix4(),head=new Matrix4(),eyes=new Vector3();
-  let hand,tear;
+  let hand;
   function update(work,acting,reunion){
     skin.updateMatrix();root.updateMatrix();trunk.updateMatrix();
     torso.copy(skin.matrix).multiply(root.matrix).multiply(trunk.matrix);
@@ -115,9 +114,7 @@ export function fitTrent(rig,wardrobe,skin){
       rig.bones[3].updateMatrix();
       head.copy(torso).multiply(rig.bones[3].matrix).multiply(rig.boneInverses[3]);
       acting.eyes=eyes.set(0,1.915,.093).applyMatrix4(head);
-      if(acting.drop!=null)tear??=createTear(wardrobe);
     }
-    tear?.update(acting,head,strike,!!work);
     torso.multiply(rig.boneInverses[2]);
     const free=reunion?1:acting?Math.max(acting.palm,acting.fist,acting.hold):0;
     if(free<=.035)hand?.update(null);
@@ -182,6 +179,6 @@ export function fitTrent(rig,wardrobe,skin){
       align(fore,wrist,elbow,tip,bend);
     }
   }
-  function dispose(){hand?.dispose();tear?.dispose();}
+  function dispose(){hand?.dispose();}
   return {update,dispose};
 }

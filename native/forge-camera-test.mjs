@@ -133,22 +133,19 @@ test('Trent hits the unfinished cage on the patrol clang and keeps working throu
   assert.equal(sounds.length,2,'no more strikes on the completed cage')
 })
 
-test('Trent looks up, sheds one tear on the iron, and frees a hand for the ring',async t=>{
+test('Trent looks up, keeps working through the sad recollection, and frees a hand for the ring',async t=>{
   const {view,state,model}=await smithy(t)
   state.locked=true
   const body=model.getObjectByName('Cast body'),original=body.geometry
   const [, ,trunk,head]=model.children[0].skeleton.bones
   const page={face:142,active:true,lineId:1,line:'He looks up from the cage.'}
   let tick=0
-  const hits=[],played=[]
-  const mixer={createBuffer:(_,size)=>({getChannelData:()=>new Float32Array(size)})}
-  const play=hearthSound(mixer,(_,volume,rate)=>played.push({volume,rate}))
+  const hits=[]
   function draw(n=1){
     for(let i=0;i<n;i++){
       view.render(state,++tick/60,1/60,page,false)
       model.updateMatrixWorld(true)
       if(view.hearthSound.event)hits.push(view.hearthSound.event.type)
-      play(view.hearthSound,tick/60)
     }
   }
   draw(65)
@@ -159,22 +156,15 @@ test('Trent looks up, sheds one tear on the iron, and frees a hand for the ring'
     directionAge:(_,fraction)=>(tick-start)/60-.5-5*fraction}
   Object.assign(page,{line:first,lineId:2,voice})
   draw(24)
-  assert.ok(!model.getObjectByName('Falling tear'),'wait for narration')
-  draw(90)
-  const drop=model.getObjectByName('Falling tear')
-  assert.ok(drop.visible)
-  const cheek=drop.getWorldPosition(model.position.clone())
+  const face=model.getObjectByName('Cast face').morphTargetInfluences
+  assert.equal(face[3],0,'wait for narration')
+  draw(60)
+  assert.ok(face[3]<0,'a brief frown conveys his grief')
+  assert.equal(model.getObjectByName('Trent tear'),undefined)
   Object.assign(page,{line:second,lineId:3})
-  draw(127)
-  const falling=drop.getWorldPosition(model.position.clone())
-  assert.ok(falling.y<cheek.y-.1&&falling.y>.93)
-  assert.ok(Math.abs(trunk.rotation.z)<.3,'lean remains bounded through page turns')
-  draw(22)
-  assert.equal(drop.visible,false)
-  assert.deepEqual(hits,['sizzle'])
-  assert.equal(played.length,1)
-  assert.ok(played[0].volume>0&&played[0].rate>1.4,'one short audible hiss')
-  assert.ok(world.getObjectByName('Hearth steam').visible)
+  draw(179)
+  assert.deepEqual(hits,['hammer','hammer'],'only the regular strikes sound across page turns')
+  hits.length=0
   Object.assign(page,{line:'He holds up one hand.',lineId:4,voice:null})
   draw(68)
   assert.ok(model.getObjectByName('Trent free glove').visible)
@@ -185,11 +175,11 @@ test('Trent looks up, sheds one tear on the iron, and frees a hand for the ring'
   Object.assign(page,{line:'You let the ghost cry for a while.',lineId:6})
   draw(70)
   assert.ok(trunk.rotation.x>.55)
-  assert.deepEqual(hits,['sizzle'])
+  assert.deepEqual(hits,[])
   Object.assign(page,{choosing:true})
   draw(90)
   assert.equal(body.geometry,original,'release temporary meshes on a skip')
-  assert.deepEqual(hits,['sizzle','hammer'],'resume work if the ring sequence is interrupted')
+  assert.deepEqual(hits,['hammer'],'resume work if the ring sequence is interrupted')
 })
 
 test('blue-eyed Trent faces the Avatar throughout dialogue and resumes his patrol afterwards',async t=>{

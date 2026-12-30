@@ -330,12 +330,12 @@ export function spiritPortrait(rig,c,trunk){
         // first, then meet the sightline of the dialogue camera.
         const toward=clamp(context.seatTurn??context.watch??0,-1.2,1.2);
         const turnTo=p.look*toward,work=context.hammer?1:0;
-        trunk.rotation.y+=.42*turnTo-.42*p.lean+.19*p.pace;
-        trunk.rotation.x+=.44*p.lean+.49*p.slump+.09*p.sob-.09*p.tense-.14*p.look;
-        trunk.rotation.z=.21*p.lean-.06*p.pain-.055*p.pace;
-        head.rotation.x+=.22*p.slump-.18*p.lean-.04*p.tense+.074*p.pain
+        trunk.rotation.y+=.42*turnTo+.19*p.pace;
+        trunk.rotation.x+=.49*p.slump+.09*p.sob-.09*p.tense-.14*p.look;
+        trunk.rotation.z=-.06*p.pain-.055*p.pace;
+        head.rotation.x+=.22*p.slump-.04*p.tense+.074*p.pain
           +.22*p.hold*(1-p.slump)-(.14+.3*work)*p.look;
-        head.rotation.y+=.58*turnTo+.26*p.lean+.21*work*p.look
+        head.rotation.y+=.58*turnTo+.21*work*p.look
           +.59*p.search+.34*p.pace+.38*p.hold;
         head.rotation.z+=.17*p.puzzled+.09*p.pain+.028*p.sob;
       }

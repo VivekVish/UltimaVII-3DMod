@@ -140,13 +140,13 @@ export function firelight(source,compact){
 
 // One short-lived plume per contact. Reuse its geometry on later cycles.
 export function contactBurst(type){
-  const drop=type==='sizzle',steam=type==='steam'||drop;
+  const steam=type==='steam';
   const uniforms={clock:{value:0},heat:{value:1},eddies:{value:fireNoise()},span:{value:new T.Vector3(1,1,1)}};
-  const mesh=cloud(steam?'STEAM':'SPARKS',drop?4:steam?21:32,uniforms);
+  const mesh=cloud(steam?'STEAM':'SPARKS',steam?21:32,uniforms);
   mesh.visible=false;
   mesh.userData.age=Infinity;
   mesh.userData.update=dt=>{
-    uniforms.clock.value=mesh.userData.age+=drop?dt*1.6:dt;
+    uniforms.clock.value=mesh.userData.age+=dt;
     mesh.visible=mesh.userData.age<(steam?1.53:.66);
   };
   return mesh;
