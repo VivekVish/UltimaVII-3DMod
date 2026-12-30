@@ -27,7 +27,11 @@ function layout(d,W,H){
   const fieldsetHeight=legend+(small?2.4:4)+choice+choicePad+1;
   const goldSize=clamp(13,W*.0106,22),actionHeight=goldSize*(small?2.9:3.4)+2;
   const nameY=heading*1.16+(small?10:classic?30:22.5);
-  const choiceY=nameY+gap+field+(small?9:16);
+  const voiceSize=small?14:15,voiceLine=small?18:20,voiceY=nameY+gap+field+10;
+  const voiceRows=get('.spoken-name:not([hidden])')?metrics.wrap(read(get('#voiceStatus')),formWidth,voiceSize):[];
+  const voiceButtons=all(d,'.spoken-name button');
+  const voiceHeight=voiceRows.length?10+voiceLine*voiceRows.length+(voiceButtons.length?38:0):0;
+  const choiceY=nameY+gap+field+voiceHeight+(small?9:16);
   const portraitY=choiceY+fieldsetHeight+(small?12:16);
   const noteY=portraitY+(picker?(small?field:field+gap)+(small?12:20):0);
   const actionsY=noteY+line*rows.length+(small?12:20);
@@ -44,6 +48,7 @@ function layout(d,W,H){
   return {x,y,width,height,scale,stack,small,preview,imageWidth,imageHeight,canvasWidth,canvasHeight,
     left:10+side+padding,top:(height-controls+(stack?imageHeight:0))/2,formWidth,
     name,nameY,labelSize,heading,gap,field,choiceY,fieldsetHeight,choice,choicePad,
+    voiceSize,voiceLine,voiceY,voiceRows,voiceButtons,
     picker,portraitY,noteY,rows,color,line,textSize,actionsY,actionHeight,goldSize};
 }
 
@@ -121,6 +126,18 @@ function characterForm(ui,r){
   caps(read(find('h2')),x,y+r.heading*.58,r.heading,gold,w);
   label(name.parentElement.firstChild.textContent.trim(),x,y+r.nameY+.6*r.labelSize,r.labelSize,gold,w);
   field(name,x,y+r.nameY+r.gap,w,r.field,small?16:20);
+  const {voiceRows,voiceSize,voiceLine,voiceButtons}=r;
+  voiceRows.forEach((text,i)=>label(text,x,y+r.voiceY+(i+.5)*voiceLine,voiceSize,'#dedbd0',w));
+  let vx=x;
+  for(const button of voiceButtons){
+    const top=y+r.voiceY+voiceRows.length*voiceLine+6;
+    const width=Math.min(x+w-vx,measure(read(button),voiceSize)+26);
+    rect(vx,top,width,32,'#07131680',hover(button)?gold:'#af915485');
+    if(focus(button))rect(vx-3,top-3,width+6,38,null,gold);
+    label(read(button),vx+width/2,top+16,voiceSize,hover(button)?'white':gold,width-12,'center');
+    hit(button,vx,top,width,32);
+    vx+=width+8;
+  }
   appearance(ui,r);
   if(picker){
     const title=read(find('.portrait-choice span')),at=y+r.portraitY;
@@ -134,7 +151,7 @@ function characterForm(ui,r){
     hit(picker,left,py,width,r.field);
   }
   r.rows.forEach((text,i)=>label(text,x,y+r.noteY+r.line*(i+.5),r.textSize,r.color,w));
-  const cancel=find('[type=button]'),begin=find('[type=submit]'),px=r.goldSize;
+  const cancel=find('#cancelAdventure'),begin=find('[type=submit]'),px=r.goldSize;
   const title=read(begin).toUpperCase();
   const bw=Math.min(w*.58,measure(title,px)+px*(.18*title.length+(small?3.6:4.4))+2);
   const h=r.actionHeight,bx=x+w-bw,by=y+r.actionsY;

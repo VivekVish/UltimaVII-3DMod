@@ -15,6 +15,7 @@ import {setupDom} from './dom.mjs';
 import {createHud} from './hud.mjs';
 import {pollInput} from './input.mjs';
 import {installTitleTools} from './title-tools.mjs';
+import {attachSpokenNames} from './spoken-names.mjs';
 
 const {values:options}=parseArgs({options:{
   launcher:{type:'boolean'},test:{type:'boolean'},'test-movies':{type:'boolean'},'test-effects':{type:'boolean'},
@@ -35,7 +36,7 @@ const saveDir=testing?join(sandbox,'profile'):campaignDirectory(join(process.env
 const start=performance.now();
 const log=(...args)=>console.log(Math.round(performance.now()-start)+' ms',...args);
 if(testing)log('Test output',sandbox);
-let engine,library,finishTitleTools,quit=false;
+let engine,library,finishTitleTools,finishSpeech,quit=false;
 const stop=()=>{quit=true;};
 
 let startupId=options.launcher&&!testing&&process.env.U7_RENDERER_STARTUP;
@@ -150,6 +151,7 @@ async function run(){
   log('DirectX startup',library.stats(player));
   console.log('Startup step Loading game data and engine');
   engine=await loadEngine({dist,saveDir,gameDir:options['game-dir'],onExit:stop,
+    onInstallation:testing?null:folder=>{finishSpeech=attachSpokenNames(window,root,folder);},
     audio:testing||options.silent?'silent':true});
   const {cinematics}=await import('../dist/first-person/game.js');
   await window.titleArt;
@@ -215,6 +217,7 @@ try {
   // Scenery preparation can still dispose GPU buffers while saves flush.
   // Close the device last, immediately before leaving the event loop.
   try {await engine?.close();}catch(error){console.error(error);process.exitCode=1;}
+  await finishSpeech?.();
   await library?.close();
   player.close();
 }

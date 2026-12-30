@@ -32,6 +32,14 @@ The installation check replaces the cloth-map and printed-book quizzes. You stil
 
 For a desktop shortcut, right-click the executable and select **Show more options → Send to → Desktop (create shortcut)**. Leave the actual executable with its files.
 
+## Hear your character's name
+
+In **New adventure**, type your name. You can select **Begin** immediately and keep the usual “Avatar” recordings. To have characters say your name, choose **Generate voice** and then **Start generation**. The mod creates complete spoken lines for that name on your PC. You can play while it works. Leave the game open until it finishes. Closing the player or choosing **Stop generation** discards unfinished recordings.
+
+The first setup downloads several GB of tools and model weights and checks for 20 GB of free space. A compatible NVIDIA GPU with enough available video memory speeds up generation. On the CPU it can take hours. The generator uses Qwen3-TTS, the mod's existing synthetic cast and dialogue from your installed game. Your name and dialogue stay on your PC. Pronunciation may vary by speaker.
+
+Both graphics modes use the same local recordings, including for existing saves with the same name. To check progress or delete recordings, open **New adventure**, enter that name, and use **Remove voice** if desired. Choose **Cancel** to leave without starting a new game. Removing a voice keeps your saves and the reusable tools and model. To reclaim all the space, close the game and remove only the `%LOCALAPPDATA%\UltimaVII-3DMod\SpokenNames` folder.
+
 ## Display options
 
 Choose **Display options** on the title screen or press **Esc** or **H** during play and select **Settings → Display options**. Changes take effect immediately. Both desktop players remember your choices for the selected adventure.

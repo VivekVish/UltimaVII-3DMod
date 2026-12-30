@@ -170,6 +170,13 @@
     <label>Avatar name
       <input id="avatarName" name="avatar" value="Avatar" maxlength="16" pattern="[a-zA-Z0-9 '.\-]+" title="Use up to 16 letters, numbers, spaces, periods, hyphens or apostrophes." required autofocus autocomplete="off">
     </label>
+    <section class="spoken-name" aria-label="Spoken name" hidden>
+      <span id="voiceStatus" role="status"></span>
+      <div>
+        <button type="button" id="voiceBack" hidden>Back</button>
+        <button type="button" id="voiceAction" aria-describedby="voiceStatus" hidden></button>
+      </div>
+    </section>
     <fieldset>
       <legend>Appearance</legend>
       <label><input type="radio" name="appearance" value="male" checked> Male</label>
@@ -181,7 +188,7 @@
     </label>
     <span class="portrait-status" role="status" hidden></span>
     <p role="status"></p>
-    <div><button type="button">Cancel</button><button type="submit" class="gold">Begin</button></div>
+    <div><button type="button" id="cancelAdventure">Cancel</button><button type="submit" class="gold">Begin</button></div>
   </form>
 </dialog>
 <dialog id="help" aria-labelledby="controlsTitle">

@@ -292,6 +292,25 @@ internal sealed class GameWindow : Form
                 CampaignBridge.DirectoryFor(Path.GetDirectoryName(profile));
             var campaign = new CampaignBridge(directory);
             Disposed += delegate { campaign.Dispose(); };
+            {
+                string home = smoke ? profile : Path.GetDirectoryName(profile);
+                var voices = new SpokenNames(home, Program.VerifiedInstallation);
+                Disposed += delegate { voices.Dispose(); };
+                web.WebMessageReceived += async (s, e) =>
+                {
+                    if (e.Source != Url || web.Source != Url) return;
+                    try
+                    {
+                        string request = e.TryGetWebMessageAsString();
+                        if (!request.StartsWith("spoken|", StringComparison.Ordinal)) return;
+                        string reply = await Task.Run(() => voices.Reply(request));
+                        if (!IsDisposed && web.Source == Url) web.PostWebMessageAsJson(reply);
+                    }
+                    catch (ArgumentException) { }
+                    catch (InvalidOperationException) { }
+                    catch (COMException) { }
+                };
+            }
             await web.AddScriptToExecuteOnDocumentCreatedAsync(campaign.Script(Url));
             var mouse = new RelativeMouse(this, view);
             view.SizeChanged += delegate { ReportOutputSize(); };
@@ -325,6 +344,7 @@ internal sealed class GameWindow : Form
             };
             string revision = CheckoutRevision(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, ".git"));
             string stamp = revision == null ? "" : "window.ultimaCheckoutRevision = '" + revision + "';";
+            stamp += "if (window === top) window.ultimaLocalSpeech = true;";
             // Returning to the title reloads the page in the same window.
             stamp += @"if (window === top) {
                 const host = chrome.webview;
@@ -405,6 +425,13 @@ internal sealed class GameWindow : Form
             if (!el('failure').hidden) return 'FAIL ' + el('failure').textContent;
             if (!window.Module?.play || !el('start')) return 'loading';
             if (!el('title').hidden) {
+                if (typeof window.ultimaSpokenName !== 'function') return 'loading';
+                if (!window.speechCheck) {
+                    window.speechCheck = 'pending';
+                    window.ultimaSpokenName('status','Test').then(r => window.speechCheck = r.state);
+                }
+                if (window.speechCheck === 'pending') return 'checking voice control';
+                if (window.speechCheck !== 'missing') return 'FAIL Local voice control unavailable';
                 if (!el('start').disabled) el('start').click();
                 return 'entering';
             }

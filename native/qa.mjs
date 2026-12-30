@@ -90,7 +90,7 @@ export async function createTest({engine,hud,window}){
     yield;
     assert.ok(canvas.classList.contains('full-figure'));
     yield 'character-full';
-    click(find('#adventure [type=button]'));
+    click($('cancelAdventure'));
     yield;
     assert.equal($('adventure').open,false);
   }

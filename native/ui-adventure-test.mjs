@@ -9,6 +9,7 @@ import {registerModules} from './modules.mjs';
 import {setupDom} from './dom.mjs';
 import {createHud} from './hud.mjs';
 import {adventureBounds} from './ui-adventure.mjs';
+import {spokenNameUI} from '../dist/first-person/spoken-name-ui.js';
 
 const dist=resolve(import.meta.dirname,'../dist');
 const find=s=>document.querySelector('#adventure '+s);
@@ -108,6 +109,76 @@ test('compact layouts stack the portrait and keep all controls available',()=>{
     assert.equal(find('form').elements.appearance.value,'female');
   }
 });
+test('spoken names are optional, local and explicitly confirmed, even on small screens',async t=>{
+  const panel=find('.spoken-name'),action=find('#voiceAction'),back=find('#voiceBack'),status=find('#voiceStatus');
+  const calls=[];
+  let state='missing',finish;
+  const refresh=spokenNameUI(dialog);
+  await refresh();
+  assert.ok(panel.hidden);
+  window.ultimaSpokenName=async(command,value)=>{
+    calls.push([command,value]);
+    if(value==='Wait')return new Promise(resolve=>{finish=resolve;});
+    if(value==='Unavailable')throw Error('No generator');
+    if(command==='generate')state='running';
+    if(command==='cancel'||command==='remove')state='missing';
+    return {state,done:26,total:348};
+  };
+  t.after(()=>{delete window.ultimaSpokenName;});
+  const settle=async()=>{await new Promise(resolve=>setImmediate(resolve));draw();};
+  const type=async text=>{
+    name.value=text;
+    name.dispatchEvent(new window.Event('input',{bubbles:true}));
+    await settle();
+  };
+  for(const value of ['Avatar','  AVATAR ', '', 'Bad?', '...','-'])await type(value);
+  assert.ok(panel.hidden);
+  assert.deepEqual(calls,[]);
+  await type('Wait');
+  await type("  My   Name  ");
+  finish({state:'ready'});
+  await settle();
+  assert.deepEqual(calls,[['status','Wait'],['status','My Name']]);
+  assert.equal(action.textContent,'Generate voice');
+  for(const [width,height] of [[1280,720],[920,540],[520,620],[360,480]]){
+    hud.event({type:'resize',width,height});
+    draw();
+    click(action);
+    assert.ok(!back.hidden);
+    assert.match(status.textContent,/GB/);
+    assert.match(status.textContent,/NVIDIA/);
+    assert.equal(document.activeElement,back);
+    checkPreview();
+    for(const el of dialog.querySelectorAll('input,button,select')){
+      if(!el.closest('[hidden]'))assert.ok(hud.reachable(el),el.outerHTML);
+    }
+    click(back);
+    await settle();
+  }
+  assert.ok(calls.every(([command])=>command==='status'));
+  click(action);
+  click(action);
+  await settle();
+  assert.deepEqual(calls.at(-1),['generate','My Name']);
+  assert.match(status.textContent,/26 of 348/);
+  assert.ok(hud.reachable(find('[type=submit]')));
+  click(action);
+  await settle();
+  assert.deepEqual(calls.at(-1),['cancel','My Name']);
+  state='ready';
+  await refresh();draw();
+  assert.match(status.textContent,/My Name/);
+  click(action);
+  assert.notEqual(calls.at(-1)[0],'remove');
+  click(action);
+  await settle();
+  assert.deepEqual(calls.at(-1),['remove','My Name']);
+  await type('Unavailable');
+  assert.match(status.textContent,/Could not/);
+  assert.ok(hud.reachable(find('#cancelAdventure')));
+  await type('Avatar');
+  assert.ok(panel.hidden);
+});
 test('a missing preview or a form without portrait choices retains a usable character form',()=>{
   hud.event({type:'resize',width:1280,height:720});
   const optional=[...dialog.querySelectorAll('.portrait-choice,.portrait-status')];
@@ -122,7 +193,7 @@ test('a missing preview or a form without portrait choices retains a usable char
   draw();
   click(find('[value=male]'));
   assert.equal(find('form').elements.appearance.value,'male');
-  find('[type=button]').onclick=()=>dialog.close();
-  click(find('[type=button]'));
+  find('#cancelAdventure').onclick=()=>dialog.close();
+  click(find('#cancelAdventure'));
   assert.equal(dialog.open,false);
 });

@@ -6,6 +6,7 @@ using Microsoft.Win32;
 
 internal static class Program
 {
+    internal static string VerifiedInstallation { get; private set; }
     private const string Title = "Ultima VII 3D Mod";
     private static readonly string Settings = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "UltimaVII-3DMod", "installation.txt");
@@ -13,6 +14,11 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args.Length == 1 && args[0] == "--spoken-names")
+        {
+            try { return SpokenNames.Serve(); }
+            catch (IOException) { return 1; } // The native player closed its pipe.
+        }
         // Verification uses only the given path and never opens the player's save profile.
         bool check = args.Length == 2 && args[0] == "--check";
         bool smoke = args.Length == 3 && args[0] == "--smoke";
@@ -147,7 +153,8 @@ internal static class Program
     {
         byte[] data = GameData.Assemble(folder);
         Directory.CreateDirectory(Path.GetDirectoryName(Settings));
-        File.WriteAllText(Settings, Path.GetFullPath(folder));
+        VerifiedInstallation = Path.GetFullPath(folder);
+        File.WriteAllText(Settings, VerifiedInstallation);
         return data;
     }
 }

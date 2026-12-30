@@ -48,6 +48,8 @@ import {createShortcuts,shortcutIndex} from './shortcuts.js';
 import {openInventory,possessions,weight} from './inventory.js';
 import {openPlaque,placeBeside} from './plaque.js';
 import {characterPreview} from './fitting.js';
+import {spokenNameUI} from './spoken-name-ui.js';
+import {spokenNameClient} from './spoken-name-client.js';
 import {loadPortrait} from './atelier.js';
 import {playerActor} from './avatar-travel.js';
 import {openLoot} from './loot.js';
@@ -754,15 +756,26 @@ function automaticSave(){
 $('loadGame').onclick=openSaves;
 const adventure=$('adventure'),newCharacter=adventure.querySelector('form');
 const showAppearance=characterPreview(adventure);
+if(window.ultimaLocalSpeech){
+  const host=window.chrome.webview;
+  window.ultimaSpokenName=spokenNameClient(message=>{
+    if(/^spoken\|\d+\|(generate|remove)\|/.test(message)&&!navigator.userActivation.isActive)
+      throw Error('Select the voice action to confirm.');
+    host.postMessage(message);
+  },
+    receive=>host.addEventListener('message',({data})=>receive(data)));
+}
+const showSpokenName=spokenNameUI(adventure);
 $('newGame').onclick=()=>{
   newCharacter.querySelector('p').textContent=engine.FS.analyzePath('/first-person/blackgate/gamedat/saveinfo.dat').exists?
     'Start again in Trinsic. Your last saved game will be kept as “Previous adventure” in a separate slot.':
     'Begin in Trinsic. Your existing save slots will stay available.';
   adventure.showModal();
   showAppearance();
+  showSpokenName();
   $('avatarName').select();
 };
-newCharacter.querySelector('[type=button]').onclick=()=>adventure.close();
+$('cancelAdventure').onclick=()=>adventure.close();
 newCharacter.onsubmit=async event=>{
   event.preventDefault();
   if(saves.busy||playing)return;

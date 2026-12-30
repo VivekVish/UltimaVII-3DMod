@@ -2,6 +2,7 @@ import {lines} from './sounds/petre/lines.js';
 import {shandaLines} from './sounds/shanda/lines.js';
 import {createVoiceLookup,voiceId,voiceText} from './voice-lookup.js';
 import {lipCues,lipTrack,sampleLips} from './lip-sync.js';
+import {addressedPlayer,spokenBuffers} from './spoken-name.js';
 
 const growls=new Map(Object.entries(shandaLines).map(([key,id])=>[id,'shanda/'+key+'.mp3']));
 
@@ -179,6 +180,15 @@ function castIndex(folder){
   };
 }
 
+function recording(buffer,narrator,cues){
+  const {levels,jaw,spread,lips}=envelope(buffer,narrator,cues);
+  const pcm=buffer.getChannelData(0);
+  const duration=pcm.length/buffer.sampleRate;
+  const bytes=pcm.byteLength*(buffer.numberOfChannels||1)+levels.byteLength+
+    (lips?.byteLength??0)+(jaw?.byteLength??0)+(spread?.byteLength??0);
+  return {buffer,duration,levels,jaw,spread,lips,bytes,narrator};
+}
+
 // Decoded mono speech is much larger than the MP3s. Keep only recently
 // used buffers, with a byte limit as well as a limit for very short lines.
 function recordings(ctx){
@@ -205,15 +215,10 @@ function recordings(ctx){
       if(signal.aborted)throw error;
       return decode('reload');
     });
-    const {levels,jaw,spread,lips}=envelope(buffer,narrator,cues);
-    const pcm=buffer.getChannelData(0);
-    const duration=pcm.length/buffer.sampleRate;
-    const bytes=pcm.byteLength*(buffer.numberOfChannels||1)+levels.byteLength+
-      (lips?.byteLength??0)+(jaw?.byteLength??0)+(spread?.byteLength??0);
-    const clip={buffer,duration,levels,jaw,spread,lips,bytes,narrator};
+    const clip=recording(buffer,narrator,cues);
     if(!cache.has(file)){
       cache.set(file,clip);
-      size+=bytes;
+      size+=clip.bytes;
       while(cache.size>48||size>32*1024*1024){
         const oldest=cache.keys().next().value;
         size-=cache.get(oldest).bytes;
@@ -244,6 +249,20 @@ function narrationParts(row,get,captionOnly){
     }
   }
   return Promise.all(parts.map(part=>typeof part==='string'?get('narrator/'+part):part));
+}
+
+// Local takes end at the narrator breaks. The original MP3 offsets and
+// fitted mouth cues only apply to the original performance.
+async function localReading(ctx,row,name,narration,signal){
+  const buffers=await spokenBuffers(ctx,row,name,signal);
+  if(!buffers)return;
+  const parts=await narration;
+  const count=parts===undefined?1:parts?.filter(p=>p.actor).length;
+  if(signal.aborted||buffers.length!==count)return;
+  const actors=buffers.map(buffer=>recording(buffer,false));
+  if(actors.some(clip=>!clip.levels.some(Boolean)))return;
+  let i=0;
+  return parts?parts.map(part=>part.actor?actors[i++]:part):actors;
 }
 
 // A cast recording can span several quotes separated by a stage direction.
@@ -410,7 +429,7 @@ export function dialogueVoice(ctx){
         return narrationParts(row,get,captionOnly)??null;
       }).catch(()=>null):null;
       const pinned=kind==='speech'&&petreClip(face,line,statement);
-      let files;
+      let files,reading;
       if(defense)files=[defense.file];
       else if(pinned)files=['petre/'+pinned+'.mp3'];
       else if(face===281&&kind==='speech'&&growls.has(voiceId(text)))files=[growls.get(voiceId(text))];
@@ -418,12 +437,20 @@ export function dialogueVoice(ctx){
         const row=await lookup(take);
         if(current!==take)return;
         files=validFiles(row?.files)?row.files.map(name=>'cast/'+name):[];
+        const name=kind==='speech'&&globalThis.window?.ultimaSpokenName&&addressedPlayer(row,text);
+        if(name){
+          reading=await localReading(ctx,row,name,narration,take.controller.signal);
+          if(current!==take)return;
+        }
       }
-      const [actor,parts]=await Promise.all([Promise.all(files.map(get)),narration]);
-      if(current!==take)return;
-      // An actor-only fallback for failed narration leaves unread text.
-      const reading=parts===undefined?actor:interleave(actor,parts);
-      const audio=reading??actor;
+      let audio=reading;
+      if(!reading){
+        const [actor,parts]=await Promise.all([Promise.all(files.map(get)),narration]);
+        if(current!==take)return;
+        // An actor-only fallback for failed narration leaves unread text.
+        reading=parts===undefined?actor:interleave(actor,parts);
+        audio=reading??actor;
+      }
       if(!audio.length){finish(true);return;}
       take.canAdvance=kind==='speech'&&!!reading;
       const gain=take.gain=ctx.createGain();

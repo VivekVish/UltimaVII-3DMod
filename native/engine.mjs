@@ -7,9 +7,9 @@ import {openProfile,root} from './engine-profile.mjs';
 import {readPackage} from './engine-package.mjs';
 import {startAudio} from './engine-audio.mjs';
 
-export async function loadEngine({dist,saveDir,gameDir,audio=true,log=()=>{},onExit}) {
+export async function loadEngine({dist,saveDir,gameDir,audio=true,log=()=>{},onExit,onInstallation}) {
   const engine=join(dist,'engine-3d');
-  const data=readPackage(engine,gameDir);
+  const data=readPackage(engine,gameDir,onInstallation);
   const loader=join(engine,'exult.js');
   // SDL probes gamepad and WebGL support even for its 2D software surface.
   // The scoped constructor only enables Emscripten's instanceof check.

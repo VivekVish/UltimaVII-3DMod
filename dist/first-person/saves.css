@@ -89,6 +89,12 @@ body:has(#saves[open]) #hud{visibility:hidden}
 #adventure input[name=avatar],#adventure select{margin:0;width:100%;min-width:0;height:44px;
   font:18px Georgia,serif;background:#071316;border:1px solid #cfb58380;color:var(--ivory);padding:0 .7em}
 #adventure input[name=avatar]{user-select:text;font-size:20px}
+#adventure .spoken-name{margin-top:10px;font:15px/20px Georgia,serif;color:#dedbd0;overflow-wrap:anywhere}
+#adventure .spoken-name div{display:flex;gap:8px}
+#adventure .spoken-name button{margin-top:6px;padding:0 12px;min-height:32px;
+  color:var(--gold);border:1px solid #af915485;background:#07131680}
+#adventure .spoken-name button:hover{border-color:var(--gold);color:white}
+#adventure .spoken-name button:focus-visible{outline-offset:2px}
 #adventure select{cursor:pointer}
 #adventure select:hover{border-color:var(--gold)}
 #adventure :is(input,select):focus-visible{outline:1px solid var(--gold);outline-offset:2px}
@@ -115,6 +121,7 @@ body:has(#saves[open]) #hud{visibility:hidden}
   #adventure .portrait-choice{grid-template-columns:auto minmax(0,1fr);align-items:center}
   #adventure .portrait-choice span{margin-right:.5em}
   #adventure input[name=avatar],#adventure select{height:38px;font-size:16px}
+  #adventure .spoken-name{font-size:14px;line-height:18px}
   #adventure fieldset{margin:9px 0 12px;padding:.15em .4em .4em}
   #adventure fieldset label{min-height:30px;font-size:16px}
   #adventure p,#adventure .portrait-status{font-size:14px;line-height:1.35;margin-top:12px}

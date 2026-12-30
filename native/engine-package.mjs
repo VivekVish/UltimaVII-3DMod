@@ -56,12 +56,17 @@ function assemble(engine,folder) {
   return data;
 }
 
-export function readPackage(engine,gameDir) {
-  if(gameDir)return assemble(engine,gameDir);
+export function readPackage(engine,gameDir,onInstallation) {
+  function load(folder){
+    const data=assemble(engine,folder);
+    onInstallation?.(folder);
+    return data;
+  }
+  if(gameDir)return load(gameDir);
   let error;
   for(const folder of candidates()) {
     if(!folder||!existsSync(folder))continue;
-    try {return assemble(engine,folder);} catch(reason){error=reason;}
+    try {return load(folder);} catch(reason){error=reason;}
   }
   throw error??Error('Black Gate installation required. Pass --game-dir with the path to the game or STATIC folder.');
 }
