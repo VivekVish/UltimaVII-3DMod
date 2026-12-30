@@ -11,6 +11,7 @@ internal static class ZipUpdate
 {
     private const string TitlePage = "dist/3d.html";
     private const string Placeholder = "$Format:%H$";
+    private const string Cache = "build/update-cache";
     private static readonly Encoding Utf8 = new UTF8Encoding(false, true);
     private static readonly Regex Reserved = new Regex(
         @"(?:^|/)(?:\.git|\.tools|node_modules|build|static|gamedat|blackgate|renderer\.txt|(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.[^/]*)?)(?:/|$)|\.(?:sav|u7save)$",
@@ -74,6 +75,98 @@ internal static class ZipUpdate
         return File.Exists(path) ? Hash(File.OpenRead(path)) : null;
     }
 
+    private static bool Verified(string file, Blob blob)
+    {
+        return new FileInfo(file).Length == blob.size && FileHash(file) == blob.sha;
+    }
+
+    // A Git blob ID identifies the bytes even when the path or release changes.
+    private static string CacheFile(string root, Blob blob)
+    {
+        string relative = Cache + "/" + blob.sha + ".blob";
+        CheckPath(root, relative);
+        return Path.Combine(root, relative);
+    }
+
+    private static void StageDownloads(string root, string target, List<Change> downloads,
+        Action<string, string, string> download, Action<string> progress)
+    {
+        if (downloads.Count == 0) return;
+        CheckPath(root, Cache);
+        Directory.CreateDirectory(Path.Combine(root, Cache));
+
+        int done = 0, reused = 0;
+        progress("Checking and downloading " + downloads.Count + " changed files...");
+        try
+        {
+            // One writer per blob. Keep partial transfers in this run's stage
+            // and publish each verified file immediately with a same-volume move.
+            var groups = downloads.GroupBy(c => c.After.sha);
+            Parallel.ForEach(groups, new ParallelOptions { MaxDegreeOfParallelism = 4 }, group =>
+            {
+                var first = group.First();
+                string saved = CacheFile(root, first.After);
+                bool cached = File.Exists(saved) && Verified(saved, first.After);
+                if (!cached)
+                {
+                    if (File.Exists(saved)) File.Delete(saved);
+                    download(target, first.Path, first.Staged);
+                    if (!Verified(first.Staged, first.After))
+                        throw new InvalidDataException("The download failed verification. Please try again.\n\n" + first.Path);
+                    File.Move(first.Staged, CacheFile(root, first.After));
+                }
+                lock (downloads)
+                {
+                    done += group.Count();
+                    if (cached) reused += group.Count();
+                    progress("Verified " + done + " of " + downloads.Count + " files" +
+                        (reused > 0 ? " (" + reused + " reused)" : ""));
+                }
+            });
+        }
+        catch (AggregateException error)
+        {
+            if (done == 0) throw;
+            var cause = error.Flatten().InnerExceptions[0];
+            throw new IOException(cause.Message + "\n\nThe updater will reuse verified downloads on the next run.", cause);
+        }
+
+        // Only stage installation copies once all transfers have succeeded.
+        // Verify the actual bytes to install, never stamping or consuming the
+        // cached originals, so a rollback is also resumable.
+        progress("Preparing files for installation...");
+        foreach (var change in downloads)
+        {
+            using (var input = File.OpenRead(CacheFile(root, change.After)))
+            using (var output = new FileStream(change.Staged, FileMode.CreateNew, FileAccess.Write))
+                input.CopyTo(output);
+            if (!Verified(change.Staged, change.After))
+                throw new InvalidDataException("A saved download changed. Please try again.\n\n" + change.Path);
+        }
+    }
+
+    private static void ClearCache(string root)
+    {
+        // Cleanup cannot invalidate a completed install. Leave unrelated
+        // files, subdirectories and links alone, including in the build folder.
+        try
+        {
+            CheckPath(root, Cache);
+            string folder = Path.Combine(root, Cache);
+            if (!Directory.Exists(folder)) return;
+            foreach (string file in Directory.GetFiles(folder, "*.blob"))
+            {
+                if (Path.GetExtension(file) == ".blob" && GitHub.Valid(Path.GetFileNameWithoutExtension(file)) &&
+                    (File.GetAttributes(file) & FileAttributes.ReparsePoint) == 0)
+                    File.Delete(file);
+            }
+            Directory.Delete(folder);
+        }
+        catch (InvalidDataException) { }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
     private static string Stamp(string page, string from, string to)
     {
         string marker = "data-revision=\"" + from + "\"";
@@ -91,7 +184,11 @@ internal static class ZipUpdate
         string installed = Regex.Match(page, "data-revision=\"([a-f0-9]{40})\"").Groups[1].Value;
         if (!GitHub.Valid(installed))
             throw new InvalidDataException("This copy has no version stamp. Extract the latest mod ZIP into a clean folder.");
-        if (installed == target) return;
+        if (installed == target)
+        {
+            ClearCache(root);
+            return;
+        }
         progress("Reading the installed version's file list...");
         var old = tree(installed);
         progress("Reading the new version's file list...");
@@ -136,15 +233,7 @@ internal static class ZipUpdate
             var title = changes.Last();
             bool reuse = old[TitlePage].sha == next[TitlePage].sha;
             var downloads = changes.Where(c => c.After != null && (!reuse || c != title)).ToList();
-            int done = 0;
-            progress("Downloading " + downloads.Count + " changed files...");
-            Parallel.ForEach(downloads, new ParallelOptions { MaxDegreeOfParallelism = 4 }, change =>
-            {
-                download(target, change.Path, change.Staged);
-                if (new FileInfo(change.Staged).Length != change.After.size || FileHash(change.Staged) != change.After.sha)
-                    throw new InvalidDataException("The download failed verification. Please try again.\n\n" + change.Path);
-                lock (downloads) progress("Verified " + (++done) + " of " + downloads.Count + " files");
-            });
+            StageDownloads(root, target, downloads, download, progress);
             if (!reuse) rawPage = File.ReadAllText(title.Staged, Utf8);
             File.WriteAllText(title.Staged, Stamp(rawPage, Placeholder, target), Utf8);
 
@@ -187,6 +276,7 @@ internal static class ZipUpdate
                 if (!cleanup) throw new IOException("Could not restore all files. Backups are in " + stage);
                 throw;
             }
+            ClearCache(root);
         }
         finally
         {

@@ -22,6 +22,8 @@ internal sealed class UpdateTest
     private readonly Dictionary<string, string> after;
     private readonly List<string> requests = new List<string>();
     private readonly string root;
+    private string target = Next;
+    private int failAt;
     private bool corrupt;
 
     private UpdateTest(string work, string name)
@@ -110,12 +112,18 @@ internal sealed class UpdateTest
 
     private void Apply()
     {
-        ZipUpdate.Apply(root, Next, revision => {
-            Check(revision == Previous || revision == Next, "Unexpected tree");
-            return (revision == Next ? after : before).ToDictionary(x => x.Key, x => GitBlob(x.Value));
+        ZipUpdate.Apply(root, target, revision => {
+            Check(revision == Previous || revision == target, "Unexpected tree");
+            return (revision == target ? after : before).ToDictionary(x => x.Key, x => GitBlob(x.Value));
         }, (revision, path, file) => {
-            Check(revision == Next, "Download used the wrong commit");
-            lock (requests) requests.Add(path);
+            Check(revision == target, "Download used the wrong commit");
+            lock (requests) {
+                requests.Add(path);
+                if (requests.Count == failAt) {
+                    File.WriteAllText(file, "part");
+                    throw new EndOfStreamException("Interrupted transfer");
+                }
+            }
             File.WriteAllText(file, corrupt && path == Player ? "bad binary" : after[path]);
         }, message => {});
     }
@@ -130,22 +138,37 @@ internal sealed class UpdateTest
         if (!interrupted) expected.Add(Player);
         if (newTitle) expected.Add(Title);
         Check(requests.OrderBy(x => x).SequenceEqual(expected.OrderBy(x => x)), "Unexpected downloads");
-        foreach (var file in after) {
-            string value = file.Key == Voice ? "local version of unchanged asset" : file.Value.Replace(Stamp, Next);
-            Check(File.ReadAllText(Path.Combine(root, file.Key)) == value, "Wrong contents for " + file.Key);
-        }
-        Check(!File.Exists(Path.Combine(root, Obsolete)), "Kept a removed file");
-        Check(File.ReadAllText(Path.Combine(root, "renderer.txt")) == "WebGL" &&
-            File.ReadAllText(Path.Combine(root, "dist/extra.txt")) == "local", "Lost a local file");
+        VerifyInstalled("local version of unchanged asset");
         requests.Clear();
         Apply();
         Check(requests.Count == 0, "Downloaded files after a successful update");
     }
 
+    private string CacheFile(string value)
+    {
+        return Path.Combine(root, "build", "update-cache", GitBlob(value).sha + ".blob");
+    }
+
+    private void VerifyInstalled(string voice = "large asset")
+    {
+        foreach (var file in after) {
+            string value = file.Key == Voice ? voice : file.Value.Replace(Stamp, target);
+            Check(File.ReadAllText(Path.Combine(root, file.Key)) == value, "Wrong contents for " + file.Key);
+        }
+        Check(!File.Exists(Path.Combine(root, Obsolete)), "Kept a removed file");
+        Check(File.ReadAllText(Path.Combine(root, "renderer.txt")) == "WebGL" &&
+            File.ReadAllText(Path.Combine(root, "dist/extra.txt")) == "local", "Lost a local file");
+        string cache = Path.Combine(root, "build", "update-cache");
+        Check(!Directory.Exists(cache) || !Directory.GetFiles(cache).Any(p => Path.GetFileName(p) != "local.txt"),
+            "Left cached downloads after a successful update");
+    }
+
     private string[] Snapshot()
     {
+        // A failed update may retain only complete, correctly named downloads.
+        var allowed = new HashSet<string>(after.Values.Select(value => CacheFile(value) + "\0" + value));
         return Directory.GetFiles(root, "*", SearchOption.AllDirectories).OrderBy(x => x)
-            .Select(path => path + "\0" + File.ReadAllText(path)).ToArray();
+            .Select(path => path + "\0" + File.ReadAllText(path)).Where(file => !allowed.Contains(file)).ToArray();
     }
 
     private void MustFail()
@@ -157,10 +180,55 @@ internal sealed class UpdateTest
         catch (InvalidDataException) { failed = true; }
         catch (UnauthorizedAccessException) { failed = true; }
         catch (AggregateException error) {
-            if (!(error.GetBaseException() is InvalidDataException)) throw;
+            var cause = error.GetBaseException();
+            if (!(cause is InvalidDataException) && !(cause is EndOfStreamException)) throw;
             failed = true;
         }
         Check(failed && original.SequenceEqual(Snapshot()), "Expected clean failure for " + root);
+    }
+
+    private void Retry(params string[] missing)
+    {
+        requests.Clear();
+        failAt = 0;
+        Apply();
+        Check(requests.OrderBy(x => x).SequenceEqual(missing.OrderBy(x => x)), "Wrong downloads on retry for " + root);
+        VerifyInstalled();
+    }
+
+    private static void ResumeTests(string work)
+    {
+        // Either parallel transfer can run first. Fail the second one.
+        var outage = new UpdateTest(work, "outage") { failAt = 2 };
+        outage.MustFail();
+        Check(outage.requests.Count == 2 && File.Exists(outage.CacheFile(outage.after[outage.requests[0]])),
+            "Did not retain the completed file");
+        outage.Retry(outage.requests[1]);
+
+        var copies = new UpdateTest(work, "identical files");
+        copies.after.Add("dist/copy.mjs", copies.after[Added]);
+        copies.Apply();
+        Check(copies.requests.Count == 2, "Downloaded identical content twice");
+        copies.VerifyInstalled();
+
+        foreach (bool newer in new[] { false, true }) {
+            var locked = new UpdateTest(work, newer ? "new revision" : "locked title");
+            locked.after[Title] += "<p>Updated</p>";
+            const string extra = "build/update-cache/local.txt";
+            locked.Write(extra, "keep me");
+            using (File.Open(Path.Combine(locked.root, Title), FileMode.Open, FileAccess.Read, FileShare.Read))
+                locked.MustFail();
+            Check(locked.requests.Count == 3, "Rollback test failed before the downloads completed");
+            if (newer) {
+                // Only the original, unstamped title still matches the new release.
+                locked.target = new string('c', 40);
+                locked.after[Player] = "newer binary";
+                File.WriteAllText(locked.CacheFile(locked.after[Added]), "bad module");
+                locked.Retry(Player, Added);
+            } else locked.Retry();
+            Check(File.ReadAllText(Path.Combine(locked.root, extra)) == "keep me", "Removed an unrelated cache file");
+        }
+        Console.WriteLine("PASS resumed downloads, shared blobs, cache verification, new revisions and rollback retries");
     }
 
     public static int Main(string[] args)
@@ -197,10 +265,11 @@ internal sealed class UpdateTest
             new UpdateTest(work, "interrupted").Success(false, true);
             new UpdateTest(work, "link").MustFail();
             new UpdateTest(work, "same size corruption") { corrupt = true }.MustFail();
-            var locked = new UpdateTest(work, "locked title");
-            using (File.Open(Path.Combine(locked.root, Title), FileMode.Open, FileAccess.Read, FileShare.Read))
-                locked.MustFail();
-            Check(locked.requests.Count == 2, "Rollback test failed before the downloads completed");
+            ResumeTests(work);
+            var cacheLink = new UpdateTest(work, "cache link");
+            cacheLink.MustFail();
+            Check(cacheLink.requests.Count == 0 && !Directory.GetFiles(Path.Combine(work, "elsewhere")).Any(),
+                "Used a linked download cache");
             int number = 0;
             foreach (string path in new[] { Player, Added, Obsolete }) {
                 var test = new UpdateTest(work, "conflict" + ++number);
