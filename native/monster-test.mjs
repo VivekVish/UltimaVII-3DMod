@@ -27,9 +27,11 @@ function checkPose(model,name,shape,base){
   model.traverseVisible(m=>{
     if(!m.isMesh||!m.layers.isEnabled(0))return;
     if(!m.name.startsWith('Monster ')&&m.name!=='Headless'&&!(shape===528&&m.geometry!==base))return;
-    const {position,skinWeight,skinIndex}=m.geometry.attributes;
+    const {position,normal,skinWeight,skinIndex}=m.geometry.attributes;
     for(let i=0;i<position.count;i++){
       if(m.isSkinnedMesh){
+        // A zero normal in the fitted skin can spread black pixels through the glow pass.
+        assert.ok(Math.abs(p.fromBufferAttribute(normal,i).lengthSq()-1)<.03,name+' '+m.name+' normal '+i);
         const w=skinWeight.array,j=skinIndex.array,k=4*i;
         assert.ok(Math.abs(w[k]+w[k+1]+w[k+2]+w[k+3]-1)<.01,name+' weights');
         assert.ok(Math.max(j[k],j[k+1],j[k+2],j[k+3])<m.skeleton.bones.length,name+' joints');

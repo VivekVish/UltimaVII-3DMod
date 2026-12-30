@@ -45,6 +45,7 @@ def source(name):
             uv = expand(p['uv'], n)
         poses = [attr(m[0], n, 3, np.int8)*m[1] if m else np.zeros((n, 3)) for m in p.get('morph', [])]
         return dict(slot=p['slot'], v=expand(p['pos'], n), ids=ids, color=color, uv=uv,
+                    normal=attr(p['normal'], n, 3, np.int8),
                     texture=texture, skin=skin, bone=p.get('bone'), poses=poses)
 
     return [load(p) for p in meta['parts']], meta['eye']
@@ -73,7 +74,8 @@ class Model:
         code = np.rint((v-low)*65535/np.maximum(span, 1e-9)).astype('<u2')
         return [self.put(code, True), low.tolist(), span.tolist()]
 
-    def add(self, slot, v, ids, color, bone, poses=(), uv=None, texture=None, skin=None, rough=.68):
+    def add(self, slot, v, ids, color, bone, poses=(), uv=None, texture=None, skin=None, rough=.68,
+            fallback_normals=None):
         assert len(v) < 65536 and ids.max() < len(v)
         a, b, c = v[ids].transpose(1, 0, 2)
         face = np.cross(b-a, c-a)
@@ -84,7 +86,14 @@ class Model:
         _, inv = np.unique(np.round(v*1e5).astype(int), axis=0, return_inverse=True)
         merged = np.zeros_like(v)
         np.add.at(merged, inv, normals)
-        normals = unit(merged[inv])
+        # Opposite sides of thin fabric can cancel at a seam. Use the
+        # unmerged normal there. Horance's cloak trim shares indices on
+        # both sides, so rigid garments supply their original normals.
+        smooth = merged[inv]
+        cancelled = np.linalg.norm(smooth, axis=1) < 1e-12
+        smooth[cancelled] = (normals if fallback_normals is None else fallback_normals)[cancelled]
+        normals = unit(smooth)
+        assert np.all(np.linalg.norm(normals, axis=1) > .99), (self.name, slot)
         color = np.broadcast_to(color, v.shape)
         part = dict(slot=slot, vertices=len(v), indices=ids.size, rough=rough, metal=0,
                     pos=self.encode(v), normal=self.put(np.rint(normals*127).astype('i1')),
@@ -248,9 +257,8 @@ def costume(model, key, robe=False):
     for p in parts:
         if p['slot'] not in ('body', 'cloak'):
             continue
-        v = p['v'] * (1.77/eye)
-        v[:, 0] *= 1.31 if not robe else 1.18
-        v[:, 2] *= 1.13
+        stretch = np.array([1.18 if robe else 1.31, 1., 1.13])
+        v = p['v'] * (1.77/eye) * stretch
         skin = p['skin']
         if skin is not None:
             skin[:, :4] = bones[skin[:, :4]]
@@ -265,7 +273,8 @@ def costume(model, key, robe=False):
         if skin is not None:
             v, ids, color, uv, skin = separate_sleeves(v, ids, color, uv, skin)
         model.add(p['slot'], v, ids, color, int(bones[p['bone'] or 0]),
-                  uv=uv, texture=p['texture'], skin=skin, rough=.86)
+                  uv=uv, texture=p['texture'], skin=skin, rough=.86,
+                  fallback_normals=p['normal']/stretch if skin is None else None)
 
 
 def sculpt(model, spec):
