@@ -2,7 +2,7 @@ import * as T from 'three';
 import {seed,texture,windStrength} from './terrain.js';
 import {complete} from './scene-work.js';
 import {roofClearance} from './arch-roofs.js';
-import {woodland,mappedTree} from './trees-horizon.js';
+import {woodland,mappedTree,isSilverleaf} from './trees-horizon.js';
 import {cactusModel} from './desert-plants.js';
 import {skaraIsland} from './mist-landscape.js';
 
@@ -175,6 +175,41 @@ function leafMaterial(name,distant) {
 }
 const leaves=leafMaterial('leaves',true),needles=leafMaterial('needles',true);
 const understory=leafMaterial('leaves',false);
+
+// Keep the bark relief and the leaf atlas, including its cutouts and veins.
+// The elevated Emp crowns use the local materials without a horizon fade.
+function silverleafMaterial(base,finish){
+  const material=base.clone();
+  material.defines={...base.defines};
+  material.customProgramCacheKey=()=>base.customProgramCacheKey()+'-silverleaf';
+  material.onBeforeCompile=shader=>{
+    base.onBeforeCompile(shader);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',finish);
+  };
+  return material;
+}
+function silverleafMaterials(wood,foliage){
+  return {
+    wood:silverleafMaterial(wood,`
+      float grain=diffuseColor.g;
+      float ivory=.24+.91*smoothstep(.009,.068,grain)+1.15*grain;
+      diffuseColor.rgb=vec3(1.,.99,1.04)*ivory*(.36+vColor.g);
+      totalEmissiveRadiance+=diffuseColor.rgb*vec3(.027,.046,.088);
+    `),
+    material:silverleafMaterial(foliage.material,`
+      float vein=diffuseColor.g;
+      float rim=1.-abs(dot(normal,normalize(vViewPosition)));
+      float shine=smoothstep(.16,.34,vein);
+      diffuseColor.rgb=vec3(.09,.48,1.6)*vein;
+      totalEmissiveRadiance+=vec3(.038,.4,3.4)*vein;
+      totalEmissiveRadiance+=vec3(.21,.89,2.7)*shine*(.37+rim*rim);
+      totalEmissiveRadiance+=vec3(1.1,2.3,3.6)*smoothstep(.29,.44,vein);
+    `),
+    depth:foliage.depth
+  };
+}
+const silverleaf=silverleafMaterials(forestBark,leaves);
+const empTree=silverleafMaterials(bark,understory);
 
 // All wood segments share one indexed mesh per botanical form. An
 // individual tree is an instance, as is each spray of leaves.
@@ -576,15 +611,17 @@ function plant(o,placement,underRoof,burnt=false) {
   // bough across the forecourt, keeping the foot on the same two tiles.
   if(burnt&&kind==='dead'&&o.x===184&&o.y===1411)placement.rotation.y-=PI/2;
   placement.updateMatrix();
-  const tint=o.shape===670?new T.Color(2.72,.35,.20)
+  const silver=isSilverleaf(o.shape,o.frame);
+  const tint=silver?new T.Color(1,1,1)
+    :o.shape===670?new T.Color(2.72,.35,.20)
     :burnt&&bush?new T.Color(1.27,.5,.39).multiplyScalar(.57+.81*rnd())
     :o.shape===320?new T.Color(1.34,.58,.32)
-    :o.shape===674||o.shape===683||kind==='nest'?new T.Color(.83,1.12,2.48)
+    :o.shape===683?new T.Color(.83,1.12,2.48)
     :o.shape===453||o.shape===332?new T.Color(1.86,.89,.28)
     :o.shape===328?new T.Color(1.28,1.2,.64)
     :pine?new T.Color(.32+rnd()*.37,.62+rnd()*.38,.68+rnd()*.58)
     :new T.Color(.83+rnd()*.25,.93+rnd()*.2,.61+rnd()*.23);
-  return {tree:shapes.get(key),kind,pine,tint};
+  return {tree:shapes.get(key),kind,pine,tint,silver};
 }
 
 export const treeLine=(background,params,read)=>woodland(background,params,read,plant,farTrees);
@@ -606,7 +643,9 @@ export function* treeSections(objects,state,compact,group=new T.Group()) {
   const coverage=d=>compact?.25:1/(1+T.MathUtils.smoothstep(d,10,42)*6.4);
   const underRoof=roofClearance(state.objects);
   const placement = new T.Object3D(), matrix = new T.Matrix4();
-  function batch(geometry, foliage, material=bark,key=geometry) {
+  function batch(geometry, foliage, material=bark) {
+    // Ordinary and Silverleaf trees can share the same branch geometry.
+    const key=geometry.id+':'+(foliage?.material||material).id;
     if (!batches.has(key)) batches.set(key, { geometry, material, foliage, entries:[], count:0 });
     return batches.get(key);
   }
@@ -632,14 +671,14 @@ export function* treeSections(objects,state,compact,group=new T.Group()) {
     }
     const burnt=!state.map&&!state.dungeon&&!o.z&&skaraIsland(o.x,o.y)&&
       (o.shape===320||/dead tree|fallen tree|stump/i.test(o.name));
-    const {tree:{geometry,tips},kind,pine,tint}=plant(o,placement,underRoof,burnt);
+    const {tree:{geometry,tips},kind,pine,tint,silver}=plant(o,placement,underRoof,burnt);
     const transform = placement.matrix.clone();
-    const wood = batch(geometry,null,kind==='cactus'?cactus:mapped?(pine?pineBark:forestBark):bark);
+    const finish=silver?(mapped?silverleaf:empTree):null;
+    const wood = batch(geometry,null,finish?.wood??(kind==='cactus'?cactus:mapped?(pine?pineBark:forestBark):bark));
     wood.entries.push({transform});
     wood.count++;
     if (!tips.length) continue;
-    const sprig = pine?batch(sprays[1],needles):mapped?batch(sprays[0],leaves)
-      :batch(sprays[0],understory,bark,understory);
+    const sprig = pine?batch(sprays[1],needles):batch(sprays[0],finish??(mapped?leaves:understory));
     // Thin an interleaved subset of each individual branch. Whole rows
     // never blink off when the streaming centre moves to the next tile.
     const density=coverage(dist);

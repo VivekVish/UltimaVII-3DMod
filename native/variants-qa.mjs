@@ -177,7 +177,7 @@ function* variants(scene,state,camera,renderer,weather){
   // Walking through walls and foliage uses a separate fragment shader.
   // Borrow the same meshes and maps for both passes.
   yield ['scenery cutaways',fadeScenery(stock)]
-  const trees=[306,310,631,683,321].map((shape,i)=>({
+  const trees=[306,310,631,683,321,674,826].map((shape,i)=>({
     shape,name:shape===321?'reeds':'tree',x:state.x+i,y:state.y,z:0,w:2,d:2,h:6,frame:0}))
   yield ['woodland',fadeScenery(buildTrees(trees,state,false)),{world:true}]
   yield ['fire, magic and carpet',effects(scene)]

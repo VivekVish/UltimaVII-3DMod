@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {mappedTree} from './trees-horizon.js'
+import {mappedTree,isSilverleaf,silverleafGlow} from './trees-horizon.js'
 import {waterUniforms} from './water.js'
 import {distantProjection} from './distant-projection.js'
 
@@ -38,6 +38,7 @@ function fold(x,z,scale){
 }
 
 function survey(mesh,x,z,read,relief){
+  const packed=read.packed??read
   const g=mesh.geometry,forest=mesh.getObjectByName('Aerial tree line').geometry
   const roots=forest.attributes.root
   let count=0
@@ -47,7 +48,7 @@ function survey(mesh,x,z,read,relief){
     const u=x-span/2+i*step,v=z-span/2+j*step
     let red=0,green=0,blue=0,rock=0,wood=0,wet=0,tree=false
     for(let dz=0;dz<step;dz++)for(let dx=0;dx<step;dx++){
-      const id=read((u+dx+3072)%3072,(v+dz+3072)%3072)
+      const tile=packed((u+dx+3072)%3072,(v+dz+3072)%3072),id=tile&1023
       const kind=colours[id]||0
       const c=palette[kind]
       red+=c[0];green+=c[1];blue+=c[2]
@@ -58,8 +59,9 @@ function survey(mesh,x,z,read,relief){
           const pine=id===306||id===327||id===310
           const scale=1+.235*noise(u,v,1023)
           const offset=id===453?0:id===306?1:id===631?1.5:.5
+          const height=(id===306?9.2:pine?7.2:5.8)*scale
           roots.setXYZW(count++,u+dx-offset,v+dz-offset,(pine?2.18:-2.53)*scale,
-            (id===306?9.2:pine?7.2:5.8)*scale)
+            isSilverleaf(id,tile>>10)?-height:height)
           tree=true
         }
       }
@@ -105,7 +107,7 @@ function canopy(params) {
   const geometry=new T.InstancedBufferGeometry().copy(
     new T.CylinderGeometry(0,1,1,10,8,true).translate(0,.5,0))
   // x and z anchor the root, then signed radius (positive for pines)
-  // and height. Only upload the occupied part when the survey moves.
+  // and signed height (negative for Silverleaf).
   const root=new T.InstancedBufferAttribute(new Float32Array(row*row*4),4)
   geometry.setAttribute('root',root)
   const material=new T.ShaderMaterial({
@@ -113,12 +115,13 @@ function canopy(params) {
     vertexShader:`
       attribute vec4 root;
       varying vec3 p;
-      varying float height,pine,fade;
+      varying float height,pine,fade,silver;
       uniform float flight;
       uniform sampler2D noiseTex;
       ${distantProjection}
       void main(){
         pine=step(0.,root.z);
+        silver=step(root.w,0.);
         height=position.y;
         // Fold alternating tiers outwards, leaving notches between boughs.
         float width=1.-height;
@@ -128,7 +131,7 @@ function canopy(params) {
         vec2 sampleAt=root.xy*.019+offset*.026+height*.14;
         float radius=texture2D(noiseTex,sampleAt).r;
         float lift=texture2D(noiseTex,sampleAt.yx+.5).r;
-        p=vec3(root.x,root.w*(.067+height*.933),root.y);
+        p=vec3(root.x,abs(root.w)*(.067+height*.933),root.y);
         p.xz+=abs(root.z)*offset*(.55+.94*radius);
         p.y+=(lift-.5)*mix(1.2,.64,pine)*length(offset);
         float range=length(root.xy-cameraPosition.xz);
@@ -137,7 +140,7 @@ function canopy(params) {
       }`,
     fragmentShader:`
       varying vec3 p;
-      varying float height,pine,fade;
+      varying float height,pine,fade,silver;
       uniform sampler2D noiseTex;
       uniform vec3 sun,haze;
       uniform float day,overcast;
@@ -154,7 +157,9 @@ function canopy(params) {
         float ambient=.065+.935*day;
         vec3 air=mix(haze,vec3(.19,.317,.432)*ambient,.36);
         float clear=(1.-mist*.62)*(.88-.39*overcast);
-        gl_FragColor=vec4(mix(air,tint*ambient,clear),fade);
+        vec3 color=tint*ambient;
+        if(silver>.5)color=${silverleafGlow}*(.32+.96*detail)*(.6+.72*height);
+        gl_FragColor=vec4(mix(air,color,clear),fade);
         #include <colorspace_fragment>
       }`
   })

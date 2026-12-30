@@ -261,6 +261,27 @@ function fixture(renderer,width,height){
     animateTrees(24,camera,null,false,repeat)
     render()
     yield 'trees-settled'
+
+    // The two trees share a seeded wood mesh. Keep the ordinary tree
+    // first so it cannot silently lend its bark to the Silverleaf.
+    scene.remove(repeat)
+    const pair=[
+      {...grove[1],x:x+5,y:y-10,shape:683,frame:3},
+      {...grove[1],x:x-3,y:y-10,shape:674,frame:3,name:'silverleaf tree'}
+    ]
+    // Include the pine understory and fireflies found around Emp Village.
+    const objects=[...pair,{...grove[0],x:x+10,w:3,d:3}]
+    const floor=buildGround({...state,objects,cells:new Uint16Array(side*side).fill(3)},false)
+    scene.add(buildTrees(objects,state,false),floor)
+    camera.position.set(x+.5,2,y)
+    camera.lookAt(x+.5,3,y-10.5)
+    for(const hour of [12,0]){
+      light(hour)
+      scene.userData.backdrop.visible=false
+      scene.background=new T.Color(0)
+      render()
+      yield hour?'silverleaf-day':'silverleaf-night'
+    }
   }
   return frames()
 }
@@ -300,6 +321,20 @@ async function inspect(directory,width,height){
   const trees=await pixels('trees-before')
   const street=await pixels('street-after'),blasts=await pixels('blasts')
   const meadow=await pixels('meadow-no-flowers')
+  for(const time of ['day','night']){
+    const frame=await pixels('silverleaf-'+time)
+    let blue=0,white=0,ordinary=0
+    for(let i=0;i<frame.length;i+=4){
+      const r=frame[i],g=frame[i+1],b=frame[i+2],x=(i/4%width)/width,y=i/4/(width*height)
+      if(b>165&&b>g+45&&b>r+80){
+        if(x<.45)blue++
+        if(x>.55)ordinary++
+      }
+      if(x>.2&&x<.245&&y>.7&&y<.8&&Math.min(r,g,b)>155&&Math.abs(r-b)<30)white++
+    }
+    assert.ok(blue>10000&&ordinary<500,'Only the Silverleaf should glow blue by '+time)
+    if(time==='day')assert.ok(white>1000,'Silverleaf trunk lost its white bark')
+  }
   let violet=0,orange=0
   for(let i=0;i<blasts.length;i+=4){
     const r=blasts[i],g=blasts[i+1],b=blasts[i+2]

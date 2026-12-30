@@ -10,6 +10,14 @@ widths[453]=1;
 widths[631]=4;
 export const mappedTree=shape=>!!widths[shape];
 
+// Besides the named trees, the Emp homes and one frame of the tall,
+// multi-part trees have the same ivory trunk and blue crown.
+export const isSilverleaf=(shape,frame)=>shape===674||shape===826||shape===683&&(frame&31)===0;
+
+// The simplified crowns lose the individual blades and their emission.
+// Retain the blue light through the transition, even at midnight.
+export const silverleafGlow='vec3(.024,.18,.93)';
+
 // Simplify each bough of the near tree into a folded, tapering spray.
 // Using the actual joints preserves gaps, lean and the fork of each trunk
 // from any bearing, including through a turn at the streaming boundary.
@@ -78,8 +86,8 @@ export function woodland(background,uniforms,read,plant,farTrees){
   const material=new T.ShaderMaterial({
     uniforms,side:T.DoubleSide,transparent:true,forceSinglePass:true,
     vertexShader:`
-      attribute float coverage;
-      varying float density,fade;
+      attribute float coverage,silverleaf;
+      varying float density,fade,silver;
       varying vec3 point,albedo;
       ${distantProjection}
       void main(){
@@ -88,11 +96,12 @@ export function woodland(background,uniforms,read,plant,farTrees){
         float range=length(d);
         fade=smoothstep(33.,44.,range)*(1.-smoothstep(84.,114.,range));
         density=coverage;
+        silver=silverleaf;
         albedo=instanceColor;
         gl_Position=projectDistant(point);
       }`,
     fragmentShader:`
-      varying float density,fade;
+      varying float density,fade,silver;
       varying vec3 point,albedo;
       uniform sampler2D noiseTex;
       uniform vec3 haze,sun;
@@ -107,8 +116,10 @@ export function woodland(background,uniforms,read,plant,farTrees){
         float warm=max(0.,dot(normalize(point-cameraPosition),sun));
         float light=(.12+.88*day)*(.17+.72*grain+.4*smoothstep(1.,9.,point.y));
         vec3 color=density<0.?vec3(.075,.052,.045):albedo*vec3(.092,.149,.094);
+        if(silver>.5)color=density<0.?vec3(.88,.88,.94):vec3(.027,.12,.38);
         float shade=(.54+.83*max(dot(norm,sun),-.36))*(.74+gaps*.6);
         color*=light*vec3(1.+warm*.32,1.,.94)*shade;
+        if(silver>.5&&density>=0.)color+=${silverleafGlow}*(.32+.96*grain);
         float mist=.18+.42*smoothstep(32.,105.,d);
         vec3 air=mix(haze,vec3(.23,.33,.42)*(.06+.94*day),.38);
         float weather=landVisibility*(1.-max(horizonFog,.82*overcast));
@@ -118,7 +129,7 @@ export function woodland(background,uniforms,read,plant,farTrees){
   });
   const stand=new T.Group();
   background.add(stand);
-  const batches=new Map(),placement=new T.Object3D();
+  const batches=new Map(),placement=new T.Object3D(),packed=read.packed??read;
   let lastX=-1000,lastZ=-1000;
   return state=>{
     farTrees.value=state.map?0:uniforms.landVisibility.value;
@@ -134,12 +145,13 @@ export function woodland(background,uniforms,read,plant,farTrees){
         if(dx*dx+dy*dy<15*15)continue;
         const px=x+dx,py=y+dy;
         if(px<0||py<0||px>=3072||py>=3072)continue;
-        const shape=read(px,py),w=widths[shape];
+        const tile=packed(px,py),shape=tile&1023,w=widths[shape];
         if(!w)continue;
-        const {tree,pine,tint}=plant({shape,w,d:w,name:'tree',x:px,y:py,z:0},placement);
+        const {tree,pine,tint,silver}=plant({shape,frame:tile>>10,w,d:w,name:'tree',x:px,y:py,z:0},placement);
         let mesh=batches.get(tree);
         if(!mesh){
           mesh=new T.InstancedMesh(crown(tree,pine),material,512);
+          mesh.geometry.setAttribute('silverleaf',new T.InstancedBufferAttribute(new Float32Array(512),1));
           mesh.count=0;
           mesh.frustumCulled=false;
           mesh.renderOrder=-1;
@@ -152,17 +164,22 @@ export function woodland(background,uniforms,read,plant,farTrees){
           larger.instanceMatrix.array.set(mesh.instanceMatrix.array);
           larger.setColorAt(0,tint);
           larger.instanceColor.array.set(mesh.instanceColor.array);
+          const flags=new T.InstancedBufferAttribute(new Float32Array(mesh.count*2),1);
+          flags.array.set(mesh.geometry.attributes.silverleaf.array);
+          larger.geometry.setAttribute('silverleaf',flags);
           stand.remove(mesh);mesh.dispose();
           stand.add(larger);batches.set(tree,larger);mesh=larger;
         }
         const n=mesh.count++;
         mesh.setMatrixAt(n,placement.matrix);
         mesh.setColorAt(n,tint);
+        mesh.geometry.attributes.silverleaf.setX(n,+silver);
       }
     }
     for(const mesh of batches.values()){
       mesh.visible=mesh.count>0;
       mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=true;
+      mesh.geometry.attributes.silverleaf.needsUpdate=true;
     }
   };
 }

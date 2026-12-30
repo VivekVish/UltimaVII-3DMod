@@ -3,6 +3,7 @@ import {airscape} from './airscape.js';
 import {distantFields} from './distant-fields.js';
 import {distantTowns} from './distant-towns.js';
 import {treeLine} from './trees.js';
+import {isSilverleaf} from './trees-horizon.js';
 import * as T from 'three';
 import {HDRLoader} from 'three/addons/loaders/HDRLoader.js';
 import {dome} from './clouds.js';
@@ -134,6 +135,7 @@ export function atmosphere(scene,compact,readTerrain,towns) {
   scene.userData.cloudLight={cloudBank:params.cloudTex,cloudBase:{value:shade}};
   const particles=precipitation(scene);
   const shafts=compact?null:interiorLight(scene);
+  const crowns=[];
   function update(camera,state,t,sources,hull,deckView,windows,foot){
     if(!compact&&skyHDR.image?.width&&!scene.environment)scene.environment=skyHDR;
     const hours=state.hour+state.minute/60;
@@ -247,6 +249,12 @@ export function atmosphere(scene,compact,readTerrain,towns) {
       t<lastTime||camera.position.distanceToSquared(lastEye)>64;
     lastMap=state.map;lastDungeon=state.dungeon;lastRevision=state.revision;
     lastEye.copy(camera.position);
+    // Let the blue light spill onto the ground after dusk. Fixtures,
+    // spells and wisps always have first use of the existing light slots.
+    if(day<1&&crowns.length&&sources.length<lamps.length){
+      const distance=p=>p.distanceToSquared(camera.position);
+      sources=sources.concat(crowns.filter(p=>distance(p)<180).sort((a,b)=>distance(a)-distance(b)));
+    }
     chooseLamps(lamps,sources,cut?1:Math.min(1,(t-lastTime)/.14));
     let windowFill=0
     for(const {light,point:p,gain} of lamps){
@@ -275,6 +283,10 @@ export function atmosphere(scene,compact,readTerrain,towns) {
         light.color.set(0x419fff)
         light.distance=5
         light.intensity=p.wispPower
+      }else if(p?.silverleaf){
+        light.color.set(0x539fff)
+        light.distance=6.5
+        light.intensity=16*(1.-day)
       }else if(p?.windowNormal){
         const exposure=Math.max(0,-sunVector.dot(p.windowNormal))*(1-clouds)
         light.color.set(0xc4ddff).lerp(new T.Color(0xffce85),.2+.8*exposure)
@@ -361,6 +373,13 @@ export function atmosphere(scene,compact,readTerrain,towns) {
   update.backdrop=background;
   update.deck=particles.deck;
   update.survey=(state,structures)=>{
+    crowns.length=0;
+    if(!compact)for(const o of state.objects??[]){
+      if(o.z||o.actor||!isSilverleaf(o.shape,o.frame))continue;
+      const point=new T.Vector3(o.x-(o.w-1)/2,o.shape===826?8:3,o.y-(o.d-1)/2);
+      point.silverleaf=true;
+      crowns.push(point);
+    }
     particles.survey(state,structures);
     shafts?.survey(state,structures);
   };

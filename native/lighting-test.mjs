@@ -99,6 +99,22 @@ test('Spells, wisps and ferry lamps keep their power and position while moving',
   }
 })
 
+test('Only rooted Silverleaf crowns light the ground at night, using spare lamps',()=>{
+  const objects=[[674,2],[683,0],[826,1],[683,3],[826,0,6],[181,0]].map(([shape,frame,z=0],i)=>
+    ({shape,frame,z,x:1196+i*2,y:1598,w:2,d:2}))
+  const {at,state,frame,lamps,intensity}=fixture({objects})
+  frame(0)
+  assert.ok(lamps.every(l=>!l.intensity))
+  state.hour=0
+  frame(1)
+  const lit=lamps.filter(l=>l.intensity>0)
+  assert.deepEqual(lit.map(l=>l.position.x).sort(),[1195.5,1197.5,1199.5])
+  assert.ok(lit.every(l=>l.color.b>l.color.g&&l.color.g>l.color.r))
+  const fixtures=lamps.map((_,i)=>at(i,4))
+  frame(2,fixtures)
+  assert.ok(fixtures.every(p=>intensity(p)>0))
+})
+
 test('The player lamp, sunlight through glass, haze and distant street follow the doorway together',()=>{
   const {at,state,scene,weather,frame,lantern,backdrop}=fixture()
   const window=at(0,1.84)
