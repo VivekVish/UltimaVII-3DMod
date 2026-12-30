@@ -263,7 +263,10 @@ def costume(model, key, robe=False):
         if skin is not None:
             skin[:, :4] = bones[skin[:, :4]]
         color = p['color'].copy()
-        if robe:
+        if model.name=='horance' and p['slot']=='cloak':
+            # Carry the charcoal hood down over the shoulders, including the silver trim.
+            color = np.outer(color[:, 0], [.26, .343, .49])
+        elif robe:
             color *= [.44, .48, .59] if model.name!='horance' else [.6, .33, .53]
             exposed = (v[:, 1]<.1)|((abs(v[:, 0])>.26)&(v[:, 1]<1.02))
             color[exposed] *= [.89, 1.45, 1.1]
@@ -290,7 +293,7 @@ def sculpt(model, spec):
     ghost = name == 'ghost'
     dead = name in ('lich', 'ferryman', 'horance') or ghost
 
-    def warp(coords):
+    def warp(coords, drape_beard):
         x, y, z = coords.T
         a = abs(x)
 
@@ -340,6 +343,13 @@ def sculpt(model, spec):
             Y -= 7*brow
             Z += np.sin(.12*y+.23*x)*np.sin(.4*z)*1.35
             Y += y*.48*orbit
+        if drape_beard:
+            # Lay the point over the collar, clear of the clasp as the jaw opens.
+            drape = smooth((-y-88)/119)
+            Z += 59*drape
+            X *= 1-.32*smooth((-y-96)/60)
+            Y += 19*drape
+            return np.column_stack([X, Y, Z])*size + origin
         # Gather the low edge of the MetaHuman shoulder bib inside the collar.
         tuck = smooth((-y-102)/83)
         X *= 1-.72*tuck
@@ -355,15 +365,18 @@ def sculpt(model, spec):
             continue
         if slot=='hair' and name not in ('iskander',):
             continue
-        if slot=='beard' and name not in ('iskander',):
+        if slot=='beard' and name not in ('iskander', 'horance'):
             continue
         if slot in ('brows', 'eyes', 'lashes') and (giant or (slot!='eyes' and (stone or dead))):
             continue
         coords = (p['v']-center)@frame
         x, y, z = coords.T
-        v = warp(coords)
-        poses = [warp(coords+d@frame)-v for d in p['poses']]
+        drape_beard = slot=='beard' and name=='horance'
         color = p['color'].copy()
+        if drape_beard:
+            horance_beard(coords, color)
+        v = warp(coords, drape_beard)
+        poses = [warp(coords+d@frame, drape_beard)-v for d in p['poses']]
         texture = p['texture']
         if slot=='face':
             texture = granite() if stone else albedo(texture, pigment, .04 if dead else .23, 1.23 if dead else 1.06)
@@ -423,10 +436,44 @@ def sculpt(model, spec):
             color *= [.47, .38, .33]
         model.add(slot, v, p['ids'], color, head, poses, p['uv'], texture, rough=.26 if slot=='eyes' else .69)
 
+    if name=='horance':
+        horance_hood(model, head, origin, size)
     if giant:
         single_eye(model, head, origin, size)
     if troll or horned:
         tusks(model, head, origin, size, horned)
+
+
+def horance_beard(coords, color):
+    # His own silver beard has five pairs of vertices per lock, from root
+    # to tip. Fan the locks over the hollow cheeks, keeping the lips clear.
+    locks = coords.reshape(-1, 5, 2, 3)
+    t = np.linspace(0, 1, 5)[None, :, None]
+    y = locks[..., 1]
+    short = 1-smooth((y[:, :1]-y[:, -1:]-10)/36)
+    lip = (1-smooth((abs(locks[:, :1, :, 0])-6)/18))*smooth((y[:, :1]+81)/16)
+    y -= t*short*(10-10*lip)
+    locks[..., 2] += 5*np.sin(2.2*t)+2*t
+    locks += (locks-locks.mean(axis=2, keepdims=True))*1.3
+    light = (.43+.65*smooth((locks[..., 2]+26)/64))*(.26+.74*smooth(t*2))
+    color *= np.outer(light, [.89, 1., 1.13])
+
+
+def horance_hood(model, head, origin, size):
+    # Fit Nicodemus's hood in the same eye frame as the face. Bring the
+    # lining forward of the brow and open it out around the beard.
+    parts, _ = source('npc-102')
+    center, frame = head_frame(parts)
+    hood = next(p for p in parts if p['slot']=='headgear')
+    fit = (hood['v']-center)@frame
+    x, y, z = fit.T
+    rim = smooth((z+52)/68)
+    x *= 1-.24*rim+.17*rim*smooth((-y-65)/78)
+    y -= 9*rim
+    z += 12+3*rim
+    dye = np.outer(hood['color'][:, 2], [.215, .25, .35])
+    model.add('hood', fit*size+origin, hood['ids'], dye, head,
+              uv=hood['uv'], texture=hood['texture'], rough=.86)
 
 
 def loops(rows, cols):

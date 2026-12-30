@@ -83,6 +83,13 @@ test('fitted humanoids animate, render, switch distance and release in DirectX',
       checkPose(model,name,shape,base);
       if([380,501,519,861,805,1015].includes(shape))
         assert.ok(model.getObjectByName('Monster face').morphTargetInfluences[0]>.5,name+' jaw');
+      if(name==='horance'){
+        assert.ok(model.getObjectByName('Monster hood'));
+        assert.ok(model.getObjectByName('Monster cloak'));
+        const beard=model.getObjectByName('Monster beard');
+        assert.deepEqual(beard.morphTargetInfluences,model.getObjectByName('Monster face').morphTargetInfluences);
+        assert.ok(beard.geometry.morphAttributes.position[0].array.some(d=>Math.abs(d)>.005));
+      }
       if(shape===533)assert.ok(model.getObjectByName('Monster body'),name+' fitted torso');
       model.rotation.y=.65;
       draw(model,name+'-strike',false,height);
@@ -90,6 +97,11 @@ test('fitted humanoids animate, render, switch distance and release in DirectX',
       assert.equal(model.getObjectByName('Monster face'),undefined,name+' distant face');
       assert.equal(model.getObjectByName('Headless'),undefined,name+' distant body');
       assert.equal(model.children[0].geometry,base,name+' distant geometry');
+      if(name==='horance'){
+        assert.equal(model.getObjectByName('Monster hood'),undefined);
+        assert.equal(model.getObjectByName('Monster beard'),undefined);
+        draw(model,name+'-distant',false,height);
+      }
       pose(2,36,{delivery:{jaw:.2}});
       assert.ok(await data.monsterReady,name+' reload');
       pose(2.1,36,{delivery:{jaw:.4}});

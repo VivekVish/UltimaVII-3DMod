@@ -9,7 +9,7 @@ The head and body sources come from the project's [MetaHuman Creator](https://ww
 | Other trolls | Distinct faces for Gharl and the clothed troll. Gharl retains his emaciated torso. |
 | Cyclops and Iskander | Both original eye sockets were removed from the fitted heads. A new eye and eyelids share a single opening in the face. |
 | Skeleton | A skull shaped from the MetaHuman head envelope, eye positions and dental arches of cast member 001. The other bones are original sculptures. |
-| Liches and Ferryman | Recessed sockets, aged skin, fitted robes and animated jaws. Horance uses his own human likeness. |
+| Liches and Ferryman | Recessed sockets, aged skin, fitted robes and animated jaws. Horance uses his own face and animated silver beard, with Nicodemus's hood fitted to his cloak. |
 | Ghost | A fitted face inside the existing cowl with the ghost's translucent material. |
 | Gargoyle enemies | Sculpted faces with tusks. The ears, horns, wings and clothing use the existing gargoyle rig. Forskis has a separate appearance. |
 | Gremlin and harpies | The renderer reshapes cast members 135 and 005, including their facial expressions. The gremlin retains its cap, the harpies retain their wings, and the stone guardian retains its crown. |

@@ -174,7 +174,8 @@ function costume({ shape: s, npc }) {
   const ghost = [299,317,337].includes(s);
   const monk = [227,318,448,403,482,881,882,884,929].includes(s);
   const noble = [451,456,466,472].includes(s);
-  const mage = [154,445,446,490,617].includes(s);
+  const horance = s===519 && npc===141;
+  const mage = horance || [154,445,446,490,617].includes(s);
   const giant = [380,501,533,861,1015].includes(s);
   const cape = noble || guard || bard || mage || [460,461,487,488].includes(s);
   const skirt = monk || mage || (woman && !armored && ![461,989].includes(s));
@@ -186,7 +187,7 @@ function costume({ shape: s, npc }) {
     466:[0x7b2328,0xb0372b], 487:[0x356241,0x655137], 488:[0x394c61,0x263047],
     489:[0xad6933,0x486339], 490:[0x4d694e,0x88985f], 304:[0x593a32,0xae8869]
   };
-  const [coat, trim] = ghost ? [0x89b3c1,0xb3d5cd] : undead ? [0x36323c,0x713941] :
+  const [coat, trim] = horance ? [0x61364a,0x323641] : ghost ? [0x89b3c1,0xb3d5cd] : undead ? [0x36323c,0x713941] :
     guard ? [0x78253d,0xa42d35] : monk ? [0x735043,0x553635] :
     palette[s] || [dyes[id % 8], dyes[(id*3+1) % 8]];
   const complexion = ghost ? 0xc4dfd9 : undead ? linen : emp ? 0xb47941 : g ? 0xbb4937 :
@@ -195,7 +196,7 @@ function costume({ shape: s, npc }) {
     s === 489 ? 0xe7b34e : hair[(id*3) % 8];
   const beard = !woman && !child && !g && (bard || mayor || mage || [455,466,487,488].includes(s) || id % 3 === 0);
   return { id, s, woman, child, guard, armored, bard, mayor, g, monk, noble, mage,
-    giant, cape, skirt, coat, trim, complexion, locks, beard, emp, undead };
+    giant, cape, skirt, coat, trim, complexion, locks, beard, emp, undead, horance };
 }
 
 function face(rig, c, neck) {
@@ -203,7 +204,23 @@ function face(rig, c, neck) {
   const { id, s, bard, mayor, child, guard, woman, beard, g, giant, complexion: skin, locks: hair } = c;
   const head = bone(neck, 0, 1595, 5);
   if (c.undead || s === 514) {
-    if (c.undead) {
+    if (c.horance) {
+      // Keep the hood and beard in the distant silhouette as the fitted model unloads.
+      profile(c.trim,[[1504,122,131,-17],[1630,177,174,-42],[1790,188,180,-35],
+        [1916,163,188,-10],[1971,87,132,20],[1993,20,44,22]],16,.025);
+      oval(0xa2a88c,0,1746,95,119,155,74);
+      oval(0x85886e,0,1721,164,19,43,22,8);
+      for (const k of sides) {
+        path(c.trim,[[k*74,1543,117,48],[k*131,1680,113,54],[k*132,1803,112,53],
+          [k*84,1878,136,56],[0,1918,140,55]],8,1.5);
+        oval(ink,k*48,1770,158,37,25,16);
+        oval(0x8edfe8,k*48,1770,174,12,8,5,6);
+        path(0xbabdc3,[[k*3,1691,165,10],[k*27,1682,175,13],[k*65,1642,157,8]]);
+        path(0x999ba0,[[k*92,1724,134,19],[k*63,1641,164,39],[k*15,1550,204,19]]);
+      }
+      profile(0xbabdc3,[[1496,8,13,243],[1562,53,32,201],[1647,76,46,151],[1668,46,20,146]]);
+      oval(ink,0,1668,171,32,6,7,8);
+    } else if (c.undead) {
       oval(linen,0,1815,0,174,167,169,14);
       oval(linen,0,1699,54,120,88,91);
       for (const k of sides) {
@@ -502,7 +519,7 @@ function human(rig, obj) {
     rig.path(0x86542b,[[0,939,-95,53],[0,633,-495,45],[0,740,-822,26],[0,901,-779,9]]);
   }
   const {head, eye, lip, sculpt, perform} = spiritPortrait(rig,c,trunk)??face(rig, c, trunk);
-  const troll=c.gharl||c.s===861&&c.id===154,liche=c.s===519&&c.id===141;
+  const troll=c.gharl||c.s===861&&c.id===154,liche=c.horance;
   const cyclops=c.s===380&&c.id===107;
   let expression;
   const limbs = sides.map(k => ({k, ...makeArm(rig,c,trunk,k), ...makeLeg(rig,c,root,k)}));
