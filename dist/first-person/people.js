@@ -489,6 +489,7 @@ function human(rig, obj) {
   spiritCostume(c);
   c.gharl=c.s===861&&c.id===111;
   const smith=c.spectral&&c.id===142,portly=c.spectral&&c.id===140;
+  const caine=c.spectral&&c.id===247;
   const root = rig.bone(null,0,884,0);
   const drape = rig.bone(root,0,884,0);
   const trunk = rig.bone(root,0,1003,0);
@@ -564,7 +565,7 @@ function human(rig, obj) {
         knee.rotation.x = sitting || kneeling ? PI/2 : leg.shin;
         knee.position.x = .024*k-g.shift-.038*k*leg.narrow;
         foot.rotation.x = leg.foot;
-        const gesture = k<0 ? speaking*(.39+.27*sin(t*3.25)) : 0;
+        const gesture = k<0&&!caine ? speaking*(.39+.27*sin(t*3.25)) : 0;
         shoulder.rotation.z = k*(.054+.012*breath+gesture*.21);
         if(troll){
           shoulder.position.y=.421+.064*(cue?.shrug||0);

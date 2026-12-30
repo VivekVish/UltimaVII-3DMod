@@ -244,7 +244,7 @@ export function spiritPortrait(rig,c,trunk){
   area(4,()=>coiffure(rig,c,head,face,width));
   bind(trunk);
   regalia(rig,c);
-  let last,talk=0,focus=0,turn=0,expression;
+  let last,talk=0,focus=0,turn=0,gather=0,spread=0,expression;
   return {head,eye,lip,
     sculpt(actor){
       expression=mouthCurve(actor,1.66,mouthWidth*.001,.116,head,lip);
@@ -307,6 +307,21 @@ export function spiritPortrait(rig,c,trunk){
           shoulder.rotation.z=inner?k*.84:-k*(.03+.29*close);
           elbow.rotation.x=inner?-.45:-.38-.44*close;
           elbow.rotation.z=inner?-k*.74:-k*.37;
+        }
+        return;
+      }
+      if(caine){
+        // Gather both hands, sweep outward, then lower them. Ease back to
+        // rest even if the player skips the narration halfway through.
+        const age=!walking&&(f<=2||f===10)?cue?.sweepAge||0:0;
+        const open=smoothstep(age,.57,1.56);
+        gather=damp(gather,smoothstep(age,0,.7)*(1-open),16,dt);
+        spread=damp(spread,open*(1-smoothstep(age,1.64,2.52)),16,dt);
+        for(const {k,shoulder,elbow} of limbs){
+          shoulder.rotation.x-=.61*gather+.75*spread;
+          shoulder.rotation.z+=k*.5*spread;
+          elbow.rotation.x-=1.25*gather+.68*spread;
+          elbow.rotation.z=k*(.47*spread-.76*gather);
         }
         return;
       }

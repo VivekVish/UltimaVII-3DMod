@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs'
 import {resolve} from 'node:path'
 import {Window} from 'happy-dom'
 import {registerModules} from './modules.mjs'
+import {conversationMotion} from '../dist/first-person/conversation-motion.js'
 import {gait} from '../dist/first-person/people-gait.js'
 import {motion} from '../dist/first-person/people-motion.js'
 
@@ -95,6 +96,48 @@ test('a knockout in bed keeps the sleeping figure instead of starting a standing
   assert.equal(model.userData.falling,undefined)
   pose(.2,false)
   assert.ok(model.children[0]!==sleeper,'a knockout on the floor still uses the fallen figure')
+})
+
+test('Caine sweeps both hands once on the narrated cue and rests through speech',async t=>{
+  const {createPerson}=await import('../dist/first-person/people.js')
+  const actor={id:247,npc:247,shape:317,frame:0,hp:30,name:'Caine',actor:1}
+  const model=createPerson(actor),conversation=conversationMotion()
+  t.after(()=>model.userData.dispose())
+  assert.ok(await model.userData.castReady)
+  // Follow the fingertips outside the robe. Checking only the bones misses
+  // a hand or cuff still attached to the waist on the fitted model.
+  const body=model.getObjectByName('Cast body'),p=body.geometry.attributes.position
+  const hands=[-1,1].map(side=>{
+    let tip
+    for(let i=0;i<p.count;i++)
+      if(side*p.getX(i)>.34&&(tip==null||p.getY(i)<p.getY(tip)))tip=i
+    assert.ok(p.getY(tip)<.8)
+    return {tip,sweeps:0}
+  })
+  const first='"Oh," he gasps, "look." He moves his hands in a'
+  const second='sweeping gesture. "There."'
+  let time=0
+  const voice={statement:(first+' '+second).toLowerCase(),level:()=>time<4||time>7?1:0,
+    directionAge:run=>time-(run===0?1:4)}
+  const dialogue={active:true,face:247,line:first,lineId:1,voice}
+  const point=new T.Vector3()
+  for(let i=0;i<=600;i++){
+    time=i/60
+    // Turning the page during the sweep keeps the same narration clock.
+    if(i===300)Object.assign(dialogue,{line:second,lineId:2})
+    const delivery=conversation(dialogue,{objects:[actor]},time)
+    model.userData.animate(time,false,delivery.speech,0,true,{actor,delivery})
+    model.updateMatrixWorld(true)
+    for(const hand of hands){
+      body.getVertexPosition(hand.tip,point)
+      hand.rest??=point.clone()
+      if(time<4||time>7)assert.ok(point.distanceTo(hand.rest)<.04)
+      const wide=point.y>1.2&&Math.abs(point.x)>.55
+      if(wide&&!hand.open)hand.sweeps++
+      hand.open=wide
+    }
+  }
+  assert.deepEqual(hands.map(hand=>hand.sweeps),[1,1])
 })
 
 test('the front boot steps into guard first and a block rocks the hips back',t=>{

@@ -10,6 +10,7 @@ const actions=[
   ['shake',/\bshak(?:es|ing) (?:his|her|its|their) heads?\b/gi],
   ['tilt',/\b(?:tilts|cocks) (?:his|her|its) head\b/gi],
   ['shrug',/\b(?:shrug(?:s|ging)|raises (?:his|her) shoulders)\b/gi],
+  ['sweep',/\bmoves his hands in a sweeping gesture\b/gi],
   ['bow',/\b(?:bows(?! (?:his|her) head)|bowing|(?:small|slight|short|deep|actors) bow|curts(?:ies|eys?))\b/gi],
   ['laugh',/\b(?:laughs|laughing|(?:a|little|friendly|throaty|evil|short|surprised|sneaky|small) laugh|his laughter|giggles?|giggling|chortles|guffaws|chuckles?|chuckling|snickers|cackle)\b/gi],
   ['sob',/\b(?:sobs?|sobbing|weeps|weeping|crying(?! out)|cry (?:very|for a while)|bawling|lip starts to tremble|Spark cries)\b/gi],
@@ -79,6 +80,7 @@ function describesActor(stage,kind,index,name,face){
 function gestures(stage,face,name){
   const events=[];
   for(const [kind,pattern] of actions){
+    if(kind==='sweep'&&face!==247)continue;
     for(const {index,0:word} of stage.matchAll(pattern)){
       const actors=performers(face,stage,kind);
       if(actors[0]===face&&!describesActor(stage,kind,index,name,face))continue;
@@ -163,6 +165,7 @@ function pose(out,{kind,amount,brief,slow,repeat},t){
     }
     case 'tilt': if(hold)out.tilt=hold; break;
     case 'shrug': if(beat)out.shrug=beat; break;
+    case 'sweep': out.sweepAge=t; break;
     case 'bow': if(t<1.68)out.bow=amount*pulse(t,1.68); break;
     case 'laugh': case 'sob':{
       const strength=lift(t,kind==='sob'?3.2:2.25)*amount;
