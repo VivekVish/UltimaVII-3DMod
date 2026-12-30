@@ -279,18 +279,18 @@ const ritualRocks=circle.map(([x,y])=>point('Ritual stone',x,y));
 // either tunnel. The third field is a local direction for P, never an
 // atlas pin. Leave the crossing itself to the player at each cave mouth.
 function lovePassages({x,y,objects=[]},outbound,pick){
-  const via=(text,x,y)=>[text,undefined,{x,y}];
+  const via=(text,x,y,range=1)=>[text,undefined,{x,y,range}];
   const pause=(text,face)=>[text,undefined,{pause:text,face}];
   const closed=(dx,dy)=>objects.some(o=>o.shape===270&&o.frame===16&&o.x===dx&&o.y===dy);
   if(y<1648){
     const door=Math.abs(y-1499)<=4&&closed(2441,1499);
     if(outbound){
-      if(x<2428)return via('Follow the passage south into the grove.',2423,1541);
+      if(x<2428)return via('Follow the passage south into the grove.',2423,1541,0);
       if(y<1525)return via(door&&y<1499?'Open the door with E.':'Head south to the crossing, then turn west.',2439,1527);
       return via('Take the west passage, then turn south into the grove.',2423,1527);
     }
     if(y<=1498)return pause('Step onto the platform against the north wall.',0);
-    if(y<1525)return via(door&&y>1499?'Open the door with E.':'Follow the passage north to the platform.',2439,1495);
+    if(y<1524)return via(door&&y>1499?'Open the door with E.':'Follow the passage north to the platform.',2439,1495);
     if(y>1531)return via('Head north, then turn east at the junction.',2423,1527);
     if(x>2442)return via('Head west to the north passage.',2439,1527);
     if(x<2437)return via('Go east to the first north passage.',2439,1527);
@@ -315,7 +315,7 @@ function lovePassages({x,y,objects=[]},outbound,pick){
     if(x>=2513&&y>1691)return via('Follow the tunnel north, then turn west.',2520,1689);
     if(x>2491)return via('Keep to the south wall as you head west toward the door.',2487,1689);
     return via(y>=1695&&closed(2489,1699)?'Open the south door with E.':
-      'Go south through the doorway to the clearing.',2487,1700);
+      'Go south through the doorway to the clearing.',2487,1700,0);
   }
   if(x<2493&&y>=1692)return via('Go north to the first crossing, then turn east.',2487,1689);
   // The east pick may already be gone. Only direct the party to the
@@ -329,10 +329,10 @@ function lovePassages({x,y,objects=[]},outbound,pick){
   }
   if(y<=1691&&x<2519)return via(x<2492?'Turn east here. Follow the south wall to the far bend.':
     'Follow the south wall east to the bend.',2520,1689);
-  if(spare)return y<1727?via('Follow the tunnel south to the spare pick.',2520,1727):
+  if(spare)return y<1727?via('Follow the tunnel south to the spare pick.',2520,1727,0):
     pause('Walk south onto the open ground. Look for the pick on your right.',Math.PI);
   if(y<1727)return via(y<=1691?'Turn south and follow the tunnel to the open ground.':
-    'Follow the tunnel south to the open ground.',2520,1727);
+    'Follow the tunnel south to the open ground.',2520,1727,0);
   return pause('Walk south across the open ground.',Math.PI);
 }
 

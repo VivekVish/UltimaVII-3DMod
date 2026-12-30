@@ -36,7 +36,8 @@ export const atSpirituality=({x,y,dungeon,map})=>map===0&&!dungeon&&x>=2912&&x<=
 // the label to the sections reached from the south mouth at (631,1040).
 export const inDespise=({x,y,map,dungeon})=>map===0&&!!dungeon&&x>=512&&x<768&&y>=912&&y<1216&&
   (y>=1024||x<720)&&(y>=944||x>=576);
-export const inDeceit=({x,y,map,dungeon})=>map===0&&!!dungeon&&x>=2608&&x<2816&&y>=832&&y<1108;
+export const inDeceit=({x,y,map,dungeon})=>map===0&&!!dungeon&&x>=2608&&x<2816&&y>=832&&
+  (y<1108||x<2624&&y<1116);
 // The enclosed meadow is open to the sky. Its only way out on foot
 // leads north, back into the passage beyond the second magic gate.
 export const deceitMeadow=({x,y,z,map,dungeon,ship})=>map===0&&!dungeon&&!ship&&z===0&&
@@ -119,16 +120,19 @@ export function placeAt({x,y,z,dungeon,map,ship}) {
 // Cave pins survive returning to the surface and visiting another dungeon.
 // Use the same local area for compass, preview and P. The isolated raised
 // mazes have no lift in the saved marker, so classify both at lift one.
-export function caveDestination(from,point){
+export function caveDestination(from,point,chart){
   if(!point||!from.dungeon||from.map)return;
   const area=p=>{
     const tile={map:0,dungeon:1,z:1,x:p.x,y:p.y};
     return inIsleDungeon(tile)?'Isle of the Avatar dungeon':placeAt(tile);
   };
-  if(area(from)!==area(point))return;
-  // Unnamed tunnels are all called Underground. A marker beyond the
-  // widest underground chart cannot refer to a local passage.
-  if(area(from)==='Underground'&&Math.max(Math.abs(from.x-point.x),Math.abs(from.y-point.y))>256)return;
+  // A tunnel can carry on beyond its place label, as in the southern
+  // galleries of Vesper. Only keep a pin across that boundary when
+  // charted passages connect it without crossing a gate or cave mouth.
+  const here=area(from);
+  if(here!==area(point)||here==='Underground'&&Math.max(Math.abs(from.x-point.x),Math.abs(from.y-point.y))>256){
+    if(!chart?.connects?.(from,point))return;
+  }
   return point;
 }
 
@@ -286,7 +290,7 @@ export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute
     ctx.restore();
   }
   async function preview(){
-    const id=++request,below=cavePage(),to=below?caveDestination(state,caves.waypoint):target();
+    const id=++request,below=cavePage(),to=below?caveDestination(state,caves.waypoint,caves):target();
     path=null;drawPath();
     description.textContent='';
     follow.hidden=true;
@@ -423,7 +427,7 @@ export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute
     floor.value=String(selected.z);
   }
   function layout() {
-    const below=cavePage(),selected=below?caveDestination(state,caves.waypoint):target(),isLocal=zoom>8;
+    const below=cavePage(),selected=below?caveDestination(state,caves.waypoint,caves):target(),isLocal=zoom>8;
     const limit=v=>Math.max(1-zoom,Math.min(0,v));
     left=limit(left);top=limit(top);
     function position(el,x,y){
@@ -557,7 +561,7 @@ export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute
       state=s;zoom=1;left=top=0;
       parked=s.map?[]:vehiclePoints();
       transport.refresh(parked);
-      entrance=underground()?caveDestination(s,caves.entrance(s)):undefined;
+      entrance=underground()?caves.entrance(s):undefined;
       cursor.style.transform='translate(-50%,-50%) rotate('+yaw+'rad)';
       toggle.disabled=!!s.map||!!s.dungeon&&!underground();
       dialog.showModal();showPage(nearby);

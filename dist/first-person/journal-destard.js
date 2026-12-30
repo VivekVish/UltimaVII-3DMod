@@ -20,7 +20,9 @@ export const fellowshipChest=o=>o.shape===800&&o.x===770&&o.y===1942&&o.z===0;
 
 // Give P just the next bend. The cave walker still has to find floor
 // around the rocks and the party as each stretch comes into view.
-const via=(localHint,x,y)=>({localHint,caveTurn:{x,y}});
+// An occupied bend can be rounded from the next tile. Keep the final
+// positions at the cave mouth and chest exact.
+const via=(localHint,x,y,range=1)=>({localHint,caveTurn:{x,y,range}});
 const stop=(localHint,aim)=>({localHint,caveTurn:{pause:localHint,...aim}});
 function passages({x,y,z,objects=[],destardSearched},report){
   // The blind northern branch doubles back on itself. Its two south
@@ -41,7 +43,7 @@ function passages({x,y,z,objects=[],destardSearched},report){
     if(home){
       if(x<692||x>699)return via(x<692?'Go east to the narrow south exit.':'Go west to the narrow south exit.',695,1833);
       if(y>=1839)return stop('Walk south through the cave mouth.',{face:Math.PI});
-      return via('Take the narrow south passage out of Destard.',695,1839);
+      return via('Take the narrow south passage out of Destard.',695,1839,0);
     }
     if(y>=1836&&x>=692&&x<=699)return via('Go north to the junction, then turn east.',695,1833);
     return via('Head east along the passage, then turn south at the far end.',728,1833);
@@ -79,8 +81,8 @@ function passages({x,y,z,objects=[],destardSearched},report){
         {focus:{x:chest.x,y:chest.y,id:chest.id,height:.4}});
     if(x===767&&y===1943)return stop('Look for the chest marked by a Fellowship staff.',{face:Math.PI/2});
     if(chest&&objects.some(o=>visible(o)&&o.shape===885&&o.x===773&&o.y===1945)&&x>=766)
-      return via('Look just northwest of the Fellowship staff for the chest.',767,1943);
-    if(x<766)return via('Look east for the chest. The north passage leads back out.',767,1943);
+      return via('Look just northwest of the Fellowship staff for the chest.',767,1943,0);
+    if(x<766)return via('Look east for the chest. The north passage leads back out.',767,1943,0);
   }
   // Elsewhere in Destard leave ordinary passage following available.
   return {localHint:report?'Return to Batlin. Mark the exit on the cave map (J) and press P to follow the trail.':

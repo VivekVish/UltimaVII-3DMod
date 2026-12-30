@@ -125,6 +125,17 @@ export function createCaveMap(){
       }
     }
   }
+  // The compass, journal and route follower can all ask about the same
+  // pin several times per frame. Redo the search only after a change.
+  let connection;
+  function connects(from,to){
+    const start=index(from.x,from.y),end=index(to.x,to.y);
+    if(connection?.revision!==revision||connection.start!==start||connection.end!==end||connection.z!==from.z){
+      const found=!!connected(from,(x,y)=>x===to.x&&y===to.y);
+      connection={revision,start,end,z:from.z,found};
+    }
+    return connection.found;
+  }
   function entrance(from,returning=false){
     // The nearest opening on Ambrosia can lead straight back into the
     // crater. A return to the coast needs the charted garden arch. Keep
@@ -241,7 +252,7 @@ export function createCaveMap(){
     const kind=tile(x,y);
     if(kind===FLOOR||kind===TRAIL)return grateTile(x,y)?'grate':spans.get(index(x,y));
   }
-  return {survey,walk,tile,save,load,mark,entrance,retrace,underLeaf,connected,detail,
+  return {survey,walk,tile,save,load,mark,entrance,retrace,underLeaf,connected,connects,detail,
     followLeg(point){trace=point;},get waypoint(){return trace??waypoint;},
     get revision(){return revision;}};
 }

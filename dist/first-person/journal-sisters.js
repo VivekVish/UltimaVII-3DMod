@@ -61,20 +61,32 @@ export function leaveMeadow(step){
 
 // Walk only to previously charted ground, without replacing a player pin.
 export function sistersTrail(chart,at,step){
-  if(!step?.witness||!inDeceit(at)||at.vision||at.wizardEye||at.z!==0||at.caveMarker)return;
+  if(!step?.witness||!inDeceit(at)||at.vision||at.wizardEye||at.z!==0)return;
   const back=step.witness!==107;
-  const [x,y]=back?[2616,1096]:[2695,947];
-  if(Math.max(Math.abs(x-at.x),Math.abs(y-at.y))<=(back?8:4))return;
-  const r=back?5:2;
-  let known=false;
-  for(let i=x-r;i<=x+r&&!known;i++)for(let j=y-r;j<=y+r;j++)
-    if(caveTerrain(chart,i,j)==='trail'){known=true;break;}
-  if(!known)return;
-  const leg=chart.connected(at,(u,v)=>Math.max(Math.abs(u-x),Math.abs(v-y))<=r&&
-    caveTerrain(chart,u,v)==='trail'&&{x:u,y:v,dungeon:true,name:back?'Sisters’ camp':'Meadow passage'});
+  const name=back?'Sisters’ camp':'Meadow passage';
+  let leg=at.caveMarker;
+  // The journal refreshes while walking. Retain that same temporary
+  // destination all the way in, and never replace a player's marker.
+  if(leg){
+    if(!leg.instruction||leg.name!==name)return;
+  }else{
+    // Row 944 is a cave mouth. Stop on its north side so the player
+    // can make the crossing into the meadow.
+    const [x,y]=back?[2616,1096]:[2695,943];
+    if(Math.max(Math.abs(x-at.x),Math.abs(y-at.y))<=(back?8:1))return;
+    const walked=(u,v)=>(back?Math.max(Math.abs(u-x),Math.abs(v-y))<=5:
+      v===y&&u>=2694&&u<=2697&&caveTerrain(chart,u,v+1)==='threshold')&&caveTerrain(chart,u,v)==='trail';
+    let known=false;
+    for(let i=x-5;i<=x+5&&!known;i++)for(let j=y-5;j<=y+5;j++)
+      if(walked(i,j)){known=true;break;}
+    if(!known)return;
+    leg=chart.connected(at,(u,v)=>walked(u,v)&&{x:u,y:v,dungeon:true,name,turn:Math.PI,
+      instruction:back?'Look for '+names[step.witness]+' in the sisters’ camp.':'Walk south into the meadow.'});
+  }
   if(leg){
     step.leg=leg;
-    step.localHint=(at.walkingRoute?'Following the trail':'Press P to follow the trail')+
+    step.localHint=at.x===leg.x&&at.y===leg.y?leg.instruction:
+      (at.walkingRoute?'Following the trail':'Press P to follow the trail')+
       (back?' to the sisters’ camp. Watch for arrows.':' to the meadow passage.');
   }
 }

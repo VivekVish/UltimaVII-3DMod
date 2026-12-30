@@ -119,7 +119,7 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
     const at=location();
     supplier=!history.track?nearbySupplier(history.point,at):undefined;
     if(at?.dungeon){
-      at.caveMarker=caveDestination(at,history.caves.waypoint);
+      at.caveMarker=caveDestination(at,history.caves.waypoint,history.caves);
       at.destardSearched=history.destardSearched;
     }
     // Let the last few steps to the workbench finish before unpinning.

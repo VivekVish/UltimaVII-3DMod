@@ -424,7 +424,11 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
     if(plan.turn)return cavePath(caves,s,plan.turn,avoid,true);
     const ahead=()=>passage(caves,s,plan.yaw,avoid,plan.sideBudget,p=>doorTiles.has(key(p.x,p.y,p.z)));
     const path=ahead();
-    const bend=!retry&&passageBend(caves,path,plan.yaw);
+    // The chart reveals twelve tiles. Use the lane we occupied that
+    // many steps ago unless we have rounded another bend since then.
+    const old=history.at(-13);
+    const lane=old==null?undefined:{x:old&4095,y:old>>12};
+    const bend=!retry&&passageBend(caves,path,plan.yaw,plan.prior,lane);
     if(!bend)return path;
     if(bend.fork){
       plan.fork=true;
@@ -435,6 +439,7 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
     const here=key(s.x,s.y);
     if(plan.bends.has(here))return [path[0]];
     plan.bends.add(here);
+    plan.prior=bend;
     plan.yaw=bend.yaw;plan.axis=bend.axis;plan.sideBudget=2;
     return ahead();
   }

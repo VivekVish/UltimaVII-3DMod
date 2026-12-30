@@ -4,8 +4,8 @@ import {caveDestination} from './atlas.js';
 // Coordinates are percentages of the chart, north up. A distant pin
 // rides just within the rim and never suggests a path through a wall.
 const span=37;
-export function cavePin(state,point){
-  const to=caveDestination(state,point);
+export function cavePin(state,point,map){
+  const to=caveDestination(state,point,map);
   if(!to)return;
   const x=to.x-state.x,y=to.y-state.y,d=Math.hypot(x,y);
   if(!d)return;
@@ -29,7 +29,7 @@ export function createCaveDial(element,map){
     const moved=x!==s.x||y!==s.y;
     if(moved||revision!==map.revision||marker!==map.waypoint){
       marker=map.waypoint;
-      const point=cavePin(s,marker);
+      const point=cavePin(s,marker,map);
       pin.hidden=!point;
       if(point){
         pin.style.left=point.x+'%';pin.style.top=point.y+'%';

@@ -498,7 +498,7 @@ function turnOrb(event){
 // The journal refreshes several times a second. A working NPC can be
 // across the room by then. Follow the latest visible position on foot.
 function destination(){
-  if(state.dungeon)return caveDestination(state,journal.caves.waypoint);
+  if(state.dungeon)return caveDestination(state,journal.caves.waypoint,journal.caves);
   if(!canNavigate(state))return;
   const rug=journal.carpet.detour;
   // A follower or seat can occupy the centre of the rug. Reaching

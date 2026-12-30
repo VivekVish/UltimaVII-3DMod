@@ -2,8 +2,12 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createCaveMap,caveTerrain} from '../dist/first-person/atlas-caves.js';
 import {walkingRoute} from '../dist/first-person/footpath.js';
+import {caveDestination} from '../dist/first-person/atlas.js';
 import {honeyArrival} from '../dist/first-person/bee-cave.js';
 import {hermitArrival} from '../dist/first-person/journal-yew.js';
+import {destardArrival} from '../dist/first-person/journal-destard.js';
+import {fireArrival} from '../dist/first-person/journal-fire.js';
+import {sistersTrail} from '../dist/first-person/journal-sisters.js';
 
 // Chart the next stretch only as the party walks into view of it.
 function cave(x,y,floor,objects=[],blocked=()=>false){
@@ -29,7 +33,7 @@ function cave(x,y,floor,objects=[],blocked=()=>false){
         if(turn?.pause)return turn;
         assert.ok(walker.explore(state,yaw,time,turn),'start at '+[state.x,state.y]);
       }
-      const step=walker.update(state,map.waypoint,time+=.15);
+      const step=walker.update(state,caveDestination(state,map.waypoint,map),time+=.15);
       if(step.replan)continue;
       if(step.message)return step;
       const {dx,dy}=step;
@@ -68,6 +72,27 @@ test('A closed circuit stops when the party comes back to the same bend',()=>{
   loop.follow(0);
   assert.deepEqual([loop.at.x,loop.at.y],[400,520]);
   assert.ok(loop.time>80*.15);
+});
+
+test('A hairpin around a thin divider works on both new and previously explored floor',()=>{
+  for(const gap of [1,2]){
+    const end=400-gap-1;
+    const floor=(x,y)=>y>=520&&y<=545&&(x===400||x===end||y===520&&x>=end&&x<=400);
+    const first=cave(400,545,floor);
+    first.follow(0);
+    assert.deepEqual([first.at.x,first.at.y],[end,545]);
+    first.follow(0);
+    assert.deepEqual([first.at.x,first.at.y],[400,545]);
+  }
+});
+
+test('A shallow recess opposite a through passage does not make a fork',()=>{
+  for(const side of [-1,1]){
+    const run=cave(400,540,(x,y)=>x===400&&y>=520&&y<=540||
+      y===520&&(x-400)*side>=-4&&(x-400)*side<=20);
+    run.follow(0);
+    assert.deepEqual([run.at.x,run.at.y],[400+side*20,520]);
+  }
 });
 
 test('Unmarked P pauses at a fork and respects a real obstruction, a field and danger',()=>{
@@ -125,4 +150,67 @@ test('The hermit quest takes the eastern branch and stops by Papa',()=>{
   });
   assert.match(end.pause,/Papa/);
   assert.ok(Math.hypot(run.at.x-407,run.at.y-505)<8);
+});
+
+test('The Vesper mine label can end before the trail, but a gate still separates markers',async()=>{
+  const floor=(x,y)=>x===2039&&y>=963&&y<=985;
+  const run=cave(2039,963,floor);
+  run.follow(Math.PI);
+  assert.ok(run.map.mark(2039,963));
+  const pin=run.map.waypoint;
+  assert.equal(caveDestination(run.at,pin,run.map),pin);
+  assert.ok(await run.walker.plan(run.at,pin));
+  assert.ok(run.walker.begin(run.at,pin,run.time));
+  assert.match(run.follow(0).message,/Arrived/);
+  const gate={shape:776,x:2039,y:975,z:0,w:1,d:1,h:1};
+  const split=cave(2039,977,floor,[gate]);
+  assert.ok(split.map.mark(2039,967));
+  assert.equal(caveDestination(split.at,split.map.waypoint,split.map),undefined);
+});
+
+test('Deceit routes retain their temporary marker on refresh and stop inside the meadow arch',async()=>{
+  for(const witness of [15,48,107]){
+    const camp=witness!==107,x=camp?2616:2695,y=camp?1096:943;
+    const arch={shape:959,x:x+2,y:y+1,z:5,w:4,d:1,h:1};
+    const run=cave(x,y,(a,b)=>a===x&&b>=y-24&&b<=y+4,camp?[]:[arch]);
+    run.follow(0);
+    function quest(at){
+      const step={witness};
+      sistersTrail(run.map,{...at,caveMarker:run.map.waypoint},step);
+      return step.leg;
+    }
+    const leg=quest(run.at);
+    assert.ok(leg?.instruction&&Number.isFinite(leg.turn));
+    if(!camp)assert.equal(leg.y,943);
+    run.map.followLeg(leg);
+    assert.equal(quest({...run.at,y:leg.y-1}),leg);
+    assert.ok(await run.walker.plan(run.at,leg));
+    assert.ok(run.walker.begin(run.at,leg,run.time));
+    assert.equal(run.follow(0).message,leg.instruction);
+    assert.ok(run.map.mark(x,y-8));
+    assert.equal(quest({...run.at,y:y-20}),undefined);
+  }
+});
+
+test('Destard and Love round an occupied turn without relaxing the final approach',()=>{
+  const destard=cave(695,1833,(x,y)=>x>=695&&x<=731&&Math.abs(y-1833)<=2||
+    Math.abs(x-728)<=2&&y>=1833&&y<=1867,[],(x,y)=>x===728&&y===1833);
+  const end=destard.follow(0,at=>{
+    if(at.y>1850)return {pause:'south'};
+    const step={destard:'seek'};
+    destardArrival(step,at);
+    return step.caveTurn;
+  });
+  assert.equal(end.pause,'south');
+  const love=cave(2424,1524,(x,y)=>x>=2421&&x<=2442&&y>=1524&&y<=1531||
+    x>=2436&&x<=2442&&y>=1494&&y<=1524,[],(x,y)=>x===2439&&y===1527);
+  const platform=love.follow(0,at=>{
+    const step={fire:{kind:'love',f:{}},point:{x:2182,y:1502}};
+    fireArrival({},step,at);
+    return step.caveTurn;
+  });
+  assert.match(platform.pause,/platform/);
+  const exit={destard:'report'};
+  destardArrival(exit,{...destard.at,x:695,y:1838});
+  assert.equal(exit.caveTurn.range,0);
 });

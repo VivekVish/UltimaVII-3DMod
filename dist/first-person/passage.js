@@ -1,41 +1,56 @@
 import {caveTerrain,caveHazard,caveWall} from './atlas-caves.js';
 
-// Look across the lane as we approach a rock wall. Use the chart alone
-// to recognize a bend. A companion, closed door or hazard in the way
-// must never steer us down a different passage.
-export function passageBend(map,path,yaw){
+// Compare openings from the lane we came down. At a shallow angle,
+// the party can already be several tiles beyond the inside corner.
+export function passageBend(map,path,yaw,prior,earlier){
   if(path.length>5)return;
-  const {x,y}=path[0],end=path.at(-1);
+  let {x,y}=path[0];
+  const end=path.at(-1);
   const horizontal=Math.abs(Math.sin(yaw))>Math.abs(Math.cos(yaw));
   const dx=horizontal?Math.sign(Math.sin(yaw)):0,dy=horizontal?0:-Math.sign(Math.cos(yaw));
   if(!caveWall(map,end.x+dx,end.y+dy)||path.some(p=>caveTerrain(map,p.x,p.y)==='door'))return;
+  function floor(a,b){
+    const kind=caveTerrain(map,a,b);
+    return kind==='floor'||kind==='trail';
+  }
+  // Never count the far wall of the previous leg as another exit.
+  const back=prior?dx*(x-prior.x)+dy*(y-prior.y):Infinity;
+  const lane=back<=12?prior:earlier;
+  if(lane){
+    const sx=dy?Math.sign(lane.x-x):0,sy=dx?Math.sign(lane.y-y):0;
+    const offset=dx?Math.abs(lane.y-y):Math.abs(lane.x-x);
+    for(let i=0;i<offset;i++){
+      if(!floor(x+sx,y+sy))break;
+      x+=sx;y+=sy;
+    }
+  }
   function opening(side){
-    // A wide passage can have several tiles of floor on either side
-    // at a dead end. Look for floor extending past the inside corner.
-    let wall=0,crossed=false;
+    // Find the inside corner, then check for floor beyond its end.
+    // Even a single wall tile can divide the legs of a hairpin.
+    let corner=0,depth=0,continues=false;
     for(let i=1;i<=12;i++){
       const a=x+side*i*dy,b=y-side*i*dx;
-      const kind=caveTerrain(map,a,b);
-      if(kind!=='floor'&&kind!=='trail')return wall>=3?'bend':undefined;
-      for(let j=1;j<=12;j++){
-        const u=a-j*dx,v=b-j*dy;
-        if(caveWall(map,u,v)){wall++;break;}
-        // On an angled approach we may already have passed the corner.
-        // Don't count a short wall followed by our own incoming lane.
-        if(wall&&j>=8&&caveTerrain(map,u,v)){
-          wall=0;crossed=true;break;
-        }
+      if(!floor(a,b)){
+        if(corner&&i>=corner+2)
+          return i-corner<=4&&caveWall(map,a,b)&&!continues?'short':'bend';
+        // At the edge of sight, count an opening already seen behind us.
+        if(i>=6&&!map.tile(a,b)&&floor(a-dx,b-dy))return 'open';
+        return;
       }
+      if(!corner)for(let j=1;j<=Math.min(12,back);j++){
+        if(caveWall(map,a-j*dx,b-j*dy)){corner=i;depth=j;break;}
+      }
+      if(corner&&floor(a-depth*dx,b-depth*dy))continues=true;
     }
-    // A large room can be open on both sides. Count the choice, but
-    // don't start walking around its perimeter looking for an exit.
-    return wall?'bend':crossed?undefined:'open';
+    if(corner&&13-corner<=4&&!continues&&caveWall(map,x+side*13*dy,y-side*13*dx))return 'short';
+    return corner?'bend':'open';
   }
   const left=opening(1),right=opening(-1);
-  if(left&&right)return {fork:true};
-  if(left==='bend'||right==='bend'){
-    const side=left?1:-1;
-    return {yaw:Math.atan2(side*dy,side*dx),axis:horizontal?'y':'x'};
+  // Prefer a through lane to a short recess with a visible rock cap.
+  if(left&&right&&!(left==='short'&&right==='bend'||right==='short'&&left==='bend'))return {fork:true};
+  if((left||right)&&left!=='open'&&right!=='open'){
+    const side=right==='bend'||!left?-1:1;
+    return {x,y,yaw:Math.atan2(side*dy,side*dx),axis:horizontal?'y':'x'};
   }
 }
 
