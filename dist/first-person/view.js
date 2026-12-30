@@ -856,7 +856,10 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       if(!state.combat&&!state.targeting&&o.shape===667&&!o.actor&&!o.movable&&!o.solid)continue;
       if(o.actor&&people.get(o.id)?.cutaway)continue;
       if(fallen(o))continue;
-      if(o.z>=state.skipLift||Math.abs(strikeX(o)-state.x)>limit+o.w||Math.abs(strikeY(o)-state.y)>limit+o.d)continue;
+      // Rowena's last escort tile can be well beyond the ray even
+      // while the player is standing beside her. Test her posed box.
+      if(o.z>=state.skipLift)continue;
+      if(o!==reunion?.rowena&&(Math.abs(strikeX(o)-state.x)>limit+o.w||Math.abs(strikeY(o)-state.y)>limit+o.d))continue;
       // A follower's coarse box extends under their feet and above
       // their head. Keep the item or raised captive in the crosshairs.
       // Apply the same rule at the exact object a route has aimed

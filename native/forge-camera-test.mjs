@@ -271,7 +271,9 @@ test('blue-eyed Trent faces the Avatar throughout dialogue and resumes his patro
 
 for(const first of [142,144])test('the embrace lasts across both speakers and free play, starting with '+first,async t=>{
   const {view,state,trent,model,refresh}=await smithy(t)
-  const rowena={...trent,id:992,npc:144,name:'Rowena',shape:299,x:231,y:1581,frame:0,schedule:15}
+  const rowena={...trent,id:992,npc:144,name:'Rowena',shape:299,x:trent.x+10,y:trent.y+7,frame:0,schedule:15}
+  state.x=trent.x+2
+  state.y=trent.y+2
   Object.assign(trent,{acceptedRing:true,schedule:15,frame:0})
   state.objects.push(rowena)
   refresh()

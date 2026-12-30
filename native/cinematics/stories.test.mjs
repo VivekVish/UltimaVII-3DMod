@@ -45,10 +45,15 @@ test('reloading after the reunion starts in the embrace without claiming another
   assert.equal(reduced.squeeze,0)
   s.reunited=true
   s.locked=0
+  // A dismissed escort can be ten tiles east and seven south, or
+  // standing a couple of lifts higher than the smith.
+  const [smith,wife]=s.objects
+  Object.assign(wife,{x:smith.x+10,y:smith.y+7})
   const idle=stageReunion(null,s,{},null,null,false,.1,false)
   assert.equal(idle.close,1)
   assert.equal(idle.address,0)
   assert.equal(idle.framed,false)
+  assert.equal(stageReunion(null,{...s,objects:[smith,{...wife,z:2}]},{},null,null,false,.1,false).y,0)
   const elsewhere=stageReunion(idle,s,{active:true,face:143},null,{npc:143},true,.1,false)
   assert.equal(elsewhere.framed,false)
   assert.equal(elsewhere.yaw,idle.yaw)

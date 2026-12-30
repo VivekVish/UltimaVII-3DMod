@@ -16,10 +16,13 @@ export function reunionCue(d,statement){
 function couple(s){
   if(s.map||s.dungeon||s.ship||s.vision||s.combat)return
   const trent=s.objects.find(o=>o.actor&&o.npc===142&&o.shape===317)
-  if(!trent||trent.x<207||trent.x>250||trent.y<1560||trent.y>1607)return
   const rowena=s.objects.find(o=>o.actor&&o.npc===144&&o.shape===299)
-  if(!rowena||rowena.z!==trent.z||trent.z>=s.skipLift||hypot(rowena.x-trent.x,rowena.y-trent.y)>=12)return
+  // The script leaves Rowena on her last escort tile. A completed save
+  // can put her across the smithy or on the two-lift cage. Check that
+  // both are here instead of assuming they were saved side by side.
+  if(!trent||!rowena||Math.abs(rowena.z-trent.z)>2)return
   for(const o of [trent,rowena]){
+    if(o.x<207||o.x>250||o.y<1560||o.y>1607||o.z>=s.skipLift)return
     if(!(o.hp>0)||o.hostile||o.asleep||o.downed||o.paralyzed||o.remains||(o.frame&15)===13)return
   }
   return {trent,rowena}
