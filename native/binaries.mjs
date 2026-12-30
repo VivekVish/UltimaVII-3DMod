@@ -6,7 +6,8 @@ import {createRequire} from 'node:module';
 import {join,resolve} from 'node:path';
 
 const hash=createHash('sha256');
-for(const file of ['player.cpp','window.h','device.h','raster.h','compiler.cpp','compiler.ps1','build.ps1']){
+for(const file of ['player.cpp','window.h','device.h','raster.h','compiler.cpp','compiler.ps1','build.ps1',
+                   '../engine/exult/win32/exult.ico']){
   hash.update(readFileSync(new URL(file,import.meta.url)));
 }
 const revision='bin-'+hash.digest('hex').slice(0,16);

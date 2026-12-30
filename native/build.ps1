@@ -56,6 +56,10 @@ if ($LASTEXITCODE) { throw 'Cannot compile the native runtime imports' }
 if ($LASTEXITCODE) { throw 'Cannot build the native runtime import library' }
 if (!$SkipInstall) { Install-PlayerPackages $Runtime }
 & "$PSScriptRoot\compiler.ps1" -Compiler $compiler -Headers $headers -ToolRoot $ToolRoot -Build $build
-& $compiler -std=c++20 -O2 -DNDEBUG -D_WIN32_WINNT=0x0A00 -DNTDDI_VERSION=0x0A000006 -DNAPI_VERSION=9 -DUNICODE -D_UNICODE -DNOMINMAX -Wall -Wextra -shared -static -s "-I$headers\include\node" "$PSScriptRoot\player.cpp" "$headers\x64\node.lib" -ld3d12 -ldxgi -ld3dcompiler_47 -ldxguid -luser32 -lgdi32 -o "$build\player.node"
+# Embed the launcher's ankh in the player so it also works outside the game directory.
+$windres = Join-Path (Split-Path $compiler -Parent) 'windres.exe'
+'1 ICON "exult.ico"' | & $windres "-I$root\engine\exult\win32" -O coff -o "$build\icon.o" -
+if ($LASTEXITCODE) { throw 'Cannot compile the DirectX player icon' }
+& $compiler -std=c++20 -O2 -DNDEBUG -D_WIN32_WINNT=0x0A00 -DNTDDI_VERSION=0x0A000006 -DNAPI_VERSION=9 -DUNICODE -D_UNICODE -DNOMINMAX -Wall -Wextra -shared -static -s "-I$headers\include\node" "$PSScriptRoot\player.cpp" "$build\icon.o" "$headers\x64\node.lib" -ld3d12 -ldxgi -ld3dcompiler_47 -ldxguid -luser32 -lgdi32 -o "$build\player.node"
 if ($LASTEXITCODE) { throw 'Direct3D 12 build failed' }
 Write-Host "Built $build\player.node"

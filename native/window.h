@@ -5,8 +5,12 @@
 #include <vector>
 #include <stdexcept>
 
+// The window resources live in player.node. The process executable is Bun.
+extern "C" IMAGE_DOS_HEADER __ImageBase;
+
 class GameWindow {
     HWND hwnd = nullptr;
+    HICON largeIcon = nullptr, smallIcon = nullptr;
     RECT restored{};
     bool fullscreen = false, locked = false, hidden = false;
     std::vector<int> events;
@@ -65,7 +69,7 @@ public:
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         WNDCLASSW wc{};
         wc.lpfnWndProc=dispatch;
-        wc.hInstance=GetModuleHandleW(nullptr);
+        wc.hInstance=reinterpret_cast<HINSTANCE>(&__ImageBase);
         wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);
         wc.lpszClassName=L"BritanniaD3D12";
         wc.hbrBackground=(HBRUSH)GetStockObject(BLACK_BRUSH);
@@ -77,6 +81,14 @@ public:
             nullptr,nullptr,wc.hInstance,nullptr);
         if(!hwnd)throw std::runtime_error("Win32 window creation failed");
         SetWindowLongPtrW(hwnd,GWLP_USERDATA,(LONG_PTR)this);
+        auto setIcon=[&](WPARAM type,int metric) {
+            int size=GetSystemMetricsForDpi(metric,GetDpiForWindow(hwnd));
+            auto icon=(HICON)LoadImageW(wc.hInstance,MAKEINTRESOURCEW(1),IMAGE_ICON,size,size,0);
+            if(icon)SendMessageW(hwnd,WM_SETICON,type,(LPARAM)icon);
+            return icon;
+        };
+        largeIcon=setIcon(ICON_BIG,SM_CXICON);
+        smallIcon=setIcon(ICON_SMALL,SM_CXSMICON);
         if(!hidden) {
             RAWINPUTDEVICE mouse{1,2,0,hwnd};
             if(!RegisterRawInputDevices(&mouse,1,sizeof(mouse)))throw std::runtime_error("Raw mouse registration failed");
@@ -146,5 +158,7 @@ public:
     ~GameWindow() {
         capture(false);
         if(hwnd)DestroyWindow(hwnd);
+        if(largeIcon)DestroyIcon(largeIcon);
+        if(smallIcon)DestroyIcon(smallIcon);
     }
 };
