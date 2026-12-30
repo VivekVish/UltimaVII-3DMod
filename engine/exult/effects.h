@@ -158,6 +158,7 @@ class Projectile_effect : public Special_effect {
 #ifdef U7_FIRST_PERSON
 	unsigned fp_flight = 0;
 	bool fp_wardable = false;
+	bool fp_bed = false;
 #endif
 	Game_object_weak attacker;            // Source of attack/spell.
 	Game_object_weak target;              // Target of path.

@@ -37,6 +37,7 @@
 #include "usefuns.h"
 #include "vgafile.h"
 #include "weaponinf.h"
+#include "Zombie.h"
 
 #include <algorithm>
 #include <charconv>
@@ -71,6 +72,47 @@ std::string u7_fp_body_appearance(const Game_object* body) {
         }
     }
     return {};
+}
+
+// Sleep_schedule stores a sleeper at the south-east corner of a bed.
+// Match arch-bed.js even after a reload, when the schedule can have lost
+// its bed pointer. Only use this contact tile for the player's weapon.
+Tile_coord u7_fp_bed_contact(Game_object* target, const Tile_coord& from) {
+    const Tile_coord none(-1, -1, 0);
+    auto* actor = target->as_actor();
+    if (!actor || !actor->get_chunk() || (actor->get_framenum() & 15) != Actor::sleep_frame
+        || actor->get_info().get_shape_class() != Shape_info::human
+        || !(actor->get_flag(Obj_flags::asleep) || actor->get_schedule_type() == Schedule::sleep))
+        return none;
+    auto anchor = actor->get_tile();
+    const int shift = std::max(0, 4 - actor->get_info().get_3d_height());
+    anchor.tx += shift;
+    anchor.ty += shift;
+    anchor.fixme();
+    Game_object_vector objects;
+    Game_object::find_nearby(objects, anchor, c_any_shapenum, 0, 0);
+    for (auto* bed : objects) {
+        const int shape = bed->get_shapenum(), frame = bed->get_framenum();
+        if (shape != 696 && shape != 1011 && shape != 312 && shape != 363) continue;
+        const bool open = frame >= 4 && frame <= 16 && !(frame & 1);
+        if (bed->get_lift() + (open ? 0 : bed->get_info().get_3d_height()) != anchor.tz) continue;
+        // The head, torso and feet occupy the three tiles nearest the
+        // pillow along the outside row. Bedrolls use the middle instead.
+        const int w = bed->get_info().get_3d_xtiles(frame), d = bed->get_info().get_3d_ytiles(frame);
+        auto point = anchor;
+        if (shape == 1011 && (frame & 31) == 17) {
+            point.tx -= w / 2;
+            point.ty -= d / 2;
+        } else if (w > d) {
+            point.tx -= std::clamp(Tile_coord::delta(from.tx, anchor.tx), w - 3, w - 1);
+        } else {
+            point.ty -= std::clamp(Tile_coord::delta(from.ty, anchor.ty), d - 3, d - 1);
+        }
+        point.fixme();
+        ++point.tz;
+        return point;
+    }
+    return none;
 }
 
 namespace {
@@ -527,7 +569,20 @@ bool ranged_attack(const Weapon_info* weapon, int distance) {
     return weapon && (weapon->get_uses() == Weapon_info::ranged || distance > weapon->get_range());
 }
 
-bool clear_strike(Actor* avatar, Game_object* target, bool ranged) {
+bool clear_strike(Actor* avatar, Game_object* target, bool ranged, const Tile_coord& contact) {
+    if (contact.tx >= 0) {
+        // As in is_straight_path, skip the two participants' own
+        // collision volumes, including the sleeper's original tile.
+        Zombie path;
+        path.NewPath(avatar->get_center_tile(), contact, nullptr);
+        Tile_coord t;
+        bool done;
+        while (path.GetNextStep(t, done)) {
+            if (!avatar->blocks(t) && !target->blocks(t) && avatar->get_map()->is_tile_occupied(t))
+                return false;
+        }
+        return true;
+    }
     if (Fast_pathfinder_client::is_straight_path(avatar, target)) return true;
     // With matching south-east anchors on one axis, Get_closest_edge can
     // aim across the entire width of a large monster. That ray may cross
@@ -559,16 +614,18 @@ int resolve_strike(Game_window* window, Actor* avatar) {
     int shape;
     const auto* info = equipped(avatar, shape);
     if (shape != strike.shape) return -5;
-    const int distance = avatar->distance(target);
+    const auto contact = u7_fp_bed_contact(target, avatar->get_tile());
+    const int distance = contact.tx >= 0 ? avatar->distance(contact) : avatar->distance(target);
+    const int direction = contact.tx >= 0 ? avatar->get_direction(contact) : avatar->get_direction(target);
     if (distance > avatar->get_effective_range(info)) return -2;
     // The opponent can run across the player during the windup. Keep the
     // stroke in the initial forward arc instead of snapping round after it.
     if (strike.heading >= 0 && distance && target->as_actor()) {
-        const int delta = (avatar->get_direction(target) - strike.heading + 8) % 8;
+        const int delta = (direction - strike.heading + 8) % 8;
         if (delta > 1 && delta < 7) return -1;
     }
     const bool ranged = ranged_attack(info, distance);
-    if (!clear_strike(avatar, target, ranged)) return -3;
+    if (!clear_strike(avatar, target, ranged, contact)) return -3;
     // A thrown sidearm leaves the hand and can be lost. Only release it
     // when the player deliberately aims. A step backwards during windup
     // should otherwise turn a close swing into a miss.
@@ -579,12 +636,12 @@ int resolve_strike(Game_window* window, Actor* avatar) {
                 ranged, &ammo) && !ammo && !avatar->ready_ammo()) return -4;
     }
     if (!avatar->is_moving())
-        avatar->change_frame(avatar->get_dir_framenum(avatar->get_direction(target), Actor::standing));
+        avatar->change_frame(avatar->get_dir_framenum(direction, Actor::standing));
     // A heavy stroke applies only to this direct hit. A projectile keeps
     // its attack roll in Exult's effect queue and can never buff a later hit.
     if (ranged) strike.counter = false;
     manual_target = target;
-    const bool hit = Combat_schedule::attack_target(avatar, target, Tile_coord(-1,-1,0), shape, true);
+    const bool hit = Combat_schedule::attack_target(avatar, target, contact, shape, true);
     manual_target = nullptr;
     if (hit && !ranged && strike.resisted) return strike.resisted;
     return hit ? (ranged ? 2 : 1) : -1;
@@ -692,7 +749,9 @@ void append_opponent(Actor* avatar, int skip_lift) {
     if (!target || !target->get_chunk() || target->get_map() != avatar->get_map()
         || !visible(target, avatar) || target->get_lift() >= skip_lift
         || avatar->distance(target) > radius) return;
-    const auto from = avatar->get_tile(), to = target->get_center_tile();
+    const auto from = avatar->get_tile();
+    const auto contact = u7_fp_bed_contact(target, from);
+    const auto to = contact.tx >= 0 ? contact : target->get_center_tile();
     state += ",\"opponent\":{\"id\":";
     append_identity(target);
     append_name(target->get_name());
@@ -784,8 +843,9 @@ void append_object(Game_object* obj, int x, int y, bool aboard, bool bulk = fals
         }
         // Mirror Actor::activate. A sleep schedule alone also covers
         // walking to bed and getting up, when a greeting still works.
-        if (actor->get_flag(Obj_flags::asleep) || (actor->get_schedule_type() == Schedule::sleep
-                && (frame & 15) == Actor::sleep_frame)) field("asleep", 1);
+        const bool asleep = actor->get_flag(Obj_flags::asleep) || (actor->get_schedule_type() == Schedule::sleep
+                && (frame & 15) == Actor::sleep_frame);
+        if (asleep) field("asleep", 1);
         auto* avatar = Game_window::get_instance()->get_main_actor();
         const bool hostile = enemy(actor, avatar);
         const int reserve = hostile ? combat_reserve(actor) : 0;
@@ -808,12 +868,19 @@ void append_object(Game_object* obj, int x, int y, bool aboard, bool bulk = fals
         if (hostile && actor->get_attack_mode() == Actor::flee) field("fleeing", 1);
         // Actor boxes can already be moving toward the next tile. Use the
         // same occupied-tile check as contact for the close-range prompt.
-        if (hostile && !classic && Game_window::get_instance()->in_combat() && (hp > 0 || downed)) {
-            const int distance = avatar->distance(actor);
-            if (distance <= 5) {
+        const bool fighting = Game_window::get_instance()->in_combat();
+        if (!classic && !actor->is_in_party() && (hp > 0 || downed) && (asleep || (hostile && fighting))) {
+            const auto contact = u7_fp_bed_contact(actor, avatar->get_tile());
+            if (contact.tx >= 0) {
+                const auto pos = actor->get_tile();
+                field("strikeX", x + Tile_coord::delta(pos.tx, contact.tx));
+                field("strikeY", y + Tile_coord::delta(pos.ty, contact.ty));
+            }
+            const int distance = contact.tx >= 0 ? avatar->distance(contact) : avatar->distance(actor);
+            if (fighting && distance <= 5) {
                 int shape;
                 const bool ranged = ranged_attack(equipped(avatar, shape), distance);
-                field("obstructed", !clear_strike(avatar, actor, ranged));
+                field("obstructed", !clear_strike(avatar, actor, ranged, contact));
             }
         }
         if (actor != avatar && actor->is_in_party() && Game_window::get_instance()->in_combat()) {

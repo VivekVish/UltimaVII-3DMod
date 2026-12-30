@@ -1,3 +1,5 @@
+import {strikeX,strikeY} from './fight.js';
+
 // A deliberate lock can precede the first attack. Hovering alone should
 // never change the opponent or infer a hit from where the camera points.
 const directions = ['Ahead', 'Ahead to the right', 'Right', 'Behind to the right',
@@ -42,8 +44,8 @@ export function incomingAttack(state,yaw) {
 export function combatReading(state, yaw, previous, lock=0) {
   if (!state.combat) return null;
   const tracked=lock&&state.objects?.find(o=>o.id===lock&&o.actor&&o.hostile&&!o.party&&(o.hp>0||o.downed));
-  const foe=tracked?{...tracked,dx:tracked.x-(tracked.w-1)*.5-state.x,
-    dy:tracked.y-(tracked.d-1)*.5-state.y}:state.opponent;
+  const foe=tracked?{...tracked,dx:strikeX(tracked)-(tracked.w-1)*.5-state.x,
+    dy:strikeY(tracked)-(tracked.d-1)*.5-state.y}:state.opponent;
   const lost = previous ? Math.max(0, previous.hp - state.hp) : 0;
   if (!foe) return {hp:state.hp, lost};
   const {id, name, dx, dy, hp, splitHp=0} = foe;

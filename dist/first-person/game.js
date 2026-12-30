@@ -1791,7 +1791,7 @@ function interact(pickup=false,held=false) {
     return packAction('use',item.id,-1,item);
   }
   if(!pickup&&hover.actor&&(state.combat||hover.hostile)) {
-    if(!hover.hostile)return notice('Leave combat with C to speak.');
+    if(!hover.hostile)return notice(hover.asleep?relicName(hover)+' is asleep · '+$('neutralAttack').textContent+' to attack':'Leave combat with C to speak.');
     if(canFight()&&fight.begin('use',state,hover))fight.release('use',state,hover);
     return;
   }
@@ -2626,7 +2626,7 @@ function hud() {
   const nextBet=gamePrompt(table,state.objects,()=>engine._u7_fp_attendant(0),state.hour,gameResult.playing(table?.game));
   const play=tablePrompt=wager(nextBet,state,elapsed);
   const carpetDanger=carpetWarning(state,hover)||(!ground&&state.ship?.landable&&!clearGround(state.ship)?'Poisonous ground · L to find clear ground':'');
-  const tooFar=hover?.hostile&&beyondReach(state,hover,input.has('KeyZ'));
+  const tooFar=(hover?.hostile||state.combat&&hover?.asleep)&&beyondReach(state,hover,input.has('KeyZ'));
   const animalInReach=!targeting&&!placing&&canGreet(state,hover,view.clearTo);
   const listening=!targeting&&!placing&&wispToCall(state,hover,who);
   const hive=!targeting&&!placing&&hiveTarget(state,hover,view.focused)&&engine._u7_fp_party_has(769,-1,-1);
@@ -2882,8 +2882,11 @@ function hud() {
         hover.shape===529&&!state.ranged&&state.difficulty<2?'Hold X for a heavy strike to prevent splitting':'';
       if(hint)box.append(document.createElement('br'),hint+(view.focused&&hover.obstructed?' or U to switch':''));
     }else{
-      key.textContent=hover.hostile?'Click':'C';
-      box.append(key,hover.hostile?' Strike ':greetingAnimal(hover)?' Leave combat to greet ':' Leave combat to talk to ',relicName(hover));
+      if(hover.asleep&&!hover.hostile)box.append(relicName(hover)+' · Asleep');
+      else{
+        key.textContent=hover.hostile?'Click':'C';
+        box.append(key,hover.hostile?' Strike ':greetingAnimal(hover)?' Leave combat to greet ':' Leave combat to talk to ',relicName(hover));
+      }
       if(hover.hostile){
         const lock=document.createElement('kbd');
         lock.textContent='Y';
@@ -2892,6 +2895,8 @@ function hud() {
         const attack=document.createElement('kbd');
         attack.textContent=$('neutralAttack').textContent;
         box.append(document.createElement('br'),attack,' Attack');
+        if(hover.asleep&&(tooFar||hover.obstructed))
+          box.append(document.createElement('br'),tooFar?'Move closer':'Obstructed · Sidestep');
       }
     }
     if(hover.downed)box.append(document.createElement('br'),'Unconscious · X to strike');
@@ -2914,6 +2919,9 @@ function hud() {
     if(hover.party){
       const pack=document.createElement('kbd');pack.textContent='R';
       box.append('  ',pack,' Inventory');
+    }else if(hover.hp>0&&!hover.body){
+      const combat=document.createElement('kbd');combat.textContent='C';
+      box.append('  ',combat,' Combat');
     }
     return;
   }

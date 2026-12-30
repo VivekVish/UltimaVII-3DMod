@@ -1387,6 +1387,13 @@ bool Combat_schedule::attack_target(
 				  || target_shape == 526 || target_shape == 701);
 	const Game_object* target_position
 			= use_owner_position ? target->get_outermost() : target;
+#ifdef U7_FIRST_PERSON
+	// Measure a manual strike on a sleeper to the occupied mattress
+	// tile. Keep the actor itself for the hit roll and all effects.
+	if (tile.tx >= 0 && u7_fp_direct_hit(attacker, target)) {
+		target_position = nullptr;
+	}
+#endif
 	const int dist = target_position ? attacker->distance(target_position)
 									 : attacker->distance(tile);
 	const bool ranged = not_in_melee_range(winf, dist, reach);

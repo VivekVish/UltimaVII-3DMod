@@ -3,6 +3,11 @@
 export const chargeTime=470;
 export const facing=yaw=>(Math.round(4*yaw/Math.PI)%8+8)%8;
 
+// An occupied bed can put a sleeper several tiles from the engine's
+// saved position. Only combat uses the contact point on the mattress.
+export const strikeX=o=>o.strikeX??o.x;
+export const strikeY=o=>o.strikeY??o.y;
+
 // An ally in combat won't yield like a following companion. For a
 // locked forward approach, try one adjacent heading that still closes
 // the distance. Ask the engine for a clear, level tile. Aiming, strafing,
@@ -11,11 +16,13 @@ export function approachStep(s,id,step,footing){
   const [dx,dy]=step;
   if(!s.combat||s.ranged||s.jump||s.locked||s.ship||s.targeting||!id)return step;
   const foe=s.objects.find(o=>o.id===id&&o.hostile&&o.hp>0);
-  if(!foe||Math.max(s.x-foe.x,foe.x-foe.w+1-s.x,s.y-foe.y,foe.y-foe.d+1-s.y)<=1)return step;
+  if(!foe)return step;
+  const x=strikeX(foe),y=strikeY(foe);
+  if(Math.max(s.x-x,x-foe.w+1-s.x,s.y-y,y-foe.d+1-s.y)<=1)return step;
   const occupied=(u,v)=>s.objects.some(o=>o.party&&o.solid&&o.hp>0&&o.x===s.x+u&&o.y===s.y+v&&o.z===s.z);
   if(!occupied(dx,dy))return step;
   const clear=(u,v)=>!occupied(u,v)&&footing(s.x+u,s.y+v,s.z)===s.z;
-  const tx=foe.x-(foe.w-1)*.5-s.x,ty=foe.y-(foe.d-1)*.5-s.y;
+  const tx=x-(foe.w-1)*.5-s.x,ty=y-(foe.d-1)*.5-s.y;
   let best=step,distance=tx*tx+ty*ty;
   for(const side of [-1,1]){
     const u=Math.sign(dx-side*dy),v=Math.sign(dy+side*dx);
@@ -59,7 +66,7 @@ export function pickOpponent(s,yaw,preferred,clear,lockedId=0,skipId=0){
     // Allow a direct challenge or an existing lock on a knockout. Never
     // divert a target switch or a search for an attacker to the floor.
     if(o.downed&&o.id!==preferred&&o.id!==lockedId)continue;
-    const dx=o.x-(o.w-1)/2-s.x,dy=o.y-(o.d-1)/2-s.y;
+    const dx=strikeX(o)-(o.w-1)/2-s.x,dy=strikeY(o)-(o.d-1)/2-s.y;
     const range=Math.hypot(dx,dy);
     if(range>(lockedId?16:12)||range<.1)continue;
     const angle=Math.atan2(dx,-dy)-yaw;
@@ -75,8 +82,9 @@ export function pickOpponent(s,yaw,preferred,clear,lockedId=0,skipId=0){
 
 export function beyondReach(s,o,aimed){
   const range=!aimed&&s.throwBeyond!=null?s.throwBeyond:s.reach;
-  const dx=Math.max(s.x-o.x,o.x-o.w+1-s.x);
-  const dy=Math.max(s.y-o.y,o.y-o.d+1-s.y);
+  const x=strikeX(o),y=strikeY(o);
+  const dx=Math.max(s.x-x,x-o.w+1-s.x);
+  const dy=Math.max(s.y-y,y-o.d+1-s.y);
   return Math.max(dx,dy)>range;
 }
 
@@ -99,7 +107,7 @@ export function closeOpponent(s,yaw,pitch,clear){
   let best=null,score=Infinity;
   for(const o of s.objects){
     if(!o.hostile||!o.actor||o.hp<=0||o.party||o.body||o.z>=s.skipLift)continue;
-    const rx=(o.w-1)/2,ry=(o.d-1)/2,dx=o.x-rx-s.x,dy=o.y-ry-s.y;
+    const rx=(o.w-1)/2,ry=(o.d-1)/2,dx=strikeX(o)-rx-s.x,dy=strikeY(o)-ry-s.y;
     const distance=Math.max(Math.abs(dx)-rx,Math.abs(dy)-ry);
     if(distance>reach||Math.abs(o.z-s.z)>3)continue;
     const forward=dx*ax+dy*ay;

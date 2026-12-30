@@ -563,6 +563,11 @@ inline int Get_dir16(Tile_coord& t1, Tile_coord& t2) {
 	return Get_direction16(t1.ty - t2.ty, t2.tx - t1.tx);
 }
 
+#ifdef U7_FIRST_PERSON
+extern bool u7_fp_direct_hit(Game_object*, Game_object*);
+extern Tile_coord u7_fp_bed_contact(Game_object*, const Tile_coord&);
+#endif
+
 /**
  *  Initialize path & add to time queue.
  */
@@ -605,6 +610,15 @@ void Projectile_effect::init(
 	Tile_coord dst = d;
 	if (target_position) {    // Try to set end better.
 		dst = target_position->get_center_tile();
+#ifdef U7_FIRST_PERSON
+		if (u7_fp_direct_hit(att_obj.get(), target_position)) {
+			const auto contact = u7_fp_bed_contact(target_position, s);
+			if (contact.tx >= 0) {
+				dst = contact;
+				fp_bed = true;
+			}
+		}
+#endif
 	} else {
 		dst.tz = pos.tz;
 	}
@@ -881,10 +895,17 @@ void Projectile_effect::handle_event(
 			const bool returns
 					= (winf && winf->returns()) || (ainf && ainf->returns());
 			bool hit = false;
-			if (tgt_obj && att_obj != tgt_obj &&
-				// Aims for center tile, so check center tile.
-				(use_owner_position ? tgt_obj->get_outermost() : tgt_obj.get())
-						->get_center_tile().distance(pos) < 3) {
+			auto* aim = tgt_obj && use_owner_position ? tgt_obj->get_outermost() : tgt_obj.get();
+			auto center = aim ? aim->get_center_tile() : Tile_coord();
+#ifdef U7_FIRST_PERSON
+			// Recheck at impact. Someone who got up during flight can
+			// dodge the projectile just like any other moving target.
+			if (fp_bed && aim) {
+				const auto contact = u7_fp_bed_contact(aim, pos);
+				if (contact.tx >= 0) center = contact;
+			}
+#endif
+			if (tgt_obj && att_obj != tgt_obj && center.distance(pos) < 3) {
 				hit = autohit || tgt_obj->try_to_hit(att_obj.get(), attval);
 #ifdef U7_FIRST_PERSON
 				if (hit && fp_wardable) {

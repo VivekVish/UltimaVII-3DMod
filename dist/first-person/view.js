@@ -54,7 +54,7 @@ import {visibleMirrors,reflectMirrors} from './mirrors.js';
 import {createAvatar} from './avatar.js';
 import {matchesAvatar,poseCaptain} from './avatar-travel.js';
 import {createArms} from './arms.js';
-import {aimHeight,closeOpponent,focusOpponent,pickOpponent} from './fight.js';
+import {aimHeight,closeOpponent,focusOpponent,pickOpponent,strikeX,strikeY} from './fight.js';
 import {isProne,keepFallenPoses} from './people-stance.js';
 import {battlePose} from './people-combat.js';
 import {findSeat,idleAngle,playerSeat,trackSteps,playerStride,strideRemaining,advanceTravel} from './people-gait.js';
@@ -827,7 +827,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       if(!state.combat&&!state.targeting&&o.shape===667&&!o.actor&&!o.movable&&!o.solid)continue;
       if(o.actor&&people.get(o.id)?.cutaway)continue;
       if(fallen(o))continue;
-      if(o.z>=state.skipLift||Math.abs(o.x-state.x)>limit+o.w||Math.abs(o.y-state.y)>limit+o.d)continue;
+      if(o.z>=state.skipLift||Math.abs(strikeX(o)-state.x)>limit+o.w||Math.abs(strikeY(o)-state.y)>limit+o.d)continue;
       // A follower's coarse box extends under their feet and above
       // their head. Keep the item or raised captive in the crosshairs.
       // Apply the same rule at the exact object a route has aimed
