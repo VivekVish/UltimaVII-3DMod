@@ -35,8 +35,9 @@ globalThis[Symbol.for('u7.dx12')]=canvas=>({
 })
 const {createView}=await import('../dist/first-person/view.js')
 const {hearthSound}=await import('../dist/first-person/hearth-sound.js')
+const {questAppearances}=await import('../dist/first-person/people-descriptions.js')
 
-test('Trent hits the unfinished cage on the patrol clang and keeps working through dialogue',async t=>{
+async function smithy(t){
   const view=createView(document.getElementById('world'),()=>10)
   t.after(()=>view.reset())
   const trent={npc:142,id:991,shape:317,name:'Trent',x:228,y:1580,z:0,w:1,d:1,h:4,
@@ -49,6 +50,15 @@ test('Trent hits the unfinished cage on the patrol clang and keeps working throu
     view.rebuild({...state,objects:[trent,cage]})
     view.updatePeople(state)
   }
+  refresh()
+  view.render(state,0,0,{},false)
+  const model=world.children.find(m=>m.userData.castId==='npc-142')
+  assert.ok(await model.userData.castReady)
+  return {view,trent,cage,state,refresh,model}
+}
+
+test('Trent hits the unfinished cage on the patrol clang and keeps working through dialogue',async t=>{
+  const {view,trent,cage,state,refresh,model}=await smithy(t)
   let tick=0
   const clang={},sounds=[]
   const play=hearthSound({},buffer=>{assert.equal(buffer,clang);sounds.push(tick)})
@@ -56,10 +66,7 @@ test('Trent hits the unfinished cage on the patrol clang and keeps working throu
     view.render(state,++tick/60,1/60,page,false)
     play(view.hearthSound,tick/60,clang)
   }
-  refresh()
   draw()
-  const model=world.children.find(m=>m.userData.castId==='npc-142')
-  assert.ok(await model.userData.castReady)
   const body=model.getObjectByName('Cast body')
   const point=i=>body.getVertexPosition(i,model.position.clone()).applyMatrix4(body.matrixWorld)
   // Track the actual skin on both faces of the head, even if the mesh is reindexed.
@@ -124,6 +131,119 @@ test('Trent hits the unfinished cage on the patrol clang and keeps working throu
   refresh()
   for(let i=0;i<150;i++)draw(page)
   assert.equal(sounds.length,2,'no more strikes on the completed cage')
+})
+
+test('Trent looks up, sheds one tear on the iron, and frees a hand for the ring',async t=>{
+  const {view,state,model}=await smithy(t)
+  state.locked=true
+  const body=model.getObjectByName('Cast body'),original=body.geometry
+  const [, ,trunk,head]=model.children[0].skeleton.bones
+  const page={face:142,active:true,lineId:1,line:'He looks up from the cage.'}
+  let tick=0
+  const hits=[],played=[]
+  const mixer={createBuffer:(_,size)=>({getChannelData:()=>new Float32Array(size)})}
+  const play=hearthSound(mixer,(_,volume,rate)=>played.push({volume,rate}))
+  function draw(n=1){
+    for(let i=0;i<n;i++){
+      view.render(state,++tick/60,1/60,page,false)
+      model.updateMatrixWorld(true)
+      if(view.hearthSound.event)hits.push(view.hearthSound.event.type)
+      play(view.hearthSound,tick/60)
+    }
+  }
+  draw(65)
+  assert.ok(head.rotation.y>.3&&head.rotation.x<.1,'eyes meet the visitor')
+  const first='One hot tear slips from the ghost’s eye',second='and falls on the cage. It sizzles.'
+  const start=tick
+  const voice={statement:(first+' '+second).replace('’',"'").toLowerCase(),level:()=>0,
+    directionAge:(_,fraction)=>(tick-start)/60-.5-5*fraction}
+  Object.assign(page,{line:first,lineId:2,voice})
+  draw(24)
+  assert.ok(!model.getObjectByName('Falling tear'),'wait for narration')
+  draw(90)
+  const drop=model.getObjectByName('Falling tear')
+  assert.ok(drop.visible)
+  const cheek=drop.getWorldPosition(model.position.clone())
+  Object.assign(page,{line:second,lineId:3})
+  draw(127)
+  const falling=drop.getWorldPosition(model.position.clone())
+  assert.ok(falling.y<cheek.y-.1&&falling.y>.93)
+  assert.ok(Math.abs(trunk.rotation.z)<.3,'lean remains bounded through page turns')
+  draw(22)
+  assert.equal(drop.visible,false)
+  assert.deepEqual(hits,['sizzle'])
+  assert.equal(played.length,1)
+  assert.ok(played[0].volume>0&&played[0].rate>1.4,'one short audible hiss')
+  assert.ok(world.getObjectByName('Hearth steam').visible)
+  Object.assign(page,{line:'He holds up one hand.',lineId:4,voice:null})
+  draw(68)
+  assert.ok(model.getObjectByName('Trent free glove').visible)
+  assert.notEqual(body.geometry,original)
+  Object.assign(page,{line:'Recognizing the ring, he takes it.',lineId:5})
+  draw(80)
+  assert.ok(model.getObjectByName('Rowena’s ring').visible)
+  Object.assign(page,{line:'You let the ghost cry for a while.',lineId:6})
+  draw(70)
+  assert.ok(trunk.rotation.x>.55)
+  assert.deepEqual(hits,['sizzle'])
+  Object.assign(page,{choosing:true})
+  draw(90)
+  assert.equal(body.geometry,original,'release temporary meshes on a skip')
+  assert.deepEqual(hits,['sizzle','hammer'],'resume work if the ring sequence is interrupted')
+})
+
+test('blue-eyed Trent faces the Avatar throughout dialogue and resumes his patrol afterwards',async t=>{
+  const {view,state,trent,model}=await smithy(t)
+  let tick=0,flag=false
+  const page={active:true,face:142,lineId:1,portraitFrame:0,line:'"Greetings."'}
+  const engine={_u7_fp_flag:n=>n===0x1a5&&flag}
+  const fire=model.getObjectByName('Cast eyes').material.uniforms.fire
+  const draw=(page={})=>{
+    questAppearances(state.objects,engine,page)
+    view.updatePeople(state)
+    view.render(state,++tick/60,1/60,page,false)
+    assert.equal(view.hearthSound.event,null)
+  }
+  state.locked=true
+  for(let i=0;i<30;i++)draw(page)
+  assert.ok(fire.value>0)
+  const workCamera=position
+  Object.assign(page,{lineId:2,line:'Recognizing the ring, he takes it.'})
+  for(let i=0;i<73;i++)draw(page)
+  const ring=model.getObjectByName('Rowena’s ring')
+  assert.ok(ring.visible)
+  // The portrait changes one line before the persistent flag is set.
+  Object.assign(page,{portraitFrame:1,lineId:3,line:'His eyes are blue.'})
+  draw(page)
+  assert.equal(fire.value,0)
+  assert.equal(ring.visible,false,'a skipped handoff ends on the cut')
+  assert.notDeepEqual(position,workCamera)
+  const checkPose=()=>{
+    const yaw=Math.atan2(state.x-trent.x,state.y-trent.y)
+    assert.ok(Math.cos(model.rotation.y-yaw)>.999,'face the Avatar')
+    assert.ok(model.getObjectByName('Trent hammer').matrix.elements[13]<.35,'no raised hammer')
+  }
+  checkPose()
+  flag=true
+  trent.frame=39
+  for(let i=0;i<200;i++){
+    draw(i===12?{}:{...page,choosing:i>40})
+    checkPose()
+  }
+  state.locked=false
+  trent.frame=35
+  for(let i=0;i<70;i++)draw()
+  trent.frame=39
+  for(let i=0;i<27;i++)draw()
+  assert.ok(model.getObjectByName('Trent hammer').matrix.elements[13]>.7,'work continues outside dialogue')
+  state.locked=true
+  for(let i=0;i<180;i++)draw({...page,lineId:4,portraitFrame:0,line:'"Welcome back."'})
+  checkPose()
+  for(let i=0;i<75;i++)draw({...page,lineId:5,line:'He holds out his hand.'})
+  assert.ok(model.getObjectByName('Trent iron bar').visible)
+  for(let i=0;i<80;i++)draw({...page,lineId:6,line:'"He holds out his hand."'})
+  assert.equal(model.getObjectByName('Trent free glove').visible,false,'ignore dialogue inside quotes')
+  checkPose()
 })
 
 test('wand targeting reaches distant blackrock but respects intervening walls and normal item reach',()=>{

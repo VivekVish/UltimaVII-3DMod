@@ -1,5 +1,7 @@
 import {Bone,Matrix4,Vector3,Quaternion,Euler,MathUtils} from 'three';
 import {openCageRibs} from './arch-skara.js';
+import {createTrentHand} from './trent-hand.js';
+import {createTear} from './trent-tear.js';
 
 const {smoothstep,clamp}=MathUtils;
 const {hypot,atan2}=Math;
@@ -39,7 +41,7 @@ export function cageStation(o,objects){
 export function hammerStroke(){
   const travel=.65,period=2.4;
   let raised=false,remaining=Infinity,age=Infinity,repeat=Infinity,lift=0;
-  return (frame,dt,talking)=>{
+  return (frame,dt,talking,acting)=>{
     const up=(frame&15)===7||(frame&15)===4;
     if(up&&!raised)remaining=travel;
     else if(!talking)remaining-=dt;
@@ -51,7 +53,8 @@ export function hammerStroke(){
     // through speech, page changes and reply menus, then yield to Exult.
     if(talking){
       if(repeat===Infinity)repeat=Number.isFinite(remaining)?remaining:Math.max(1,period-age);
-      repeat-=dt;
+      if(acting?.pause)repeat=.95;
+      else repeat-=dt*(1+.28*(acting?.renew||0));
     }else repeat=Infinity;
     const until=talking?repeat:remaining;
     const hit=until<=1e-6;
@@ -103,24 +106,71 @@ export function fitTrent(rig,wardrobe,skin){
     offset.copy(from).applyMatrix4(bone.matrix);
     bone.matrix.setPosition(offset.subVectors(start,offset));
   }
-  return work=>{
+  const palm=new Matrix4(),head=new Matrix4(),eyes=new Vector3();
+  let hand,tear;
+  function update(work,acting,reunion){
     skin.updateMatrix();root.updateMatrix();trunk.updateMatrix();
-    torso.copy(skin.matrix).multiply(root.matrix).multiply(trunk.matrix).multiply(rig.boneInverses[2]);
-    if(!work){
+    torso.copy(skin.matrix).multiply(root.matrix).multiply(trunk.matrix);
+    if(acting){
+      rig.bones[3].updateMatrix();
+      head.copy(torso).multiply(rig.bones[3].matrix).multiply(rig.boneInverses[3]);
+      acting.eyes=eyes.set(0,1.915,.093).applyMatrix4(head);
+      if(acting.drop!=null)tear??=createTear(wardrobe);
+    }
+    tear?.update(acting,head,strike,!!work);
+    torso.multiply(rig.boneInverses[2]);
+    const free=reunion?1:acting?Math.max(acting.palm,acting.fist,acting.hold):0;
+    if(free<=.035)hand?.update(null);
+    if(!work&&free<=.035){
       hammer.matrix.copy(torso);
-      for(const arm of arms){arm.upper.matrix.copy(torso);arm.fore.matrix.copy(torso);}
+      if(acting?.grip)hammer.matrix.elements[13]+=.045*acting.grip;
+      for(const arm of arms){arm.upper.matrix.copy(torso);arm.fore.matrix.copy(hammer.matrix);}
       return;
     }
-    const {lift,drive}=work;
+    const {lift=0,drive=0}=work??{};
     const rest=1-drive;
-    hammer.matrix.makeRotationFromEuler(angles.set(.11-.31*rest-.83*lift,.56-.49*rest+.11*lift,.16-.1*rest-.19*lift,'YXZ'));
-    offset.copy(face).applyMatrix4(hammer.matrix);
-    const arc=.76*lift*(1-lift);
-    hammer.matrix.setPosition(strike.x-offset.x-.23*rest-.02*lift,
-      strike.y-offset.y+.10*rest+1.06*lift,strike.z-offset.z-.52*rest+.06*lift+arc);
+    const grip=(acting?.grip||0)*rest,lower=(acting?.rest||0)*rest;
+    if(reunion){
+      // Let the hammer hang at his outside hip while he holds Rowena.
+      hammer.matrix.makeRotationFromEuler(angles.set(.15,-.42,.18,'YXZ'));
+      offset.copy(arms[0].wrist).applyMatrix4(hammer.matrix);
+      hammer.matrix.setPosition(-.5-offset.x,.83-offset.y,.035-offset.z);
+    }else{
+      hammer.matrix.makeRotationFromEuler(angles.set(.11-.31*rest-.83*lift+.15*lower,
+        .56-.49*rest+.11*lift-.35*free,.16-.1*rest-.19*lift-.38*free+.12*grip,'YXZ'));
+      offset.copy(face).applyMatrix4(hammer.matrix);
+      const arc=.76*lift*(1-lift);
+      hammer.matrix.setPosition(strike.x-offset.x-.23*rest-.02*lift-.08*lower,
+        strike.y-offset.y+.10*rest+1.06*lift-.16*lower+.1*grip,
+        strike.z-offset.z-.52*rest+.06*lift+arc-.12*lower);
+    }
     for(const {upper,fore,shoulder,elbow,wrist} of arms){
       base.copy(shoulder).applyMatrix4(torso);
       tip.copy(wrist).applyMatrix4(hammer.matrix);
+      if(wrist.x>0&&free>.035){
+        hand??=createTrentHand(wardrobe,wardrobe.getObjectByName('Cast body'));
+        let open,item;
+        if(reunion){
+          const c=reunion.close;
+          tip.set(.68-.36*c,1.36+.035*c,.22+.37*c);
+          angles.set(2.65,.74-.42*c,.55*c,'YXZ');
+          open=.82;
+        }else if(acting.hold>Math.max(acting.fist,acting.palm)){
+          // Extend an empty palm, then draw the keepsake up to his eyes.
+          const {reach,slump}=acting;
+          tip.lerp(offset.set(.135+.23*reach,1.43-.21*reach-.23*slump,.49+.16*reach+.1*slump),free);
+          angles.set(-1.07-.35*reach,.52-.61*reach,Math.PI*.92,'YXZ');
+          item=acting.item;
+          open=item==='bar'?.45:.74;
+        }else{
+          const {palm:stop,fist}=acting;
+          tip.lerp(offset.set(.54-.2*fist,1.51-.11*fist,.44+.1*stop),free);
+          angles.set(.07-.69*fist,.49-.74*fist,.14+.45*fist,'YXZ');
+          open=Math.max(stop,acting.unclench*.84);
+        }
+        palm.makeRotationFromEuler(angles).setPosition(tip);
+        hand.update(palm,open,item);
+      }
       axis.subVectors(tip,base);
       const d=axis.length(),u=shoulder.distanceTo(elbow),v=elbow.distanceTo(wrist);
       axis.normalize();
@@ -131,5 +181,7 @@ export function fitTrent(rig,wardrobe,skin){
       align(upper,shoulder,elbow,base,bend);
       align(fore,wrist,elbow,tip,bend);
     }
-  };
+  }
+  function dispose(){hand?.dispose();tear?.dispose();}
+  return {update,dispose};
 }

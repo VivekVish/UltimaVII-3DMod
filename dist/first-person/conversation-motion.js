@@ -1,6 +1,7 @@
 import {prisonSpeaker} from './prison.js';
 import {expressionPlan,playExpressions} from './conversation-expressions.js';
 import {voiceText} from './voice-lookup.js';
+import {trentPerformance} from './trent-dialogue.js';
 
 // Test the actual camera ray to the speaker's upper chest. A companion
 // in the foreground can obscure the shot even with a clear path at eye level.
@@ -113,7 +114,7 @@ function reaction(text,name,face,statement,objects) {
     const page=expressionPlan(text,face,name);
     if(page.events.length){
       cue.spoken??=page.spoken;
-      if(page.intervals.length>1)cue.intervals=page.intervals;
+      if(face===142||page.intervals.length>1)cue.intervals=page.intervals;
     }
     // A page may begin inside the previous page's quotation. Use the
     // statement that the audio player actually scheduled for this line.
@@ -168,6 +169,7 @@ function handGestures(){
 // speaking. Keep the shot through that gap, independently of the mouth pose.
 export function conversationMotion() {
   const hands=handGestures();
+  const smith=trentPerformance();
   let shot=null,portrait,prison=false,lastVisible=-Infinity,lineId=-1,start=0,duration=0,cue;
   let pointAt=-Infinity,barkId;
   return (dialogue,state,time,looking=false)=>{
@@ -248,6 +250,9 @@ export function conversationMotion() {
       // Feridwyn sizes up the visitor once, before his first spoken line.
       if(cue.appraise&&age>.5&&age<2.1)result.nod=Math.sin(Math.PI*(age-.5)/1.6)**2;
     }
+    const blueEyes=shot===142&&state.objects?.find(o=>o.npc===142)?.acceptedRing;
+    const acting=smith(result,time,!dialogue.active&&state.locked,blueEyes);
+    if(acting)result.smith=acting;
     const scripted=cue?.plan?.events.length||cue?.emp||cue?.bow!=null||result.point;
     hands(time,dialogue.active&&!dialogue.choosing&&!scripted,result);
     return result;

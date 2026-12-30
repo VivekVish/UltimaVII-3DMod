@@ -232,7 +232,11 @@ export function spiritAppearance(actor,obj){
       const dt=T.MathUtils.clamp(time-(last??time),0,.1);
       last=time;
       uniforms.time.value=time+(obj.npc*.618034%1)*6.28;
-      if(obj.npc===142)uniforms.fire.value=(context?.actor??obj).acceptedRing?0:1;
+      if(obj.npc===142){
+        const p=context?.delivery?.smith;
+        uniforms.fire.value=(context?.actor??obj).acceptedRing?0:
+          p?Math.max(.18,1+.94*p.glare+.41*p.tense-.61*p.soft-.74*p.slump):1;
+      }
       uniforms.travel.value=T.MathUtils.damp(uniforms.travel.value,+walking,6,dt);
       uniforms.voice.value=T.MathUtils.damp(uniforms.voice.value,speaking||0,9,dt);
       wisps.visible=(context?.distance??0)<14;

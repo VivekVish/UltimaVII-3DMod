@@ -290,6 +290,7 @@ export function spiritPortrait(rig,c,trunk){
       }
       if(asleep)return;
       const breath=sin(t*(caine?2.64:1.75));
+      if(id===142)trunk.rotation.z=0;
       trunk.rotation.x+=.011*breath+(caine?.073:mordra?.034:0)*focus+.32*bow+.048*sigh+.068*sob;
       head.rotation.x+=.013*breath+.032*talk*beat+.14*(cue?.nod||0)-(caine?.061:.025)*focus
         +.194*(cue?.pitch||0)+.16*bow-.074*laugh+.093*sob;
@@ -299,7 +300,8 @@ export function spiritPortrait(rig,c,trunk){
         const side=id===144?1:-1,close=context.reunion.close;
         head.rotation.y+=side*(.44-.65*close)-turn;
         head.rotation.z+=side*(.065+.075*close);
-        head.rotation.x-=side*.234*close;
+        head.rotation.x-=side*(id===142?.53:.37)*close;
+        if(cue?.smith?.regard)head.rotation.y+=.64*cue.smith.regard;
         trunk.rotation.x+=.025+.052*close;
         for(const {k,shoulder,elbow} of limbs){
           const inner=k!==side;
@@ -321,6 +323,21 @@ export function spiritPortrait(rig,c,trunk){
           elbow.rotation.x=-.81+.35*drive-.63*lift;
           elbow.rotation.z=-k*.45;
         }
+      }
+      if(cue?.smith){
+        const p=cue.smith;
+        // His body is still planted at the cage. Turn from the shoulders
+        // first, then meet the sightline of the dialogue camera.
+        const toward=clamp(context.seatTurn??context.watch??0,-1.2,1.2);
+        const turnTo=p.look*toward,work=context.hammer?1:0;
+        trunk.rotation.y+=.42*turnTo-.42*p.lean+.19*p.pace;
+        trunk.rotation.x+=.44*p.lean+.49*p.slump+.09*p.sob-.09*p.tense-.14*p.look;
+        trunk.rotation.z=.21*p.lean-.06*p.pain-.055*p.pace;
+        head.rotation.x+=.22*p.slump-.18*p.lean-.04*p.tense+.074*p.pain
+          +.22*p.hold*(1-p.slump)-(.14+.3*work)*p.look;
+        head.rotation.y+=.58*turnTo+.26*p.lean+.21*work*p.look
+          +.59*p.search+.34*p.pace+.38*p.hold;
+        head.rotation.z+=.17*p.puzzled+.09*p.pain+.028*p.sob;
       }
       if(caine){
         // Gather both hands, sweep outward, then lower them. Ease back to

@@ -104,7 +104,7 @@ export function dressCast(actor,obj,portrait){
       if(spirit)mesh.material.dispose();
     }
     pieces.length=0;
-    if(hammer){wardrobe.clear();hammer=undefined;}
+    if(hammer){hammer.dispose();wardrobe.clear();hammer=undefined;}
     rig?.dispose();
     rig=design=undefined;
   }
@@ -132,7 +132,7 @@ export function dressCast(actor,obj,portrait){
     return ready;
   }
   function update(time,walking,speaking=0,frame=0,framed,context){
-    hammer?.(context?.hammer);
+    hammer?.update(context?.hammer,context?.delivery?.smith,context?.reunion);
     const o=context?.actor??obj;
     const helm=(o.party||context?.opening)&&supportsWear(o.outfit?.[0]??o.headgear,0);
     const cuirass=(o.party||context?.opening)&&supportsWear(o.outfit?.[9],9);
@@ -164,6 +164,16 @@ export function dressCast(actor,obj,portrait){
     expression[0]=T.MathUtils.clamp(expression[0],0,1)*(obj.shape===864?.30:.6);
     expression[5]=(cue?.spread??0)*(1-.55*Math.min(1,Math.abs(expression[3])));
     expression[6]=contact;
+    if(cue?.smith){
+      const p=cue.smith;
+      expression[1]=T.MathUtils.clamp(expression[1]+.57*p.puzzled-.7*p.glare-.55*p.tense,-1,1);
+      expression[2]=Math.max(expression[2],.77*p.sob,.36*p.slump,.24*p.pain);
+      expression[3]=T.MathUtils.clamp(expression[3]+.35*p.soft-.63*p.pain-.4*p.tense,-1,1);
+      if(p.whistle){
+        expression[0]=.16*p.whistle;
+        expression[5]=-.85*p.whistle;
+      }
+    }
     if(obj.shape===864)expression[3]*=.55;
     for(const piece of pieces){
       const {mesh,slot,geometry}=piece;

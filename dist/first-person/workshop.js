@@ -188,6 +188,9 @@ export function createWorkshop(scene,compact=false){
     // The patrol already plays its own impact, except during a click wait.
     contact={type:'strike',point,talking};
   }
+  function sizzle(point){
+    contact={type:'sizzle',point};
+  }
   // The worker's grip needs this frame's handle position before posing.
   // Lighting and sound, on the other hand, need the final camera.
   function stroke(dt){
@@ -244,7 +247,7 @@ export function createWorkshop(scene,compact=false){
       if(type==='strike'&&!point)p.y+=.075;
       const level=Math.max(0,1-p.distanceTo(eye)/14)**2;
       if(level>0&&(point?p.y*2:o.z)<state.skipLift){
-        if(!point||talking)sound.event={type:point?'hammer':type,pan:pan(p),level};
+        if(!point||talking||type==='sizzle')sound.event={type:talking?'hammer':type,pan:pan(p),level};
         if(type!=='pump'){
           if(!bursts.has(type)){
             const burst=contactBurst(type);
@@ -258,5 +261,5 @@ export function createWorkshop(scene,compact=false){
     }
     for(const mesh of bursts.values())mesh.userData.update(dt);
   }
-  return {survey,sample,station,stroke,hammer,update,sound};
+  return {survey,sample,station,stroke,hammer,sizzle,update,sound};
 }

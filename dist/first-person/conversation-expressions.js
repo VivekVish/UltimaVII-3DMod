@@ -1,3 +1,5 @@
+import {trentDirections,trentCue} from './trent-dialogue.js';
+
 // A passage is the narrator's part of a statement, between two turns
 // of the actor's voice. Match actions only inside those passages. Include
 // descriptions ("with a smile") as well as verbs ("she smiles").
@@ -79,6 +81,7 @@ function describesActor(stage,kind,index,name,face){
 
 function gestures(stage,face,name){
   const events=[];
+  if(face===142)trentDirections(stage,events);
   for(const [kind,pattern] of actions){
     if(kind==='sweep'&&face!==247)continue;
     for(const {index,0:word} of stage.matchAll(pattern)){
@@ -211,6 +214,10 @@ function pose(out,{kind,amount,brief,slow,repeat},t){
 export function playExpressions(plan,face,voice,age,result){
   for(const event of plan.events){
     const t=voice?.directionAge?.(event.run,event.time)??age-event.delay;
+    if(event.kind==='trent'){
+      if(t>=0)trentCue(result,event,t,voice);
+      continue;
+    }
     if(t<=0||t>=3.2)continue;
     let out=result;
     if(event.actor!==face){

@@ -19,7 +19,7 @@ const {sin,cos,PI}=Math;
 export function reunionShot(state,speaker,line=''){
   if(!speaker||![142,144].includes(speaker.npc)||state.map||state.dungeon||
       speaker.x<207||speaker.x>250||speaker.y<1560||speaker.y>1607)return;
-  const embrace=line.includes('ghostly embrace')||line.includes("replacing Rowena's ring");
+  const embrace=/ghostly embrace|replacing Rowena['’]s ring|holds on tightly|staring into one another|haven['’]t released their embrace/i.test(line);
   if(!embrace&&!line.includes('the two slowly turn')&&!state.reunited)return;
   const other=speaker.npc===142?144:142;
   const partner=state.objects.find(o=>o.npc===other&&o.actor&&o.z===speaker.z&&
