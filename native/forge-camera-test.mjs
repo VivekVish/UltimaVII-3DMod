@@ -269,6 +269,76 @@ test('blue-eyed Trent faces the Avatar throughout dialogue and resumes his patro
   checkPose()
 })
 
+for(const first of [142,144])test('the embrace lasts across both speakers and free play, starting with '+first,async t=>{
+  const {view,state,trent,model,refresh}=await smithy(t)
+  const rowena={...trent,id:992,npc:144,name:'Rowena',shape:299,x:231,y:1581,frame:0,schedule:15}
+  Object.assign(trent,{acceptedRing:true,schedule:15,frame:0})
+  state.objects.push(rowena)
+  refresh()
+  const wife=world.children.find(m=>m.userData.castId==='npc-144')
+  assert.ok(await wife.userData.castReady)
+  const dress=wife.getObjectByName('Cast body'),original=dress.geometry
+  const hammer=model.getObjectByName('Cast body').geometry
+  const dist=()=>model.position.distanceTo(wife.position)
+  let tick=0
+  function draw(page={},n=1){
+    let target
+    while(n-->0)target=view.render(state,++tick/30,1/30,page,false)
+    return target
+  }
+  state.locked=true
+  const line={face:first,active:true,lineId:1,line:'Looking for his love.'}
+  draw(line)
+  assert.ok(dist()>2,'an escort or a search cannot start the embrace')
+  const tiles=state.objects.map(o=>[o.x,o.y,o.z])
+  Object.assign(line,{line:'They rush into a ghostly embrace.',lineId:2})
+  draw(line)
+  assert.ok(dist()>1,'start apart')
+  draw(line,36)
+  const held=model.position.clone(),other=wife.position.clone()
+  function check(){
+    assert.ok(model.visible&&wife.visible)
+    assert.ok(held.distanceTo(model.position)<.001&&other.distanceTo(wife.position)<.001,'keep both marks')
+    assert.notEqual(model.getObjectByName('Cast body').geometry,hammer)
+    assert.ok(model.getObjectByName('Trent free glove').visible)
+    assert.ok(model.getObjectByName('Trent outside glove').visible)
+    assert.notEqual(dress.geometry,original)
+    assert.deepEqual(state.objects.map(o=>[o.x,o.y,o.z]),tiles,'leave game positions intact')
+  }
+  assert.ok(dist()>.4&&dist()<.5)
+  check()
+  draw({},4)
+  check()
+  const camera=position
+  Object.assign(line,{face:first===142?144:142,line:'"Thank thee."',lineId:3})
+  draw(line,90)
+  check()
+  assert.deepEqual(position,camera,'no cut across the room with a new speaker')
+  const head=model.children[0].skeleton.bones[3]
+  assert.ok(head.rotation.y<-.55,'turn toward the player while still holding her')
+  draw({...line,choosing:true},5)
+  check()
+  draw({...line,lookAround:true},2)
+  check()
+  state.reunited=true
+  state.locked=false
+  draw({},45)
+  check()
+  assert.ok(head.rotation.y>0,'look back at each other')
+  for(const [p,o] of [[held,trent],[other,rowena]]){
+    view.restorePose({yaw:Math.atan2(p.x-state.x,state.y-p.z),pitch:-.05},state)
+    assert.equal(draw()?.id,o.id,o.name+' can still be selected')
+  }
+  state.x-=7
+  draw({},8)
+  check()
+  state.objects.pop()
+  refresh()
+  draw()
+  assert.equal(model.getObjectByName('Cast body').geometry,hammer,'no phantom partner')
+  assert.equal(model.getObjectByName('Trent outside glove').visible,false)
+})
+
 test('wand targeting reaches distant blackrock but respects intervening walls and normal item reach',()=>{
   const view=createView(document.getElementById('world'),()=>10)
   const rock={id:1,shape:914,frame:0,name:'blackrock',x:1080,y:2183,z:0,w:2,d:1,h:1,movable:1}

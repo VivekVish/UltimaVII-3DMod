@@ -53,6 +53,28 @@ function dialogueCase(id){
   else invalid.actor.hp=0
   return {before:[before],trigger:exchange(id),live:t=>exchange(id,t),invalid}
 }
+function reunion(t=0){
+  const ghost={actor:1,human:1,hp:20,frame:16,party:0,h:4,w:1,d:1,y:1582,z:0}
+  const trent={...ghost,id:991,npc:142,shape:317,name:'Trent',x:230,acceptedRing:true}
+  const rowena={...ghost,id:992,npc:144,shape:299,name:'Rowena',x:231}
+  const c=base(230,1585,[trent,rowena],.5+t)
+  for(const o of c.objects)c.people.set(o.id,human(o))
+  const later=t>=1.5
+  Object.assign(c.state,{locked:1,dialog:1,reunited:false})
+  c.flag=n=>n===0x1a5||n===0x1a8
+  c.actor=later?rowena:trent
+  c.focus=true
+  const face=c.actor.npc,lineId=later?21:20
+  const line=later?'Then the two slowly turn to face you.':'The starcrossed lovers rush into each other’s ghostly embrace.'
+  c.dialogue={active:true,face,line,lineId,choosing:false}
+  c.statement={face,lineId,text:line}
+  return c
+}
+function reunionCase(){
+  const before=base(230,1585,[],0),invalid=reunion(1)
+  invalid.objects[1].asleep=true
+  return {before:[before],trigger:reunion(),live:reunion,invalid}
+}
 function floorCase(id){
   const invalid=scene(id,1)
   invalid.objects[0].z=6
@@ -71,6 +93,7 @@ export function awayFromThrone(){
 export const cases={
   throne:()=>dialogueCase('throne'),lucy:()=>dialogueCase('lucy'),
   theatre:()=>dialogueCase('theatre'),batlin:()=>dialogueCase('batlin'),
+  reunion:reunionCase,
   stables:()=>floorCase('stables'),alagner:()=>floorCase('alagner')
 }
 export {chair,talk,floor,scene,human}

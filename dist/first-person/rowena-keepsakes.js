@@ -14,21 +14,6 @@ export function keepsakeCue(dialogue){
 
 const {sin,cos,PI}=Math;
 
-// Cut to the pair only during 08ef / 08d7 and their later exchanges.
-// The actor anchors, schedules, pick boxes and party stay in Exult.
-export function reunionShot(state,speaker,line=''){
-  if(!speaker||![142,144].includes(speaker.npc)||state.map||state.dungeon||
-      speaker.x<207||speaker.x>250||speaker.y<1560||speaker.y>1607)return;
-  const embrace=/ghostly embrace|replacing Rowena['’]s ring|holds on tightly|staring into one another|haven['’]t released their embrace/i.test(line);
-  if(!embrace&&!line.includes('the two slowly turn')&&!state.reunited)return;
-  const other=speaker.npc===142?144:142;
-  const partner=state.objects.find(o=>o.npc===other&&o.actor&&o.z===speaker.z&&
-    Math.hypot(o.x-speaker.x,o.y-speaker.y)<12);
-  if(!partner)return;
-  const yaw=Math.atan2(state.x-speaker.x,state.y-speaker.y);
-  return {partner,yaw,embrace,x:speaker.x,y:speaker.z*.5,z:speaker.y};
-}
-
 const leather=0x4f3022,edge=0x241515,welt=0x9d6a3c;
 const oval=new T.SphereGeometry(.5,20,13);
 // Continuous tapered fingers with the seams and compression folds worked

@@ -69,7 +69,8 @@ import {displayViewport,renderSize} from './display-resolution.js';
 import {magicEffects} from './magic-effects.js';
 import {explosionSource} from './scene-snapshot.js';
 import {createStillFlow} from './still-flow.js';
-import {createKeepsakes,reunionShot} from './rowena-keepsakes.js';
+import {createKeepsakes} from './rowena-keepsakes.js';
+import {stageReunion} from './cinematics/reunion.js';
 import {createForging} from './zorn-forge.js';
 import {buildFields,animateFields,fieldKind} from './field-effects.js';
 import {isMoongate,moongates,gateSeal} from './moongates.js';
@@ -802,7 +803,12 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
         box.setFromCenterAndSize(candidate,volume.size);
         continue;
       }
-      if(entry.sleeping) {
+      if(reunion&&(o===reunion.trent||o===reunion.rowena)){
+        // A normal actor box covers the other face in a close embrace.
+        const p=entry.model.position,r=.21;
+        box.min.set(p.x-r,p.y-.07,p.z-r);
+        box.max.set(p.x+r,p.y+(o.npc===142?2.08:1.72),p.z+r);
+      }else if(entry.sleeping) {
         candidate.copy(entry.model.position);candidate.y+=.25;
         box.setFromCenterAndSize(candidate,entry.sleeping.size);
       } else box.translate(candidate.subVectors(entry.model.position,origin));
@@ -999,13 +1005,14 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     }
     return null;
   }
-  let samples=0,total=0,lastStage=false,freeLook=false,incantation,raise=0,point=0,forgeSpell=0,embrace=0;
+  let samples=0,total=0,lastStage=false,freeLook=false,incantation,raise=0,point=0,forgeSpell=0,reunion;
   let streetShot=false,forgeWide=false,waitingForCast;
   function waitForFit(fit){
     if(fit&&fit.fitted==null)(waitingForCast??=[]).push(fit.ready);
   }
   function render(state,time,dt,dialogue,intro,zoom=false,charge=0,routeSteps,leg,context={}) {
     cinematics?.beginFrame();
+    const heldFrame=!!waitingForCast;
     waitingForCast=null;
     const track=1-Math.exp(-dt*12);
     const delivery=conversation(dialogue,state,time,looking);
@@ -1054,14 +1061,13 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       !delivery.chamber&&!intro&&!state.ship&&!state.vision;
     const focus=!streetShot&&!stage&&!dialogue.lookAround&&shot!==null&&speaker&&
       (delivery.prison||exchange||hypot(state.x-speaker.x,state.y-speaker.y)<(delivery.chamber?42:hydra?27:dragon?20:13));
-    const seated=focus&&speaker.human&&(speaker.frame&15)===10&&!state.ship;
-    const pair=focus&&reunionShot(state,speaker,dialogue.line);
+    const wasPair=reunion?.framed;
+    reunion=stageReunion(reunion,state,dialogue,context.statement,speaker,focus,heldFrame?0:dt,reduceMotion.matches);
+    const pair=reunion?.framed?reunion:null;
+    const partner=pair&&(speaker===pair.trent?pair.rowena:pair.trent);
+    const seated=focus&&!pair&&speaker.human&&(speaker.frame&15)===10&&!state.ship;
     // The camera holds its shot across click waits and changes of speaker.
     const conversationShot=dialogue.active||shot!=null||streetShot||intro;
-    if(pair){
-      embrace=pair.embrace?1:reduceMotion.matches?0:Math.max(0,embrace-dt*1.3);
-      pair.close=T.MathUtils.smoothstep(embrace,0,1);
-    }else if(!dialogue.active)embrace=0;
     const boat=ferry?.animate(state.objects.find(o=>o.id===ferry.id),time);
     // Usecode 009B asks for portrait 285. Its speaker has no actor entry.
     const ferryman=boat&&!stage&&!dialogue.lookAround&&shot===285&&hypot(state.x-boat.x,state.y-boat.z)<13;
@@ -1070,7 +1076,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     // the cell at the shrine, never during a remote summons.
     const captive=lord&&!stage&&!dialogue.lookAround&&shot===284&&
       hypot(state.x-lord.position.x,state.y-lord.position.z)<10;
-    let cut=streetShot!==wasStreet;
+    let cut=streetShot!==wasStreet||!!pair!==!!wasPair;
     const fixedShot=shrine?shrine.id:mirror?mirror.id:captive?lord.uuid:ferryman?ferry.id:null;
     const closeUp=focus&&!pair&&(delivery.prison||exchange);
     // Use the eye colour change for the cut, even if the patrol is
@@ -1132,9 +1138,11 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       if(aboard||bench)anchor.copy(destination);
       const joining=state.quake?.opening&&o.npc===1;
       const move=advance(destination,model.rotation.y,time,dt,joining,o.party);
+      const holding=reunion&&(o===reunion.trent||o===reunion.rowena);
+      if(holding)move.travel=0;
       const walking=move.travel>0;
       entry.walking=walking;
-      const frame=pose?pose(o.frame,time,!walking&&entry.seat&&o.schedule===16):o.frame;
+      const frame=holding?0:pose?pose(o.frame,time,!walking&&entry.seat&&o.schedule===16):o.frame;
       // A conversation can catch Trent between patrol stops. Stage him
       // at the nearest rib for the cut, leaving his actual path intact.
       const inShot=atCage&&speaker===o;
@@ -1157,7 +1165,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
         model.position.x+=.38*acting.pace*cos(model.rotation.y);
         model.position.z-=.38*acting.pace*sin(model.rotation.y);
       }
-      if(entry.cage?.box){
+      if(entry.cage?.box&&!holding){
         const box=entry.cage.box;
         box.getCenter(candidate);
         box.translate(candidate.subVectors(model.position,candidate).setY(0));
@@ -1170,11 +1178,10 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       if(entry.preparing&&!aboard&&!state.targeting&&!o.party&&!o.hostile&&speaker!==o&&
         (hull&&state.ship.z===10||Math.max(Math.abs(o.x-state.x),Math.abs(o.y-state.y))>26))model.visible=false;
       const framed=focus&&speaker===o||streetShot&&joining;
-      const partner=pair&&(speaker===o||pair.partner===o);
       const side=o.npc===144?1:-1;
-      if(partner){
-        const spread=mix(.269,.227,pair.close);
-        model.position.set(pair.x+side*spread*cos(pair.yaw),pair.y,pair.z-side*spread*sin(pair.yaw));
+      if(holding){
+        const spread=mix(.64,.227,reunion.close);
+        model.position.set(reunion.x+side*spread*cos(reunion.yaw),reunion.y,reunion.z-side*spread*sin(reunion.yaw));
       }
       const dx=state.x-model.position.x,dz=state.y-model.position.z;
       const station=o.schedule===13?workshop.station(o,state.objects):undefined;
@@ -1187,7 +1194,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
         const water=waterContact(station,o);
         desired=atan2(water.x-o.x,water.z-o.y);
       }
-      model.rotation.y=partner?pair.yaw-side*mix(.57,1.06,pair.close):listening===o&&cut?desired:
+      model.rotation.y=holding?reunion.yaw-side*mix(1.35,1.06,reunion.close):listening===o&&cut?desired:
         sleeping?sleeping.yaw:aboard?idleAngle(o)+hull.offset:turn(model.rotation.y,desired,walking?1-Math.exp(-dt*19):track);
       if(entry.captain){
         poseCaptain(entry.captain,state,frame,time,dt);
@@ -1203,7 +1210,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       if(state.opening&&o.npc===1&&o.shape===465)context.opening=true;
       if(state.quake&&o.human&&context.distance<14)context.quake=state.quake;
       if(o.shape===337)context.objects=state.objects;
-      if(partner)context.reunion=pair;
+      if(holding)context.reunion=reunion;
       if(station)context.station=station;
       if(entry.greeted!=null){
         const age=time-entry.greeted;
@@ -1246,7 +1253,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
           model.visible=false;
           // Background figures never delay a cut. Both faces matter in
           // the reunion, even though only one person is speaking.
-          if(conversationShot&&(framed||partner||speaker===o||intro&&(o.npc===1||o.npc===11)))waitForFit(fit);
+          if(conversationShot&&(framed||partner===o||speaker===o||intro&&(o.npc===1||o.npc===11)))waitForFit(fit);
         }
       }
       if(model.visible&&model.userData.radiance)spiritLights.push(model.userData.radiance);
@@ -1383,12 +1390,19 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       eye.set(boat.x+.25,2.21,boat.z-.09);
       yaw=-.153;pitch=-.04;fov=49;
       portraitDepth=1.53;
+    } else if(pair) {
+      // Match the cinematic's last frame for either speaker, including
+      // when the Avatar is standing too close for both faces to fit.
+      const distance=pair.range;
+      eye.set(pair.x+sin(pair.yaw)*distance,pair.y+1.72,pair.z+cos(pair.yaw)*distance);
+      yaw=-pair.yaw;pitch=-atan2(.16,distance);
+      portraitDepth=distance;
+      fov=Math.min(92,360/PI*atan2(Math.max(.68,.8/camera.aspect),distance));
     } else if(focus) {
       if(seatShot)eye.copy(seatShot.eye);
       if(conceding)eye.y=1.05;
       const lead=people.get(speaker.id)?.model;
       let v=lead?.position??center(speaker);
-      if(pair)v=aim.set(pair.x,pair.y,pair.z);
       if(smith)v=aim.set(smith.x,v.y,smith.z).lerp(smith.point,.41).setY(v.y);
       // Frame his eyes and working hand during the directions.
       const close=smith&&acting?.eyes&&!reduceMotion.matches?acting.close:0;
@@ -1431,7 +1445,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       // In a one-on-one exchange put the eyes above centre and keep
       // the mouth clear of the text. Wide shots retain their group framing.
       const human=speaker.human||dialogue.face===258||dialogue.face===259;
-      const single=human&&lead?.userData.talkingPortrait&&!pair&&!facePoint&&!delivery.chamber;
+      const single=human&&lead?.userData.talkingPortrait&&!facePoint&&!delivery.chamber;
       const margin=seatShot||speaker.headgear ? .465 : .381;
       const halfSpan=single ? T.MathUtils.clamp(.27/camera.aspect,margin,.585) : .585;
       const belowEyes=smith ? mix(.56,.19,close) : golem ? .245 : conceding ? .18 : facePoint ? .035
@@ -1441,7 +1455,6 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       // their visible face, which is closer than the foot of the model.
       portraitDepth=Math.max(.2,hypot(d,dy)-.08);
       fov=T.MathUtils.clamp(human?360/PI*Math.atan2(halfSpan,portraitDepth):92/d,8,68);
-      if(pair)fov=T.MathUtils.clamp(360/PI*Math.atan2(Math.max(.64,.79/camera.aspect),portraitDepth),8,82);
       if(smith){
         const span=mix(1.24,.6,close);
         fov=T.MathUtils.clamp(360/PI*Math.atan2(Math.max(span,span*1.07/camera.aspect),d),10,82);
@@ -1538,7 +1551,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     }
     showGround(surveying?state.ship:null,time);
     if(Math.abs(camera.fov-fov)>.02) {
-      camera.fov=streetShot!==wasStreet?fov:mix(camera.fov,fov,track);
+      camera.fov=streetShot!==wasStreet||pair?fov:mix(camera.fov,fov,track);
       camera.updateProjectionMatrix();
     }
     if(!offset&&dip){
@@ -1554,19 +1567,21 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     // confirmed stride only while the player has an on-foot view.
     const cutawayTarget=behind?foot:close||state.jump?null:tile;
     for(const entry of people.values())applyCameraCutaway(entry,camera.position,cutawayTarget,yaw,behind,
-      focus&&speaker===entry.o||pair?.partner===entry.o);
+      focus&&speaker===entry.o||partner===entry.o);
     if(shrine||mirror){
       const lead=mirror?aim.set(2215.5,1,1506.22):aim.set(shrine.target.x,1,shrine.target.y);
       for(const {model,o} of people.values())if(model.visible&&screensSpeaker(camera.position,lead,1.24,
         model.position,model.userData.eyeHeight??o.h*.44,o.w))model.visible=false;
     }
     if(focus&&!intro){
-      const lead=people.get(speaker.id)?.model;
-      // Visibility is recomputed above each frame, including when the player
-      // looks away. Leave positions, schedules and interaction targets alone.
-      if(lead)for(const {model,o} of people.values()){
-        if(model!==lead&&pair?.partner!==o&&model.visible&&screensSpeaker(camera.position,lead.position,
-          lead.userData.eyeHeight??1.65,model.position,model.userData.eyeHeight??o.h*.44,o.w))model.visible=false;
+      // Clear the foreground for both faces, even when just one speaks.
+      // Visibility is recomputed each frame, including on looking away.
+      const lead=people.get(speaker.id)?.model,listener=partner&&people.get(partner.id)?.model;
+      const screens=(person,model,o)=>person&&screensSpeaker(camera.position,person.position,
+        person.userData.eyeHeight??1.65,model.position,model.userData.eyeHeight??o.h*.44,o.w);
+      for(const {model,o} of people.values()){
+        if(model===lead||model===listener||!model.visible)continue;
+        if(screens(lead,model,o)||screens(listener,model,o))model.visible=false;
       }
     }
     first=false;
@@ -1666,7 +1681,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     // Use the current survey, live rigs and weather. Only the draw pass
     // borrows the camera. A save or input event still uses the player's pose.
     const lens=cinematics?.plan({...context,state,objects:fixed?.objects??[],fixed,dialogue,
-      actor,focus,foot,people,hero,hull,intro,dt,elapsed:time,solids,
+      actor,focus,foot,people,hero,hull,intro,dt,elapsed:time,solids,reunion:pair,aspect:camera.aspect,
       cubeShell:()=>architecture?.getObjectByName('Cube Generator'),
       blocked:!!(context.blocked||reduceMotion.matches||placement||zoom||stone||bond||stage||forgeShot||streetShot)});
     let shotDrawn=false;
@@ -1819,6 +1834,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       vessel=motion=shipPose=returnView=groundCenter=fixed=seatShot=null;
       cargo='';
       conversation=conversationMotion();
+      reunion=undefined;
       counsel.clear();
       jewel.clear();
       bonded.clear();

@@ -2,7 +2,7 @@
 // Continue already read. A copied native Exult .sav alone lacks this data.
 export const sceneIds = Object.freeze([
   'stables', 'gate', 'travel', 'bridge', 'throne', 'lucy', 'theatre', 'batlin',
-  'ship', 'carpet', 'alagner', 'soulcage', 'well', 'tetra', 'sphere', 'cube', 'lever', 'blackgate'
+  'ship', 'carpet', 'alagner', 'soulcage', 'reunion', 'well', 'tetra', 'sphere', 'cube', 'lever', 'blackgate'
 ])
 const known = new Set(sceneIds)
 function check(id) {

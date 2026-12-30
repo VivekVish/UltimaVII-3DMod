@@ -3358,7 +3358,8 @@ function sample(now,light) {
     journal.update(now,light,!!(walker?.running&&!light.dungeon&&journal.routeQuest&&
       (routeStep?.opening&&lastWorld===now||stepped&&(journal.castleRoute||route(light,atlas.destination)?.arrived))));
   questAppearances(light.objects,engine,dialogue);
-  if(dialogue.active&&(dialogue.face===142||dialogue.face===144))light.reunited=!!engine._u7_fp_flag(0x1a6);
+  // Both reunion scripts set this flag only after the final click wait.
+  light.reunited=!light.map&&Math.abs(light.x-228)<90&&Math.abs(light.y-1584)<90&&!!engine._u7_fp_flag(0x1a6);
   if(cagePending){
     const {well,until}=cagePending;
     if(elapsed>until||light.transfer<0||light.map)cagePending=null;

@@ -42,6 +42,42 @@ function raisedMantle(source,height){
   return fit;
 }
 
+// Rowena's hanging cuffs and fingers touch the skirt in the fitted pose.
+// The two share some hip weights, which stretch into ribbons when she
+// raises her arms. Follow the seams of the separate pieces, including
+// vertices split at UV boundaries, to free just the sleeves and hands.
+function raisedSleeves(source){
+  const g=source.clone(),{position:p,skinIndex:joints,skinWeight:weights}=g.attributes;
+  const seams=new Map(),parent=new Uint32Array(p.count);
+  function root(i){
+    while(parent[i]!==i)i=parent[i]=parent[parent[i]];
+    return i;
+  }
+  for(let i=0;i<p.count;i++){
+    const key=p.getX(i)+','+p.getY(i)+','+p.getZ(i);
+    parent[i]=seams.get(key)??i;
+    seams.set(key,parent[i]);
+  }
+  const a=g.index.array;
+  for(let i=0;i<a.length;i+=3){
+    parent[root(a[i+1])]=root(a[i]);
+    parent[root(a[i+2])]=root(a[i]);
+  }
+  const centre=new Uint8Array(p.count);
+  for(let i=0;i<p.count;i++)if(Math.abs(p.getX(i))<.10||p.getY(i)<.6)centre[root(i)]=1;
+  for(let i=0;i<p.count;i++){
+    const upper=p.getX(i)<0?11:16;
+    if(centre[root(i)]){
+      for(let j=0;j<4;j++)if(joints.getComponent(i,j)===upper+1)joints.setComponent(i,j,2);
+    }else if(p.getY(i)<1.1){
+      const fore=1-T.MathUtils.smoothstep(p.getY(i),.93,1.1);
+      joints.setXYZW(i,upper,upper+1,0,0);
+      weights.setXYZW(i,1-fore,fore,0,0);
+    }
+  }
+  return g;
+}
+
 // Preserve the actor object and all its joint, gameplay and inventory hooks.
 // The wardrobe binds to the same animated bones, using the matrices from the
 // studio pose. A camera or item can therefore follow the actor during a load.
@@ -174,6 +210,11 @@ export function dressCast(actor,obj,portrait){
         expression[5]=-.85*p.whistle;
       }
     }
+    if(context?.reunion){
+      const {squeeze,close}=context.reunion;
+      expression[2]=Math.max(expression[2],squeeze);
+      expression[3]+=.23*close*(1-Math.abs(expression[3]));
+    }
     if(obj.shape===864)expression[3]*=.55;
     for(const piece of pieces){
       const {mesh,slot,geometry}=piece;
@@ -183,7 +224,10 @@ export function dressCast(actor,obj,portrait){
       else if(slot==='cloak'){
         mesh.geometry=cuirass?(piece.raised??=raisedMantle(geometry,design.eye)):geometry;
       }
-      else if(slot==='body')mesh.visible=!special||spirit;
+      else if(slot==='body'){
+        mesh.visible=!special||spirit;
+        if(id==='npc-144')mesh.geometry=context?.reunion?(piece.raised??=raisedSleeves(geometry)):geometry;
+      }
       const morph=mesh.morphTargetInfluences;
       if(morph){
         const src=faceParts.has(slot)?expression:skin.morphTargetInfluences;
@@ -198,7 +242,7 @@ export function dressCast(actor,obj,portrait){
   last=[0,false,0,obj.frame??0,false,undefined];
   data.animate=(time,walking,speaking,frame,framed,context)=>{
     animate(time,walking,speaking,frame,framed,context);
-    const portraitShot=framed||context?.reunion||context?.delivery?.shot!=null;
+    const portraitShot=framed||context?.reunion?.framed||context?.delivery?.shot!=null;
     const distance=portraitShot||context?.preview?0:context?.distance??0;
     if(distance>21){
       if(lease)unload();

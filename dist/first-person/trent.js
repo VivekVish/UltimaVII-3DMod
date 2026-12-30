@@ -105,7 +105,7 @@ export function fitTrent(rig,wardrobe,skin){
     offset.copy(from).applyMatrix4(bone.matrix);
     bone.matrix.setPosition(offset.subVectors(start,offset));
   }
-  const palm=new Matrix4(),head=new Matrix4(),eyes=new Vector3();
+  const palm=new Matrix4(),outside=new Matrix4(),head=new Matrix4(),eyes=new Vector3();
   let hand;
   function update(work,acting,reunion){
     skin.updateMatrix();root.updateMatrix();trunk.updateMatrix();
@@ -127,12 +127,7 @@ export function fitTrent(rig,wardrobe,skin){
     const {lift=0,drive=0}=work??{};
     const rest=1-drive;
     const grip=(acting?.grip||0)*rest,lower=(acting?.rest||0)*rest;
-    if(reunion){
-      // Let the hammer hang at his outside hip while he holds Rowena.
-      hammer.matrix.makeRotationFromEuler(angles.set(.15,-.42,.18,'YXZ'));
-      offset.copy(arms[0].wrist).applyMatrix4(hammer.matrix);
-      hammer.matrix.setPosition(-.5-offset.x,.83-offset.y,.035-offset.z);
-    }else{
+    if(!reunion){
       hammer.matrix.makeRotationFromEuler(angles.set(.11-.31*rest-.83*lift+.15*lower,
         .56-.49*rest+.11*lift-.35*free,.16-.1*rest-.19*lift-.38*free+.12*grip,'YXZ'));
       offset.copy(face).applyMatrix4(hammer.matrix);
@@ -144,14 +139,21 @@ export function fitTrent(rig,wardrobe,skin){
     for(const {upper,fore,shoulder,elbow,wrist} of arms){
       base.copy(shoulder).applyMatrix4(torso);
       tip.copy(wrist).applyMatrix4(hammer.matrix);
-      if(wrist.x>0&&free>.035){
+      if(reunion&&wrist.x<0){
+        // Reach around the near sleeve, below her arm, and curl the
+        // fingers toward her back. The hammer has no part in this pose.
+        const c=reunion.close;
+        tip.set(-.47+.41*c,1.12-.06*c,.36+.10*c);
+        angles.set(.1,1.52+1.08*c,1.53,'YXZ');
+        outside.makeRotationFromEuler(angles).setPosition(tip);
+      }else if(wrist.x>0&&free>.035){
         hand??=createTrentHand(wardrobe,wardrobe.getObjectByName('Cast body'));
         let open,item;
         if(reunion){
           const c=reunion.close;
-          tip.set(.68-.36*c,1.36+.035*c,.22+.37*c);
-          angles.set(2.65,.74-.42*c,.55*c,'YXZ');
-          open=.82;
+          tip.set(.49-.17*c,1.33+.13*c,.41+.13*c);
+          angles.set(2.65+.25*c,.74-.44*c,.46*c,'YXZ');
+          open=.9-.16*c;
         }else if(acting.hold>Math.max(acting.fist,acting.palm)){
           // Extend an empty palm, then draw the keepsake up to his eyes.
           const {reach,slump}=acting;
@@ -166,7 +168,7 @@ export function fitTrent(rig,wardrobe,skin){
           open=Math.max(stop,acting.unclench*.84);
         }
         palm.makeRotationFromEuler(angles).setPosition(tip);
-        hand.update(palm,open,item);
+        hand.update(palm,open,item,reunion?outside:null);
       }
       axis.subVectors(tip,base);
       const d=axis.length(),u=shoulder.distanceTo(elbow),v=elbow.distanceTo(wrist);

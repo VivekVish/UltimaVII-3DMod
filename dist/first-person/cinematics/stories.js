@@ -1,6 +1,7 @@
 // The live game supplies the original usecode, actors, speech and animations.
 // No scene data, NPCs, flags or poses are modified by these camera paths.
 import {createCinematicHistory} from './cinematic-history.js'
+import {reunionCue,startReunion,reunionCamera} from './reunion.js'
 const {hypot,abs,sin,cos,atan2,min}=Math
 const lerp=(a,b,u)=>a+(b-a)*u
 const ease=u=>u<=0?0:u>=1?1:u*u*(3-2*u)
@@ -27,6 +28,7 @@ const once={
 }
 function passage(d,statement){
   if(!d?.active||d.bark)return null
+  if(reunionCue(d,statement))return 'reunion'
   const page=norm(d.line)
   if(!page)return null
   // The full line comes from the live script before pagination. A recording
@@ -221,6 +223,7 @@ export function stories(history=createCinematicHistory(),talks=[]){
         }
       }
     }
+    if(fresh&&id==='reunion')return startReunion(c)
     if(!eligible||d.choosing)return null
     const entry=actorFor(c,id)
     if(!entry)return null
@@ -233,6 +236,7 @@ export function stories(history=createCinematicHistory(),talks=[]){
     const s=c.state,d=c.dialogue
     if(!mainland(s)||s.combat||s.recovery||c.intro||d?.lookAround||!Number.isFinite(t)||t<0)return null
     if(discoveries[e.id])return discovery(c,e,t,discoveries[e.id])
+    if(e.id==='reunion')return reunionCamera(c,e,t)
     if(!roles[e.id])return null
     const entry=actorFor(c,e.id,e.who)
     if(!entry)return null

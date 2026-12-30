@@ -108,6 +108,56 @@ for(const id of sceneIds){
     assert.equal(d.seen(id),false)
   })
 }
+test('reunion uses the current narration and requires both spirits in the live survey',()=>{
+  for(const scenario of ['split page','stale line','missing partner']){
+    const f=cases.reunion(),d=prepare(f),c=f.trigger
+    c.dialogue.line='The starcrossed lovers'
+    if(scenario==='stale line')c.statement.lineId--
+    if(scenario==='missing partner')c.state.objects=[c.actor]
+    assert.equal(!!draw(d,c),scenario==='split page',scenario)
+  }
+})
+test('Rowena can announce the embrace and F8 skips only the camera',()=>{
+  const f=cases.reunion(),d=prepare(f),c=f.trigger
+  c.actor=c.state.objects[1]
+  c.dialogue.face=c.statement.face=144
+  const original=structuredClone(c.dialogue)
+  assert.ok(draw(d,c))
+  d.skip()
+  assert.equal(draw(d,c),null)
+  assert.ok(d.seen('reunion'))
+  assert.deepEqual(c.dialogue,original)
+  assert.equal(c.state.reunited,false)
+})
+test('reunion holds through a page gap and speaker change, ending on choices or release',()=>{
+  for(const choosing of [true,false]){
+    const f=cases.reunion(),d=prepare(f)
+    assert.ok(draw(d,f.trigger))
+    const gap=f.live(.1)
+    gap.dialogue={active:false}
+    gap.state.dialog=0
+    gap.statement=null
+    assert.ok(draw(d,gap))
+    assert.ok(draw(d,f.live(1.5)),'Rowena takes over before the quest flag changes')
+    const end=f.live(1.6)
+    end.dialogue.active=end.dialogue.choosing=choosing
+    end.state.locked=end.state.dialog=+choosing
+    assert.equal(draw(d,end),null)
+    assert.ok(d.seen('reunion'))
+  }
+})
+test('an already reunited couple cannot trigger the first embrace on a later visit',()=>{
+  const f=cases.reunion(),d=prepare(f)
+  const c=f.live(2)
+  c.state.reunited=true
+  c.flag=n=>n===0x1a6
+  c.dialogue.line="They haven't released their embrace."
+  c.statement.text=c.dialogue.line
+  assert.equal(draw(d,c),null)
+  c.dialogue.line=c.statement.text=f.trigger.dialogue.line
+  assert.equal(draw(d,c),null)
+  assert.equal(d.seen('reunion'),false)
+})
 test('first greeting elsewhere expires the audience even across save and reload',()=>{
   const f=cases.throne(),d=prepare(f)
   const before=d.capture().pose

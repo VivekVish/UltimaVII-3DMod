@@ -297,18 +297,19 @@ export function spiritPortrait(rig,c,trunk){
       head.rotation.y+=turn-.036*talk*sin(2.47*t)+.255*(cue?.shake||0)+.18*(cue?.glance||0);
       head.rotation.z+=focus*((mordra?-.088:caine?.054:.015)+.023*sin(t*1.69))+.133*(cue?.tilt||0);
       if(context?.reunion){
-        const side=id===144?1:-1,close=context.reunion.close;
-        head.rotation.y+=side*(.44-.65*close)-turn;
-        head.rotation.z+=side*(.065+.075*close);
-        head.rotation.x-=side*(id===142?.53:.37)*close;
-        if(cue?.smith?.regard)head.rotation.y+=.64*cue.smith.regard;
-        trunk.rotation.x+=.025+.052*close;
+        const side=id===144?1:-1,{close,address,squeeze}=context.reunion;
+        // Keep the arms linked while both turn to acknowledge the Avatar.
+        const toward=address*(1-(cue?.smith?.regard||0));
+        head.rotation.y+=side*(1.08*toward-.21)-turn;
+        head.rotation.z+=side*(.05+.075*close)*(1-toward);
+        head.rotation.x-=side*(id===142?.53:.37)*(.43+.57*close)*(1-.72*toward);
+        trunk.rotation.x+=.025+.057*close+(side>0?.135:.085)*squeeze-.25*bow;
         for(const {k,shoulder,elbow} of limbs){
           const inner=k!==side;
-          shoulder.rotation.x=inner?-1.08:-.28-.71*close;
-          shoulder.rotation.z=inner?k*.84:-k*(.03+.29*close);
-          elbow.rotation.x=inner?-.45:-.38-.44*close;
-          elbow.rotation.z=inner?-k*.74:-k*.37;
+          shoulder.rotation.x=inner?-1.02:-.48-1.36*close;
+          shoulder.rotation.z=inner?k*(.3+.75*close):-k*(.03+.24*close);
+          elbow.rotation.x=inner?-.46:-.38+.24*close;
+          elbow.rotation.z=inner?-k*.5:-k*.18;
         }
         return;
       }

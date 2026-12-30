@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {stories,needsSurvey} from '../../dist/first-person/cinematics/stories.js'
+import {stageReunion} from '../../dist/first-person/cinematics/reunion.js'
 import {cases,chair,talk,floor,scene,human} from './stories-fixtures.mjs'
 
 for(const [id,make] of Object.entries(cases))test(id+' needs an edge, tracks the scene and cancels on invalidation',()=>{
@@ -24,6 +25,38 @@ function attempt(id,change){
   change(trigger)
   return lens.observe(trigger)
 }
+test('a late page restores contact without a new entrance or a stale hold',()=>{
+  const {trigger:c}=cases.reunion()
+  const {state:s,dialogue:d,actor}=c
+  d.line='Then the two slowly turn to face you.'
+  const held=stageReunion(null,s,d,null,actor,true,.1,false)
+  assert.equal(held.close,1)
+  assert.equal(held.address,1)
+  s.locked=0
+  d.active=false
+  assert.equal(stageReunion(held,s,d,null,actor,false,.1,false),undefined)
+  assert.equal(stageReunion(null,s,d,null,actor,false,.1,false),undefined)
+})
+test('reloading after the reunion starts in the embrace without claiming another camera',()=>{
+  const {trigger:c}=cases.reunion()
+  const {state:s,dialogue:d,actor}=c
+  const reduced=stageReunion(null,s,d,c.statement,actor,true,.1,true)
+  assert.equal(reduced.close,1)
+  assert.equal(reduced.squeeze,0)
+  s.reunited=true
+  s.locked=0
+  const idle=stageReunion(null,s,{},null,null,false,.1,false)
+  assert.equal(idle.close,1)
+  assert.equal(idle.address,0)
+  assert.equal(idle.framed,false)
+  const elsewhere=stageReunion(idle,s,{active:true,face:143},null,{npc:143},true,.1,false)
+  assert.equal(elsewhere.framed,false)
+  assert.equal(elsewhere.yaw,idle.yaw)
+  for(const change of [{x:270},{z:4},{hostile:1},{hp:0},{asleep:true},{shape:317}]){
+    const state={...s,objects:[idle.trent,{...idle.rowena,...change}]}
+    assert.equal(stageReunion(idle,state,{},null,null,false,.1,false),undefined)
+  }
+})
 test('only the correct seat, orientation, lift and posture qualify',()=>{
   for(const modify of [
     c=>c.objects.pop(), c=>{c.objects[1]={...chair,frame:22}},
