@@ -30,7 +30,7 @@ const actions=[
   ['roll',/\b(?:rolls (?:his|her) eyes(?! to the floor)|eyes roll up)\b/gi],
   ['down',/\b(?:(?:looks?|looking|glances|glancing|stares) (?:back )?down(?! (?:his|her) nose)|(?:lowers|bows|hangs) (?:his|her|its) (?:head|eyes|gaze)|rolls his eyes to the floor|eyes (?:downcast|fix upon the floor)|lowered head)\b/gi],
   ['up',/\b(?:(?:looks?|looking|glances|glancing) (?:back )?up(?! and down)|(?:raises|lifts) (?:his|her|its?) (?:head|eyes))\b/gi],
-  ['aside',/\b(?:(?:looks|turns|turning|turns (?:his|her) eyes) away|glanc(?:es|ing) around|another glance|turns to (?:his|her) (?:left|right))\b/gi],
+  ['aside',/\b(?:(?:looks|turns|turning|turns (?:his|her) (?:eyes|face)) away|glanc(?:es|ing) around|another glance|turns to (?:his|her) (?:left|right))\b/gi],
   ['dart',/\beyes (?:slowly )?(?:dart|shift) (?:back and forth|quickly from left to right|from you to the package)\b/gi],
   ['cough',/\b(?:coughs?|coughing|sneezes|clears (?:his|her) throat)\b/gi],
   ['sniff',/\b(?:snorts|sniffs(?! for a moment))\b/gi],

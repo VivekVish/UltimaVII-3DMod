@@ -124,6 +124,25 @@ test('a departure delays only the current page and never resumes it after a rese
   assert.equal(voice.departure,undefined);
 });
 
+test('Caine turns away with his sigh during the narrated apology',()=>{
+  const motion=conversationMotion();
+  let time=0;
+  const dialogue={active:true,face:247,lineId:1,
+    line:'"Forgive me," he sighs, and turns his face away. "I was wrong."',
+    voice:{level:()=>0,directionAge:()=>time-2}};
+  function at(t){
+    time=t;
+    return motion(dialogue,{objects:[]},time);
+  }
+  assert.equal(at(1).glance,undefined);
+  const turn=at(2.9);
+  assert.ok(turn.sigh>.9&&turn.glance>.9);
+  assert.equal(at(6).glance,undefined);
+  dialogue.lineId++;
+  dialogue.line='"He turns his face away."';
+  assert.equal(at(2.9).glance,undefined);
+});
+
 // Equal-volume tones on either side of a breath. The actor track is cut
 // during that breath to insert a narrator who must never move the lips.
 for(const sampleRate of [22050,44100,48000]){
