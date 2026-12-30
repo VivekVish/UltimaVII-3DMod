@@ -252,9 +252,15 @@ function face(rig, c, neck) {
     }
   }
   // Nose, nostrils and mouth. Eyelids and lower lip move independently.
-  profile(skin, [[1691,15,13,162,0,.44],[1704,29,29,171,0,.92],
-    [1722,24,28,173,0,1.15],[1786,14,14,148],[1825,19,8,151]], 9);
-  for (const k of sides) oval(shadow,k*22,1700,174,10,5,9,6);
+  if (g) {
+    // Baked gargoyle remains keep the same paired slits as the living.
+    for (const k of sides) path(ink,[[k*17,1688,152,1],[k*15,1698,152,5],
+      [k*12,1713,153,4.5],[k*8,1732,156,1]],8,.39);
+  } else {
+    profile(skin, [[1691,15,13,162,0,.44],[1704,29,29,171,0,.92],
+      [1722,24,28,173,0,1.15],[1786,14,14,148],[1825,19,8,151]], 9);
+    for (const k of sides) oval(shadow,k*22,1700,174,10,5,9,6);
+  }
   const lips = woman ? 0xa54843 : 0xb46a58;
   const curl = bard || woman || child ? 8 : 1;
   path(lips,[[-47,1660+curl,142,1],[-23,1664,151,5],[0,1664,153,7],[23,1664,151,5],[47,1660+curl,142,1]]);

@@ -11,13 +11,13 @@ The head and body sources come from the project's [MetaHuman Creator](https://ww
 | Skeleton | A skull shaped from the MetaHuman head envelope, eye positions and dental arches of cast member 001. The other bones are original sculptures. |
 | Liches and Ferryman | Recessed sockets, aged skin, fitted robes and animated jaws. Horance uses his own face and animated silver beard, with Nicodemus's hood fitted to his cloak. |
 | Ghost | A fitted face inside the existing cowl with the ghost's translucent material. |
-| Gargoyle enemies | Sculpted faces with tusks. The ears, horns, wings and clothing use the existing gargoyle rig. Forskis has a separate appearance. |
+| Gargoyle enemies | Winged, wingless, warrior and Forskis heads use four different cast meshes. They have a flat midface with two recessed slits, sculpted cheekbones, scaled skin and individual irises. The ears, horns, wings and clothing use the existing gargoyle rig. |
 | Gremlin and harpies | The renderer reshapes cast members 135 and 005, including their facial expressions. The gremlin retains its cap, the harpies retain their wings, and the stone guardian retains its crown. |
 | Stone golem | A broad, angular head with a granite surface fitted between the shoulders. |
 
 ## Rebuilding and checking the models
 
-Run these commands from the repository root. The Python scripts use NumPy and Pillow. The body fits also use SciPy. The skeleton sculpt requires SciPy, scikit-image and fast-simplification.
+Run these commands from the repository root. The Python scripts use NumPy, Pillow and SciPy. The skeleton sculpt also requires scikit-image and fast-simplification.
 
 - `python scripts/prepare-monsters.py` generates the heads and outfits from the existing game-ready cast.
 - `python scripts/prepare-skeleton.py` builds the skeletal enemy.

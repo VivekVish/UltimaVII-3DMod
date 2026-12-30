@@ -176,15 +176,16 @@ function eyeSocket(r,c,head,k){
   const {bone,bind,layer,path,sheet,oval}=r;
   const {skin,shadow,iris,npc,king}=c;
   const cx=66,cy=1914;
-  const point=(x,y,z)=>[k*(cx+x),cy+y+.16*x,184-.35*x+z];
-  path(shadow,[[-50,2,4,7],[-35,-22,2,8],[-8,-31,2,9],[22,-28,0,10],
+  const slope=.23;
+  const point=(x,y,z)=>[k*(cx+x),cy+y+slope*x,184-.35*x+z-25*T.MathUtils.smoothstep(-x,25,50)];
+  path(tint(shadow,ink,.66),[[-50,2,-7,1],[-35,-22,0,6],[-8,-30,2,9],[22,-28,0,10],
     [45,-14,-7,9],[56,12,-18,2]].map(([x,y,z,r])=>[...point(x,y,z),r]),10);
-  path(skin,[[-47,-14,3,4],[-30,-32,3,10],[0,-44,2,13],[25,-41,-1,13],
+  path(skin,[[-48,-14,-7,1],[-30,-32,0,8],[0,-43,2,11],[25,-41,-1,12],
     [52,-16,-11,9],[62,11,-25,1]].map(([x,y,z,r])=>[...point(x,y,z),r]),11);
   for(let j=0;j<2;j++)path(shadow,[[k*95,1881-8*j,174-3*j,1],[k*112,1890-7*j,159,2],[k*129,1901,127,1]]);
   layer(eye);
   const globe=(x,y)=>17-.006*x*x-.008*y*y;
-  sheet(0x4b2a27,24,8,(u,v)=>{
+  sheet(0x200f15,24,8,(u,v)=>{
     const x=(2*u-1)*40,y=(2*v-1)*23*sqrt(1-(2*u-1)**2);
     return [...point(x,y,globe(x,y)),.86-.47*v-.35*(2*u-1)**2];
   },k<0);
@@ -192,10 +193,10 @@ function eyeSocket(r,c,head,k){
   const rad=king?18:npc===186||npc===185||npc===217||npc===197?14:npc===181?13:16;
   // Dark limbal ring, radial fibres and a round, deep pupil.
   const pupil=npc===99?0x97887a:0x100910;
-  for(const [color,outer,inner,rows] of [[ink,rad+2,rad,1],[iris,rad,rad*.58,5],[pupil,rad*.58,.01,2]]){
+  for(const [color,outer,inner,rows] of [[ink,rad+2,rad,1],[iris,rad,rad*.49,5],[pupil,rad*.49,.01,2]]){
     sheet(color,36,rows,(u,v)=>{
-      const f=2*PI*u,r=lerp(outer,inner,v),x=r*cos(f)-2,y=r*sin(f);
-      const shade=.39+.69*v+.18*sin(f*17)+.13*cos(f*14)-.35*sin(f);
+      const f=2*PI*u,r=lerp(outer,inner,v),x=r*cos(f)-2,y=r*sin(f)-slope*x;
+      const shade=.64+.89*v+.18*sin(f*17)+.13*cos(f*14)-.31*sin(f);
       return [...point(x,y,globe(x,y)+1+(rad+2-r)*.15),max(.08,shade)];
     },k<0);
   }
@@ -205,17 +206,17 @@ function eyeSocket(r,c,head,k){
   layer(hide);
   const lid=bone(head,k*cx,cy,185);
   // A thin wet edge, fleshy fold and narrow crease under the brow.
-  const shape=[[0,6,.10],[.08,7,.3],[.16,8,.68],[.38,7,1],[.68,5,.63],[.78,1,.31],[1,-12,.56]];
+  const shape=[[0,6,.04],[.08,7,.09],[.16,8,.16],[.38,7,.28],[.68,5,.15],[.78,1,.08],[1,-12,.31]];
   for(const d of sides){
     r.fold(skin,head,24,shape.length-1,(u,v)=>{
       const [t,z,shade]=shape[Math.round(v*(shape.length-1))];
-      const f=2*u-1,arc=sin(PI*u)**.72,x=f*(40+10*t);
-      const open=(king?15:16)-(d>0?2*f:0);
+      const f=2*u-1,arc=sin(PI*u)**.81,x=f*(40+10*t);
+      const open=(king?13:12)-(d>0?2*f:0);
       const y=d*lerp(open*arc,14+19*arc,t);
       return [...point(x,y,globe(x,0)+z-10*(1-arc)**3),shade*(.35+.65*arc),t];
     },d*k<0);
   }
-  return {gaze,lid};
+  return {gaze,lid,slope};
 }
 
 // Flat table and two angled rows of facets. Reflected colour pools near
@@ -312,8 +313,8 @@ function headwear(r,c){
   layer(hide);
 }
 
-// Build a continuous head, sculpting the orbital sockets, temples, nasal
-// bridge and ridged cheekbones into one skin. Millimetres in bind space.
+// Build a continuous head, sculpting the orbital sockets, temples, flat
+// midface and ridged cheekbones into one skin. Millimetres in bind space.
 function visage(r,c,spine){
   const {bone,bind,path,profile,oval,sheet,layer}=r;
   const {skin,horn,length,shadow,light,king,npc}=c;
@@ -325,11 +326,13 @@ function visage(r,c,spine){
   const hollow=tint(shadow,ink,.53);
   const mound=(x,y,w,h)=>exp(-x*x/(w*w)-y*y/(h*h));
   const contours=[
-    [1741,85,84,72],[1780,115,123,55],[1832,132,147,37],
-    [1884,156,159,31],[1930,150,160,28],[1989,151,165,23],
+    [1741,78,84,72],[1780,106,123,55],[1832,126,147,37],
+    [1884,159,159,31],[1930,148,160,28],[1989,151,165,23],
     [2037,134,150,14],[2074,97,112,10],[2095,50,67,8],[2102,3,4,8]
   ];
   const sideBrow=c.brow*50;
+  const plane=(x,y)=>210-.185*(y-1810)-.0038*x*x;
+  const slit=y=>8+.19*(1868-y);
   // Bring more vertices around to the front for sculpting creases.
   sheet(skin,76,52,(u,v)=>{
     const angle=(2*u-1)*PI,a=angle-.32*sin(angle);
@@ -339,22 +342,26 @@ function visage(r,c,spine){
     const front=cos(a);
     let z=interp(3)+interp(2)*front,shade=.94+.07*front;
     if(front>0){
-      const socket=mound(ax-64,y-1914,43,29);
-      const ridge=mound(ax-86,y-1853-.61*(ax-68),46,19);
-      const bridge=mound(ax,y-1882,26,58);
+      const socket=mound(ax-64,y-1914,48,34);
+      const ridge=mound(ax-86,y-1855-.64*(ax-68),53,15);
       const crag=mound(ax-31,y-1985-.61*ax,25,72);
       const furrow=mound(ax,y-2020,10,44);
-      const jaw=mound(ax-90,y-1813,20,48);
+      const jaw=mound(ax-92,y-1813,26,46);
       const frown=mound(ax-17-(y-1962)*.26,y-1980,6,46);
       const arch=mound(ax-66,y-1992-.41*ax,51,27);
       const lines=mound(ax-49,y-2028-.19*ax,63,28)*cos(.33*y-.034*ax+.00081*ax*ax);
       const crest=mound(ax-101,y-1986,19,48);
-      z+=front*(ridge*41-socket*16+bridge*34+crag*11-furrow*7-jaw*(19+sideBrow)+
+      z+=front*(ridge*49-socket*18+crag*14-furrow*7-jaw*(24+sideBrow)+
         (12+sideBrow)*arch-(6+sideBrow*.25)*frown+(king?2.99:1.9)*lines+crest*7+
         21*mound(ax-110,y-1928,38,64)+29*mound(ax,y-1816,58,35));
-      shade+=.14*ridge-.78*socket+.07*bridge+.08*crag-.18*furrow-.32*jaw+
+      shade+=.30*ridge-.91*socket+.08*crag-.18*furrow-.47*jaw+
         .1*arch-.37*frown+.097*lines+.08*crest;
       shade-=.42*mound(ax-65,y-1928,84,33)+.34*mound(ax-10,y-1808,38,12);
+      const center=(1-T.MathUtils.smoothstep(ax,24,58))*T.MathUtils.smoothstep(y,1786,1812)
+        *(1-T.MathUtils.smoothstep(y,1877,1932));
+      const vent=mound(ax-slit(y),y-1843,9,24);
+      z=lerp(z,plane(ax,y)-8*vent,center);
+      shade-=.67*vent;
       if(king){
         // The introductory description calls out his age. Hollow the
         // cheeks under the ridge and fan fine creases from either eye.
@@ -366,10 +373,8 @@ function visage(r,c,spine){
     }
     return [x,y,z,shade];
   });
-  profile(skin,[[1774,54,34,164,0,.54],[1782,76,46,164,0,.79],[1808,73,55,161],
-    [1834,56,53,160,0,.74],[1849,38,42,166]],28);
-  profile(skin,[[1817,14,12,207,0,.5],[1826,40,26,209,0,.76],[1841,39,37,206],
-    [1859,31,29,202],[1902,19,27,184],[1940,20,26,172],[1957,9,13,178]],22);
+  profile(skin,[[1774,54,34,164,0,.54],[1782,76,46,164,0,.79],[1801,70,50,160],
+    [1822,58,43,159],[1840,38,33,158]],28);
   // The lower jaw hinges behind the mouth. Its upper surface stays tucked
   // under the cheek at full extension, with the fangs fixed to the skull.
   oval(ink,0,1768,156,70,35,43,24);
@@ -381,16 +386,16 @@ function visage(r,c,spine){
   // shows through the jaw hinge mid-syllable.
   profile(shadow,[[1723,63,53,103],[1759,96,83,92],[1782,96,91,82],
     [1820,101,80,73],[1848,85,61,61]],20);
-  profile(skin,[[1672,14,27,120,0,.53],[1684,52,52,133],[1706,75,67,130],
-    [1741,101,89,106],[1763,107,81,109],[1789,87,59,117,0,.5],[1821,49,45,96,0,.5]],26);
-  profile(skin,[[1710,26,15,183],[1737,60,34,169,0,.74],[1764,67,31,171,0,.47],[1773,49,21,173,0,.32]],18);
+  profile(skin,[[1666,11,27,139,0,.53],[1684,40,52,141],[1706,67,67,132],
+    [1741,92,89,106],[1763,98,81,109],[1789,87,59,117,0,.5],[1821,49,45,96,0,.5]],26);
+  profile(skin,[[1698,23,15,181],[1737,58,34,169,0,.74],[1764,67,31,171,0,.47],[1773,49,21,173,0,.32]],18);
   path(shadow,[[-66,1761+corner,183,2],[-43,1760+corner*.42,198,8],
     [-20,1761,203,10],[0,1761,204,10],[20,1761,203,10],
     [43,1760+corner*.42,198,8],[66,1761+corner,183,2]],12);
   for(const k of sides){
     bind(jaw);
-    path(skin,[[k*82,1814,52,19,.47],[k*93,1770,98,24,.69],[k*76,1744,135,23],
-      [k*48,1717,158,19],[k*16,1696,159,5]],12);
+    path(skin,[[k*82,1814,52,19,.47],[k*86,1779,98,17,.69],[k*69,1744,135,18],
+      [k*43,1717,158,16],[k*16,1696,159,5]],12);
     // Stretch the cheek between the lips as the mandible opens.
     r.fold(skin,head,10,8,(u,v)=>{
       const edge=sin(v*PI);
@@ -400,17 +405,19 @@ function visage(r,c,spine){
       return [k*x,y,z,.78-.21*u-.42*edge*(1-u)**3,v];
     },k<0);
     bind(head);
-    oval(shadow,k*24,1834,227,12,10,10,14);
-    path(ink,[[k*10,1827,234,1],[k*17,1831,238,5],[k*22,1836,236,6],[k*27,1837,233,5],[k*32,1835,227,1]],10);
-    path(skin,[[k*12,1830,236,1],[k*19,1840,236,4],[k*28,1842,230,4],[k*36,1834,222,2]],10);
-    path(skin,[[k*29,1842,203,9],[k*49,1820,196,14],[k*63,1795,183,15],[k*69,1776,155,4]],10);
-    path(shadow,[[k*42,1834,219,1],[k*62,1811,197,3],[k*73,1783,176,1]],7);
+    // Two tapered recesses in the plane between the orbits and upper lip.
+    sheet(ink,6,14,(u,v)=>{
+      const a=sin(PI*v)**.69,w=2*u-1,y=1818+50*v,x=slit(y)+w*6*a;
+      return [k*x,y,plane(x,y)+.2-2*a*(1-w*w),.24+.36*w*w];
+    },k<0);
+    path(skin,[[k*28,1852,195,3],[k*49,1820,184,11],[k*63,1795,178,13],[k*69,1776,155,4]],10);
+    path(shadow,[[k*34,1844,199,1],[k*55,1811,192,2.5],[k*73,1783,176,1]],7);
     if(king){
-      path(shadow,[[k*19,1887,216,1],[k*31,1873,205,3],[k*46,1864,196,3],
+      path(shadow,[[k*19,1887,193,1],[k*31,1873,195,3],[k*46,1864,196,3],
         [k*71,1859,185,2],[k*99,1878,161,1]],8);
-      path(light,[[k*27,1870,199,1],[k*43,1858,193,4],[k*68,1853,184,3],
+      path(light,[[k*27,1870,194,1],[k*43,1858,193,4],[k*68,1853,184,3],
         [k*85,1860,173,1]],9);
-      path(shadow,[[k*38,1836,204,1],[k*61,1812,189,3],[k*76,1787,166,3],[k*77,1774,146,1]],8);
+      path(shadow,[[k*38,1836,191,1],[k*61,1812,189,3],[k*76,1787,166,3],[k*77,1774,146,1]],8);
     }
     layer(enamel);
     // Smaller worn incisors are visible between the tusks in the king's
@@ -456,12 +463,16 @@ function visage(r,c,spine){
     layer(hide);
     eyes.push(eyeSocket(r,c,head,k));
     const brow=bone(head,66*k,1947,184);
-    path(skin,[[k*2,1942,177,13,.61],[k*24,1943,191,22,.82],[k*58,1950,185,21],
-      [k*89,1957,170,21],[k*120,1955,147,18],[k*143,1938,105,6]],16);
-    path(light,[[k*12,1940,200,1],[k*31,1946,211,3],[k*59,1955,205,3],
-      [k*95,1962,187,3],[k*119,1959,161,1]],8);
-    for(let i=0;i<3;i++)path(skin,[[k*(40+i*29),1956+i,192-i*i*6,11],
-      [k*(47+i*27),1968,184-i*i*5,14],[k*(59+i*21),1985,151-i*i*9,3]],10);
+    // A swept bony shelf with a dark underside and a sharp illuminated
+    // break. The root and tip sink into the skin as the brow articulates.
+    const shelf=[[-16,-31,.09],[-12,-7,.32],[-4,0,.71],[0,1,1.22],[5,-2,1],[22,-18,.81],[42,-43,.59]];
+    sheet(skin,24,shelf.length-1,(u,v)=>{
+      const [dy,dz,shade]=shelf[Math.round(v*(shelf.length-1))];
+      const t=sin(PI*u)**.64,x=4+139*u;
+      const y=1932+49*u-24*u**4;
+      const z=196+24*t-98*u*u-23*(1-t)**2;
+      return [k*x,y+t*dy*.83,z+dz,shade*(.58+.42*t)];
+    },k<0);
     brows.push(brow);
   }
   bind(head);
@@ -1088,11 +1099,11 @@ export function createGargoyle(rig,obj){
       -T.MathUtils.smoothstep(cos(1.1*t),.55,.68))+.009*m.glance)*(1-sleep);
     const vertical=(.0036*m.nod+.0008*sin(2.7*t)+.012*m.roll)*(1-sleep);
     for(let i=0;i<2;i++){
-      const {lid,gaze}=eyes[i],k=i*2-1;
+      const {lid,gaze,slope}=eyes[i],k=i*2-1;
       gaze.position.set(k*.066+glance,.209+vertical,.106-.35*k*glance);
       const blink=max(m.blink,i===0?m.wink:0);
       lid.scale.y=1-.999*blink+(.16*m.brow-.17*max(0,m.smile))*(1-blink);
-      lid.rotation.z=k*.16*(1-lid.scale.y);
+      lid.rotation.z=k*slope*(1-lid.scale.y);
       brows[i].position.y=.242+.005*m.smile+.004*emphasis*sin(t*5+i)+.007*emphasis-.007*blink+.012*m.brow;
       brows[i].rotation.z=(i*2-1)*(.034*sin(1.7*t)+.049*emphasis*sin(4.53*t+i)
         +brow-.069*m.smile-.11*m.brow);
@@ -1138,7 +1149,10 @@ export function createGargoyle(rig,obj){
   };
   group.userData.animate(0,false);
   group.userData.dispose=()=>{mesh.skeleton.dispose();mesh.geometry.dispose();};
-  if(!resident||shape===805||shape===274)
-    return fitMonster(group,obj,shape===805?'forskis':'gargoyle',c.ornaments);
+  if(!resident||shape===805||shape===274){
+    const look=shape===805?'forskis':c.wingless?'gargoyle-wingless':
+      c.warrior?'gargoyle-warrior':'gargoyle';
+    return fitMonster(group,obj,look,c.ornaments);
+  }
   return group;
 }

@@ -1,6 +1,6 @@
 """Build fitted monster heads and costumes from the mod's MetaHuman cast.
 
-Run with Python, numpy and Pillow. No installed game data or Unreal project
+Run with Python, NumPy, SciPy and Pillow. No installed game data or Unreal project
 is needed. Face measurements below are in mm in a local interocular frame.
 The exported bind pose uses the same metres and bone order as people.js.
 """
@@ -165,8 +165,10 @@ SCULPTS = {
     'troll': ('shape-259', 1712, 234, 2.05, 1.70, 1.87, [165, 97, 63], 2),
     'gharl': ('npc-001', 1770, 126, 1.68, 1.52, 1.50, [138, 153, 105], 3),
     'hill-troll': ('npc-087', 1770, 129, 1.95, 1.48, 1.56, [146, 151, 98], 3),
-    'gargoyle': ('npc-007', 1914, 158, 1.86, 1.69, 1.68, [171, 57, 42], 4),
-    'forskis': ('npc-018', 1914, 158, 1.85, 1.64, 1.68, [151, 49, 35], 4),
+    'gargoyle': ('npc-007', 1914, 158, 1.92, 1.81, 1.68, [189, 48, 42], 4),
+    'gargoyle-warrior': ('npc-087', 1914, 158, 1.87, 1.80, 1.66, [175, 46, 40], 4),
+    'gargoyle-wingless': ('npc-016', 1914, 158, 1.94, 1.77, 1.70, [194, 55, 43], 4),
+    'forskis': ('npc-018', 1914, 158, 1.88, 1.77, 1.68, [170, 46, 38], 4),
     'lich': ('npc-001', 1770, 114, 1.48, 1.47, 1.43, [168, 152, 110], 3),
     'horance': ('npc-141', 1770, 114, 1.47, 1.48, 1.45, [162, 168, 140], 3),
     'ferryman': ('npc-016', 1770, 114, 1.50, 1.49, 1.46, [120, 154, 151], 3),
@@ -280,15 +282,221 @@ def costume(model, key, robe=False):
                   fallback_normals=p['normal']/stretch if skin is None else None)
 
 
+def gargoyle_hide(tint):
+    # Stagger the scales like the neck shader. The middle of the UV atlas
+    # carries the eye and mouth folds, which have a finer grain.
+    rng = np.random.default_rng(471)
+    n = 640
+    y, x = np.mgrid[0:n, 0:n]*.35
+    x -= n*.175
+    y -= n*.18
+
+    def grain(count):
+        signal = Image.fromarray(rng.normal(size=(count, count)).astype('f'))
+        return np.asarray(signal.resize((n, n), Image.Resampling.BICUBIC))
+
+    blotch, dapple = grain(13), grain(62)
+    a = x*.22 + .066*dapple
+    b = (y-.27*abs(x))*.284 + .045*blotch+.071*dapple
+    r = np.minimum(np.hypot(a%1-.5, b%1-.5), np.hypot((a+.5)%1-.5, (b+.5)%1-.5))
+    rim = smooth((r-.218)/.134)
+    scale = .21+.79*smooth((np.hypot(x, y*.65)-12)/24)
+    value = .96+.053*blotch+.057*dapple+.064*rng.normal(size=x.shape)+.155*scale*(.49-rim)
+    rgb = value[..., None]*tint
+    rgb[..., 1:] += (3.1*blotch+1.6*dapple)[..., None]
+    out = BytesIO()
+    Image.fromarray(rgb.clip(0, 255).astype('u1')).save(out, 'JPEG', quality=93)
+    return out.getvalue()
+
+
+def gargoyle_iris(tint):
+    # Keep a distinct pupil and corneal highlights even if the eye was
+    # exported with only a handful of vertices across the iris.
+    y, x = np.mgrid[0:192, 0:192]/6-16
+    r, a = np.hypot(x, y), np.arctan2(y, x)
+    iris = smooth((7.4-r)/1.25)*smooth((np.hypot(1.3*x, y)-3.0)/.69)
+    fibre = .8+.09*np.cos(48*a+r)+.07*np.sin(77*a-.3*r)+.11*np.sin(30*a+.2*r)
+    rgb = 6+(iris*fibre*(1.1-.5*smooth((y-1)/6)))[..., None]*tint
+    rgb += smooth((r-7.2)/2)[..., None]*[49, 27, 15]
+    for cx, cy, radius in [(-2.2, 1.3, 1.29), (.25, 1.85, .43), (3.7, -2.9, .54)]:
+        rgb += np.exp(-((x-cx)**2+(y-cy)**2)/radius**2)[..., None]*326
+    out = BytesIO()
+    Image.fromarray(rgb.clip(0, 255).astype('u1')).save(out, 'JPEG', quality=97, subsampling=0)
+    return out.getvalue()
+
+
+def vents(coords, ids, uv, v, dye, poses):
+    """Excise the human nose and weld a nearly flat plate with two narrow pits."""
+    from scipy.spatial import Delaunay
+
+    x, y, z = coords.T
+    r = np.hypot(x/24, (y+40)/19)
+    cut = (r<1) & (z>0) & (uv[:, 1]<.9)
+    ids = ids[~cut[ids].any(1)]
+    edges = ids[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2)
+    pairs, count = np.unique(np.sort(edges, axis=1), axis=0, return_counts=True)
+    border = {}
+    for a, b in pairs[count==1]:
+        border.setdefault(a, []).append(b)
+        border.setdefault(b, []).append(a)
+    # Walk from between the eyes. The internal cheek and mouth islands
+    # have separate UV boundaries and must never be stitched to the face.
+    ring = [min(border, key=lambda i: x[i]**2+(y[i]+14)**2+(z[i]-32)**2)]
+    while True:
+        a, b = border[ring[-1]]
+        i = b if len(ring)>1 and ring[-2]==a else a
+        if i==ring[0]:
+            break
+        assert i not in ring
+        ring.append(i)
+    angle = np.unwrap(np.arctan2((y[ring]+40)/19, x[ring]/24))
+    if angle[-1]<angle[0]:
+        ring.reverse()
+        angle = angle[::-1]
+    assert 34<len(ring)<80
+    # A regular boundary in parameter space prevents gaps at concave
+    # corners. Blend it back to the scan over the last few millimetres.
+    phi = np.arange(len(ring))*2*np.pi/len(ring)
+    phi += np.mean(angle-phi)
+    rim = np.column_stack([np.cos(phi), np.sin(phi)])
+    for _ in range(3):
+        p = v[ring]
+        v[ring] = .56*p + .22*(np.roll(p, 1, 0)+np.roll(p, -1, 0))
+
+    y, x = np.mgrid[-18:18.1:.62, -21:21.1:.48].reshape(2, -1)
+    keep = np.hypot(x/24, y/20)<.938
+    x, y = x[keep], y[keep]
+    grid = np.column_stack([x/24, y/20])
+    tris = Delaunay(np.vstack([grid, rim])).simplices
+    # The slits taper towards the eyes. A raised outer edge rolls over
+    # into each dark recess. Keep the septum flush, including in profile.
+    gap = abs(x)-7.7+.273*y
+    d = np.hypot(gap/(2.7-.056*y), y/11.3)
+    edge = np.exp(-((d-1.19)/.31)**2)
+    depth = 1-smooth((d-.51)/.56)
+    z = 23-.007*x*x-.075*y + 1.22*edge - 6.4*depth
+    pos = np.column_stack([x, y-40, z])
+    shade = (.018+.982*smooth((d-.68)/.51))*(.97+.12*edge)
+    radius = np.linalg.norm(grid, axis=1)[:, None]
+    blend = smooth((radius-.64)/.36)
+    theta = np.arctan2(y/20, x/24)
+    indices = ((theta-phi[0])*(len(ring)/(2*np.pi)))%len(ring)
+    i = indices.astype(int)
+
+    def sample(a):
+        s = (indices-i)[:, None]
+        return a[ring][i]*(1-s)+a[ring][(i+1)%len(ring)]*s
+
+    ideal = np.column_stack([24*np.cos(theta), 20*np.sin(theta)-40, 23-.007*x*x-.075*y])
+    pos += (sample(v)-ideal)*blend
+    colors = shade[:, None]*(1-blend)+sample(dye)*blend
+    center = uv[ring].mean(0)
+    tex = center+(sample(uv)-center)*radius
+    index = np.r_[np.arange(len(v), len(v)+len(pos)), ring]
+    used, compact = np.unique(np.vstack([ids, index[tris]]), return_inverse=True)
+    moves = [np.vstack([p, sample(p)*blend])[used] for p in poses]
+    return (np.vstack([v, pos])[used], compact.reshape(-1, 3),
+            np.vstack([dye, colors])[used], moves, np.vstack([uv, tex])[used])
+
+
+def gargish(model, parts, origin, size, pigment, head):
+    """Shape the bones around a deep, upswept orbit. Units are millimetres."""
+    center, frame = head_frame(parts)
+    # Iris, brow slope and taper from the cheekbone to the chin.
+    tint, slope, taper = {
+        'gargoyle': ([243, 210, 72], .211, .21),
+        'gargoyle-warrior': ([177, 212, 65], .24, .15),
+        'gargoyle-wingless': ([231, 178, 73], .16, .17),
+        'forskis': ([255, 155, 42], .265, .14)
+    }[model.name]
+    iris = gargoyle_iris(tint)
+
+    def warp(coords):
+        x, y, z = coords.T
+        a = abs(x)
+        front = smooth((z+53)/47)
+
+        def mass(cx, cy, w, h):
+            return np.exp(-((a-cx)/w)**2-((y-cy)/h)**2)*front
+
+        eye = mass(33, 0, 29, 16)
+        hood = mass(34, 16+.35*(a-33), 34, 8.3)
+        cheek = mass(51, -28+.51*(a-44), 26, 10.7)
+        hollow = mass(49, -56+.56*(a-44), 19, 18)
+        jaw = smooth((-y-31)/78)*smooth((y+151)/41)
+        chin = mass(0, -108, 30, 18)
+        # Keep the horn roots broad. Draw in the sides below the malar
+        # ridge and sink the original ears under the rig's swept pinnae.
+        X = x*(1+.105*cheek-.165*hollow-taper*jaw)
+        ear = smooth((a-52)/15)*smooth((-z-32)/24)*smooth((y+104)/50)*smooth((52-y)/31)
+        temple = 72+.105*y-.0028*(z+83)**2-.0012*(y+16)**2
+        X += (np.sign(x)*temple-X)*ear
+        X += .31*eye*(x-33*np.sign(x))*smooth(a/17)
+        Y = y + ((a-32)*slope+.14*y)*eye
+        Y -= 1.6*hood+4.2*chin
+        Z = z + 13*hood - 6*eye + 15*cheek - 10*hollow + 8*chin
+        Z += 8*mass(17+.40*y, 47, 11, 41)-5*mass(0, 34, 6, 31)
+        Z -= 6*mass(0, -74, 28, 11)
+        Z += 3*mass(26, -76, 18, 16)
+        # Remove the ridge of the human bridge above the cut.
+        flat = (1-smooth((a-6)/13))*smooth((y+57)/23)*smooth((12-y)/19)*smooth((z+2)/12)
+        Z += (22-.02*x*x-Z)*flat
+        tuck = smooth((-y-104)/77)
+        X *= 1-.74*tuck
+        Z = Z*(1-.74*tuck)+(-origin[2]/size[2]-10)*.74*tuck
+        Y = np.maximum(Y, -186+(Y+186)*.14)
+        return np.column_stack([X, Y, Z])
+
+    for p in parts:
+        slot = p['slot']
+        if slot not in ('face', 'teeth', 'eyes'):
+            continue
+        coords = (p['v']-center)@frame
+        x, y, z = coords.T
+        a = abs(x)
+        v = warp(coords)
+        poses = [warp(coords+d@frame)-v for d in p['poses']]
+        ids, color, uv, texture = p['ids'], p['color'], None, None
+        if slot=='eyes':
+            uv = np.column_stack([x-31.49*np.sign(x), y+.88])/32+.5
+            color = np.ones_like(v)
+            texture = iris
+        if slot=='face':
+            orbit = np.hypot((a-33)/26, (y-.2*(a-32))/15)
+            socket = .075+.925*smooth((orbit-.59)/.63)
+            hollow = np.exp(-((a-48)/18)**2-((y+52-.54*(a-43))/16)**2)
+            lip = np.exp(-((y+75)/6)**2-(x/34)**6)
+            shade = 1-smooth((z+34)/36)*(1-socket*(1-.61*hollow)*(1-.81*lip))
+            color = np.tile(shade[:, None], (1, 3))
+            color[(p['uv'][:, 1]>.91)&(y<-40)&(z>0)] *= .13
+            v, ids, color, poses, uv = vents(coords, ids, p['uv'], v, color, poses)
+            texture = gargoyle_hide(pigment)
+        model.add(slot, v*size+origin, ids, color, head, [d*size for d in poses],
+                  uv, texture, rough=.18 if slot=='eyes' else .64)
+    # Paired maxillary canines, anchored behind the upper lip.
+    n, steps = 16, 18
+    t, phi = np.mgrid[0:steps, 0:n].reshape(2, -1)
+    t, angle = t/(steps-1), phi*(2*np.pi/n)
+    for k in (-1, 1):
+        radius = 4.8*(1-t)**.62+.08
+        x = k*(21.7+2.1*np.sin(3.84*t))+radius*np.sin(angle)
+        y = -65-28*t
+        z = 10+20*np.sin(2.18*t)**1.12+radius*np.cos(angle)
+        tooth = np.outer((.08+.74*smooth((t-.12)*1.95))*(1+.054*np.sin(angle*11)),
+                         [1., .82, .57])
+        model.add('fang', np.column_stack([x, y, z])*size+origin, loops(steps, n), tooth, head)
+
+
 def sculpt(model, spec):
     source_id, height, depth, sx, sy, sz, pigment, head = spec
     parts, _ = source(source_id)
-    center, frame = head_frame(parts)
     size, origin = np.array([sx, sy, sz])*.001, np.array([0., height, depth])*.001
     name = model.name
+    if name.startswith('gargoyle') or name=='forskis':
+        return gargish(model, parts, origin, size, pigment, head)
+    center, frame = head_frame(parts)
     giant = name in ('cyclops', 'iskander')
     troll = name in ('troll', 'hill-troll', 'gharl')
-    horned = name in ('gargoyle', 'forskis')
     stone = name == 'golem'
     ghost = name == 'ghost'
     dead = name in ('lich', 'ferryman', 'horance') or ghost
@@ -313,11 +521,11 @@ def sculpt(model, spec):
             Y -= 6*nose + 6*jaw
             Z += 10*jaw + 5*cheek
             Z += mass(0, 43, 55, 16)*8
-        elif troll or horned:
+        elif troll:
             narrow = name=='gharl'
             X += x*(.24*jaw+.57*nose+.21*muzzle+.12*brow+.1*cheek)
-            X += x*ear*(-.25 if horned else .12)
-            Y += ear*(2 if horned else 14) + 6*jaw - 5*nose
+            X += x*ear*.12
+            Y += ear*14 + 6*jaw - 5*nose
             Z += 18*jaw + 8*cheek + 17*brow + 9*muzzle - 4*orbit
             # Open the sockets beneath the brow. Carry the eyeballs and
             # eyelashes through the same local transform as the lids.
@@ -325,14 +533,11 @@ def sculpt(model, spec):
             X += .23*orbit*(x-33*np.sign(x))
             if narrow:
                 X -= x*mass(57, -55, 24, 31)*.2
-            if troll:
-                pinna = smooth((a-73)/23)*np.exp(-((y+9)/43)**2)*smooth((-z-12)/32)
-                X += x*.38*pinna
-                Y += 32*pinna
-                Z += .002*(a-30)**2*nose + 10*nose + 8*jaw
-                Y -= 8*mass(0, -75, 58, 33)
-            else:
-                Z += 11*muzzle - 9*nose
+            pinna = smooth((a-73)/23)*np.exp(-((y+9)/43)**2)*smooth((-z-12)/32)
+            X += x*.38*pinna
+            Y += 32*pinna
+            Z += .002*(a-30)**2*nose + 10*nose + 8*jaw
+            Y -= 8*mass(0, -75, 58, 33)
         elif dead:
             X += x*(.08*cheek-.20*mass(48, -61, 26, 23)-.18*jaw)
             Z += 8*cheek - 12*orbit + 6*brow - 15*nose - 12*mass(42, -57, 20, 20)
@@ -407,23 +612,23 @@ def sculpt(model, spec):
                 # Iron deposits on a fault running from the scalp to one cheek.
                 seam = abs(x-39-.21*y-4*np.cos(y*.14)-2*np.sin(y*.41))
                 color *= (1-.82*np.exp(-(seam/2.65)**2)*smooth((y+60)/26))[:, None]
-            if troll or horned:
+            if troll:
                 color *= (.93+.07*np.cos(.73*z+.6*x)*np.sin(.62*y))[:, None]
         if slot=='eyes':
             # The original glint and limbal ring survive the change in iris.
             r = np.hypot(abs(x)-33, y)
-            if dead or stone or horned or troll:
+            if dead or stone or troll:
                 texture = None
                 dark = [.016, .005, .003] if dead else [.09, .073, .061]
                 light = [1., .19, .016] if dead else [.89, .69, .29]
                 if name=='horance':
                     light = [.29, .92, 1.]
                 color = np.array(dark)+np.outer(np.exp(-(r/4.8)**2), light)
-                if troll or horned:
+                if troll:
                     pupil = smooth((r-1.5)/2.1)
                     sclera = smooth((r-6.8)/1.8)
                     iris = pupil*(1-smooth((r-5.4)/1.7))
-                    gold = [1., .43, .052] if horned else [.95, .61, .22]
+                    gold = [.95, .61, .22]
                     glint = np.exp(-((abs(x)-34)**2+(y-2.8)**2)/2.7)
                     color = .014+np.outer(iris, gold)+np.outer(sclera, [.49, .38, .24])+glint[:, None]
         if slot=='brows':
@@ -440,8 +645,8 @@ def sculpt(model, spec):
         horance_hood(model, head, origin, size)
     if giant:
         single_eye(model, head, origin, size)
-    if troll or horned:
-        tusks(model, head, origin, size, horned)
+    if troll:
+        tusks(model, head, origin, size)
 
 
 def horance_beard(coords, color):
@@ -603,22 +808,19 @@ def socket(coords, v, ids, color, poses, uv, texture, origin, size, pigment):
 
 
 
-def tusks(model, head, origin, size, horned):
+def tusks(model, head, origin, size):
     n, steps = 18, 20
     t, phi = np.mgrid[0:steps, 0:n].reshape(2, -1)
     t = t/(steps-1)
     a = phi*(2*np.pi/n)
     for sign in (-1, 1):
-        w = (.2+(1-t)**.65)*(6.1 if horned else 8.2)
+        w = (.2+(1-t)**.65)*8.2
         x = sign*(30+9*np.sin(t*2.4))+w*np.sin(a)
-        if horned:
-            y, z = -64-32*t, 36+13*np.sin(t*2.2)+w*np.cos(a)
-        else:
-            y, z = -102+52*t, 45+20*np.sin(t*2.36)+w*np.cos(a)
+        y, z = -102+52*t, 45+20*np.sin(t*2.36)+w*np.cos(a)
         v = np.stack([x, y, z], 1)*size+origin
         tooth = np.outer((.32+.63*t+.04*np.sin(t*49))*(.87+.13*np.cos(a*5)), [1., .81, .49])
         still = np.zeros_like(v)
-        drop = still if horned else np.tile([0, -.019, -.004], (len(v), 1))
+        drop = np.tile([0, -.019, -.004], (len(v), 1))
         model.add('fang', v, loops(steps, n), tooth, head, [drop, still, still, still, still])
 
 

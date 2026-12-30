@@ -55,7 +55,7 @@ function spectralMask(geometry){
 
 export function fitMonster(model,obj,look=monsterLook(obj),ornaments){
   if(!look||obj.remains||typeof createImageBitmap!=='function'||typeof DecompressionStream!=='function')return model;
-  const ghost=look==='ghost',gargoyle=look==='gargoyle'||look==='forskis';
+  const ghost=look==='ghost',gargoyle=look.startsWith('gargoyle')||look==='forskis';
   const whole=['cyclops','iskander','hill-troll','lich','horance','ferryman'].includes(look);
   const skin=ghost?model.children[0].userData.cowl:model.children[0];
   const wear=look==='troll'&&skin.skeleton.bones[0].userData.trollWear;

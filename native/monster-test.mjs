@@ -20,6 +20,29 @@ const forms=[
   [519,-1,'shade'],[380,-1,'giant'],[274,-1,'fighter']
 ];
 
+function checkGargoyle(model,shape){
+  const look=shape===805?'forskis':[475,883].includes(shape)?'gargoyle-wingless':
+    shape===473?'gargoyle':'gargoyle-warrior';
+  assert.equal(model.userData.monsterId,look);
+  assert.equal(model.getObjectsByProperty('name','Monster eyes').length,2);
+  // At the midpoint between eye and mouth the profile stays flat.
+  // Both dark slits must sit behind the skin on the midline.
+  const {position:p,color}=model.getObjectByName('Monster face').geometry.attributes;
+  const pits=[Infinity,Infinity];
+  let center=0;
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),z=p.getZ(i);
+    if(Math.abs(p.getY(i)-1.843)>.009||Math.abs(x)>.022||z<.178)continue;
+    assert.ok(z<.205,look+' protruding nose');
+    if(Math.abs(x)<.004)center=Math.max(center,z);
+    else if(color.getX(i)<.1){
+      const k=Number(x>0);
+      pits[k]=Math.min(pits[k],z);
+    }
+  }
+  assert.ok(pits.every(z=>center-z>.006),look+' paired nasal slits');
+}
+
 function checkPose(model,name,shape,base){
   const bounds=new T.Box3(),p=new T.Vector3();
   model.updateMatrixWorld(true);
@@ -71,6 +94,7 @@ test('fitted humanoids animate, render, switch distance and release in DirectX',
       const height=Math.max(data.eyeHeight+.4,bounds.max.y+.1);
       draw(model,name,false,height);
       draw(model,name+'-head',true);
+      if([226,274,473,475,480,805,883].includes(shape))checkGargoyle(model,shape);
       if(shape===501||shape===380){
         assert.equal(model.getObjectsByProperty('name','Monster eye').length,1);
         assert.equal(model.getObjectByName('Monster eyes'),undefined);
