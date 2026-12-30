@@ -63,6 +63,7 @@ Choose **Display options** on the title screen or press **Esc** or **H** during 
 | Fly the carpet | Hold W or press Q to cruise. Steer in any direction with the mouse or arrow keys. A and D slide sideways, S backs up, and E lands. |
 | Inventory, spellbook | I, B |
 | Buy spells | Select **spells** in conversation. Click spells across circles or use the arrows and Space. Choose **Buy spells** to learn them together or press Esc to cancel |
+| Buy reagents | Select **reagents** in conversation. Type a quantity or use **−** and **+** for each ingredient. Tab moves between quantities. Choose **Buy reagents** to place the order or press Esc to cancel |
 | Journal, world atlas, local or cave map | N, M, J |
 | Follow a waypoint or tracked quest on foot, by ship or by flying carpet | P to start or stop. Surface routes require a sextant |
 | Pass time during a route or while cruising with Q | T to switch between faster and normal time |
@@ -80,6 +81,8 @@ Choose **Use** on Rudyom’s Wand in your inventory, aim at blackrock up to **31
 The aiming prompt shows each spell’s range. **Explosion** reaches **16 tiles**, **Fire Blast** and **Sleep** reach **24**, and other aimed spells reach **30 or 31**. You can also cast **Heal** or **Cure** from the party panel (**K**) on a companion in clear sight up to **31 tiles** away.
 
 Each spell seller shows their own stock and prices by circle. Spells already in your spellbook are gray and marked **Owned**. The total and remaining gold update as you select spells. The Avatar pays first. If companions carry gold, the shop also shows the combined party balance. You can browse without a spellbook, but someone in the party must carry one to buy spells.
+
+Reagent sellers show how many of each ingredient the party carries, the price per unit and the cost of each line. You can buy up to 20 of each ingredient in one order. The same gold tally updates as you change quantities. If the party cannot carry the whole order, you keep your gold. When Wis-Sur is willing to bargain, you can pay his asking prices or leave the quantities at zero and choose **Haggle individually**.
 
 At Buccaneer’s Den, Virtue Roulette, Rat Race and Triples accept up to **100 gold per square** from the Avatar and nearby companions combined. The amount starts at 1. The picker shows party gold before and after the bet. The Avatar pays first, then companions cover the rest. Press **E** on an unplayed bet or winnings to pick up the gold.
 

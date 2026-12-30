@@ -2782,7 +2782,8 @@ EMSCRIPTEN_KEEPALIVE int u7_fp_target(unsigned id, int dx, int dy) {
 // Match the shop scripts' whole-party order (Avatar first), including
 // nested bags. Do not quote coins in locked containers that the original
 // remove_party_items cannot actually take.
-static int spell_funds(Game_object_vector& coins, int& avatar_gold) {
+static int shop_funds(Game_object_vector& coins, int& avatar_gold) {
+    coins.clear();
     Actor* party[EXULT_PARTY_MAX + 1];
     const int count = Game_window::get_instance()->get_party(party, 1);
     int total = 0;
@@ -2800,11 +2801,28 @@ static int spell_funds(Game_object_vector& coins, int& avatar_gold) {
     return total;
 }
 
+static void pay_shop(const Game_object_vector& coins, int left) {
+    for (auto* coin : coins) {
+        const int debit = std::min(left, coin->get_quantity());
+        coin->modify_quantity(-debit);
+        left -= debit;
+        if (!left) break;
+    }
+}
+
+// Use the same suspended conversation as a normal reply. Only the
+// engine thread can spend gold and deliver items after the wait ends.
+static bool shop_reply(Conversation* conv) {
+    int x, y;
+    char key;
+    return Get_click(x, y, Mouse::hand, &key, false, conv, true);
+}
+
 void u7_fp_spell_shop(Conversation* conv, const int* prices) {
     auto* book = carried_book();
     int avatar_gold;
     Game_object_vector coins;
-    const int gold = spell_funds(coins, avatar_gold);
+    const int gold = shop_funds(coins, avatar_gold);
     EM_ASM({
         Module.fpSpellShop = ({offers: [], gold: $0, avatarGold: $1, hasBook: !!$2});
     }, gold, avatar_gold, int(book != nullptr));
@@ -2815,11 +2833,7 @@ void u7_fp_spell_shop(Conversation* conv, const int* prices) {
         }, id, prices[id], int(book && book->has_spell(id)));
     }
 
-    // Use the same suspended conversation as a normal reply. Only the
-    // engine thread can spend gold and teach spells, after the wait ends.
-    int x, y;
-    char key;
-    const bool confirmed = Get_click(x, y, Mouse::hand, &key, false, conv, true);
+    const bool confirmed = shop_reply(conv);
     int ids[32];
     const int count = EM_ASM_INT({
         const order = Module.fpSpellShop.order;
@@ -2833,7 +2847,6 @@ void u7_fp_spell_shop(Conversation* conv, const int* prices) {
 
     // Recheck the entire order against the original catalog and the live
     // book before making any change. No yields between validation and sale.
-    coins.clear();
     const auto purchase = [&]() {
         if (!book || book != carried_book()) return 0;
         int total = 0;
@@ -2844,19 +2857,98 @@ void u7_fp_spell_shop(Conversation* conv, const int* prices) {
             selected[id] = true;
             total += prices[id];
         }
-        if (spell_funds(coins, avatar_gold) < total) return 0;
-        int left = total;
-        for (auto* coin : coins) {
-            const int debit = std::min(left, coin->get_quantity());
-            coin->modify_quantity(-debit);
-            left -= debit;
-            if (!left) break;
-        }
+        if (shop_funds(coins, avatar_gold) < total) return 0;
+        pay_shop(coins, total);
         for (int i = 0; i < count; ++i) book->add_spell(ids[i]);
         return total;
     };
     const int paid = purchase();
     EM_ASM({ Module.fpSpellPurchase?.($0, $1); }, count, paid);
+}
+
+// Like add_party_items, fill the Avatar's stacks and bags before passing
+// the remainder to companions. A full party can accept part of a stack,
+// so remember each original pile, including its owner and location.
+static bool deliver_reagents(const int* quantities, bool temporary) {
+    Actor* party[EXULT_PARTY_MAX + 1];
+    const int count = Game_window::get_instance()->get_party(party, 1);
+    const auto piles = [&]() {
+        Game_object_vector items;
+        for (int i = 0; i < count; ++i)
+            party[i]->get_objects(items, 842, c_any_qual, c_any_framenum);
+        return items;
+    };
+    std::unordered_map<Game_object*, int> before;
+    for (auto* item : piles()) before[item] = item->get_quantity();
+    for (int frame = 0; frame < 8; ++frame) {
+        int left = quantities[frame];
+        for (int i = 0; i < count && left; ++i)
+            left = party[i]->add_quantity(left, 842, c_any_qual, frame, false, temporary);
+        if (left) {
+            // Remove new piles and undo only the increases to existing
+            // ones. An ordinary party-wide removal could take older stock.
+            for (auto* item : piles()) {
+                const int added = item->get_quantity() - before[item];
+                if (added > 0) item->modify_quantity(-added);
+            }
+            return false;
+        }
+    }
+    return true;
+}
+
+bool u7_fp_reagent_shop(Conversation* conv, const int* prices, int limit, bool temporary, bool haggle) {
+    int avatar_gold;
+    Game_object_vector coins;
+    const int gold = shop_funds(coins, avatar_gold);
+    EM_ASM({
+        Module.fpReagentShop = ({offers: [], gold: $0, avatarGold: $1, canHaggle: !!$2});
+    }, gold, avatar_gold, int(haggle));
+    for (int frame = 0; frame < 8; ++frame) {
+        if (!prices[frame]) continue;
+        EM_ASM({
+            Module.fpReagentShop.offers.push({frame: $0, price: $1, owned: $2, max: $3});
+        }, frame, prices[frame], u7_fp_party_count(842, frame, -1), limit);
+    }
+
+    const bool confirmed = shop_reply(conv);
+    int quantities[8] = {};
+    const int units = EM_ASM_INT({
+        const order = Module.fpReagentShop.order;
+        Module.fpReagentShop = null;
+        if (order === 'haggle') return -1;
+        if (!Array.isArray(order) || order.length > 8) return 0;
+        const amounts = Array(8).fill(0);
+        let count = 0;
+        for (const row of order) {
+            if (!row || !Number.isInteger(row.frame) || row.frame < 0 || row.frame >= 8 ||
+                amounts[row.frame] || !Number.isInteger(row.quantity) ||
+                row.quantity < 1 || row.quantity > $1) return 0;
+            amounts[row.frame] = row.quantity;
+            count += row.quantity;
+        }
+        HEAP32.set(amounts, $0 >> 2);
+        return count;
+    }, quantities, limit);
+    if (!confirmed || !units) return true;
+    if (units < 0) return !haggle; // False runs the original bargaining script.
+
+    // Prices come exclusively from the installed function. Don't debit a
+    // coin until every requested unit has been successfully placed.
+    const auto purchase = [&]() {
+        int total = 0;
+        for (int frame = 0; frame < 8; ++frame) {
+            if (quantities[frame] && !prices[frame]) return 0;
+            total += quantities[frame] * prices[frame];
+        }
+        if (shop_funds(coins, avatar_gold) < total) return 0;
+        if (!deliver_reagents(quantities, temporary)) return -1;
+        pay_shop(coins, total);
+        return total;
+    };
+    const int paid = purchase();
+    EM_ASM({ Module.fpReagentPurchase?.($0, $1); }, units, paid);
+    return true;
 }
 
 // The orange potion (0154) sets Penumbra's current activity to 7, but

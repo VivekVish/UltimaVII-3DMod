@@ -254,6 +254,74 @@ static bool spell_shop(const Stack_frame* shop, Conversation* conv) {
 	u7_fp_spell_shop(conv, prices);
 	return true;
 }
+
+// Read the seller's parallel shape, frame and price arrays, then the
+// delivery flag and quantity limit passed to the shared sale (0x8f8).
+static bool reagent_shop(const Stack_frame* shop, Conversation* conv, bool repaired) {
+	const int id = shop->function->id;
+	int length, shapes, args;
+	switch (id) {
+	case 0x8bc: {    // Mariah uses this same function for potions.
+		const char* goods = shop->num_args == 1 ? shop->locals[0].get_str_value() : nullptr;
+		if (!goods || strcmp(goods, "Reagents")) return false;
+		length = 507;
+		shapes = 0x2a;
+		args = 0x16f;
+		break;
+	}
+	case 0x8c4:    // Nicodemus
+	case 0x8c6:    // Nystul
+	case 0x8dc:    // Rudyom
+		length = 330;
+		shapes = 0x20;
+		args = 0xe3;
+		break;
+	case 0x8e2:    // Sarpling
+		length = 332;
+		shapes = 0x1d;
+		args = 0xe5;
+		break;
+	case 0x94a:    // Wis-Sur
+		length = 437;
+		shapes = 0x20;
+		args = 0x151;
+		break;
+	default:
+		return false;
+	}
+	extern bool u7_fp_classic_mode();
+	if (shop->function->orig || u7_fp_classic_mode() || shop->endp - shop->code != length) {
+		return false;
+	}
+	const auto* code = shop->code;
+	const auto value = [code](int offset) {
+		const auto* p = code + offset;
+		return *p++ == UC_PUSHI ? little_endian::Read2s(p) : -1;
+	};
+	const int limit = value(args + 4);
+	if ((code[args] != UC_PUSHTRUE && code[args] != UC_PUSHFALSE)
+		|| value(args + 1) != 1 || limit != 20) {
+		return false;
+	}
+	// Each array includes "nothing" and ends with ARRC and POP.
+	const int count = id == 0x8e2 ? 4 : 5;
+	const int stride = 3 * (count + 1) + 6;
+	// Before the ether is repaired, use Wis-Sur's opening asks for
+	// checkout. The player can still opt into the original negotiation.
+	const bool haggle = id == 0x94a && !repaired;
+	int prices[8] = {};
+	for (int i = 0; i < count; ++i) {
+		const int offset = shapes + 3 * i;
+		const int frame = value(offset + stride);
+		const int price = value(offset + (haggle ? 3 : 2) * stride);
+		if (value(offset) != 842 || frame < 0 || frame >= 8 || prices[frame] || price <= 0) {
+			return false;
+		}
+		prices[frame] = price;
+	}
+	extern bool u7_fp_reagent_shop(Conversation*, const int*, int, bool, bool);
+	return u7_fp_reagent_shop(conv, prices, limit, code[args] == UC_PUSHTRUE, haggle);
+}
 #endif
 
 bool Usecode_internal::call_function(
@@ -342,7 +410,7 @@ bool Usecode_internal::call_function(
 		return true;
 	}
 #ifdef U7_FIRST_PERSON
-	if (!entrypoint && GAME_BG && spell_shop(frame, conv)) {
+	if (!entrypoint && GAME_BG && (spell_shop(frame, conv) || reagent_shop(frame, conv, gflags[3]))) {
 		// As with the shop's pop_answers, keep the parent menu and
 		// discard the reply that opened it.
 		delete[] user_choice;

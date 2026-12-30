@@ -26,7 +26,8 @@ import {shipAction,crossingLabel} from './voyage.js';
 import {ferryRoute,ferryman,shoreHorn,seancePrompt,passageFare} from './misty-channel.js';
 import {createPanels,numberPrompt} from './panels.js';
 import {foodSale,foodOrder,foodSummary} from './food-trade.js';
-import {openSpellShop} from './spell-shop.js';
+import {openSpellShop,openReagentShop} from './spell-shop.js';
+import {thumbnail} from './inventory-art.js';
 import {healerQuote} from './healer-trade.js';
 import {createReader} from './reader.js';
 import {atCell,prisonFocus,castleExit} from './prison.js';
@@ -126,7 +127,7 @@ let quake;
 let elapsed=0,lastMovement='',lastTarget='';
 const climate=weatherCycle();
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
-let readingSign=0,inspecting=0,deskViewer,spellShop;
+let readingSign=0,inspecting=0,deskViewer,shopDialog;
 const options='123456789abcdefghijklmnopqrstuvwxyz';
 let atlas,autoWalk=false,lastStep=0,region='',arrivalTimer,sound;
 let walker,journey=0,planning=false,routeStep,manualLook=0,greeting,talkOnArrival,waypointTurn,menuRoute;
@@ -1097,13 +1098,18 @@ engine.fpSpellPurchase=(count,paid)=>{
   dialogue.shopResult=paid?count+(count===1?' spell':' spells')+' added to your spellbook · Paid '+paid+' gold':
     'Could not buy those spells. No gold spent.';
 };
+engine.fpReagentPurchase=(count,paid)=>{
+  dialogue.shopResult=paid>0?count+(count===1?' reagent':' reagents')+' purchased · Paid '+paid+' gold':
+    paid<0?'The party cannot carry the whole order. No gold spent.':'Could not buy those reagents. No gold spent.';
+};
 engine.fpWaiting=(active,conversation,x,y,w,h,selecting=false)=>{
-  if(!active&&spellShop){
-    spellShop.dismiss();
-    spellShop=null;
+  const shop=engine.fpReagentShop??engine.fpSpellShop;
+  if(!active&&shopDialog){
+    shopDialog.dismiss();
+    shopDialog=null;
     // The seller returns straight to the parent topics with no new line.
     // A completed purchase replaces this message once Exult confirms it.
-    dialogue.shopResult='No spells purchased.';
+    dialogue.shopResult=engine.fpReagentShop?'No reagents purchased.':'No spells purchased.';
   }
   if(active&&travel.active&&!cloth.open)release();
   // Direct spells and items can submit a target to this prompt only.
@@ -1145,7 +1151,7 @@ engine.fpWaiting=(active,conversation,x,y,w,h,selecting=false)=>{
         notice('That target moved. Aim again or press Esc.');
     },0);
   }
-  if(active&&(!conversation||engine.fpAnswers.length||engine.fpSpellShop))stopAdvance(true);
+  if(active&&(!conversation||engine.fpAnswers.length||shop))stopAdvance(true);
   else if(active&&!skipping&&travel.opening)stopAdvance();
   travel.opening=skipping&&!active;
   if(dialogue.active) {
@@ -1157,16 +1163,16 @@ engine.fpWaiting=(active,conversation,x,y,w,h,selecting=false)=>{
     menuCursor();
     clearTimeout(barkTimer);
     dialogue.bark=false;
-    dialogue.choosing=engine.fpAnswers.length>0||!!engine.fpSpellShop;
+    dialogue.choosing=engine.fpAnswers.length>0||!!shop;
     clearGuardian();
-    if(engine.fpSpellShop){
-      const shop=engine.fpSpellShop,serial=dialogSerial;
+    if(shop){
+      const open=engine.fpReagentShop?openReagentShop:openSpellShop,serial=dialogSerial;
       dialogue.voice?.stop();
       $('speech').hidden=true;
-      spellShop=openSpellShop({...shop,seller:$('speaker').textContent,submit(ids){
+      shopDialog=open({...shop,thumbnail,seller:$('speaker').textContent,submit(order){
         if(serial!==dialogSerial||submitted===serial)return;
         submitted=serial;
-        shop.order=ids;
+        shop.order=order;
         key(32);
       }});
       return;
@@ -1191,7 +1197,7 @@ function highlight(n) {
   buttons[selection].scrollIntoView({block:'nearest'});
 }
 function answer(i) {
-  if(!dialogue.active||spellShop||submitted===dialogSerial)return;
+  if(!dialogue.active||shopDialog||submitted===dialogSerial)return;
   // Keep Forsythe in the world through the vault. Never buffer a topic choice.
   if(!engine.fpAnswers.length&&cinematics.vaulting){
     pendingPage=dialogSerial;
@@ -1889,7 +1895,7 @@ function gameKeyDown(event) {
   if(confirmSpell&&shortcutIndex(event.code)!==confirmSpell.index)confirmSpell=null;
   const code=event.code;
   if(engine.u7Exited||event.metaKey||event.altKey)return;
-  if(spellShop)return spellShop.key(event);
+  if(shopDialog)return shopDialog.key(event);
   if($('displayOptions').open){
     if(code==='Escape'&&event.repeat)event.preventDefault();
     event.stopImmediatePropagation();

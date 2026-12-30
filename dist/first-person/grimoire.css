@@ -1,4 +1,4 @@
-body:has(.grimoire[open],#spellShop[open]) #hud{visibility:hidden}
+body:has(.grimoire[open],.magic-shop[open]) #hud{visibility:hidden}
 .grimoire{
   --gilt:#d6b377;--gold-faint:#b6915357;--paper:#e4dccc;
   --space:clamp(12px,2.2vmin,26px);
@@ -8,7 +8,7 @@ body:has(.grimoire[open],#spellShop[open]) #hud{visibility:hidden}
   box-shadow:0 14px 48px #000a,0 0 0 2px #160d09,0 0 0 3px #cc9d64;
   color:var(--paper);font:clamp(14px,2.12dvh,19px)/1.3 Georgia,serif;overflow:hidden
 }
-.grimoire::backdrop,#spellShop::backdrop{background:radial-gradient(ellipse,#02060c65 10%,#03060ad6 110%);backdrop-filter:blur(6px)}
+.grimoire::backdrop,.magic-shop::backdrop{background:radial-gradient(ellipse,#02060c65 10%,#03060ad6 110%);backdrop-filter:blur(6px)}
 .grimoire .binding{
   display:grid;height:100%;grid-template-rows:10% 8% minmax(0,1fr) 11%;
   border:1px solid var(--gilt);
@@ -82,10 +82,10 @@ body:has(.grimoire[open],#spellShop[open]) #hud{visibility:hidden}
 .spell-actions{gap:.8em}
 .spell-actions button{display:flex;align-items:center;gap:.6em;justify-content:center;color:var(--gold);height:clamp(32px,6.1dvh,52px);padding:0 .9em}
 .spell-actions [aria-pressed=false] svg{fill:none}
-.spell-actions [data-action=cast],#spellShop footer button:last-child{min-width:8.35em;background:linear-gradient(#f0d39b,#c99754);color:#19150e;border:1px solid #ffe2ab;box-shadow:inset 0 0 0 2px #77502975;letter-spacing:.05em}
+.spell-actions [data-action=cast],.magic-shop footer button:last-child{min-width:8.35em;background:linear-gradient(#f0d39b,#c99754);color:#19150e;border:1px solid #ffe2ab;box-shadow:inset 0 0 0 2px #77502975;letter-spacing:.05em}
 .spell-actions [data-action=cast] kbd{background:transparent;color:#44331e;border-color:#6345258a}
-.spell-actions [data-action=cast]:hover:enabled,#spellShop footer button:last-child:hover:enabled{color:#24170d;filter:brightness(1.1)}
-.spell-actions [data-action=cast]:disabled,#spellShop footer button:last-child:disabled{filter:grayscale(.9);opacity:.47}
+.spell-actions [data-action=cast]:hover:enabled,.magic-shop footer button:last-child:hover:enabled{color:#24170d;filter:brightness(1.1)}
+.spell-actions [data-action=cast]:disabled,.magic-shop footer button:last-child:disabled{filter:grayscale(.9);opacity:.47}
 @media(max-height:660px) and (min-width:641px){
   .grimoire{width:min(97vw,151dvh);height:96dvh;padding:6px}
   .grimoire .spell-index{padding:9px 12px}.grimoire .spell-row{gap:.25em}
@@ -113,51 +113,90 @@ body:has(.grimoire[open],#spellShop[open]) #hud{visibility:hidden}
 }
 
 /* Only the stock scrolls. The balance and purchase action stay together. */
-#spellShop{
+.magic-shop{
   --gap:clamp(10px,1.4vw,24px);--rule:1px solid #b6915357;
   width:min(95vw,1440px);max-width:98vw;max-height:94dvh;padding:6px;overflow:hidden;
   border-color:#d6b377;outline-offset:-5px;box-shadow:0 14px 48px #000a,inset 0 0 26px #040911;
   background:linear-gradient(115deg,#162b38e6,#0a1220ef 53%,#101c2de6),url(materials/old_planks_02_diff_2k.jpg) center/cover;
   color:#e4dccc;font:clamp(14px,min(1.32vw,2.32dvh),18px)/1.3 Georgia,serif
 }
-#spellShop[open]{display:flex;flex-direction:column}
-#spellShop h2,#spellShop footer,#spellShop output{background:#040a108a;flex:none}
-#spellShop h2{font:small-caps 1.72em Georgia,serif;letter-spacing:.065em;margin:0;color:#ffe4af;padding:.43em;border-bottom:var(--rule)}
-#spellShop h2:before,#spellShop h2:after{content:'✧';margin:0 .5em;color:#d6b377}
-.spell-stock{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gap);align-items:start;padding:var(--gap);overflow:auto;scrollbar-width:thin;scrollbar-color:#b69153 #040a108a}
+.magic-shop[open]{display:flex;flex-direction:column}
+.magic-shop h2,.magic-shop footer,.magic-shop output{background:#040a108a;flex:none}
+.magic-shop h2{font:small-caps 1.72em Georgia,serif;letter-spacing:.065em;margin:0;color:#ffe4af;padding:.43em;border-bottom:var(--rule)}
+.magic-shop h2:before,.magic-shop h2:after{content:'✧';margin:0 .5em;color:#d6b377}
+.spell-stock,.reagent-stock{overflow:auto;scrollbar-width:thin;scrollbar-color:#b69153 #040a108a}
+.spell-stock{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gap);align-items:start;padding:var(--gap)}
 .spell-stock h3{color:var(--gold);margin:0;border-bottom:var(--rule);font:normal 1.15em Georgia,serif;letter-spacing:.025em;padding:0 .4em .4em}
 .spell-stock button{width:100%;display:grid;grid-template-columns:auto 1fr auto 1em;align-items:center;gap:.4em;text-align:left;padding:.32em .4em;border-bottom:1px solid #d7b4731f}
 .spell-stock button svg{width:2em}
 .spell-stock button small{font:normal .91em Georgia,serif;color:#dbbf8a;font-variant-numeric:tabular-nums;white-space:nowrap}
 .spell-stock button:enabled:after{content:'';display:grid;place-content:center;width:.85em;height:.85em;border:1px solid #bd9d62a6;color:#142336;background:#02091270;font:normal 1em/1 system-ui}
 .spell-stock button:hover:enabled{background-color:#d1a56717}
-.spell-stock button[aria-pressed=true]{background:linear-gradient(90deg,#2d6885a3,#3a637941);box-shadow:inset 2px 0 var(--gold);color:#ffe1a6}
+.spell-stock button[aria-pressed=true],.reagent-stock .selected{background:linear-gradient(90deg,#2d6885a3,#3a637941);box-shadow:inset 2px 0 var(--gold);color:#ffe1a6}
 .spell-stock button[aria-pressed=true]:after{content:'✓';background:#ffe1a6}
-#spellShop button:focus-visible{outline-offset:-2px}
-#spellShop button:disabled{cursor:default}
+.magic-shop button:focus-visible{outline-offset:-2px}
+.magic-shop button:disabled{cursor:default}
 .spell-stock button:disabled{color:#adb6bf;opacity:.8}
 .spell-stock button:disabled small{color:inherit;grid-column:3/-1}
 .spell-stock button:disabled svg{filter:grayscale(1)}
-#spellShop .spell-requirement{flex:none;text-align:center;color:#ffe1a6;margin:0 0 .6em}
-#spellShop output,#spellShop footer{display:flex;align-items:center;gap:.4em var(--gap);padding:.72em var(--gap);border-top:var(--rule)}
-#spellShop output{justify-content:space-between;flex-wrap:wrap;font-variant-numeric:tabular-nums;color:#d2e1ed}
-#spellShop output span:first-child{color:var(--gold);font-size:1.12em}
-#spellShop output.short span:last-child{color:#ffae93}
-#spellShop footer{justify-content:flex-end}
+.magic-shop .spell-requirement{flex:none;text-align:center;color:#ffe1a6;margin:0 0 .6em}
+.magic-shop output,.magic-shop footer{display:flex;align-items:center;gap:.4em var(--gap);padding:.72em var(--gap);border-top:var(--rule)}
+.magic-shop output{justify-content:space-between;flex-wrap:wrap;font-variant-numeric:tabular-nums;color:#d2e1ed}
+.magic-shop output span:first-child{color:var(--gold);font-size:1.12em}
+.magic-shop output.short span:last-child{color:#ffae93}
+.magic-shop footer{justify-content:flex-end}
 .shop-keys{margin-right:auto;color:#b0c1cd;font-size:.9em}
-#spellShop footer button{padding:.6em 1em;color:var(--gold)}
+.magic-shop footer button{padding:.6em 1em;color:var(--gold)}
+#reagentShop{width:min(95vw,960px)}
+.reagent-head,.reagent-stock [data-frame]{
+  display:grid;grid-template-columns:minmax(11em,1.9fr) 1fr 1fr 9em 1fr;align-items:center;
+  gap:.45em;padding:.62em var(--gap);text-align:center;font-variant-numeric:tabular-nums
+}
+.reagent-head{flex:none;color:var(--gold);letter-spacing:.035em;border-bottom:var(--rule)}
+.reagent-head span:first-child,.reagent-name{text-align:left}
+.reagent-head span:last-child,.reagent-cost{text-align:right}
+.reagent-stock [data-frame]+[data-frame]{border-top:1px solid #d7b4731f}
+.reagent-name{display:flex;align-items:center;gap:.65em}
+.reagent-name canvas{width:2.1em;height:2.1em}
+.reagent-owned{color:#d2e1ed}
+.reagent-price{color:#dbbf8a}
+.reagent-cost{color:#ffe1a6}
+.reagent-quantity{display:grid;grid-template-columns:2.25em 1fr 2.25em;gap:.28em}
+.reagent-quantity button,.reagent-quantity input{
+  color:var(--gold);background:#0a101bb3;border:1px solid #bc995f9e;
+  height:2.12em;padding:0;font:inherit;margin:0;min-width:0
+}
+.reagent-quantity button:hover:enabled,.reagent-quantity button:focus-visible{background:#594828}
+.reagent-quantity button:disabled{opacity:.35}
+.reagent-quantity input{appearance:textfield;text-align:center;color:var(--ivory);user-select:text}
+.reagent-quantity input::-webkit-inner-spin-button,.reagent-quantity input::-webkit-outer-spin-button{appearance:none}
+.reagent-quantity input:focus{outline:1px solid var(--gold);outline-offset:1px}
+.reagent-stock .invalid :is(.reagent-cost,input){color:#ffae93;outline-color:#ffae93}
+.reagent-haggle{flex:none;align-self:center;border:var(--rule);color:var(--gold);padding:.42em 1em;margin:.42em auto .72em}
+.reagent-haggle:disabled{opacity:.5}
 @media(max-width:1120px){.spell-stock{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(min-width:1121px){.spell-stock:has(section:nth-child(6):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:850px){.spell-stock{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:590px){
-  #spellShop h2:before,#spellShop h2:after,.shop-keys{display:none}
-  #spellShop footer,#spellShop output{justify-content:center}
-  #spellShop output span:first-child{width:100%;text-align:center}
+  .magic-shop h2:before,.magic-shop h2:after,.shop-keys{display:none}
+  .magic-shop footer,.magic-shop output{justify-content:center}
+  .magic-shop output span:first-child{width:100%;text-align:center}
+  .reagent-head{display:none}
+  .reagent-stock [data-frame]{grid-template-columns:1fr 8.4em;gap:.1em .45em;text-align:left}
+  .reagent-quantity{grid-area:1/2}
+  .reagent-cost{grid-area:2/2/4;align-self:start;margin-top:.2em}
+  .reagent-cost:before{content:'Cost · '}
+  .reagent-owned:before{content:'In party · '}
+  .reagent-price:after{content:' each'}
 }
 @media(max-width:570px){.spell-stock{grid-template-columns:1fr}}
 @media(max-height:520px),(max-width:590px){
-  #spellShop{max-height:97dvh}
-  #spellShop h2{font-size:1.4em;padding:.3em}
-  #spellShop footer,#spellShop output{padding-block:.4em;row-gap:.1em}
-  #spellShop footer button{padding:.4em .75em}
+  .magic-shop{max-height:97dvh}
+  .magic-shop h2{font-size:1.4em;padding:.3em}
+  .magic-shop footer,.magic-shop output{padding-block:.4em;row-gap:.1em}
+  .magic-shop footer button{padding:.4em .75em}
+}
+@media(max-height:520px){
+  .reagent-head,.reagent-stock [data-frame]{padding-block:.35em}
+  .reagent-haggle{padding-block:.28em;margin:.36em auto}
 }
