@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cinematic finishers · Ultima VII 3D Mod</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 50% -12%,#28292c,transparent 60%),#101115;color:#eee5d4;font:15px/1.4 "Segoe UI",sans-serif;color-scheme:dark}
+main{width:min(1160px,94vw,135vh);margin:3vh auto 6vh}
+header,footer,nav,.settings{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{margin-bottom:16px;justify-content:space-between}
+h1{font:normal clamp(25px,3vw,38px)/1.1 Georgia,serif;letter-spacing:-.025em;margin:5px 0 0}
+small{font:600 11px/1.3 "Segoe UI",sans-serif;letter-spacing:.2em;text-transform:uppercase;color:#d5b27b}
+button{cursor:pointer;transition:border-color .16s,background .16s;color:inherit;border:1px solid #484645;background:#1c1d20;border-radius:5px;padding:8px 13px;font:500 14px "Segoe UI",sans-serif}
+button:hover{background:#27282c;border-color:#ac9b80}
+button[aria-pressed=true],button[aria-current=true]{border-color:#e4bc7b;background:#332b21;color:#ffe4b6}
+button:focus-visible,input:focus-visible{outline:2px solid #a4dfff}
+video{width:100%;display:block;aspect-ratio:16/9;background:#090a0b;border:1px solid #474341;border-radius:5px}
+#cuts{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0 22px}
+#cuts button{display:flex;align-items:center;gap:12px;text-align:left;padding:6px 10px 6px 6px}
+img{width:38%;aspect-ratio:16/9;object-fit:cover;border-radius:2px}
+b{font:normal clamp(16px,1.58vw,21px)/1.15 Georgia,serif;display:block;margin-bottom:2px}
+em{font:13px "Segoe UI",sans-serif;color:#c1bcb3}
+.settings{border-top:1px solid #39373a;padding:18px 0 5px;justify-content:space-between}
+label{display:flex;align-items:center;gap:9px;font-weight:600}
+input{accent-color:#e4bc7b;width:18px;height:18px;margin:0}
+p,output{margin:5px 0;color:#c2bdb7;font-size:14px}
+#rolls{flex:1;display:flex;gap:5px;min-width:140px}
+i{flex:1;height:9px;border-radius:1px;background:#383b43}
+i.play{background:#e2b879}
+footer{margin-top:8px}
+@media(max-width:830px){#cuts{grid-template-columns:1fr 1fr}main{width:94vw}nav{gap:7px}b{font-size:17px}button{padding:7px}}
+@media(max-width:540px){#cuts button{flex-direction:column;align-items:start;padding:7px}img{width:100%}#cuts{gap:6px}.settings{gap:4px}footer{display:block}#rolls{margin:9px 0}}
+</style>
+<main>
+  <header>
+    <div><small>Ultima VII &nbsp; / &nbsp; 3D Mod &nbsp; · &nbsp; Preview</small><h1>Cinematic finishers</h1></div>
+    <nav aria-label="Playback">
+      <button id="all">Play all · 12s</button>
+      <button id="slow" aria-pressed="false">Half speed</button>
+      <button id="loop" aria-pressed="false">Loop shot</button>
+    </nav>
+  </header>
+  <video controls playsinline preload="metadata" poster="Cinematic-finishers.jpg" src="Cinematic-finishers.mp4" aria-label="Four cinematic finishers"></video>
+  <div id="cuts"></div>
+  <section aria-label="Frequency simulator">
+    <div class="settings">
+      <div><label><input type="checkbox" checked id="enabled">Cinematic kills</label>
+        <p>Preview only. Each eligible kill has a 20% chance, with at least 45 seconds between shots.</p></div>
+      <button id="simulate">Simulate 20 kills</button>
+    </div>
+    <footer><div id="rolls" aria-hidden="true"></div><output id="result"></output></footer>
+    <p>Each mark represents a confirmed kill 12 seconds after the previous one. Gold marks show when a cinematic would play.</p>
+  </section>
+</main>
+<script>
+/* SHOTS */
+const ids=['hammer','bolt','sword','storm']
+const el=id=>document.getElementById(id)
+const video=document.querySelector('video')
+const loop=el('loop'),slow=el('slow')
+let selected=0
+const buttons=ids.map((id,i)=>{
+  const [weapon,enemy]=shots[id].label.split('  /  ')
+  const b=document.createElement('button')
+  b.innerHTML='<img alt="" src="'+id+'-still.jpg"><span><b>'+enemy+'</b><em>'+weapon+'</em></span>'
+  b.onclick=()=>play(i)
+  el('cuts').append(b)
+  return b
+})
+function choose(i){
+  selected=i
+  buttons.forEach((b,j)=>b.setAttribute('aria-current',String(i===j)))
+}
+function play(i){
+  choose(i)
+  video.currentTime=i*3
+  video.play().catch(e=>{if(e.name!=='AbortError')throw e})
+}
+const on=b=>b.getAttribute('aria-pressed')==='true'
+function flip(b){b.setAttribute('aria-pressed',String(!on(b)))}
+el('all').onclick=()=>{loop.setAttribute('aria-pressed','false');play(0)}
+slow.onclick=()=>{flip(slow);video.playbackRate=on(slow)?.5:1}
+loop.onclick=()=>{flip(loop);if(on(loop))play(selected)}
+function update(){
+  if(!video.seeking){
+    if(on(loop)&&(!video.paused||video.ended)&&video.currentTime>=(selected+1)*3-.006)play(selected)
+    else if(!on(loop)&&Math.floor(video.currentTime/3)!==selected)choose(Math.min(3,Math.floor(video.currentTime/3)))
+  }
+  requestAnimationFrame(update)
+}
+video.onseeked=()=>choose(Math.min(3,Math.floor(video.currentTime/3)))
+choose(0)
+update()
+function simulate(){
+  const s=createSelector({enabled:el('enabled').checked})
+  el('rolls').replaceChildren()
+  let count=0
+  for(let serial=0;serial<20;serial++){
+    const {weapon,enemy}=shots[ids[serial%4]]
+    const event={serial,playerKill:true,confirmedDead:true,clearView:true,weapon,victim:{hostile:true,shape:enemy}}
+    const mark=document.createElement('i')
+    if(s.select(event,serial*12)){mark.className='play';count++}
+    el('rolls').append(mark)
+  }
+  el('result').textContent=count+' of 20 kills'
+}
+el('enabled').onchange=el('simulate').onclick=simulate
+simulate()
+</script>
+</html>
