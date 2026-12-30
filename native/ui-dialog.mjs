@@ -10,6 +10,7 @@ import {paintMaps} from './ui-maps.mjs';
 import {paintPack} from './ui-pack.mjs';
 import {paintPanels} from './ui-panels.mjs';
 import {paintSaves} from './ui-saves.mjs';
+import {paintSpellShop} from './ui-spell-shop.mjs';
 import {chrome,gold,ivory,read,clamp} from './ui-chrome.mjs';
 
 function paintUpdates(ui){
@@ -56,6 +57,7 @@ export function paintDialog(ui){
   if(d.id==='company')return paintCompany(ui);
   if(d.id==='saves')return paintSaves(ui);
   if(d.id==='journal')return paintJournal(ui);
+  if(d.id==='spellShop')return paintSpellShop(ui);
   if(d.matches('#atlas,#clothMap'))return paintMaps(ui);
   if(d.matches('.reader,.grimoire'))return paintBooks(ui);
   if(d.matches('.fit-full,.inspect-item,.inventory,.loot-window,.plaque-pack'))return paintPack(ui);

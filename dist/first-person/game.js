@@ -26,6 +26,7 @@ import {shipAction,crossingLabel} from './voyage.js';
 import {ferryRoute,ferryman,shoreHorn,seancePrompt,passageFare} from './misty-channel.js';
 import {createPanels,numberPrompt} from './panels.js';
 import {foodSale,foodOrder,foodSummary} from './food-trade.js';
+import {openSpellShop} from './spell-shop.js';
 import {healerQuote} from './healer-trade.js';
 import {createReader} from './reader.js';
 import {atCell,prisonFocus,castleExit} from './prison.js';
@@ -125,7 +126,7 @@ let quake;
 let elapsed=0,lastMovement='',lastTarget='';
 const climate=weatherCycle();
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
-let readingSign=0,inspecting=0,deskViewer;
+let readingSign=0,inspecting=0,deskViewer,spellShop;
 const options='123456789abcdefghijklmnopqrstuvwxyz';
 let atlas,autoWalk=false,lastStep=0,region='',arrivalTimer,sound;
 let walker,journey=0,planning=false,routeStep,manualLook=0,greeting,talkOnArrival,waypointTurn,menuRoute;
@@ -887,7 +888,7 @@ function stopAdvance(finished=false) {
   $('hud').classList.remove('skipping');
 }
 function continuePage() {
-  if(dialogue.active&&!engine.fpAnswers.length&&!native&&!paused)answer(0);
+  if(dialogue.active&&!dialogue.choosing&&!native&&!paused)answer(0);
 }
 function advanceOpening(all=false) {
   if(!opening||paused||native||skipping||engine.fpAnswers.length)return;
@@ -1060,6 +1061,7 @@ async function showBark(text,npc,shape,defense){
 }
 engine.fpLine=(face,str)=>{
   openingLines.clear();
+  dialogue.shopResult=null;
   const speaking=journal.speaking?.raw===face?journal.speaking:undefined;
   dialogue.multiple=speaking?.multiple;
   dialogue.speaker=speaking?.name;
@@ -1082,7 +1084,7 @@ function inConversation(){
   return dialogue.active||!waiting&&!!journal.speaking;
 }
 function playPage(){
-  if(skipping||classic)dialogue.voice?.stop();
+  if(skipping||classic||dialogue.shopResult)dialogue.voice?.stop();
   else if(!document.hidden)dialogue.voice?.play(dialogue,clean(engine.fpQuestion));
 }
 // An answer can arrive while the tab is hidden. Only the current page
@@ -1091,7 +1093,18 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden)cinematics.cancel();
   if(!document.hidden&&dialogue.active&&!dialogue.choosing&&submitted!==dialogSerial)playPage();
 });
+engine.fpSpellPurchase=(count,paid)=>{
+  dialogue.shopResult=paid?count+(count===1?' spell':' spells')+' added to your spellbook · Paid '+paid+' gold':
+    'Could not buy those spells. No gold spent.';
+};
 engine.fpWaiting=(active,conversation,x,y,w,h,selecting=false)=>{
+  if(!active&&spellShop){
+    spellShop.dismiss();
+    spellShop=null;
+    // The seller returns straight to the parent topics with no new line.
+    // A completed purchase replaces this message once Exult confirms it.
+    dialogue.shopResult='No spells purchased.';
+  }
   if(active&&travel.active&&!cloth.open)release();
   // Direct spells and items can submit a target to this prompt only.
   // Leave the next number press free as soon as control returns.
@@ -1132,7 +1145,7 @@ engine.fpWaiting=(active,conversation,x,y,w,h,selecting=false)=>{
         notice('That target moved. Aim again or press Esc.');
     },0);
   }
-  if(active&&(!conversation||engine.fpAnswers.length))stopAdvance(true);
+  if(active&&(!conversation||engine.fpAnswers.length||engine.fpSpellShop))stopAdvance(true);
   else if(active&&!skipping&&travel.opening)stopAdvance();
   travel.opening=skipping&&!active;
   if(dialogue.active) {
@@ -1144,8 +1157,20 @@ engine.fpWaiting=(active,conversation,x,y,w,h,selecting=false)=>{
     menuCursor();
     clearTimeout(barkTimer);
     dialogue.bark=false;
-    dialogue.choosing=engine.fpAnswers.length>0;
+    dialogue.choosing=engine.fpAnswers.length>0||!!engine.fpSpellShop;
     clearGuardian();
+    if(engine.fpSpellShop){
+      const shop=engine.fpSpellShop,serial=dialogSerial;
+      dialogue.voice?.stop();
+      $('speech').hidden=true;
+      spellShop=openSpellShop({...shop,seller:$('speaker').textContent,submit(ids){
+        if(serial!==dialogSerial||submitted===serial)return;
+        submitted=serial;
+        shop.order=ids;
+        key(32);
+      }});
+      return;
+    }
     showChoices();
     playPage();
     if(skipping) {
@@ -1166,7 +1191,7 @@ function highlight(n) {
   buttons[selection].scrollIntoView({block:'nearest'});
 }
 function answer(i) {
-  if(!dialogue.active||submitted===dialogSerial)return;
+  if(!dialogue.active||spellShop||submitted===dialogSerial)return;
   // Keep Forsythe in the world through the vault. Never buffer a topic choice.
   if(!engine.fpAnswers.length&&cinematics.vaulting){
     pendingPage=dialogSerial;
@@ -1191,7 +1216,7 @@ function showChoices() {
   $('speech').hidden=false;
   const question=journal.decisionPrompt(dialogue.face,engine.fpAnswers,dialogue.line);
   $('speech').classList.toggle('question',!!question);
-  $('line').textContent=correctSpelling(question||addressPage(dialogue.line,dialogue.face,clean(engine.fpQuestion)));
+  $('line').textContent=dialogue.shopResult||correctSpelling(question||addressPage(dialogue.line,dialogue.face,clean(engine.fpQuestion)));
   $('line').scrollTop=0;
   dialogue.foodOffer=foodSale(engine,dialogue,question||dialogue.line);
   const spell=journal.spellQuote(dialogue.face,engine.fpAnswers);
@@ -1864,6 +1889,7 @@ function gameKeyDown(event) {
   if(confirmSpell&&shortcutIndex(event.code)!==confirmSpell.index)confirmSpell=null;
   const code=event.code;
   if(engine.u7Exited||event.metaKey||event.altKey)return;
+  if(spellShop)return spellShop.key(event);
   if($('displayOptions').open){
     if(code==='Escape'&&event.repeat)event.preventDefault();
     event.stopImmediatePropagation();

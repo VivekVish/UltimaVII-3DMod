@@ -208,6 +208,54 @@ bool Usecode_internal::handle_food_theft(
 	return true;
 }
 
+#ifdef U7_FIRST_PERSON
+// These five void helpers run only after the NPC has agreed to sell
+// spells. Read the installed script's price list and spell arrays. Leave
+// the original dialogue in place for patched or unfamiliar functions.
+static bool spell_shop(const Stack_frame* shop, Conversation* conv) {
+	const int id = shop->function->id;
+	if (id != 0x8bb && id != 0x8c3 && id != 0x8c5 && id != 0x8db && id != 0x94c) {
+		return false;
+	}
+	extern bool u7_fp_classic_mode();
+	const bool gargoyle = id == 0x94c;
+	if (shop->function->orig || u7_fp_classic_mode()
+		|| shop->endp - shop->code != (gargoyle ? 604 : 709)) {
+		return false;
+	}
+
+	// ARRC takes its first element from the top of the stack. Each
+	// circle has a "nothing" entry (0) followed by four spell numbers.
+	const auto* code = shop->code;
+	const auto value = [code](int offset) {
+		return code[offset] == UC_PUSHI && !code[offset + 2] ? int(code[offset + 1]) : -1;
+	};
+	const int circles = gargoyle ? 6 : 8;
+	int prices[72] = {};
+	for (int circle = 1; circle <= circles; ++circle) {
+		// All but the final (else) branch start with a ten-byte test.
+		const int start = (gargoyle ? 0x8f : 0x8a) + 55 * (circle - 1) - (circle == circles ? 10 : 0);
+		if (value(start + 12) != 0 || code[start + 15] != UC_ARRC || code[start + 16] != 5) {
+			return false;
+		}
+		for (int slot = 0; slot < 4; ++slot) {
+			const int spell = value(start + 3 * (3 - slot));
+			// Mariah indexes the prices by menu position, including
+			// "nothing", instead of the circle. Preserve her actual quotes.
+			const int index = id == 0x8bb ? slot + 2 : circle;
+			const int price = value(8 + 3 * (circles - index));
+			if (spell / 8 != circle || prices[spell] || price <= 0) {
+				return false;
+			}
+			prices[spell] = price;
+		}
+	}
+	extern void u7_fp_spell_shop(Conversation*, const int*);
+	u7_fp_spell_shop(conv, prices);
+	return true;
+}
+#endif
+
 bool Usecode_internal::call_function(
 		int funcid, int eventid, std::optional<Game_object*> caller,
 		bool entrypoint,
@@ -293,6 +341,16 @@ bool Usecode_internal::call_function(
 		delete frame;
 		return true;
 	}
+#ifdef U7_FIRST_PERSON
+	if (!entrypoint && GAME_BG && spell_shop(frame, conv)) {
+		// As with the shop's pop_answers, keep the parent menu and
+		// discard the reply that opened it.
+		delete[] user_choice;
+		user_choice = nullptr;
+		delete frame;
+		return true;
+	}
+#endif
 
 	// save stack pointer
 	frame->save_sp = sp;

@@ -10,6 +10,7 @@
 #include "chunks.h"
 #include "combat.h"
 #include "combat_opts.h"
+#include "conversation.h"
 #include "dir.h"
 #include "effects.h"
 #include "exult.h"
@@ -2777,6 +2778,86 @@ EMSCRIPTEN_KEEPALIVE int u7_fp_target(unsigned id, int dx, int dy) {
     return 1;
 }
 } // extern "C"
+
+// Match the shop scripts' whole-party order (Avatar first), including
+// nested bags. Do not quote coins in locked containers that the original
+// remove_party_items cannot actually take.
+static int spell_funds(Game_object_vector& coins, int& avatar_gold) {
+    Actor* party[EXULT_PARTY_MAX + 1];
+    const int count = Game_window::get_instance()->get_party(party, 1);
+    int total = 0;
+    avatar_gold = 0;
+    for (int i = 0; i < count; ++i) {
+        Game_object_vector purse;
+        party[i]->get_objects(purse, 644, c_any_qual, c_any_framenum);
+        for (auto* coin : purse) {
+            if (coin->inside_locked()) continue;
+            coins.push_back(coin);
+            total += coin->get_quantity();
+        }
+        if (!i) avatar_gold = total;
+    }
+    return total;
+}
+
+void u7_fp_spell_shop(Conversation* conv, const int* prices) {
+    auto* book = carried_book();
+    int avatar_gold;
+    Game_object_vector coins;
+    const int gold = spell_funds(coins, avatar_gold);
+    EM_ASM({
+        Module.fpSpellShop = ({offers: [], gold: $0, avatarGold: $1, hasBook: !!$2});
+    }, gold, avatar_gold, int(book != nullptr));
+    for (int id = 8; id < 72; ++id) {
+        if (!prices[id]) continue;
+        EM_ASM({
+            Module.fpSpellShop.offers.push({id: $0, price: $1, owned: !!$2});
+        }, id, prices[id], int(book && book->has_spell(id)));
+    }
+
+    // Use the same suspended conversation as a normal reply. Only the
+    // engine thread can spend gold and teach spells, after the wait ends.
+    int x, y;
+    char key;
+    const bool confirmed = Get_click(x, y, Mouse::hand, &key, false, conv, true);
+    int ids[32];
+    const int count = EM_ASM_INT({
+        const order = Module.fpSpellShop.order;
+        Module.fpSpellShop = null;
+        if (!Array.isArray(order) || order.length > 32) return 0;
+        for (const id of order) if (!Number.isInteger(id) || id < 8 || id >= 72) return 0;
+        HEAP32.set(order, $0 >> 2);
+        return order.length;
+    }, ids);
+    if (!confirmed || !count) return;
+
+    // Recheck the entire order against the original catalog and the live
+    // book before making any change. No yields between validation and sale.
+    coins.clear();
+    const auto purchase = [&]() {
+        if (!book || book != carried_book()) return 0;
+        int total = 0;
+        bool selected[72] = {};
+        for (int i = 0; i < count; ++i) {
+            const int id = ids[i];
+            if (!prices[id] || selected[id] || book->has_spell(id)) return 0;
+            selected[id] = true;
+            total += prices[id];
+        }
+        if (spell_funds(coins, avatar_gold) < total) return 0;
+        int left = total;
+        for (auto* coin : coins) {
+            const int debit = std::min(left, coin->get_quantity());
+            coin->modify_quantity(-debit);
+            left -= debit;
+            if (!left) break;
+        }
+        for (int i = 0; i < count; ++i) book->add_spell(ids[i]);
+        return total;
+    };
+    const int paid = purchase();
+    EM_ASM({ Module.fpSpellPurchase?.($0, $1); }, count, paid);
+}
 
 // The orange potion (0154) sets Penumbra's current activity to 7, but
 // her only timetable entry is the original enchanted sleep. Otherwise

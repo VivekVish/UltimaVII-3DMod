@@ -128,16 +128,21 @@ function gangplank(record,code){
   return updatedRecord(record,code,body);
 }
 
-// Only the printed-reference checks are skipped. Finnigan still evaluates
-// the murder report and Batlin still requires the missions and ceremony.
 // Offsets are relative to each function's first instruction.
-const referenceChecks=new Map([
+const jumps=new Map([
+  // Only skip the printed-reference checks. Finnigan still evaluates the
+  // murder report and Batlin still requires the missions and ceremony.
   [0x886,[0,0x2eb]],         // Both password offers and the later request return true.
   [0x84f,[0x2d3,0x2d7]],    // Omit Batlin's introduction to the two book questions.
   [0x41a,[0x06c,0x076]],    // Older failed saves can finish by speaking to Batlin.
-  [0x852,[0,0x265]]          // Original success code clears confusion and flag 0x38.
+  [0x852,[0,0x265]],         // Original success code clears confusion and flag 0x38.
+  // Selecting "spells" opens the shop directly. The shop itself has a
+  // Cancel button, so skip the extra yes/no question before its call.
+  [0x418,[0x0fa,0x10a]],     // Nystul
+  [0x44a,[0x0e5,0x0f5]],     // Rudyom
+  [0x466,[0x112,0x122]]      // Nicodemus
 ]);
-const patchedFunctions=new Set([0x40a,0x417,0x434,0x4ad,0x4f8,0x622,0x82c,0x8f2,0x948,...referenceChecks.keys()]);
+const patchedFunctions=new Set([0x40a,0x417,0x434,0x4ad,0x4f8,0x622,0x82c,0x8f2,0x948,...jumps.keys()]);
 
 // Only the 3D tab installs this temporary overlay in MEMFS before
 // Exult opens its files. Never write to the installed game or saves.
@@ -166,10 +171,10 @@ export function installUsecodeFixes(fs,scripts){
         id===0x4f8?brionViewer(source,code-start):
         id===0x82c?gangplank(source,code-start):new Uint8Array(source);
       records.set(id,bytes);
-      if(referenceChecks.has(id)){
+      if(jumps.has(id)){
         // Replace one three-byte instruction with a relative jump. Leave
         // the original reward, dialogue and inventory branches in place.
-        const [from,to]=referenceChecks.get(id);
+        const [from,to]=jumps.get(id);
         bytes.set(jump(from,to),code-start+from);
       }
       // Beds and bedrolls advance the clock immediately. Start the original

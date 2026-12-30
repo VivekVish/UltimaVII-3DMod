@@ -62,6 +62,7 @@ Choose **Display options** on the title screen or press **Esc** or **H** during 
 | Switch first and third person | V |
 | Fly the carpet | Hold W or press Q to cruise. Steer in any direction with the mouse or arrow keys. A and D slide sideways, S backs up, and E lands. |
 | Inventory, spellbook | I, B |
+| Buy spells | Select **spells** in conversation. Click spells across circles or use the arrows and Space. Choose **Buy spells** to learn them together or press Esc to cancel |
 | Journal, world atlas, local or cave map | N, M, J |
 | Follow a waypoint or tracked quest on foot, by ship or by flying carpet | P to start or stop. Surface routes require a sextant |
 | Pass time during a route or while cruising with Q | T to switch between faster and normal time |
@@ -77,6 +78,8 @@ Third person keeps a fixed distance by default. Walls, trees and other scenery f
 Choose **Use** on Rudyom’s Wand in your inventory, aim at blackrock up to **31 tiles** away and press **E**. Hold **Z** to zoom. If the blast warning appears, press **Esc** and back away before trying again. Fire and lightning wands can target objects or ground up to **16 tiles** away.
 
 The aiming prompt shows each spell’s range. **Explosion** reaches **16 tiles**, **Fire Blast** and **Sleep** reach **24**, and other aimed spells reach **30 or 31**. You can also cast **Heal** or **Cure** from the party panel (**K**) on a companion in clear sight up to **31 tiles** away.
+
+Each spell seller shows their own stock and prices by circle. Spells already in your spellbook are gray and marked **Owned**. The total and remaining gold update as you select spells. The Avatar pays first. If companions carry gold, the shop also shows the combined party balance. You can browse without a spellbook, but someone in the party must carry one to buy spells.
 
 At Buccaneer’s Den, Virtue Roulette, Rat Race and Triples accept up to **100 gold per square** from the Avatar and nearby companions combined. The amount starts at 1. The picker shows party gold before and after the bet. The Avatar pays first, then companions cover the rest. Press **E** on an unplayed bet or winnings to pick up the gold.
 
