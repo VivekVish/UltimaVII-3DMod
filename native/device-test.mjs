@@ -66,6 +66,23 @@ test('hardware rendering, depth, texture replacement, HUD and odd-sized resize',
     assert.deepEqual(draw(),[255,0,0,255],'near red triangle occludes far green triangle');
     gl.disable(gl.DEPTH_TEST);
     assert.deepEqual(draw(),[0,255,0,255],'drawing order wins when depth testing is disabled');
+    // Consecutive draws reuse the same target and descriptors. Change just
+    // the uniform, then the texture and scissor, without clearing in between.
+    gl.uniform1f(z,2);
+    gl.bindTexture(gl.TEXTURE_2D,near);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+    gl.uniform1f(z,0);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(200,0,200,240);
+    gl.bindTexture(gl.TEXTURE_2D,far);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+    player.stream(Uint32Array.of(10,gl.resolveSurface(),0));
+    const split=player.present(1);
+    const at=4*(120*400+200);
+    assert.deepEqual([...split.subarray(at-40,at-36)],[255,0,0,255]);
+    assert.deepEqual([...split.subarray(at+40,at+44)],[0,255,0,255]);
+    gl.disable(gl.SCISSOR_TEST);
     gl.enable(gl.DEPTH_TEST);
     player.resize(canvas.width=641,canvas.height=333);
     put(near,new Uint8Array(Array(15).fill([0,0,255,255]).flat()),5,3);

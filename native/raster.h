@@ -92,6 +92,7 @@ private:
         d.begin();
         current=&work[d.index];
         if(current->serial!=d.serial){
+            previous.pipeline=nullptr;
             current->serial=d.serial;
             current->page=current->heap=0;
             current->hud.used=0;
@@ -448,6 +449,16 @@ private:
         ensure(length>=33&&p[0]==7&&p[31]<=32&&p[32]<=Bindings&&
             length==33+8*p[31]+2*p[32],"Invalid draw packet");
     }
+    // Adjacent meshes usually use one camera and the same render targets.
+    // Keep the command list's bindings for that run only. Copy packet
+    // values here because JS reuses the packet on its very next draw.
+    struct DrawBindings {
+        ID3D12PipelineState* pipeline=nullptr;
+        std::array<UINT,10> output; // color, depth, viewport and scissor
+        D3D12_PRIMITIVE_TOPOLOGY topology;
+        UINT textures;
+        std::array<UINT,2*Bindings> pairs;
+    } previous;
     // Startup and draw use the same PSO key. Buffer identities, offsets,
     // textures, and disabled depth/blend parameters do not affect the PSO.
     ID3D12PipelineState* drawState(const UINT* p,DXGI_FORMAT format,UINT samples,bool depth,bool warm){
@@ -516,22 +527,35 @@ private:
         D3D12_PRIMITIVE_TOPOLOGY topology=mode==0?D3D_PRIMITIVE_TOPOLOGY_POINTLIST:
             mode==1?D3D_PRIMITIVE_TOPOLOGY_LINELIST:mode==3?D3D_PRIMITIVE_TOPOLOGY_LINESTRIP:
             mode==5?D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP:D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
-        cmd()->SetPipelineState(drawState(p,format,target.samples,depth!=nullptr,false));
-        cmd()->SetGraphicsRootSignature(signature.Get());
+        auto pipeline=drawState(p,format,target.samples,depth!=nullptr,false);
+        const bool first=!previous.pipeline;
+        if(pipeline!=previous.pipeline)cmd()->SetPipelineState(pipeline);
+        if(first)cmd()->SetGraphicsRootSignature(signature.Get());
+        previous.pipeline=nullptr; // Do not reuse any partial state on error.
         if(bytes){
             auto data=reserve(bytes);
             memcpy(data.ptr,constants,bytes);
             cmd()->SetGraphicsRootConstantBufferView(0,data.address());
         }
-        bindings(p+33+8*n,textures);
-        D3D12_CPU_DESCRIPTOR_HANDLE rt{},ds{};
-        if(color){transition(*color,Target);rt=rtv(*color);}
-        if(depth){transition(*depth,Write);ds=dsv(*depth);}
-        cmd()->OMSetRenderTargets(color?1:0,&rt,FALSE,depth?&ds:nullptr);
-        D3D12_VIEWPORT vp{float(INT(p[4])),float(INT(p[5])),float(p[6]),float(p[7]),0,1};
-        D3D12_RECT rect{LONG(p[8]),LONG(p[9]),LONG(p[8]+p[10]),LONG(p[9]+p[11])};
-        cmd()->RSSetViewports(1,&vp);cmd()->RSSetScissorRects(1,&rect);
-        cmd()->IASetPrimitiveTopology(topology);
+        const bool changedOutput=first||!std::equal(p+2,p+12,previous.output.begin());
+        const UINT* pairs=p+33+8*n;
+        if(changedOutput||textures!=previous.textures||!std::equal(pairs,pairs+2*textures,previous.pairs.begin())){
+            bindings(pairs,textures);
+            previous.textures=textures;
+            std::copy_n(pairs,2*textures,previous.pairs.begin());
+        }
+        if(changedOutput){
+            D3D12_CPU_DESCRIPTOR_HANDLE rt{},ds{};
+            if(color){transition(*color,Target);rt=rtv(*color);}
+            if(depth){transition(*depth,Write);ds=dsv(*depth);}
+            cmd()->OMSetRenderTargets(color?1:0,&rt,FALSE,depth?&ds:nullptr);
+            D3D12_VIEWPORT vp{float(INT(p[4])),float(INT(p[5])),float(p[6]),float(p[7]),0,1};
+            D3D12_RECT rect{LONG(p[8]),LONG(p[9]),LONG(p[8]+p[10]),LONG(p[9]+p[11])};
+            cmd()->RSSetViewports(1,&vp);cmd()->RSSetScissorRects(1,&rect);
+            std::copy_n(p+2,10,previous.output.begin());
+        }
+        if(first||topology!=previous.topology)cmd()->IASetPrimitiveTopology(topology);
+        previous.topology=topology;
         if(n)cmd()->IASetVertexBuffers(0,n,views.data());
         if(p[16]){
             const auto& v=buffers.at(p[16]);
@@ -540,8 +564,9 @@ private:
             cmd()->IASetIndexBuffer(&indices);
             cmd()->DrawIndexedInstanced(p[14],p[15],p[13]/p[17],0,0);
         }else cmd()->DrawInstanced(p[14],p[15],p[13],0);
+        previous.pipeline=pipeline;
     }
-    static constexpr UINT Overlay=UINT_MAX,Vignette=Overlay-1,Compass=Overlay-2;
+    static constexpr UINT Overlay=UINT_MAX,Vignette=Overlay-1,Compass=Overlay-2,Bearing=Overlay-3;
     Shader mip,flip,depthResolve,overlay,blur,panel;
     ID3D12PipelineState* fullscreenState(Shader& shader,DXGI_FORMAT format,bool warm){
         const bool depth=format==Depth;
@@ -569,8 +594,9 @@ private:
         // Keep the shade and moving heading under the foreground art. A
         // null SRV samples transparent black when a layer isn't visible.
         constexpr UINT linearClamp=10+16+32;
-        UINT pairs[]={source,linearClamp,hudLayers>=1?Vignette:0,linearClamp,hudLayers>=2?Compass:0,linearClamp};
-        bindings(pairs,&shader==&overlay?3:1,level);
+        UINT pairs[]={source,linearClamp,hudLayers>=1?Vignette:0,linearClamp,
+                      hudLayers>=2?Compass:0,linearClamp,hudLayers>=3?Bearing:0,linearClamp};
+        bindings(pairs,&shader==&overlay?4:1,level);
         float w=float(width),h=float(height);
         if(cinema && &shader==&flip){
             float scale=std::min(w/16,h/9);
@@ -745,6 +771,9 @@ public:
         static const UINT minimum[]={0,10,9,2,3,2,9,33,3,2,3,3};
         ensure(size&&p[0]&&p[0]<std::size(minimum)&&size>=minimum[p[0]],"Malformed raster command");
         begin();
+        // A clear, upload, resolve or readback can replace resources,
+        // transition images or close this command list.
+        if(p[0]!=7)previous.pipeline=nullptr;
         switch(p[0]){
         case 1:create(p);break;
         case 2:upload(p,bytes,length);break;
@@ -764,7 +793,8 @@ public:
         return {};
     }
     void hud(UINT w,UINT h,const BYTE* pixels,UINT layer){
-        ensure(layer<=2,"Invalid HUD layer");
+        ensure(layer<=3,"Invalid HUD layer");
+        previous.pipeline=nullptr;
         begin();
         const UINT id=Overlay-layer;
         auto it=images.find(id);
@@ -776,6 +806,7 @@ public:
         upload(copy,pixels,4*w*h);
     }
     void compose(bool drawHud){
+        previous.pipeline=nullptr;
         begin();
         auto target=d.frame->target.Get();
         d.barrier(target,Present,Target);

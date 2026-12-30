@@ -214,9 +214,11 @@ export function inputBridge(hitTest,scroll,redraw,isDrawn=()=>true){
     }
   }
   function event(data){
-    // Holding a movement key still dispatches every repeat. The normal
-    // HUD snapshot handles any visible changes during mouse look.
-    if(data.type!=='mousemove'&&!(data.type==='keydown'&&data.repeat&&capture()))redraw();
+    // Walking changes the world, not the overlay. The normal HUD snapshot
+    // picks up actual changes (including stamina) while the mouse is locked.
+    const key=data.type==='keydown'||data.type==='keyup';
+    const movement=key&&/^(Key[WASD]|Arrow(Up|Down|Left|Right)|Shift(Left|Right))$/.test(data.code);
+    if(data.type!=='mousemove'&&!((movement||key&&data.repeat)&&capture()))redraw();
     switch(data.type){
       case 'resize':
         window.resizeViewport(data.width,data.height);

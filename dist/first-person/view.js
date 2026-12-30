@@ -50,7 +50,7 @@ import {timeBarrier} from './arch-shrine.js';
 import {createChase,arrivalBearing,applyCameraCutaway} from './chase.js';
 import {drawCompanions,fadeScenery,updateSceneryFade} from './scenery-fade.js';
 import {shakeLens} from './earthquake.js';
-import {visibleMirrors,reflectMirrors} from './mirrors.js';
+import {nearMirror,visibleMirrors,reflectMirrors} from './mirrors.js';
 import {createAvatar} from './avatar.js';
 import {matchesAvatar,poseCaptain} from './avatar-travel.js';
 import {createArms} from './arms.js';
@@ -1550,9 +1550,11 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     const shake=state.quake&&!reduceMotion.matches&&state.quake.age<state.quake.seconds;
     if(shake)shakeLens(camera,state.quake);
     const mirrors=architecture.userData.mirrors;
+    scene.userData.nearMirror=nearMirror(mirrors,camera.position);
     if(mirrors){
       const panes=visibleMirrors(mirrors,camera,behind&&fixedCamera?null:solids);
       if(panes.length){
+        draw.prepareMirrors?.();
         // Keep the shoulder cutaway and first-person arms out of the glass.
         updateSceneryFade(camera,null);
         const shown=!!hero?.model.visible;

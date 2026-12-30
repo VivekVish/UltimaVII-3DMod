@@ -28,6 +28,13 @@ export function addMirrors(group,mirrors){
 
 const view=new T.Matrix4(),frustum=new T.Frustum(),local=new T.Vector3();
 const ray=new T.Ray(),hit=new T.Vector3();
+const mirrorRange=18;
+
+// A reflection reuses last frame's shadow map. Restore the full map a
+// few steps before a pane comes into range, even when facing away.
+export function nearMirror(mirrors,eye){
+  return mirrors?.some(({pane})=>pane.position.distanceToSquared(eye)<=(mirrorRange+4)**2);
+}
 
 // A mirror can be inside the camera frustum but in the next room. Only
 // reject it if a solid wall covers the centre and all four corners.
@@ -50,7 +57,7 @@ export function visibleMirrors(mirrors,camera,solids){
     // All panes stay hidden until the last reflection has finished. A
     // second mirror shows its backing, never a recursive render or stale view.
     pane.visible=false;
-    if(pane.position.distanceToSquared(camera.position)>18**2||!frustum.intersectsObject(pane))return false;
+    if(pane.position.distanceToSquared(camera.position)>mirrorRange**2||!frustum.intersectsObject(pane))return false;
     const {x,y,z}=pane.worldToLocal(local.copy(camera.position));
     if(z<=.025||solids&&hidden(mirror,camera.position,solids))return false;
 

@@ -161,11 +161,14 @@ export function createHud(){
     box(x,y,w,h,'#081419f7','#ad905b');
     rows.forEach((s,i)=>text(s,x+12,y+17+i*20,15,ivory,w-24,'left'));
   }
-  let lastCheck=-Infinity,wake=Infinity,layers=0,shaded=false,heading;
+  let lastCheck=-Infinity,wake=Infinity,layers=0,shaded=false,heading,bearing;
   const overlay=createTextOverlay(g,hit,input,at=>{if(at)wake=at;else redraw();});
   const strip=createCanvas(512,64);
   const brush=strip.getContext('2d');
   const dial=createTextOverlay(brush,hit,input,redraw);
+  const labels=createCanvas(1,1);
+  const labelBrush=labels.getContext('2d');
+  const navigation=createTextOverlay(labelBrush,hit,input,redraw);
   // Upload the shade once. A turn changes only the small compass texture,
   // even on frames where the rest of the interface needs no polling.
   function drawLayers(upload){
@@ -174,8 +177,9 @@ export function createHud(){
       upload(1,overlay.vignette());
       shaded=dirty=true;
     }
-    if(layers===2){
-      const mark=[...$('scale').children].find(el=>visible(el)&&el.textContent);
+    if(layers>=2){
+      let mark;
+      for(const el of $('scale').children)if(visible(el)&&el.textContent){mark=el;break;}
       const key=[innerWidth,devicePixelRatio,mark?.textContent,mark?.style.left,value('marker'),$('marker').style.left,
         $('hud').classList.contains('engaged')].join('|');
       if(key!==heading){
@@ -186,6 +190,22 @@ export function createHud(){
         dial.compass();
         upload(2,strip);
         heading=key;
+        dirty=true;
+      }
+    }
+    // The clock and route distance change independently of the heading.
+    // Match the main canvas's pixel density but copy just 64 logical rows.
+    if(layers===3){
+      const key=[innerWidth,innerHeight,devicePixelRatio,value('location'),value('guidance'),
+        $('guidance').classList.contains('span'),$('hud').classList.contains('wizard-eye')].join('\0');
+      if(key!==bearing){
+        const w=surface.width,h=Math.max(1,Math.round(64*surface.height/innerHeight));
+        if(labels.width!==w)labels.width=w;
+        if(labels.height!==h)labels.height=h;
+        labelBrush.setTransform(w/innerWidth,0,0,h/64,0,0);
+        navigation.bearing();
+        upload(3,labels);
+        bearing=key;
         dirty=true;
       }
     }
@@ -200,7 +220,7 @@ export function createHud(){
       return;
     }
     if(!cinematic){
-      if(!hud.matches('.crystal-vision')){layers=2;overlay.bearing();}
+      if(!hud.matches('.crystal-vision'))layers=hud.classList.contains('engaged')?2:3;
       const waiting=hud.querySelector('.time-lapse');
       if(!hud.matches('.wizard-eye')){
         if($('orbCompass').hidden||(W>1000&&H>590))overlay.vitals(hud.querySelector('.quick-bar'),waiting);
@@ -216,7 +236,7 @@ export function createHud(){
     overlay.notices(now,cinematic);
     overlay.advance();
   }
-  const status=['location','notice','target','speaker','line','bark','skip','next','guidance',
+  const status=['notice','target','speaker','line','bark','skip','next',
     'checkpoint','place','recovery','foodTrade','lastDirections','failure','status','opponent','travel','combat','fireSource','orbCompass'];
   function snapshot(){
     const fields=status.map(value);

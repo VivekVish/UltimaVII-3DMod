@@ -2483,6 +2483,22 @@ function showPlace(name) {
   arrivalTimer=setTimeout(()=>panel.hidden=true,5000);
 }
 let seanceSurvey,boardingHint,lockSurvey,lockId,lockPrompt;
+// The meters live for the whole session. Searching the entire document
+// for them on every frame is expensive in the DirectX player's DOM.
+const healthMeter=$('vitals').querySelector('.hp'),manaMeter=$('vitals').querySelector('.mp');
+function setMeter(el,label,value,max){
+  if(el.getAttribute('aria-label')===label)return;
+  const fraction=max==null?value:Math.max(0,Math.min(100,value/Math.max(1,max)*100));
+  el.style.setProperty('--fraction',fraction+'%');
+  el.setAttribute('aria-label',label);
+}
+function setHudText(el,text){
+  if(el.textContent!==text)el.textContent=text;
+}
+function setHudClass(el,name,enabled){
+  // Happy DOM writes the class attribute even on a forced no-op toggle.
+  if(el.classList.contains(name)!==!!enabled)el.classList.toggle(name,!!enabled);
+}
 function hud() {
   const conversing=inConversation();
   showRecovery($('recovery'),waiting||conversing||targeting?null:state.recovery,hasRecovery&&canLoad(),state);
@@ -2494,16 +2510,17 @@ function hud() {
     !placing&&!waiting&&!state.loot&&!state.spellbook&&!company.advancing);
   shortcuts.update(elapsed,!locked&&!targeting&&!placing&&!opening&&!conversing&&
     !state.ship&&!state.wizardEye&&!company.advancing&&!state.loot&&!state.spellbook,state.combat);
-  $('next').hidden=!opening||conversing||skipping;
-  $('hud').classList.toggle('cinematic',cinematics.active||!!intro||!!quake?.opening||conversing||!!locked&&!targeting&&!state.wizardEye);
-  $('hud').classList.toggle('wizard-eye',!!state.wizardEye);
-  $('hud').classList.toggle('crystal-vision',!!state.vision);
+  $('next').toggleAttribute('hidden',!opening||!!conversing||!!skipping);
+  const overlay=$('hud');
+  setHudClass(overlay,'cinematic',cinematics.active||intro||quake?.opening||conversing||locked&&!targeting&&!state.wizardEye);
+  setHudClass(overlay,'wizard-eye',state.wizardEye);
+  setHudClass(overlay,'crystal-vision',state.vision);
   const degrees=(view.yaw*180/PI%360+360)%360;
   if(degrees!==compassHeading)marks.forEach((mark,i)=>{
     const angle=(i*5-degrees+540)%360-180;
     const hidden=Math.abs(angle)>56;
     if(mark.hidden!==hidden)mark.hidden=hidden;
-    if(!mark.hidden)mark.style.left=50+angle*.93+'%';
+    if(!hidden)mark.style.left=50+angle*.93+'%';
   });
   compassHeading=degrees;
   const town=placeAt(state),name=localPlace(state,town);
@@ -2552,51 +2569,48 @@ function hud() {
   const message=spanCue&&elapsed<spanCue.until?bridgeMessage(spanCue,state):'';
   if(!message)spanCue=null;
   const cue=!crossing&&!info&&!state.combat&&!state.locked&&!targeting&&!placing?message:'';
-  marker.hidden=!info;
-  guidance.hidden=!info&&!crossing&&!cue;
-  guidance.classList.toggle('span',!!cue);
-  if(cue)guidance.textContent=cue;
+  marker.toggleAttribute('hidden',!info||!!crossing||!!info.arrived);
+  guidance.toggleAttribute('hidden',!info&&!crossing&&!cue);
+  setHudClass(guidance,'span',cue);
+  if(cue)setHudText(guidance,cue);
   if(crossing){
-    marker.hidden=true;
-    guidance.textContent=crossing+(dest?.channel&&crossing.includes('Shore to')&&!dest.focus?' · P Disembark':'');
+    setHudText(guidance,crossing+(dest?.channel&&crossing.includes('Shore to')&&!dest.focus?' · P Disembark':''));
   }else if(info){
     const offset=(info.bearing*180/PI-degrees+540)%360-180;
-    marker.style.left=50+Math.max(-39,Math.min(39,offset*.93))+'%';
-    marker.textContent=offset<-42?'‹':offset>42?'›':'◆';
-    marker.hidden=info.arrived;
+    const left=50+Math.max(-39,Math.min(39,offset*.93))+'%';
+    if(marker.style.left!==left)marker.style.left=left;
+    setHudText(marker,offset<-42?'‹':offset>42?'›':'◆');
     const walking=routeStep&&!vehicleRoute;
     const tiles=walking?routeStep.remaining:info.distance;
     const distance=tiles+(tiles===1?' tile':' tiles')+(walking?' on foot':'');
-    guidance.textContent=dest.name+' · '+(info.arrived&&!walking?'Arrived':distance);
+    let directions=dest.name+' · '+(info.arrived&&!walking?'Arrived':distance);
     if(!state.ship&&!state.combat&&!targeting&&!placing&&!state.dungeon&&
        (journal.carpet.detour||town==='New Magincia'||town==='Moonglow'||town==='Yew'&&journal.contact===173)){
       const connection=markGate(dest);
       if((connection?.via||connection?.optional)&&!engine._u7_fp_flag(4)&&engine._u7_fp_party_has(785,-1,-1))
-        guidance.textContent+=' · O for '+connection.name+' gate';
+        directions+=' · O for '+connection.name+' gate';
     }
+    setHudText(guidance,directions);
     if(info.arrived&&autoWalk)release();
   }
-  $('location').textContent=name+'  ·  '+String(state.hour).padStart(2,'0')+'∶'+String(state.minute).padStart(2,'0');
-  for(const [which,val,max] of [['hp',state.hp,state.maxHp],['mp',state.mana,state.maxMana]]) {
-    const el=document.querySelector('#vitals .'+which);
-    el.style.setProperty('--fraction',Math.max(0,Math.min(100,val/Math.max(1,max)*100))+'%');
-    el.setAttribute('aria-label',(which==='hp'?'Health ':'Mana ')+val+' / '+max);
-    if(which==='mp'){
-      const progress=state.manaPeriod?state.manaProgress/state.manaPeriod:0;
-      el.classList.toggle('recovering',!!state.manaPeriod);
-      if(state.manaPeriod)el.style.setProperty('--charging',(val+progress)/max*100+'%');
-      if(el.dataset.mana!==String(val))el.dataset.mana=String(val);
-    }
+  setHudText($('location'),name+'  ·  '+String(state.hour).padStart(2,'0')+'∶'+String(state.minute).padStart(2,'0'));
+  setMeter(healthMeter,'Health '+state.hp+' / '+state.maxHp,state.hp,state.maxHp);
+  setMeter(manaMeter,'Mana '+state.mana+' / '+state.maxMana,state.mana,state.maxMana);
+  setHudClass(manaMeter,'recovering',state.manaPeriod);
+  if(state.manaPeriod){
+    const charging=(state.mana+state.manaProgress/state.manaPeriod)/state.maxMana*100+'%';
+    if(manaMeter.style.getPropertyValue('--charging')!==charging)manaMeter.style.setProperty('--charging',charging);
   }
+  if(manaMeter.dataset.mana!==String(state.mana))manaMeter.dataset.mana=String(state.mana);
   const warning=$('generatorWarning');
-  warning.hidden=state.generatorCharge==null;
-  if(!warning.hidden)warning.style.setProperty('--charge',state.generatorCharge+'%');
+  warning.toggleAttribute('hidden',state.generatorCharge==null);
+  if(!warning.hidden&&warning.style.getPropertyValue('--charge')!==state.generatorCharge+'%')
+    warning.style.setProperty('--charge',state.generatorCharge+'%');
   const stamina=$('stamina');
-  stamina.hidden=state.stamina==null||!!state.ship;
+  stamina.toggleAttribute('hidden',state.stamina==null||!!state.ship);
   if(!stamina.hidden){
-    stamina.classList.toggle('winded',!!state.winded);
-    stamina.style.setProperty('--fraction',state.stamina+'%');
-    stamina.setAttribute('aria-label','Stamina '+state.stamina+'%');
+    setHudClass(stamina,'winded',state.winded);
+    setMeter(stamina,'Stamina '+state.stamina+'%',state.stamina);
   }
   const fire=view.flights.fireThreat(state,elapsed);
   state.incomingFire=fire?.source;

@@ -66,6 +66,42 @@ test('the compass scales and stays centered above the vignette and behind the fo
   }
 });
 
+test('the location strip follows compass scaling and stays out of combat and save previews',t=>{
+  setup(t);
+  const clear=new Uint8Array(4);
+  player.hud(1,1,clear);
+  player.hud(1,1,clear,1);
+  const green=Uint8Array.of(0,255,0,255);
+  const show=layers=>player.stream(Uint32Array.of(10,1,0,0,layers));
+  for(const [w,h,scale] of [[640,360,1],[1279,535,2]]){
+    player.resize(w,h);
+    player.hud(512*scale,64*scale,new Uint8Array(512*64*scale*scale*4),2);
+    // Keep a fixed raster size as the physical display scale changes.
+    const labels=new Uint8Array(320*64*4);
+    for(const y of [20,44])for(let row=y-3;row<y+3;row++)
+      for(let x=140;x<180;x++)labels.set(green,4*(320*row+x));
+    player.hud(320,64,labels,3);
+    const pixel=(image,offset,x=w>>1)=>{
+      const i=(Math.round(.04*h+offset*scale)*w+x)*4;
+      return [...image.subarray(i,i+4)];
+    };
+    show(3);
+    const frame=player.present(1);
+    for(const row of [52,76]){
+      assert.deepEqual(pixel(frame,row),[...green]);
+      assert.deepEqual(pixel(frame,row,12),[...blue]);
+    }
+    for(const row of [0,30,64,106])assert.deepEqual(pixel(frame,row),[...blue]);
+    assert.deepEqual(pixel(player.present(2),52),[...blue]);
+    show(2);
+    assert.deepEqual(pixel(player.present(1),52),[...blue]);
+    show(3);
+    player.hud(1,1,red);
+    assert.deepEqual(pixel(player.present(1),52),[...red]);
+    player.hud(1,1,clear);
+  }
+});
+
 test('resize submits pending uploads without displaying an unfinished frame',t=>{
   setup(t);
   const green=Uint8Array.of(0,255,0,255);

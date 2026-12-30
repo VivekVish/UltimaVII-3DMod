@@ -2,6 +2,7 @@ import * as T from 'three';
 import {waterReflections,waterUniforms,reflectionEnabled} from './water.js';
 import {paneShader} from './interior-light.js';
 import {footShadows} from './footlights.js';
+import {shadowView} from './shadow-view.js';
 import {coverUniforms,coverShader} from './rain-cover.js';
 
 // The main color buffer stays linear until the display pass. Its resolved
@@ -10,6 +11,7 @@ export function optics(renderer,scene,camera,compact) {
   if(compact)return ()=>renderer.render(scene,camera);
   const pixels=new T.Vector2();
   const sun=scene.getObjectByName('Sun');
+  const shadows=shadowView(sun,camera);
   const rt=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,samples:4,
     depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType)});
   const sky=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType});
@@ -254,6 +256,7 @@ export function optics(renderer,scene,camera,compact) {
       if(background.userData.flight)uniforms.flight.value.copy(background.userData.flight);
     }
     renderer.setRenderTarget(rt);
+    shadows.update(scene.userData.nearMirror);
     renderer.render(scene,camera);
     highlights.setSize(Math.ceil(pixels.x/4),Math.ceil(pixels.y/4));
     renderer.setRenderTarget(highlights);
@@ -266,6 +269,11 @@ export function optics(renderer,scene,camera,compact) {
     renderer.setRenderTarget(null);
     renderer.render(pass,camera2);
   }
+  // A teleport can put a mirror directly in view without passing through
+  // its approach zone. In that case refresh once before the reflection.
+  draw.prepareMirrors=()=>{
+    if(shadows.restore())renderer.shadowMap.needsUpdate=true;
+  };
   // Compile for the same lighting and linear color buffer as the world
   // pass. Compiling for the output canvas would build a different shader.
   if(renderer.extensions.has('KHR_parallel_shader_compile')){

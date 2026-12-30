@@ -484,11 +484,12 @@ export function createTextOverlay(g,hit,input,redraw){
     if(!$('hud').classList.contains('engaged'))diamond(cx,y+30,6,ivory);
   }
   function bearing(){
-    const W=innerWidth,cx=W/2,y=innerHeight*.04;
-    if(!$('hud').classList.contains('engaged')){
-      label(value('location').toUpperCase().replace(/\s+/g,' '),cx,y+52,12,'#fff5d9',{space:2.4,max:W*.94});
-      if(!$('hud').classList.contains('wizard-eye'))label(value('guidance'),cx,y+76,14,$('guidance').classList.contains('span')?'#bcf6ff':'#ffe1a5',{max:W*.84});
-    }
+    // The compositor places the top of this strip 32 px below the compass.
+    const W=innerWidth,cx=W/2;
+    g.clearRect(0,0,W,64);
+    g.textBaseline='middle';
+    label(value('location').toUpperCase().replace(/\s+/g,' '),cx,20,12,'#fff5d9',{space:2.4,max:W*.94});
+    if(!$('hud').classList.contains('wizard-eye'))label(value('guidance'),cx,44,14,$('guidance').classList.contains('span')?'#bcf6ff':'#ffe1a5',{max:W*.84});
   }
   function vitals(bar,waiting){
     const W=innerWidth,H=innerHeight;

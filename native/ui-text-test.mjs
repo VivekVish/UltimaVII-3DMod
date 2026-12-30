@@ -48,24 +48,27 @@ test('turning and holding a key update the compass without repainting the full H
   const upload=(layer,canvas)=>uploads.push({layer,width:canvas.width,height:canvas.height,pixels:Buffer.from(canvas.data())});
   try{
     paint();
-    assert.equal(hud.layers,2);
+    assert.equal(hud.layers,3);
     assert.ok(hud.drawLayers(upload));
-    assert.deepEqual(uploads.map(u=>u.layer),[1,2]);
+    assert.deepEqual(uploads.map(u=>u.layer),[1,2,3]);
     assert.equal(hud.drawLayers(upload),false);
+    hud.event({type:'keydown',code:'KeyW',key:'w'});
     hud.event({type:'keydown',code:'KeyW',key:'w',repeat:true});
+    hud.event({type:'keyup',code:'KeyW',key:'w'});
     mark.style.left='35%';
     await wait(40);
     assert.equal(hud.draw(),null);
     assert.ok(hud.drawLayers(upload));
     const strip=uploads.at(-1);
-    assert.deepEqual([uploads.length,strip.layer,strip.width,strip.height],[3,2,512,64]);
+    assert.deepEqual([uploads.length,strip.layer,strip.width,strip.height],[4,2,512,64]);
     assert.ok(!strip.pixels.equals(uploads[1].pixels));
     for(const scale of [1,2,1]){
       hud.event({type:'resize',width:1920*scale,height:1080*scale});
       paint();
       assert.ok(hud.drawLayers(upload));
-      const {layer,width,height}=uploads.at(-1);
+      const {layer,width,height}=uploads.at(-2);
       assert.deepEqual([layer,width,height],[2,512*scale,64*scale]);
+      assert.equal(uploads.at(-1).layer,3);
     }
     $('hud').className='cinematic';
     paint();
@@ -75,6 +78,66 @@ test('turning and holding a key update the compass without repainting the full H
     mark.remove();
     window.lookSession=false;
     $('hud').className='';
+    hud.event({type:'resize',width:1280,height:760});
+  }
+});
+
+test('clock and route changes only upload the text strip, even at ultrawide resolution',async()=>{
+  const location=$('location'),guidance=$('guidance');
+  const uploads=[];
+  const upload=(layer,canvas)=>{
+    uploads.push({layer,width:canvas.width,height:canvas.height,pixels:Buffer.from(canvas.data())});
+  };
+  try{
+    hud.event({type:'resize',width:3440,height:1440});
+    location.textContent='Trinsic · 08∶00';
+    guidance.hidden=false;
+    guidance.textContent='Road · 20 tiles';
+    paint();
+    hud.drawLayers(upload);
+    const initial=uploads.at(-1);
+    assert.equal(initial.layer,3);
+    assert.ok(initial.pixels.some(Boolean));
+    assert.ok(initial.pixels.length<1024*1024);
+    $('hud').className='wizard-eye';
+    paint();
+    assert.ok(hud.drawLayers(upload));
+    assert.ok(!uploads.at(-1).pixels.equals(initial.pixels),'wizard eye hides guidance');
+    $('hud').className='';
+    paint();
+    assert.ok(hud.drawLayers(upload));
+    assert.ok(uploads.at(-1).pixels.equals(initial.pixels),'leaving wizard eye restores the route');
+    for(const change of [
+      ()=>location.textContent='Trinsic · 08∶01',
+      ()=>guidance.textContent='Road · 19 tiles',
+      ()=>guidance.classList.add('span'),
+      ()=>guidance.hidden=true
+    ]){
+      const previous=uploads.at(-1);
+      uploads.length=0;
+      change();
+      await wait(40);
+      assert.equal(hud.draw(),null,'no full-screen repaint after snapshot');
+      assert.ok(hud.drawLayers(upload));
+      assert.deepEqual(uploads.map(u=>u.layer),[3]);
+      assert.ok(!uploads[0].pixels.equals(previous.pixels));
+      assert.equal(hud.drawLayers(upload),false);
+    }
+    $('hud').className='engaged';
+    paint();
+    assert.equal(hud.layers,2);
+    hud.drawLayers(upload);
+    location.textContent='Trinsic · 08∶02';
+    assert.equal(hud.drawLayers(upload),false);
+    $('hud').className='';
+    paint();
+    assert.ok(hud.drawLayers(upload));
+    assert.equal(uploads.at(-1).layer,3);
+  }finally{
+    $('hud').className='';
+    guidance.classList.remove('span');
+    guidance.hidden=true;
+    location.textContent=guidance.textContent='';
     hud.event({type:'resize',width:1280,height:760});
   }
 });
