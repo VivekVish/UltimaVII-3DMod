@@ -169,8 +169,9 @@ function perform(T,model,s){
     root.rotation.z=jump?-.16*k.tuck:0
     trunk.rotation.x=(jump?k.lean:.061+.054*think)
     trunk.rotation.y=jump?.07*k.tuck:-.045*think
+    // Dip once into the hand, then hold the gaze even if the dialogue lingers.
     head.rotation.x=jump?-.38*ease(t,.12,.45)+.51*ease(t,.66,1.19):
-      .049+.17*think+.049*sin(t*3.24)+.083*turn
+      .049+.045*think+.083*turn
     head.rotation.z=jump?.065*k.tuck:-.084*think
     head.rotation.y=jump?0:.22*turn-.09*think
     shoulder.rotation.set(-.07-.15*think,0,-.085)

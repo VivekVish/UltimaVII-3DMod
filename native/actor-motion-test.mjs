@@ -5,6 +5,8 @@ import {resolve} from 'node:path'
 import {Window} from 'happy-dom'
 import {registerModules} from './modules.mjs'
 import {conversationMotion} from '../dist/first-person/conversation-motion.js'
+import {wellPerformance} from '../dist/first-person/cinematics/forsythe.js'
+import {forsytheFrame} from './cinematics/rituals-fixtures.mjs'
 import {gait} from '../dist/first-person/people-gait.js'
 import {motion} from '../dist/first-person/people-motion.js'
 
@@ -142,6 +144,29 @@ test('scripted actions and short calls keep their own timing',()=>{
     assert.equal(cue.handGesture,undefined)
   }
   assert.ok(shrug)
+})
+
+test('Forsythe dips slightly to his hand and holds steady through the farewell',async t=>{
+  const {createPerson}=await import('../dist/first-person/people.js')
+  const ctx=forsytheFrame('reflect',0),o=ctx.actor,model=createPerson(o)
+  t.after(()=>model.userData.dispose())
+  assert.ok(await model.userData.castReady)
+  model.position.set(o.x,0,o.y)
+  const head=model.children[0].skeleton.bones[3],forward=new T.Vector3()
+  let start,previous,travel=0
+  for(let i=0;i<480;i++){
+    const time=i/30,phase=time<8?'reflect':'farewell'
+    model.userData.animate(time,false,1,o.frame,true,{actor:o})
+    const undo=wellPerformance(ctx,{o,model},phase,time%8).pose(T)
+    const pitch=-Math.asin(head.getWorldDirection(forward).y)
+    undo()
+    start??=pitch
+    if(previous!=null)travel+=Math.abs(pitch-previous)
+    previous=pitch
+    if(i===30)assert.ok(pitch-start>.03&&pitch-start<.13,'small dip into the chin scratch')
+  }
+  // Count the whole path so even small repeated nods on a held page register.
+  assert.ok(travel<.25,'one dip and a slow turn toward the well')
 })
 
 test('Caine sweeps both hands once on the narrated cue and rests through speech',async t=>{
