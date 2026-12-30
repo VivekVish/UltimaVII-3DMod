@@ -288,6 +288,7 @@ export function spiritPortrait(rig,c,trunk){
         brow[i].position.y=.209+.0043*talk*(beat+.35*sides[i])+.003*focus*(mordra?sides[i]:caine?1:0)+.011*raise;
         brow[i].rotation.z=sides[i]*(.046*talk*beat+(caine?-.103:mordra?.064:0)*focus-.103*raise-.084*smile);
       }
+      if(id===144)limbs[0].shoulder.rotation.y=0; // Release the reach around Trent.
       if(asleep)return;
       const breath=sin(t*(caine?2.64:1.75));
       if(id===142)trunk.rotation.z=0;
@@ -303,7 +304,20 @@ export function spiritPortrait(rig,c,trunk){
         head.rotation.y+=side*(1.08*toward-.21)-turn;
         head.rotation.z+=side*(.05+.075*close)*(1-toward);
         head.rotation.x-=side*(id===142?.53:.37)*(.43+.57*close)*(1-.72*toward);
-        trunk.rotation.x+=.025+.057*close+(side>0?.135:.085)*squeeze-.25*bow;
+        // Keep their shoulders steady under the dialogue gestures. A full
+        // bow or independent idle turn would carry her hand into his chest.
+        trunk.rotation.set(.025+.057*close+(side>0?.135:.085)*squeeze+.004*breath,0,0);
+        if(id===144){
+          const [right,left]=limbs;
+          // Lift the wide cuff over his forearm before they meet. As they
+          // lean in, bend the elbow to keep her palm against his tunic.
+          const lift=smoothstep(close,0,.82);
+          left.shoulder.rotation.set(-.48-1.46*lift-.12*squeeze,0,-.03-.225*lift+.18*squeeze);
+          left.elbow.rotation.set(-.38+.055*lift-.125*squeeze,0,-.08-.156*squeeze);
+          right.shoulder.rotation.set(-.9,-.42*close,-.3-.8*close);
+          right.elbow.rotation.set(-.62,0,.7-.11*squeeze);
+          return;
+        }
         for(const {k,shoulder,elbow} of limbs){
           const inner=k!==side;
           shoulder.rotation.x=inner?-1.02:-.48-1.36*close;

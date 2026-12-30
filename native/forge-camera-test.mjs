@@ -34,6 +34,7 @@ globalThis[Symbol.for('u7.dx12')]=canvas=>({
   }
 })
 const {createView}=await import('../dist/first-person/view.js')
+const {Raycaster}=await import('./three.mjs')
 const {finalBlow}=await import('../dist/first-person/cinematics/soul-cage.js')
 const {hearthSound}=await import('../dist/first-person/hearth-sound.js')
 const {questAppearances}=await import('../dist/first-person/people-descriptions.js')
@@ -280,7 +281,7 @@ for(const first of [142,144])test('the embrace lasts across both speakers and fr
   const wife=world.children.find(m=>m.userData.castId==='npc-144')
   assert.ok(await wife.userData.castReady)
   const dress=wife.getObjectByName('Cast body'),original=dress.geometry
-  const hammer=model.getObjectByName('Cast body').geometry
+  const body=model.getObjectByName('Cast body'),hammer=body.geometry
   const dist=()=>model.position.distanceTo(wife.position)
   let tick=0
   function draw(page={},n=1){
@@ -296,12 +297,32 @@ for(const first of [142,144])test('the embrace lasts across both speakers and fr
   Object.assign(line,{line:'They rush into a ghostly embrace.',lineId:2})
   draw(line)
   assert.ok(dist()>1,'start apart')
-  draw(line,36)
+  draw(line,48)
   const held=model.position.clone(),other=wife.position.clone()
+  function checkHand(){
+    // Look straight at the pair, independent of the moving camera. Trent's
+    // tunic should be just behind the fingers of Rowena's left hand.
+    model.updateMatrixWorld(true)
+    wife.updateMatrixWorld(true)
+    const front=other.clone().sub(held).normalize()
+    front.set(-front.z,0,front.x)
+    const ray=new Raycaster(),point=front.clone()
+    ray.ray.direction.copy(front).negate()
+    const {position,skinIndex}=dress.geometry.attributes
+    let gap=Infinity
+    for(let i=0;i<position.count;i++){
+      if(skinIndex.getY(i)!==17||position.getY(i)>.74)continue
+      dress.getVertexPosition(i,point).applyMatrix4(dress.matrixWorld)
+      ray.ray.origin.copy(point).add(front)
+      const [hit]=ray.intersectObject(body,false)
+      if(hit)gap=Math.min(gap,hit.distance-1)
+    }
+    assert.ok(gap>=0&&gap<.1,'left hand at the surface of his chest, gap '+gap)
+  }
   function check(){
     assert.ok(model.visible&&wife.visible)
     assert.ok(held.distanceTo(model.position)<.001&&other.distanceTo(wife.position)<.001,'keep both marks')
-    assert.notEqual(model.getObjectByName('Cast body').geometry,hammer)
+    assert.notEqual(body.geometry,hammer)
     assert.ok(model.getObjectByName('Trent free glove').visible)
     assert.ok(model.getObjectByName('Trent outside glove').visible)
     assert.notEqual(dress.geometry,original)
@@ -309,12 +330,14 @@ for(const first of [142,144])test('the embrace lasts across both speakers and fr
   }
   assert.ok(dist()>.4&&dist()<.5)
   check()
+  checkHand()
   draw({},4)
   check()
   const camera=position
   Object.assign(line,{face:first===142?144:142,line:'"Thank thee."',lineId:3})
   draw(line,90)
   check()
+  checkHand()
   assert.deepEqual(position,camera,'no cut across the room with a new speaker')
   const head=model.children[0].skeleton.bones[3]
   assert.ok(head.rotation.y<-.55,'turn toward the player while still holding her')
@@ -326,6 +349,7 @@ for(const first of [142,144])test('the embrace lasts across both speakers and fr
   state.locked=false
   draw({},45)
   check()
+  checkHand()
   assert.ok(head.rotation.y>0,'look back at each other')
   for(const [p,o] of [[held,trent],[other,rowena]]){
     view.restorePose({yaw:Math.atan2(p.x-state.x,state.y-p.z),pitch:-.05},state)
@@ -337,7 +361,7 @@ for(const first of [142,144])test('the embrace lasts across both speakers and fr
   state.objects.pop()
   refresh()
   draw()
-  assert.equal(model.getObjectByName('Cast body').geometry,hammer,'no phantom partner')
+  assert.equal(body.geometry,hammer,'no phantom partner')
   assert.equal(model.getObjectByName('Trent outside glove').visible,false)
 })
 
