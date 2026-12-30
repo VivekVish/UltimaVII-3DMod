@@ -4,7 +4,8 @@ import {readFile} from 'node:fs/promises';
 import {join,relative,isAbsolute,resolve,extname} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {parseArgs} from 'node:util';
-import {setImmediate as yieldFrame,setTimeout as sleep} from 'node:timers/promises';
+import {setTimeout as sleep} from 'node:timers/promises';
+import {createFramePacer} from './frame-pacing.mjs';
 import {createCanvas,ImageData} from '@napi-rs/canvas';
 import {registerModules} from './modules.mjs';
 import {installWorkers} from './scene-worker.mjs';
@@ -158,6 +159,7 @@ async function run(){
   const qa=testing?await (await import(testModule)).createTest({engine,hud,window,saveDir,renderer,sandbox,cinematics,mode}):null;
   let index=0,lastDraw=0;
   let total=0,game=0,ui=0,gpu=0,n=0;
+  const nextFrame=createFramePacer(player);
   while(!quit){
     pollInput(player,hud,window.requestQuit);
     if(quit)break;
@@ -201,10 +203,7 @@ async function run(){
       lastDraw=now;
     }
     index++;
-    // Present already synchronizes visible gameplay to the monitor. Yield
-    // for engine timers and worker messages without waiting on another timer.
-    if(!testing&&sceneCount!==before)await yieldFrame();
-    else await sleep(testing?10:12);
+    await nextFrame();
   }
 }
 

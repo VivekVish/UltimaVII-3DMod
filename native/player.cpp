@@ -16,6 +16,46 @@ struct Player {
 // environment cleanup must never release the game thread's player.
 static thread_local std::unique_ptr<Player> player;
 
+// A normal Windows timeout can round a short wait up to an entire frame.
+// Arm the timer before queuing the wait so engine timers and audio callbacks
+// can keep running on the JS thread. Each wait owns its handle until completion.
+struct FrameWait {
+    HANDLE timer=CreateWaitableTimerExW(nullptr,nullptr,CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+                                       TIMER_MODIFY_STATE|SYNCHRONIZE);
+    napi_async_work work=nullptr;
+    napi_deferred done=nullptr;
+    ~FrameWait(){if(timer)CloseHandle(timer);}
+
+    static void wait(napi_env,void* data) {
+        WaitForSingleObject(static_cast<FrameWait*>(data)->timer,INFINITE);
+    }
+    static void complete(napi_env env,napi_status,void* data) {
+        std::unique_ptr<FrameWait> frame(static_cast<FrameWait*>(data));
+        napi_value value;
+        napi_get_undefined(env,&value);
+        napi_resolve_deferred(env,frame->done,value);
+        napi_delete_async_work(env,frame->work);
+    }
+    static napi_value start(napi_env env,UINT microseconds) {
+        auto frame=std::make_unique<FrameWait>();
+        LARGE_INTEGER due;
+        due.QuadPart=-10LL*microseconds;
+        // Older Windows versions can fall back to the JS timer.
+        if(!frame->timer||!SetWaitableTimer(frame->timer,&due,0,nullptr,nullptr,FALSE))return nullptr;
+        napi_value name,promise;
+        if(napi_create_string_utf8(env,"frame",NAPI_AUTO_LENGTH,&name)!=napi_ok||
+           napi_create_promise(env,&frame->done,&promise)!=napi_ok||
+           napi_create_async_work(env,nullptr,name,wait,complete,frame.get(),&frame->work)!=napi_ok)
+            throw std::runtime_error("Cannot create frame timer");
+        if(napi_queue_async_work(env,frame->work)!=napi_ok){
+            napi_delete_async_work(env,frame->work);
+            throw std::runtime_error("Cannot queue frame timer");
+        }
+        frame.release();
+        return promise;
+    }
+};
+
 struct Args {
     napi_env env;
     napi_value v[5]{};
@@ -45,7 +85,7 @@ struct Args {
         return {ptr,UINT(n)};
     }
 };
-enum Op {Init,Poll,Toggle,Capture,Resize,Hud,Present,Close,Compile,Program,Stream,Samples,Warm,PipelineStats,ConfirmQuit};
+enum Op {Init,Poll,Toggle,Capture,Resize,Hud,Present,Close,Compile,Program,Stream,Samples,Warm,PipelineStats,ConfirmQuit,WaitFrame};
 
 template<Op op> static napi_value run(napi_env e,napi_callback_info info) {
     napi_value result=nullptr;
@@ -64,6 +104,7 @@ template<Op op> static napi_value run(napi_env e,napi_callback_info info) {
             return result;
         }
         if(!player&&op!=Compile)throw std::runtime_error("Player is closed");
+        if(op==WaitFrame)return FrameWait::start(e,a.num(0));
         if(op==Compile||op==Stream){
             std::vector<BYTE> output;
             if(op==Compile){
@@ -153,6 +194,7 @@ NAPI_MODULE_INIT() {
         METHOD(init,Init),METHOD(poll,Poll),METHOD(toggle,Toggle),METHOD(capture,Capture),METHOD(resize,Resize),
         METHOD(compile,Compile),METHOD(program,Program),METHOD(stream,Stream),
         METHOD(warm,Warm),METHOD(pipelineStats,PipelineStats),METHOD(confirmQuit,ConfirmQuit),
+        METHOD(waitFrame,WaitFrame),
         METHOD(samples,Samples),METHOD(hud,Hud),METHOD(present,Present),METHOD(close,Close)
     };
     napi_define_properties(env,exports,std::size(methods),methods);

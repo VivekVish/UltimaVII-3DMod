@@ -6,8 +6,21 @@ import {loadBinary} from './binaries.mjs';
 import {readFileSync} from 'node:fs';
 import {DirectContext} from './context.mjs';
 import {pollInput} from './input.mjs';
+import {createFramePacer} from './frame-pacing.mjs';
 
 const player=loadBinary('player.node');
+
+test('the frame limit holds with VSync off in a hidden window',async t=>{
+  player.init(400,240,1,readFileSync(new URL('world.hlsl',import.meta.url),'utf8'));
+  t.after(()=>player.close());
+  const start=performance.now(),next=createFramePacer(player);
+  for(let i=0;i<15;i++){
+    player.present(0);
+    await next();
+  }
+  assert.equal(player.pipelineStats().presented,15);
+  assert.ok(performance.now()-start>=249,'15 frames should take at least a quarter second');
+});
 
 test('hardware rendering, depth, texture replacement, HUD and odd-sized resize',()=>{
   try {

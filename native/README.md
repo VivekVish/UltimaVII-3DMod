@@ -2,6 +2,8 @@
 
 Run **Play Ultima VII 3D Mod.exe**, **Play Ultima VII 3D.cmd** or **Play Ultima VII DirectX 12.cmd** to choose **DirectX 12** (native) or **WebGL** (original). Press Enter to play or Esc to cancel. Both desktop players share your saves.
 
+The DirectX 12 player limits gameplay, menus and movies to 60 frames per second to reduce CPU and GPU use on high-refresh displays. VSync stays on, so slower displays and demanding scenes can run below 60 FPS.
+
 The menu selects **DirectX 12** the first time and remembers the mode you last chose with **Play**. Check **Always use this** to skip the menu on future launches. Hold **Ctrl** while launching to reopen the menu and change modes or saved adventures. Clear the checkbox and press **Play** to see the menu every time. Cancel leaves your settings unchanged.
 
 If startup stops before the first 3D view of Britannia appears, the menu reopens next time even with **Always use this** checked. Retry the selected mode or switch to the other one. Leaving the box checked resumes automatic launch after a successful start. Quitting normally from the title screen also counts as a successful start.
