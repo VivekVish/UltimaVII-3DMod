@@ -69,7 +69,8 @@ export function createPlacement(scene,item,check) {
   root.add(mark);
   // Build once with the same orientation, meshes, textures and metal finishes
   // as the real object. Only the preview's private materials change tint.
-  const model={...item,w,d,h:item.h??1,x:cx,y:cz,z:0};
+  // A body leaving its bed needs a local preview at the new destination.
+  const model={...item,w,d,h:item.h??1,x:cx,y:cz,z:0,bedPose:undefined,fallPose:undefined};
   const stock=materials(),{batches,figures}=planArchitecture([model],model);
   const originals=new Map(),finishes=[];
   function tint(source) {

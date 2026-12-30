@@ -1781,6 +1781,8 @@ function interact(pickup=false,held=false) {
   // The rescue reminder in 02da has no branch for a child already home.
   if(!pickup&&hover.shape===730&&!state.map&&!state.dungeon&&journal.rikyResting(hover,lastScene.objects))
     return notice('Riky is resting in his cradle.');
+  if(hover.downed&&!hover.hostile)
+    return notice(relicName(hover)+' is unconscious · '+(state.combat?$('neutralAttack').textContent+' to attack':'C for combat'));
   if(!pickup&&hover.asleep&&!hover.hostile&&!state.combat)
     return notice(hover.npc===150?'The mage is deep in an enchanted sleep.':relicName(hover)+' is asleep · K to wait');
   if(hover.party&&state.combat)return notice('Press R for '+hover.name+'’s inventory.');
@@ -2626,7 +2628,7 @@ function hud() {
   const nextBet=gamePrompt(table,state.objects,()=>engine._u7_fp_attendant(0),state.hour,gameResult.playing(table?.game));
   const play=tablePrompt=wager(nextBet,state,elapsed);
   const carpetDanger=carpetWarning(state,hover)||(!ground&&state.ship?.landable&&!clearGround(state.ship)?'Poisonous ground · L to find clear ground':'');
-  const tooFar=(hover?.hostile||state.combat&&hover?.asleep)&&beyondReach(state,hover,input.has('KeyZ'));
+  const tooFar=(hover?.hostile||state.combat&&(hover?.asleep||hover?.downed))&&beyondReach(state,hover,input.has('KeyZ'));
   const animalInReach=!targeting&&!placing&&canGreet(state,hover,view.clearTo);
   const listening=!targeting&&!placing&&wispToCall(state,hover,who);
   const hive=!targeting&&!placing&&hiveTarget(state,hover,view.focused)&&engine._u7_fp_party_has(769,-1,-1);
@@ -2869,6 +2871,14 @@ function hud() {
   if(audience){
     const key=document.createElement('kbd');key.textContent='E';
     box.append(key,' Speak to Arcadion',document.createElement('br'),hover.name);
+    return;
+  }
+  if(hover.downed&&!hover.hostile){
+    const key=document.createElement('kbd');
+    key.textContent=state.combat?$('neutralAttack').textContent:'C';
+    box.append(relicName(hover)+' · Unconscious',document.createElement('br'),key,state.combat?' Attack':' Combat');
+    if(state.combat&&(tooFar||hover.obstructed))
+      box.append(document.createElement('br'),tooFar?'Move closer':'Obstructed · Sidestep');
     return;
   }
   if(hover.actor&&!hover.party&&(hover.hostile||state.combat)){

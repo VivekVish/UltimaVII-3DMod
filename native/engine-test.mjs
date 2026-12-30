@@ -161,6 +161,11 @@ if(process.argv[2]==='--test-session') {
       {windowsHide:true,timeout:90000});
   });
 
+  test('After a reload the unconscious logger in bed can be deliberately struck and his body searched',t=>{
+    execFileSync(process.execPath,[import.meta.filename,'--test-session',temporary(t),'sleeper-knockout'],
+      {windowsHide:true,timeout:90000});
+  });
+
   test('The carpet takes off and lands quickly, cruises at full speed and lines up one tile at a time',t=>{
     execFileSync(process.execPath,[import.meta.filename,'--test-session',temporary(t),'carpet'],
       {windowsHide:true,timeout:90000});

@@ -4786,7 +4786,10 @@ void Actor::die(Game_object* attacker) {
 		Game_object::move(pos);
 		body->move(bp);
 #ifdef U7_FIRST_PERSON
-		if (prone) {
+		// Let the 3D view hand a sleeper's pose to the searchable body
+		// immediately, without changing where Exult placed the container.
+		if (prone || (npc_num > 0 && (get_framenum() & 15) == Actor::sleep_frame
+					  && info.get_shape_class() == Shape_info::human && bp == pos)) {
 			extern void u7_fp_fallen_body(Actor*, Dead_body*);
 			u7_fp_fallen_body(this, body);
 		}

@@ -45,7 +45,7 @@ export function approachStep(s,id,step,footing){
 }
 
 export function attackTarget(o,forcedId){
-  if(!o||o.party||o.body||o.actor&&o.hp<=0&&!(o.hostile&&o.downed))return 0;
+  if(!o||o.party||o.body||o.actor&&o.hp<=0&&!o.downed)return 0;
   return o.hostile||o.id===forcedId?o.id:0;
 }
 

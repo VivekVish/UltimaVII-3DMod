@@ -130,9 +130,10 @@ function restingFigure(o,shape,x,z){
   const npc=o.liveNpc??-1
   const model=createPerson({npc,shape,id:npc>0?npc:o.fallenActor??shape,
     x:o.x,y:o.y,actor:1,frame:13,hp:0,fallVariant:fallVariant(o)})
-  model.rotation.y=creatureYaw(o)
+  model.rotation.y=o.bedPose?.yaw??creatureYaw(o)
   const box=fallenBounds(model),center=box.getCenter(new THREE.Vector3())
-  model.position.set(x-center.x,o.z*.5+.012-box.min.y,z-center.z)
+  if(o.bedPose)model.position.set(x,o.bedPose.y+.012-box.min.y,z)
+  else model.position.set(x-center.x,o.z*.5+.012-box.min.y,z-center.z)
   return model
 }
 

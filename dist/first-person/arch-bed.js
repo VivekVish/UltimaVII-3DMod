@@ -19,8 +19,12 @@ const pillowZ=(d,side)=>side*d*.421
 // for short NPCs. The 3D rig lies along local -Z from its hip pivot.
 // Match the exact lift and anchor, including a turned-down spread.
 export function bedSleeper(beds,o) {
-  if(!o.human||(o.frame&15)!==13)return
-  const delta=Math.min(0,o.h-4)
+  // Named bodies retain their original NPC's height after a reload.
+  // The container's own frame and dimensions describe the loot sprite.
+  if(!o.body&&(!o.human||(o.frame&15)!==13))return
+  const height=o.body?o.liveHeight:o.h
+  if(!height)return
+  const delta=Math.min(0,height-4)
   const bed=beds.find(b=>b.x+delta===o.x&&b.y+delta===o.y&&
     b.z+(turnedDown(b.frame)?0:b.h)===o.z)
   if(!bed)return
@@ -28,7 +32,7 @@ export function bedSleeper(beds,o) {
   // On doubles, use the pillow nearest the actor's native tile. This
   // also keeps the sleeper inside the Soul Cage laid over that tile.
   const camp=isBedroll(bed),side=camp||d<2.5?0:north?-.5:.5
-  const length=Math.max(1.32,Math.min(2.2,o.h*.5))
+  const length=Math.max(1.32,Math.min(2.2,height*.5))
   const along=(camp?campHead:pillowX(w,side))+length*.43,across=pillowZ(d,side)
   const x=bed.x-(bed.w-1)*.5+(north?-across:along)
   const z=bed.y-(bed.d-1)*.5+(north?along:across)

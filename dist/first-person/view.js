@@ -318,6 +318,11 @@ function targets(objects,fallen) {
       result.push({o,active:true,box:fallen.get(o.fallenActor).box});
       continue;
     }
+    if(o.bedPose){
+      const {x,y,z,size}=o.bedPose;
+      result.push({o,active:true,box:new T.Box3().setFromCenterAndSize(new T.Vector3(x,y+.25,z),size)});
+      continue;
+    }
     if(exchangeRug(o)||lightPatch(o))continue;
     if(exchangeFloor(o)){
       if(objects.some(exchangeCrystal))result.push({o,active:true,box:new T.Box3().setFromCenterAndSize(
@@ -548,11 +553,18 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     const stationary=state.objects.filter(o=>!o.actor&&!o.aboard&&!(raised&&cubeSpan(o))&&o.shape!==157&&o.shape!==779&&!storedWorkshopProp(o)&&!coveredKey(o,state.objects)&&
       (!state.vision||o.z<state.skipLift)&&!crossing?.parts.has(o)&&!forgeStandIn(o)&&!ritualStandIn(o));
     keepFallenPoses(stationary,people,fallen,removePerson);
+    // A reload loses the live actor handle. Reuse the sleeper's visible
+    // position for both the resting figure and its Search target.
+    beds=stationary.filter(isBed);
     // Keep the landing in the scenery cache and worker message without
     // copying the full terrain survey or changing native object records.
     for(let i=0;i<stationary.length;i++){
       const o=stationary[i];
       if(o.shape===150)stationary[i]={...o,plankGrade:plankGrade(o,stationary,state)};
+      if(o.body&&o.liveHeight&&!o.fallPose){
+        const bedPose=bedSleeper(beds,o);
+        if(bedPose)stationary[i]={...o,bedPose};
+      }
     }
     // Loose objects can appear or disappear on a moving deck. A change
     // of heading alone rotates the cached mesh and its contents together.
@@ -612,7 +624,6 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       gates.survey(structures);
       weather.survey(state,structures);
       chairs=structures.filter(o=>o.shape===292||o.shape===873);
-      beds=structures.filter(isBed);
       treads=stairSurfaces(structures);
       floorHeight=state.dungeon&&!state.map?hoardFooting(structures):plankFooting(structures);
       prepareSigns(structures,inscriptions);

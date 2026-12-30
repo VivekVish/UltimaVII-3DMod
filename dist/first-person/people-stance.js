@@ -46,12 +46,16 @@ export function keepFallenPoses(objects,people,fallen,dispose){
     if(!pose){
       const entry=people.get(id)
       if(!entry||entry.o.aboard||entry.o.z!==o.z)continue
+      // Only keep a named person's pose when it is anchored to a bed.
+      if(o.liveNpc&&!entry.sleeping)continue
       const {model,o:actor}=entry
       const collapse=model.userData.collapse
       if(!actor.downed&&!collapse)continue
       let box
       if(collapse){
         box=collapse(fallVariant(o))
+        // A sleeper is already lying down. Skip the standing fall.
+        if(entry.sleeping)model.userData.falling?.(1)
         if(entry.prints)for(const {patch} of entry.prints)patch.visible=false
         if(entry.contact)entry.contact.visible=true
       }else{

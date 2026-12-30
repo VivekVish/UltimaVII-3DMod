@@ -67,11 +67,32 @@ std::string u7_fp_body_appearance(const Game_object* body) {
     const int npc = body->get_live_npc_num();
     if (npc > 0) {
         if (const auto* source = Game_window::get_instance()->get_npc(npc)) {
-            return ",\"liveNpc\":" + std::to_string(npc)
+            auto appearance = ",\"liveNpc\":" + std::to_string(npc)
                 + ",\"liveShape\":" + std::to_string(source->get_shapenum());
+            // Restoring a body in bed needs the person's height, not
+            // the body sprite's height, to recover the pillow position.
+            const auto& info = source->get_info();
+            if (info.get_shape_class() == Shape_info::human)
+                appearance += ",\"liveHeight\":" + std::to_string(info.get_3d_height());
+            return appearance;
         }
     }
     return {};
+}
+
+namespace {
+bool knocked_out(Actor* actor) {
+    return actor->is_knocked_out() && !actor->is_in_party() && !actor->is_dead()
+        && !actor->is_dying() && !actor->get_flag(Obj_flags::tournament)
+        && !actor->in_usecode_control();
+}
+
+// Taking damage in bed can end the sleep schedule and clear the sleep
+// flag while the unconscious NPC stays in the prone frame, even on reload.
+bool downed_person(Actor* actor) {
+    return actor->get_npc_num() > 0 && actor->get_info().get_shape_class() == Shape_info::human
+        && (actor->get_framenum() & 15) == Actor::sleep_frame && knocked_out(actor);
+}
 }
 
 // Sleep_schedule stores a sleeper at the south-east corner of a bed.
@@ -82,7 +103,8 @@ Tile_coord u7_fp_bed_contact(Game_object* target, const Tile_coord& from) {
     auto* actor = target->as_actor();
     if (!actor || !actor->get_chunk() || (actor->get_framenum() & 15) != Actor::sleep_frame
         || actor->get_info().get_shape_class() != Shape_info::human
-        || !(actor->get_flag(Obj_flags::asleep) || actor->get_schedule_type() == Schedule::sleep))
+        || !(actor->get_flag(Obj_flags::asleep) || actor->get_schedule_type() == Schedule::sleep
+            || downed_person(actor)))
         return none;
     auto anchor = actor->get_tile();
     const int shift = std::max(0, 4 - actor->get_info().get_3d_height());
@@ -501,10 +523,8 @@ bool enemy(Actor* actor, Actor* avatar) {
 // Only a settled knockout qualifies, never a sleep spell, a death frame,
 // a companion or a scripted surrender.
 bool downed_monster(Actor* actor) {
-    if (!actor->is_monster() || actor->get_npc_num() >= 0 || actor->is_in_party()
-        || !actor->is_knocked_out() || actor->is_dead() || actor->is_dying()
-        || !actor->get_flag(Obj_flags::asleep) || actor->get_flag(Obj_flags::tournament)
-        || actor->in_usecode_control()) return false;
+    if (!actor->is_monster() || actor->get_npc_num() >= 0
+        || !actor->get_flag(Obj_flags::asleep) || !knocked_out(actor)) return false;
     const int frame = actor->get_framenum();
     if ((frame & 15) == Actor::sleep_frame) return true;
     // Actor::change_frame substitutes standing when the sleep sprite is
@@ -857,7 +877,7 @@ void append_object(Game_object* obj, int x, int y, bool aboard, bool bulk = fals
         const bool listening_wisp = actor->get_shapenum() == 534
                 && (actor->get_schedule_type() == Schedule::shy || actor->get_schedule_type() == Schedule::talk);
         field("hostile", hostile && !listening_wisp);
-        const bool downed = hostile && hp <= 0 && downed_monster(actor);
+        const bool downed = hp <= 0 && (downed_person(actor) || (hostile && downed_monster(actor)));
         if (downed) field("downed", 1);
         // Sleep immunity prevents lying down, but Actor::can_act still
         // stops at zero native HP. The reserve remains real damage to deal.
@@ -869,7 +889,7 @@ void append_object(Game_object* obj, int x, int y, bool aboard, bool bulk = fals
         // Actor boxes can already be moving toward the next tile. Use the
         // same occupied-tile check as contact for the close-range prompt.
         const bool fighting = Game_window::get_instance()->in_combat();
-        if (!classic && !actor->is_in_party() && (hp > 0 || downed) && (asleep || (hostile && fighting))) {
+        if (!classic && !actor->is_in_party() && (downed || (hp > 0 && (asleep || (hostile && fighting))))) {
             const auto contact = u7_fp_bed_contact(actor, avatar->get_tile());
             if (contact.tx >= 0) {
                 const auto pos = actor->get_tile();
