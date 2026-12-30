@@ -6,24 +6,26 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 
-// The two renderers share this local store. Only complete performances become
-// visible, by renaming a working directory after all the actors are finished.
+// Both renderers share the store. Existing local performances take precedence.
+// Verified downloads and complete generated directories appear atomically.
 internal sealed class SpokenNames : IDisposable
 {
     private readonly string home, game;
+    private readonly SpokenNameDownloads downloads;
     private readonly object gate = new object();
     private string active, failed, error, stage;
-    private int done;
+    private int done, downloadSize;
     private CancellationTokenSource stop;
     private Task job;
     private bool closed;
     private static readonly Regex Line = new Regex(@"\A[0-9]{1,3}-[0-9]{1,16}\z");
     private static readonly Regex Take = new Regex(@"\A[0-9]{1,3}-[0-9]{1,16}-[0-2]\.wav\z");
 
-    internal SpokenNames(string profile, string installation)
+    internal SpokenNames(string profile, string installation, SpokenNameDownloads packs = null)
     {
         home = Path.Combine(profile, "SpokenNames");
         game = installation;
+        downloads = packs ?? new SpokenNameDownloads(home);
     }
 
     // DirectX uses redirected pipes to the same player, with no socket,
@@ -62,11 +64,13 @@ internal sealed class SpokenNames : IDisposable
         name = Regex.Replace(name.Trim(), " +", " ");
         string key = name.ToLowerInvariant();
         if (key == "avatar") throw new InvalidDataException();
+        var pack = downloads.Find(key);
         // Hex also covers DOS device names and trailing periods.
         string dir = Path.Combine(home, "v1", BitConverter.ToString(Encoding.ASCII.GetBytes(key)).Replace("-", ""));
         if (action == "read")
         {
-            if (!Line.IsMatch(line) || !Directory.Exists(dir)) return null;
+            if (!Line.IsMatch(line)) return null;
+            if (!Directory.Exists(dir)) return pack == null ? null : downloads.ReadLine(pack, line);
             var clips = new System.Collections.Generic.List<string>();
             for (int i = 0; i < 3; ++i)
             {
@@ -79,31 +83,48 @@ internal sealed class SpokenNames : IDisposable
             }
             return clips.Count == 0 ? null : clips;
         }
+        if (line.Length != 0 || !Regex.IsMatch(action, @"\A(status|generate|download|cancel|remove)\z"))
+            throw new InvalidDataException();
         if (action == "cancel" && active == key) stop.Cancel();
-        if (active == key) return new { state = "running", done, total = 348,
-            message = stop.IsCancellationRequested ? "Stopping" : stage };
+        if (active == key) return Running();
         if (action == "remove")
         {
-            DeleteTakes(dir);
+            if (Directory.Exists(dir)) DeleteTakes(dir);
+            else if (pack != null) downloads.Remove(pack);
             if (failed == key) failed = null;
-            return new { state = "missing" };
         }
         if (Directory.Exists(dir)) return new { state = "ready" };
-        if (action == "generate")
+        if (pack != null)
         {
-            if (active != null) return new { state = "error", message = "Another name is being generated." };
-            Directory.CreateDirectory(Path.GetDirectoryName(dir));
+            if (downloads.Installed(pack)) return new { state = "ready" };
+            if (active != null) return new { state = "busy", message = "Another voice is in progress." };
+            if (action != "download")
+                return new { state = "download", size = pack.Size, message = failed == key ? error : null };
+        }
+        else if (action == "download") return new { state = "unavailable" };
+        if (action == "generate" || action == "download")
+        {
+            if (active != null) return new { state = "error", message = "Another voice is in progress." };
+            if (pack == null) Directory.CreateDirectory(Path.GetDirectoryName(dir));
             active = key;
             failed = null;
-            stage = "Preparing local voices";
+            downloadSize = pack == null ? 0 : pack.Size;
+            stage = pack == null ? "Preparing local voices" : "Downloading voice";
             done = 0;
             stop = new CancellationTokenSource();
-            job = Task.Run(() => Generate(key, name, dir, stop.Token));
-            return new { state = "running", message = stage };
+            job = Task.Run(() => Prepare(key, name, dir, pack, stop.Token));
+            return Running();
         }
-        if (action != "status" && action != "cancel") throw new InvalidDataException();
         if (failed == key) return new { state = "error", message = error };
         return new { state = "missing" };
+    }
+
+    private object Running()
+    {
+        string message = stop.IsCancellationRequested ? "Stopping" : stage;
+        if (downloadSize != 0)
+            return new { state = "running", size = downloadSize, done, total = downloadSize, message };
+        return new { state = "running", done, total = 348, message };
     }
 
     private static void DeleteTakes(string dir)
@@ -117,36 +138,20 @@ internal sealed class SpokenNames : IDisposable
         Directory.Delete(dir);
     }
 
-    private void Generate(string key, string name, string dir, CancellationToken token)
+    private void Prepare(string key, string name, string dir, SpokenNameDownloads.Pack pack, CancellationToken token)
     {
-        string draft = dir + ".working";
-        string failure = "Could not create local dialogue. Check disk space and retry.";
+        string failure = null;
         try
         {
-            using (File.Open(Path.Combine(home, "generation.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
-            {
-                if (Directory.Exists(dir)) { failure = null; return; }
-                DeleteTakes(draft);
-                Directory.CreateDirectory(draft);
-                try
-                {
-                    SpokenNameWorker.Run(home, game, name, draft, token,
-                        message => { lock (gate) stage = message; },
-                        count => { lock (gate) done = count; });
-                    string[] files = Directory.GetFiles(draft);
-                    if (files.Length != 348) throw new InvalidDataException();
-                    foreach (string file in files)
-                        if (!Take.IsMatch(Path.GetFileName(file)) || new FileInfo(file).Length < 1024)
-                            throw new InvalidDataException();
-                    token.ThrowIfCancellationRequested();
-                    Directory.Move(draft, dir);
-                    failure = null;
-                }
-                finally { DeleteTakes(draft); }
-            }
+            if (pack == null) Generate(name, dir, token);
+            else downloads.Install(pack, token, Progress);
         }
         catch (SpokenNameWorker.Failure bad) { failure = bad.Message; }
-        catch (Exception) { /* Keep filesystem paths out of the player UI. */ }
+        catch (Exception)
+        {
+            failure = pack == null ? "Could not create local dialogue. Check disk space and retry." :
+                "Download failed. Check your connection and retry.";
+        }
         finally
         {
             lock (gate)
@@ -155,6 +160,31 @@ internal sealed class SpokenNames : IDisposable
                 active = null;
                 stop.Dispose();
             }
+        }
+    }
+
+    private void Progress(int count) { lock (gate) done = count; }
+
+    private void Generate(string name, string dir, CancellationToken token)
+    {
+        string draft = dir + ".working";
+        using (File.Open(Path.Combine(home, "generation.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        {
+            if (Directory.Exists(dir)) return;
+            DeleteTakes(draft);
+            Directory.CreateDirectory(draft);
+            try
+            {
+                SpokenNameWorker.Run(home, game, name, draft, token, message => { lock (gate) stage = message; }, Progress);
+                string[] files = Directory.GetFiles(draft);
+                if (files.Length != 348) throw new InvalidDataException();
+                foreach (string file in files)
+                    if (!Take.IsMatch(Path.GetFileName(file)) || new FileInfo(file).Length < 1024)
+                        throw new InvalidDataException();
+                token.ThrowIfCancellationRequested();
+                Directory.Move(draft, dir);
+            }
+            finally { DeleteTakes(draft); }
         }
     }
 

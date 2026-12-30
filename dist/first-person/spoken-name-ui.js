@@ -1,5 +1,5 @@
-// The name field remains usable even when the desktop generator is absent.
-// Only an explicit confirmation can start setup or remove local dialogue.
+// Typing only checks the local catalog. A player must explicitly choose to
+// download a recording, start local generation, or remove a voice.
 export function spokenNameUI(dialog){
   const input=dialog.querySelector('#avatarName'),panel=dialog.querySelector('.spoken-name');
   const status=panel.querySelector('#voiceStatus'),action=panel.querySelector('#voiceAction');
@@ -16,7 +16,7 @@ export function spokenNameUI(dialog){
   function refresh(){
     reset();
     const value=name(),version=revision;
-    if(!dialog.open||!/[a-z0-9]/i.test(value)||!input.validity.valid||value.toLowerCase()==='avatar'||
+    if(!dialog.open||!/[a-z0-9]/i.test(value)||!input.validity.valid||
        typeof window.ultimaSpokenName!=='function')return;
     const current=()=>dialog.open&&version===revision&&name()===value;
 
@@ -29,6 +29,10 @@ export function spokenNameUI(dialog){
       back.hidden=!confirm;
       back.onclick=confirm?refresh:null;
       if(confirm)back.focus();
+    }
+    if(value.toLowerCase()==='avatar'){
+      show('Voice packs cover 750 names. Type yours to check.');
+      return;
     }
     function confirmGenerate(){
       show('Your name stays on this PC. First setup downloads several GB and needs 20 GB free. NVIDIA GPUs speed this up. CPU generation can take hours. Keep the game open.',
@@ -43,24 +47,33 @@ export function spokenNameUI(dialog){
       if(!current())return;
       const ticket=++latest;
       clearTimeout(timer);
-      if(command!=='status')show(command==='generate'?'Starting…':command==='cancel'?'Stopping…':'Removing…');
+      if(command!=='status')show(command==='download'?'Starting download…':
+        command==='generate'?'Starting…':command==='cancel'?'Stopping…':'Removing…');
       try{
         const result=await window.ultimaSpokenName(command,value);
         if(!current()||ticket!==latest)return;
-        const {state,message,done,total}=result;
-        if(state==='running'){
-          const progress=total?' · '+(done||0)+' of '+total:'';
-          show((message||'Generating dialogue')+progress+'. You can begin now.',
-            'Stop generation',()=>request('cancel'));
+        const {state,message,done=0,total,size}=result;
+        if(state==='busy'){
+          show(message+' '+fallback);
+          timer=setTimeout(()=>request(),2000);
+        }else if(state==='running'){
+          const downloading=size>0||result.operation==='download';
+          const progress=!total?'':downloading?' · '+Math.floor(100*done/total)+'%':' · '+done+' of '+total;
+          show((message||(downloading?'Downloading voice':'Generating dialogue'))+progress+'. You can begin now.',
+            downloading?'Stop download':'Stop generation',()=>request('cancel'));
           timer=setTimeout(()=>request(),2000);
         }else if(state==='ready'){
           show('Characters will say “'+value+'”.','Remove voice',confirmRemoval);
+        }else if(state==='download'){
+          const label=message?'Retry download':'Download voice pack';
+          show(message?message+' '+fallback:'Without the pack, characters will say “Avatar”.',
+            label+' · '+(size/1e6).toFixed(1)+' MB',()=>request('download'));
         }else if(state==='missing'){
           show(fallback,'Generate voice',confirmGenerate);
         }else if(state==='error'&&command!=='remove'&&command!=='cancel'){
           show((message||'Generation failed.')+' '+fallback,'Try again',confirmGenerate);
         }else{
-          show((message||'Voice generation unavailable.')+' '+fallback,'Check again',refresh);
+          show((message||'Voice unavailable.')+' '+fallback,'Check again',refresh);
         }
       }catch{
         if(current()&&ticket===latest)show('Could not check local dialogue.','Check again',refresh);

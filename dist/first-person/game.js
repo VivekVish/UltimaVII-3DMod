@@ -761,7 +761,7 @@ const showAppearance=characterPreview(adventure);
 if(window.ultimaLocalSpeech){
   const host=window.chrome.webview;
   window.ultimaSpokenName=spokenNameClient(message=>{
-    if(/^spoken\|\d+\|(generate|remove)\|/.test(message)&&!navigator.userActivation.isActive)
+    if(/^spoken\|\d+\|(download|generate|remove)\|/.test(message)&&!navigator.userActivation.isActive)
       throw Error('Select the voice action to confirm.');
     host.postMessage(message);
   },

@@ -10,6 +10,7 @@ import {setupDom} from './dom.mjs';
 import {createHud} from './hud.mjs';
 import {adventureBounds} from './ui-adventure.mjs';
 import {spokenNameUI} from '../dist/first-person/spoken-name-ui.js';
+import {spokenNameClient} from '../dist/first-person/spoken-name-client.js';
 
 const dist=resolve(import.meta.dirname,'../dist');
 const find=s=>document.querySelector('#adventure '+s);
@@ -109,10 +110,10 @@ test('compact layouts stack the portrait and keep all controls available',()=>{
     assert.equal(find('form').elements.appearance.value,'female');
   }
 });
-test('spoken names are optional, local and explicitly confirmed, even on small screens',async t=>{
+test('spoken names use optional downloads or local generation, even on small screens',async t=>{
   const panel=find('.spoken-name'),action=find('#voiceAction'),back=find('#voiceBack'),status=find('#voiceStatus');
   const calls=[];
-  let state='missing',finish;
+  let state='missing',finish,download='download';
   const refresh=spokenNameUI(dialog);
   await refresh();
   assert.ok(panel.hidden);
@@ -120,6 +121,15 @@ test('spoken names are optional, local and explicitly confirmed, even on small s
     calls.push([command,value]);
     if(value==='Wait')return new Promise(resolve=>{finish=resolve;});
     if(value==='Unavailable')throw Error('No generator');
+    if(value==='Featured'){
+      const size=16850000;
+      if(command==='download')download='running';
+      if(command==='cancel'||command==='remove')download='download';
+      if(download==='running')return {state:download,size,done:size/2,total:size,message:'Downloading voice'};
+      if(download==='busy')return {state:'busy',message:'Another voice is in progress.'};
+      if(download==='failed')return {state:'download',size,message:'Download failed.'};
+      return {state:download,size};
+    }
     if(command==='generate')state='running';
     if(command==='cancel'||command==='remove')state='missing';
     return {state,done:26,total:348};
@@ -131,7 +141,13 @@ test('spoken names are optional, local and explicitly confirmed, even on small s
     name.dispatchEvent(new window.Event('input',{bubbles:true}));
     await settle();
   };
-  for(const value of ['Avatar','  AVATAR ', '', 'Bad?', '...','-'])await type(value);
+  for(const value of ['Avatar','  AVATAR ']){
+    await type(value);
+    assert.equal(panel.hidden,false);
+    assert.match(status.textContent,/750/);
+    assert.ok(action.hidden&&back.hidden);
+  }
+  for(const value of ['', 'Bad?', '...','-'])await type(value);
   assert.ok(panel.hidden);
   assert.deepEqual(calls,[]);
   await type('Wait');
@@ -176,8 +192,54 @@ test('spoken names are optional, local and explicitly confirmed, even on small s
   await type('Unavailable');
   assert.match(status.textContent,/Could not/);
   assert.ok(hud.reachable(find('#cancelAdventure')));
+  await type('Featured');
+  assert.equal(action.textContent,'Download voice pack · 16.9 MB');
+  assert.ok(calls.every(([command])=>command!=='download'));
+  for(const [width,height] of [[1280,720],[360,480]]){
+    hud.event({type:'resize',width,height});
+    draw();
+    assert.ok(hud.reachable(action)&&hud.reachable(find('[type=submit]')));
+    checkPreview();
+  }
+  click(action);
+  await settle();
+  assert.deepEqual(calls.at(-1),['download','Featured']);
+  assert.match(status.textContent,/50%/);
+  assert.equal(action.textContent,'Stop download');
+  click(action);
+  await settle();
+  assert.deepEqual(calls.at(-1),['cancel','Featured']);
+  download='busy';
+  await refresh();draw();
+  assert.match(status.textContent,/Another voice/);
+  assert.ok(action.hidden);
+  download='failed';
+  await refresh();draw();
+  assert.match(status.textContent,/Download failed/);
+  assert.match(action.textContent,/Retry download/);
+  click(action);
+  await settle();
+  assert.deepEqual(calls.at(-1),['download','Featured']);
+  download='ready';
+  await refresh();draw();
+  assert.match(status.textContent,/Featured/);
+  click(action);
+  assert.ok(!back.hidden);
+  click(action);
+  await settle();
+  assert.deepEqual(calls.at(-1),['remove','Featured']);
+  assert.match(action.textContent,/Download voice pack/);
   await type('Avatar');
-  assert.ok(panel.hidden);
+  assert.ok(action.hidden);
+});
+test('the desktop client accepts the download command and keeps the requested name',async()=>{
+  let receive;
+  const send=spokenNameClient(message=>{
+    assert.equal(message,'spoken|1|download|Featured|');
+    receive({spokenName:1,value:{state:'running',size:16850000}});
+  },handler=>{receive=handler;});
+  assert.equal((await send('download','Featured')).state,'running');
+  await assert.rejects(send('download','Featured|other'));
 });
 test('a missing preview or a form without portrait choices retains a usable character form',()=>{
   hud.event({type:'resize',width:1280,height:720});

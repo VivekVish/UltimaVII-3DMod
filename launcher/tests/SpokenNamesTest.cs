@@ -25,10 +25,35 @@ internal static class SpokenNameWorker
             progress(i + 1);
         }
     }
+    private static byte[] Fetch(Uri url, int size, CancellationToken token, Action<int> progress)
+    {
+        string root = AppDomain.CurrentDomain.BaseDirectory;
+        File.WriteAllText(Path.Combine(root, "requested"), url.AbsoluteUri);
+        progress(1024);
+        if (File.Exists(Path.Combine(root, "hold")))
+        {
+            token.WaitHandle.WaitOne(10000);
+            token.ThrowIfCancellationRequested();
+        }
+        return File.ReadAllBytes(Path.Combine(root, "response"));
+    }
+
     public static void Main()
     {
         string root = AppDomain.CurrentDomain.BaseDirectory;
-        using (var host = new SpokenNames(Path.Combine(root, "test"), root))
+        SpokenNameDownloads.Redirect("https://release-assets.githubusercontent.com/files/example");
+        foreach (string url in new[] { "https://github.com", "http://release-assets.githubusercontent.com",
+            "https://user@release-assets.githubusercontent.com", "https://release-assets.githubusercontent.com:8443",
+            "https://release-assets.githubusercontent.com.invalid" })
+        {
+            try { SpokenNameDownloads.Redirect(url); throw new Exception("Unexpected redirect accepted"); }
+            catch (InvalidDataException) { }
+        }
+        string profile = Path.Combine(root, "test");
+        string digest = Path.Combine(root, "fixture-digest");
+        var packs = new SpokenNameDownloads(Path.Combine(profile, "SpokenNames"),
+            File.Exists(digest) ? File.ReadAllText(digest) : "", Fetch);
+        using (var host = new SpokenNames(profile, root, packs))
         {
             string line;
             while ((line = Console.ReadLine()) != null) Console.WriteLine(host.Reply(line));

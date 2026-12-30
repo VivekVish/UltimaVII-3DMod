@@ -11,7 +11,7 @@ export function spokenNameClient(send,listen){
     pending.get(reply?.spokenName)?.(reply?.value);
   });
   return async(action,name,line='')=>{
-    if(!['status','generate','cancel','remove','read'].includes(action)||
+    if(!['status','download','generate','cancel','remove','read'].includes(action)||
        !/^[a-zA-Z0-9 '.-]{1,16}$/.test(name)||!/^[0-9-]{0,20}$/.test(line))
       throw Error('Invalid spoken name request');
     const id=++serial;

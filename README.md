@@ -34,9 +34,12 @@ For a desktop shortcut, right-click the executable and select **Show more option
 
 ## Hear your character's name
 
-In **New adventure**, type your name. You can select **Begin** immediately and keep the usual “Avatar” recordings. To have characters say your name, choose **Generate voice** and then **Start generation**. The mod creates complete spoken lines for that name on your PC. You can play while it works. Leave the game open until it finishes. Closing the player or choosing **Stop generation** discards unfinished recordings.
+Type a name in **New adventure**. The game checks for a matching voice pack on your PC. You can select **Begin** at any time and keep the usual “Avatar” audio until a voice is ready.
 
-The first setup downloads several GB of tools and model weights and checks for 20 GB of free space. A compatible NVIDIA GPU with enough available video memory speeds up generation. On the CPU it can take hours. The generator uses Qwen3-TTS, the mod's existing synthetic cast and dialogue from your installed game. Your name and dialogue stay on your PC. Pronunciation may vary by speaker.
+- **Download voice pack** appears for [750 supported names](dist/first-person/name-packs/CREDITS.md). Select it to fetch just that name from GitHub, usually about 17 MB. Each pack contains complete lines from 59 characters. It works offline after download. The game shows the size before you download anything.
+- **Generate voice** is optional for other names. Select **Start generation** to create the lines on this PC. First setup downloads several GB of tools and model weights and checks for 20 GB of free space. A compatible NVIDIA GPU speeds up generation. On the CPU it can take hours. The generator uses Qwen3-TTS, the mod's synthetic cast and the dialogue in your installed game. The generator keeps your name and dialogue on your PC.
+
+You can play while the game prepares a voice. Leave the player open until it finishes. Stopping or closing the player discards unfinished work. Pronunciation may vary by speaker.
 
 Both graphics modes use the same local recordings, including for existing saves with the same name. To check progress or delete recordings, open **New adventure**, enter that name, and use **Remove voice** if desired. Choose **Cancel** to leave without starting a new game. Removing a voice keeps your saves and the reusable tools and model. To reclaim all the space, close the game and remove only the `%LOCALAPPDATA%\UltimaVII-3DMod\SpokenNames` folder.
 
