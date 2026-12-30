@@ -34,6 +34,7 @@ globalThis[Symbol.for('u7.dx12')]=canvas=>({
   }
 })
 const {createView}=await import('../dist/first-person/view.js')
+const {finalBlow}=await import('../dist/first-person/cinematics/soul-cage.js')
 const {hearthSound}=await import('../dist/first-person/hearth-sound.js')
 const {questAppearances}=await import('../dist/first-person/people-descriptions.js')
 
@@ -56,6 +57,38 @@ async function smithy(t){
   assert.ok(await model.userData.castReady)
   return {view,trent,cage,state,refresh,model}
 }
+
+test('the finishing stroke meets the lock and returns the rig, companions and lights after drawing',async t=>{
+  const {view,trent,cage,state,refresh,model}=await smithy(t)
+  cage.frame=1
+  Object.assign(trent,{x:225,y:1583,schedule:15,acceptedRing:true})
+  refresh()
+  view.render(state,1,.1,{active:true,face:142,line:'There. It is done.',lineId:1},false)
+  model.updateMatrixWorld(true)
+  const hammer=model.getObjectByName('Trent hammer')
+  const rig=()=>[model,hammer,...model.children[0].skeleton.bones].map(b=>b.matrixWorld.toArray())
+  const lights=()=>world.children.filter(o=>o.isPointLight).map(o=>
+    [...o.position.toArray(),...o.color.toArray(),o.intensity,o.distance])
+  const before=rig(),lamps=lights()
+  const friend={visible:true,position:{x:226,z:1581}}
+  const people=new Map([[2,{o:{party:1},model:friend}]])
+  const event={cage:cage.id,duration:7.05}
+  for(const time of [.32,.6,1.7,5.6]){
+    const lens=finalBlow({people},{model},event,time)
+    const undo=lens.pose(null,world)
+    assert.equal(friend.visible,false)
+    const face=model.position.clone().set(-.684,.836,.429).applyMatrix4(hammer.matrixWorld)
+    if(time===.32)assert.ok(face.y>1.95)
+    if(time===.6){
+      assert.ok(Math.hypot(face.x-225.5,face.y-1,face.z-1578.8)<.01)
+      assert.ok(lens.impact)
+    }
+    undo()
+    assert.equal(friend.visible,true)
+    assert.deepEqual(rig(),before)
+    assert.deepEqual(lights(),lamps)
+  }
+})
 
 test('Trent hits the unfinished cage on the patrol clang and keeps working through dialogue',async t=>{
   const {view,trent,cage,state,refresh,model}=await smithy(t)

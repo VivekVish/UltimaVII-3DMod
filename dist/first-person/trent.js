@@ -138,7 +138,7 @@ export function fitTrent(rig,wardrobe,skin){
       offset.copy(face).applyMatrix4(hammer.matrix);
       const arc=.76*lift*(1-lift);
       hammer.matrix.setPosition(strike.x-offset.x-.23*rest-.02*lift-.08*lower,
-        strike.y-offset.y+.10*rest+1.06*lift-.16*lower+.1*grip,
+        strike.y-offset.y+.10*rest+1.06*lift-.16*lower+.1*grip+(work?.rise??0),
         strike.z-offset.z-.52*rest+.06*lift+arc-.12*lower);
     }
     for(const {upper,fore,shoulder,elbow,wrist} of arms){
@@ -179,6 +179,31 @@ export function fitTrent(rig,wardrobe,skin){
       align(fore,wrist,elbow,tip,bend);
     }
   }
-  function dispose(){hand?.dispose();}
+  // A last blow can catch him anywhere on his patrol. For just this draw,
+  // line up the same two-handed grip with the brass boss of the closed cage.
+  // Leave the live voice, eyelids and jaw running under the performance.
+  const model=wardrobe.parent,headBone=rig.bones[3];
+  model.userData.finishCage=(point,work)=>{
+    const {lift,drive,look,nod,settle,breath}=work;
+    const pose=[model,root,trunk,headBone].map(b=>[b,b.position.clone(),b.quaternion.clone()]);
+    const joints=[hammer,...arms.flatMap(a=>[a.upper,a.fore])].map(b=>[b,b.matrix.clone()]);
+    function restore(){
+      for(const [b,p,q] of pose){b.position.copy(p);b.quaternion.copy(q);}
+      for(const [b,m] of joints)b.matrix.copy(m);
+      model.updateMatrixWorld(true);
+    }
+    try{
+      model.position.set(point.x+reach,0,point.z);
+      model.rotation.set(0,-Math.PI/2-atan2(strike.x,strike.z),0);
+      root.position.set(0,.884,0);
+      trunk.rotation.set(.17-.21*lift+.24*drive-.15*look+breath,.08-.13*lift+.15*drive+.12*look,0);
+      headBone.rotation.set(.32+.11*lift-.13*drive-.33*look+.085*nod,
+        -.29-.1*drive+.47*look,-.055*look+.04*settle);
+      update({...work,rise:(point.y-strike.y)*drive-.17*settle});
+      model.updateMatrixWorld(true);
+      return restore;
+    }catch(error){restore();throw error;}
+  };
+  function dispose(){delete model.userData.finishCage;hand?.dispose();}
   return {update,dispose};
 }

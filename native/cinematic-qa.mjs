@@ -10,7 +10,7 @@ import {architectureReady} from '../dist/first-person/arch-materials.js'
 import {locationData,shipParts,carpetParts} from './cinematic-world.mjs'
 
 const synthetic=new Set(['ship','carpet','bridge','travel'])
-const drop={gate:[272],well:[748],stables:[867,414],alagner:[867],lever:[788,876,935],
+const drop={gate:[272],soulcage:[747],well:[748],stables:[867,414],alagner:[867],lever:[788,876,935],
   tetra:[244],cube:[240],sphere:[236],blackgate:[168,305,577,981]}
 const actor=(s,o)=>({npc:0,id:1,shape:721,x:s.x,y:s.y,z:s.z,frame:0,actor:1,human:1,
   party:1,outfit:{},facing:0,w:1,h:3,d:1,maxHp:30,hp:30,...o})
@@ -126,6 +126,16 @@ export async function createTest(options){
     }
     const t=count*dt,c=count?f.live(t):f.trigger
     const s=scene(id,c,map)
+    const context={autoWalk:c.autoWalk,travelActive:c.travelActive,flag:c.flag,statement:c.statement,blocked:false}
+    if(id==='soulcage'&&!count){
+      // Start with the actual open mesh and the smith fitted from the
+      // earlier exchange. Let the normal scenery update install the rails.
+      const before=scene(id,f.before[0],map)
+      view.rebuild(before,null,clock)
+      view.updatePeople(before)
+      view.render(before,clock-.1,.1,{},0,false,0,undefined,undefined,context)
+      assert.ok(await last.people.get(991).model.userData.castReady)
+    }
     const stamp=JSON.stringify(c.objects.map(o=>[o.shape,o.frame,o.z]))
     if(stamp!==signature){
       view.rebuild({...s,x:map.x,y:map.y},null,clock)
@@ -133,7 +143,6 @@ export async function createTest(options){
     }
     if(!count)view.restorePose({yaw:0,pitch:-.12,thirdPerson:true},s)
     view.updatePeople(s)
-    const context={autoWalk:c.autoWalk,travelActive:c.travelActive,flag:c.flag,statement:c.statement,blocked:false}
     Object.assign(d.cue,c.cue)
     // A controlled cut can introduce a speaker on the very first tick.
     // Count the shot from its first submitted frame, after fitting.
@@ -168,6 +177,7 @@ export async function createTest(options){
     assert.equal(d.frames,count)
     count++
     if(count===5||count===24||id==='cube'&&[13,16,20,30].includes(count)||
-      id==='well'&&[11,94,99,103,110].includes(count))return id+'-'+count
+      id==='well'&&[11,94,99,103,110].includes(count)||
+      id==='soulcage'&&[3,6,7,28,46].includes(count))return id+'-'+count
   }}
 }

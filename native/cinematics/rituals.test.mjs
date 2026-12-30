@@ -2,7 +2,55 @@ import {test} from 'node:test'
 import {rituals,needsSurvey} from '../../dist/first-person/cinematics/rituals.js'
 import {moveAt} from '../../dist/first-person/cinematics/forsythe.js'
 import assert from 'node:assert/strict'
-import {cases,machine,machines,hall,gate,well,object,forsytheFrame} from './rituals-fixtures.mjs'
+import {cases,machine,machines,hall,gate,well,object,forsytheFrame,smithy} from './rituals-fixtures.mjs'
+
+test('Trent waits for the same cage to close, even if the survey catches his speech first',()=>{
+  const d=rituals(),open=smithy(2,0)
+  const survey=c=>needsSurvey(c.state,c.objects,c.flag)
+  assert.equal(survey(open),true)
+  assert.equal(survey({...open,flag:id=>id===0x1a8}),false)
+  // The fixed survey holds the cage while only the actor moves.
+  open.state.objects=[open.objects[1]]
+  for(let i=0;i<40;i++)assert.equal(d.observe({...open,elapsed:i/10}),null)
+  const c=smithy(1,4,true)
+  c.state.objects=[c.actor]
+  assert.equal(survey(c),false)
+  c.statement={face:142,lineId:14,text:c.dialogue.line+' A second page.'}
+  c.dialogue.line='A second page.'
+  const event=d.observe(c)
+  assert.equal(event.id,'soulcage')
+  let strikes=0
+  for(let i=0;i<40;i++){
+    const lens=d.shot(c,event,i*.12)
+    if(lens.impact)strikes++
+    assert.equal(typeof lens.pose,'function')
+  }
+  assert.equal(strikes,1)
+  c.statement.lineId++
+  assert.equal(d.shot(c,event,2),null,'ignore a previous line')
+})
+
+test('empowering, swapping or revisiting the cage cannot stand in for completion',()=>{
+  for(const change of [
+    c=>{c.objects[0].frame=0},c=>{c.objects[0].id++},c=>{c.objects[0].x++},
+    c=>{c.flag=id=>id===0x1cf},c=>{c.state.objects=[]},c=>{c.people.clear()},
+    c=>{c.actor.asleep=true},c=>{c.dialogue.line='Greetings.'},c=>{c.actor.npc=144}
+  ]){
+    const d=rituals(),c=smithy(1,.1,true)
+    d.observe(smithy(2,0))
+    change(c)
+    assert.equal(d.observe(c),null)
+    assert.equal(d.observe(smithy(1,.2,true)),null)
+  }
+})
+
+test('without the handoff line, the shot ends on the finished cage',()=>{
+  const d=rituals()
+  d.observe(smithy(2,0))
+  const c=smithy(1,.1),event=d.observe(c)
+  assert.ok(d.shot(c,event,3).eye)
+  assert.deepEqual(d.shot(c,event,3.2),{finished:true})
+})
 
 for(const [id,fixture] of Object.entries(cases))test(id+' requires a real edge and keeps a valid subject at 30 fps',()=>{
   const {before,trigger,live,invalid}=fixture()
@@ -274,7 +322,7 @@ test('any remaining chamber barrier and replacement prisms invalidate an open-ga
   assert.equal(d.shot(changed,e,1.3),null)
 })
 test('the world clock expires earlier lever, well and generator observations despite capped dt',()=>{
-  for(const id of ['well','lever','sphere','tetra','cube']){
+  for(const id of ['soulcage','well','lever','sphere','tetra','cube']){
     const f=cases[id](),d=rituals()
     f.before.forEach(c=>d.observe(c))
     assert.equal(d.observe({...f.trigger,elapsed:100,dt:.016}),null,id)

@@ -12,6 +12,18 @@ function well(cue,done,frame,t) {
   ctx.cue.well=cue
   return ctx
 }
+export function smithy(frame,t,talking=false) {
+  const cage={...object(747,frame,226,1582,0,1392,2,6,2),solid:1,movable:1,name:'Soul Cage'}
+  const o={...object(317,35,228,1580,0,991,1,1,4),npc:142,actor:1,human:1,party:0,solid:1,
+    hp:20,maxHp:20,name:'Trent',acceptedRing:true,schedule:talking?15:29,facing:6}
+  const c=context(229,1582,t,[cage,o],[0x1a8,0x1cf],{inside:0,dungeon:0,locked:+talking,dialog:+talking})
+  c.people.set(o.id,{o,model:{visible:true,userData:{finishCage(){}}}})
+  if(talking){
+    c.actor=o
+    c.dialogue={active:true,face:142,line:'There. It is done.',lineId:14,portraitFrame:1}
+  }
+  return c
+}
 // Exercise the dialogue and the separate release cue independently.
 export function forsytheFrame(phase,t) {
   if(phase==='release')return well(1,true,0,t)
@@ -69,6 +81,9 @@ function gate(mask,blocked,t,last=1) {
 }
 
 export const cases={
+  soulcage:()=>({
+    before:[smithy(2,3.7)],trigger:smithy(1,3.84),live:t=>smithy(1,3.84+t,t>=.2),invalid:smithy(0,5)
+  }),
   well:()=>({
     before:[well(4,false,1,0),well(4,true,1,.35)],
     trigger:well(5,true,1,.46),live:t=>well(5,true,Number(t<.16),.46+t),invalid:well(5,false,1,6)

@@ -1,8 +1,9 @@
 import {gateHeight} from '../black-gate-size.js'
 import {liveBurst} from './cube-burst.js'
 import {wellPerformance} from './forsythe.js'
+import {finalBlow} from './soul-cage.js'
 
-// Read-only camera directions for the six late-game events. Coordinates in
+// Read-only camera directions for the late-game events. Coordinates in
 // the survey use (x, y, lift). A camera tuple is [x, height, y] in world units.
 const generators = [
   // 0803, 0805 and 0807 put the transformed prize on the floor, then
@@ -19,6 +20,9 @@ const near = (s,x,y,d) => Math.max(Math.abs(s.x-x),Math.abs(s.y-y))<=d
 const here = (o,x,y,z) => !o.actor && o.x===x && o.y===y && o.z===z
 const inWorld = s => s?.map===0 && !s.ship && !s.vision && !s.wizardEye && !s.recovery && !s.dead
 const atWell = s => !s.dungeon && s.z===0 && near(s,169,1365,10)
+const atSmithy = s => !s.dungeon && s.z<=2 && near(s,226,1580,13)
+const findCage = objects => objects.find(o=>o.shape===747 && here(o,226,1582,0))
+const forging = flag => flag(0x1cf) && flag(0x1a8)
 const atLever = s => s.z<=1 && near(s,2577,2776,6)
 const atGate = s => s.z<=2 && s.x>=2584 && s.x<=2615 && s.y>=2580 && s.y<=2611
 const atGenerator = (s,d) => s.z<=1 && near(s,d.x,d.drop,10)
@@ -79,6 +83,7 @@ export function needsSurvey(state,objects=[],flag) {
   }
   if(atGate(state))return sockets.some(([x,y])=>near(state,x,y,6)) && objects.some(isField)
   if(atWell(state))return !!flag(0x1a3) && findWell(objects)?.frame===1
+  if(atSmithy(state))return !!forging(flag) && findCage(objects)?.frame===2
   const d=generators.find(g=>atGenerator(state,g))
   if(!d || !flag(d.flag))return false
   const shell=findShell(objects,d)
@@ -100,17 +105,31 @@ function wellView(bowl,t) {
 // 0493:0068 is interactive. Speech can be muted, skipped or paginated,
 // so follow the script text on screen, never the previous recording.
 const normalize=text=>(text||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()
-function forsythePage({dialogue:d,statement}) {
-  if(!d?.active || d.face!==147 || d.bark)return null
+function scriptLine({dialogue:d,statement},face) {
+  if(!d?.active || d.face!==face || d.bark)return ''
   const page=normalize(d.line)
-  if(!page)return null
-  const same=d.lineId!=null && statement?.lineId===d.lineId && statement.face===147
+  if(!page)return ''
+  const same=d.lineId!=null && statement?.lineId===d.lineId && statement.face===face
   const full=same?normalize(statement.text):''
-  const text=full.includes(page)?full:page
+  return full.includes(page)?full:page
+}
+function forsythePage(ctx) {
+  const text=scriptLine(ctx,147)
   if(/^well then this is it\b/.test(text))return 'reflect'
   if(/^well at least in death\b/.test(text))return 'farewell'
   if(/^the souls of the well rush out\b/.test(text))return 'vault'
   return null
+}
+
+function smith(ctx) {
+  const o=ctx.state.objects?.find(a=>a.actor && a.npc===142)
+  if(!o || o.shape!==317 || o.party || o.z!==0 || o.z>=ctx.state.skipLift || !near(o,226,1580,10) ||
+      !(o.hp>0) || o.hostile || o.asleep || o.downed || o.paralyzed ||
+      (o.schedule!==29 && o.schedule!==15))return null
+  if(ctx.dialogue?.active && (ctx.actor?.id!==o.id || !/^there it is done\b/.test(scriptLine(ctx,142))))return null
+  const entry=ctx.people?.get(o.id)
+  return entry?.o?.id===o.id && entry.o.npc===142 && !entry.sleeping && entry.model?.visible &&
+    entry.model.userData?.finishCage ? entry : null
 }
 
 function forsythe(ctx,who) {
@@ -225,7 +244,7 @@ function gateView(g,index,t) {
 
 export function rituals() {
   let lastCue, lastFlags, lastHall, lastGate, fitting, pending, leverAge, previousTime
-  let lastReflect=false, performingCue
+  let lastReflect=false, performingCue, openCage
   const progress=new WeakMap()
   function observe(ctx) {
     const {state:s,objects=[],flag}=ctx
@@ -247,6 +266,15 @@ export function rituals() {
     lastCue=cue
     lastFlags=flags
     const available=canWatch(ctx)
+    // 0617 sets both flags nearly four seconds before the cage closes.
+    // The next tick can start Trent's line before the scenery survey.
+    const cage=atSmithy(s) && inWorld(s) && findCage(objects)
+    const previousCage=openCage
+    openCage=cage?.frame===2 ? cage.id : null
+    if(fresh && cage?.frame===1 && cage.id===previousCage && forging(flag) && canFrame(ctx)){
+      const trent=smith(ctx)
+      if(trent)return {id:'soulcage',duration:7.05,cage:cage.id,who:trent.o.id,allowDialogue:true}
+    }
     const previousHall=fresh && lastHall, previousGate=fresh && lastGate
     lastHall=available && atLever(s)?hall(objects):null
     lastGate=available && atGate(s)?gate(s,objects):null
@@ -316,6 +344,15 @@ export function rituals() {
       const p=performanceShot(ctx,event,t)
       if(p)performingCue=event.cue
       return p
+    }
+    if(event.id==='soulcage'){
+      const cage=atSmithy(s) && forging(flag) && findCage(ctx.objects)
+      if(cage?.frame!==1 || cage.id!==event.cage || ctx.dialogue?.bark)return null
+      const trent=smith(ctx)
+      if(trent?.o.id!==event.who)return null
+      // The script can end without a line if the party is out of earshot.
+      if(!ctx.dialogue?.active && t>=3.16)return {finished:true}
+      return finalBlow(ctx,trent,event,t)
     }
     if(ctx.dialogue?.active)return null
     if(event.id==='well') {

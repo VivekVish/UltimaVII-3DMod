@@ -188,6 +188,22 @@ export function createWorkshop(scene,compact=false){
     // The patrol already plays its own impact, except during a click wait.
     contact={type:'strike',point,talking};
   }
+  function burstAt(type,p){
+    if(!bursts.has(type)){
+      const burst=contactBurst(type);
+      bursts.set(type,burst);group.add(burst);
+    }
+    const burst=bursts.get(type);
+    burst.position.copy(p);
+    burst.userData.age=0;
+    return burst;
+  }
+  // The cinematic draw comes after update. Start the sparks and clang
+  // together on the contact frame, then let the workshop age them.
+  function finalStrike(point){
+    burstAt('strike',point).userData.update(0);
+    sound.event={type:'hammer',pan:0,level:.84};
+  }
   // The worker's grip needs this frame's handle position before posing.
   // Lighting and sound, on the other hand, need the final camera.
   function stroke(dt){
@@ -245,18 +261,10 @@ export function createWorkshop(scene,compact=false){
       const level=Math.max(0,1-p.distanceTo(eye)/14)**2;
       if(level>0&&(point?p.y*2:o.z)<state.skipLift){
         if(!point||talking)sound.event={type:point?'hammer':type,pan:pan(p),level};
-        if(type!=='pump'){
-          if(!bursts.has(type)){
-            const burst=contactBurst(type);
-            bursts.set(type,burst);group.add(burst);
-          }
-          const burst=bursts.get(type);
-          burst.position.copy(p);
-          burst.userData.age=0;
-        }
+        if(type!=='pump')burstAt(type,p);
       }
     }
     for(const mesh of bursts.values())mesh.userData.update(dt);
   }
-  return {survey,sample,station,stroke,hammer,update,sound};
+  return {survey,sample,station,stroke,hammer,finalStrike,update,sound};
 }

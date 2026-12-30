@@ -1693,6 +1693,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
             hero.model.visible=!lens.close&&camera.position.distanceTo(foot)>.77;
           }
           updateSceneryFade(camera,null);
+          if(lens.impact)workshop.finalStrike(lens.impact);
           draw(0,dt,people,hero?.model);
         } finally {restoreScene?.();}
         shotDrawn=true;

@@ -2,8 +2,8 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createCinematicHistory, sceneIds} from '../../dist/first-person/cinematics/cinematic-history.js'
 
-test('all 17 independent IDs survive JSON', () => {
-  assert.equal(new Set(sceneIds).size, 17)
+test('all 18 independent IDs survive JSON', () => {
+  assert.equal(new Set(sceneIds).size, 18)
   const run = createCinematicHistory()
   for (const id of sceneIds) {
     const shot = run.reserve(id)
