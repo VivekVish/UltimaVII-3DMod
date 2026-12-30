@@ -34,6 +34,97 @@ globalThis[Symbol.for('u7.dx12')]=canvas=>({
   }
 })
 const {createView}=await import('../dist/first-person/view.js')
+const {hearthSound}=await import('../dist/first-person/hearth-sound.js')
+
+test('Trent hits the unfinished cage on the patrol clang and keeps working through dialogue',async t=>{
+  const view=createView(document.getElementById('world'),()=>10)
+  t.after(()=>view.reset())
+  const trent={npc:142,id:991,shape:317,name:'Trent',x:228,y:1580,z:0,w:1,d:1,h:4,
+    actor:1,human:1,solid:1,hp:20,schedule:29,facing:6,frame:35}
+  const cage={id:1392,shape:747,frame:2,name:'Soul Cage',x:226,y:1582,z:0,w:2,d:6,h:2,solid:1}
+  const state={x:232,y:1583,z:0,objects:[trent],map:0,radius:16,skipLift:16,
+    cells:new Uint16Array(33*33).fill(10),day:3,hour:12,minute:15,weather:0,inside:0,dungeon:0,hp:30,outfit:[]}
+  // The fast actor survey omits the cage between full scene refreshes.
+  function refresh(){
+    view.rebuild({...state,objects:[trent,cage]})
+    view.updatePeople(state)
+  }
+  let tick=0
+  const clang={},sounds=[]
+  const play=hearthSound({},buffer=>{assert.equal(buffer,clang);sounds.push(tick)})
+  function draw(page={}){
+    view.render(state,++tick/60,1/60,page,false)
+    play(view.hearthSound,tick/60,clang)
+  }
+  refresh()
+  draw()
+  const model=world.children.find(m=>m.userData.castId==='npc-142')
+  assert.ok(await model.userData.castReady)
+  const body=model.getObjectByName('Cast body')
+  const point=i=>body.getVertexPosition(i,model.position.clone()).applyMatrix4(body.matrixWorld)
+  // Track the actual skin on both faces of the head, even if the mesh is reindexed.
+  function nearest(x,y,z){
+    const p=body.geometry.attributes.position
+    let at,best=Infinity
+    for(let i=0;i<p.count;i++){
+      const d=Math.hypot(p.getX(i)-x,p.getY(i)-y,p.getZ(i)-z)
+      if(d<best){best=d;at=i}
+    }
+    return at
+  }
+  const bottom=nearest(-.684,.836,.429),top=nearest(-.685,1.49,.427)
+  function head(){
+    model.updateMatrixWorld(true)
+    const hit=point(bottom)
+    assert.ok(Math.abs(hit.distanceTo(point(top))-.689)<.005,'rigid iron head')
+    return hit
+  }
+  function impact(x,z){
+    const p=head()
+    assert.ok(Math.hypot(p.x-x,p.y-.93,p.z-z)<.08,'iron on iron at '+p.toArray())
+  }
+  for(let i=0;i<36;i++)draw()
+  trent.frame=39
+  draw()
+  for(let i=0;i<26;i++)draw()
+  assert.ok(head().y>1.95,'the ghost raises his hammer on frame 7')
+  for(let i=0;i<13;i++)draw()
+  impact(225.875,1581.26)
+  assert.deepEqual(sounds,[],'Exult already played effect 45')
+  const facing=model.rotation.y
+  trent.frame=35
+  for(let i=0;i<105;i++)draw()
+  trent.frame=39
+  draw()
+  const start=tick
+  for(let i=0;i<16;i++)draw()
+  // The game holds the raised frame while waiting for clicks.
+  state.locked=true
+  const page={active:true,face:142,lineId:1,line:'"Greetings."'}
+  for(let i=17;i<=185;i++){
+    draw(i===37?{}:i>40?{...page,choosing:true}:page)
+    if(i===26||i===170)assert.ok(head().y>1.95)
+    if(view.hearthSound.event)impact(225.875,1581.26)
+  }
+  assert.ok(Math.abs(facing-model.rotation.y)<.001,'Trent keeps facing the cage')
+  assert.equal(sounds.length,2)
+  assert.ok(Math.abs(sounds[0]-start-39)<=1,'finish the interrupted swing')
+  assert.equal(sounds[1]-sounds[0],144,'repeat every 2.4 seconds while choosing')
+  state.locked=false
+  for(let i=0;i<32;i++)draw()
+  assert.equal(sounds.length,2,'the patrol takes over on leaving dialogue')
+  Object.assign(trent,{x:225,y:1583,frame:3,facing:0})
+  view.updatePeople(state)
+  for(let i=0;i<114;i++)draw()
+  trent.frame=7
+  for(let i=0;i<40;i++)draw()
+  impact(225.83,1582.34)
+  assert.equal(sounds.length,2,'the other patrol stop also uses native audio')
+  cage.frame=1
+  refresh()
+  for(let i=0;i<150;i++)draw(page)
+  assert.equal(sounds.length,2,'no more strikes on the completed cage')
+})
 
 test('wand targeting reaches distant blackrock but respects intervening walls and normal item reach',()=>{
   const view=createView(document.getElementById('world'),()=>10)

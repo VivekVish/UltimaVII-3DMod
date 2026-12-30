@@ -184,6 +184,10 @@ export function createWorkshop(scene,compact=false){
     if(item?.shape!==431)return item;
     return {...item,compression:live.get(item.id)?.compression??compression(item)};
   }
+  function hammer(point,talking){
+    // The patrol already plays its own impact, except during a click wait.
+    contact={type:'strike',point,talking};
+  }
   // The worker's grip needs this frame's handle position before posing.
   // Lighting and sound, on the other hand, need the final camera.
   function stroke(dt){
@@ -226,9 +230,9 @@ export function createWorkshop(scene,compact=false){
       if(level>sound.fire){sound.fire=level;sound.pan=pan(lamp);}
     }
     if(contact){
-      const {o,type,before}=contact;
+      const {o,type,before,point,talking}=contact;
       contact=null;
-      const p=new T.Vector3(cx(o),o.z*.5,cz(o));
+      const p=point??new T.Vector3(cx(o),o.z*.5,cz(o));
       if(type==='steam'){
         const worker=state.objects.find(a=>a.schedule===13&&stationFor(a,[o])===o);
         if(worker){
@@ -237,10 +241,10 @@ export function createWorkshop(scene,compact=false){
         }
         p.y+=.22+.2*(before.frame&3);
       }
-      if(type==='strike')p.y+=.075;
+      if(type==='strike'&&!point)p.y+=.075;
       const level=Math.max(0,1-p.distanceTo(eye)/14)**2;
-      if(level>0&&o.z<state.skipLift){
-        sound.event={type,pan:pan(p),level};
+      if(level>0&&(point?p.y*2:o.z)<state.skipLift){
+        if(!point||talking)sound.event={type:point?'hammer':type,pan:pan(p),level};
         if(type!=='pump'){
           if(!bursts.has(type)){
             const burst=contactBurst(type);
@@ -254,5 +258,5 @@ export function createWorkshop(scene,compact=false){
     }
     for(const mesh of bursts.values())mesh.userData.update(dt);
   }
-  return {survey,sample,station,stroke,update,sound};
+  return {survey,sample,station,stroke,hammer,update,sound};
 }

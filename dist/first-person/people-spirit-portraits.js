@@ -310,6 +310,18 @@ export function spiritPortrait(rig,c,trunk){
         }
         return;
       }
+      if(context?.hammer){
+        const {lift,drive}=context.hammer;
+        trunk.rotation.x+=.17-.21*lift+.24*drive;
+        trunk.rotation.y+=.08-.13*lift+.15*drive;
+        head.rotation.x+=.32+.11*lift-.13*drive;
+        head.rotation.y-=turn+.29+.1*drive;
+        for(const {k,shoulder,elbow} of limbs){
+          shoulder.rotation.x=-.51-.45*drive-.42*lift;
+          elbow.rotation.x=-.81+.35*drive-.63*lift;
+          elbow.rotation.z=-k*.45;
+        }
+      }
       if(caine){
         // Gather both hands, sweep outward, then lower them. Ease back to
         // rest even if the player skips the narration halfway through.

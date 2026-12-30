@@ -71,7 +71,7 @@ export function hearthSound(ctx,once,random=Math.random){
     if(!cache.has(key))cache.set(key,render(ctx,kind,random))
     once(cache.get(key),volume,1+(random()-.5)*variation,pan(direction))
   }
-  return (sound,now)=>{
+  return (sound,now,hammer)=>{
     const event=sound?.event
     // The renderer can keep the same event across many animation frames,
     // or briefly suppress it while the game redraws the room.
@@ -80,6 +80,10 @@ export function hearthSound(ctx,once,random=Math.random){
       const amount=level(event.level),kind=event.type
       if(amount>0){
         if(kind==='strike')play(kind,.066*amount,event.pan,.032)
+        if(kind==='hammer'){
+          if(hammer)once(hammer,.53*amount,1,pan(event.pan))
+          else play('strike',.066*amount,event.pan,.032)
+        }
         if(kind==='pump')play(kind,.047*amount,event.pan,.16)
         if(kind==='steam')play(kind,.057*amount,event.pan,.12)
       }

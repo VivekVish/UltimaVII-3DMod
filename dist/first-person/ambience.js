@@ -2,6 +2,7 @@ import {combatAudio} from './combat-audio.js';
 import {doorSound} from './door-sound.js';
 import {earthquakeSound} from './earthquake-sound.js';
 import {hearthSound} from './hearth-sound.js';
+import {flexEntry} from './intro-data.js';
 import {hiveSound} from './hive-sound.js';
 import {cubeSound} from './cube-sound.js';
 import {dialogueVoice} from './dialogue-voice.js';
@@ -123,7 +124,7 @@ function cricket(ctx) {
   return chirp;
 }
 
-function soundscape(ctx) {
+function soundscape(ctx,fs) {
   const master=ctx.createGain();
   master.gain.value=0;
   master.connect(ctx.destination);
@@ -189,6 +190,9 @@ function soundscape(ctx) {
   const swing=doorSound(ctx);
   const rumble=earthquakeSound(ctx);
   const hearth=hearthSound(ctx,once);
+  // Use the same iron-on-iron sample as the patrol during conversation.
+  // Only decode it when the player reaches the smithy.
+  let hammer;
   const wings=hiveSound(ctx,once);
   const bridge=cubeSound(ctx,once);
   const voice=dialogueVoice(ctx);
@@ -237,7 +241,16 @@ function soundscape(ctx) {
     const samePlace=land&&map===state.map&&dungeon===state.dungeon;
     const delta=samePlace?Math.max(Math.abs(state.x-x),Math.abs(state.y-y)):Infinity;
     if(!land)chirpAt=now+random(1,4);
-    if(delta||scene!==previousScene)land=surroundings(state,scene);
+    if(delta||scene!==previousScene){
+      land=surroundings(state,scene);
+      if(fs&&hammer===undefined&&state.objects?.some(o=>o.npc===142)){
+        hammer=null;
+        Promise.resolve().then(()=>{
+          const wav=flexEntry(fs.readFile('/audio/sqsfxbg.flx'),45);
+          return ctx.decodeAudioData(wav.slice().buffer);
+        }).then(buffer=>hammer=buffer).catch(silent);
+      }
+    }
     x=state.x;y=state.y;map=state.map;dungeon=state.dungeon;
     previousScene=scene;
     // Limit gain automation during the visual fade. Native-only snapshots
@@ -253,7 +266,7 @@ function soundscape(ctx) {
     fade(rain,storm*(outside?.024:.0035),.23);
     fade(nearby,outside?.125*storm:0,.17);
     fade(overhead,outside?0:.124*storm,.24);
-    hearth(fire,now);
+    hearth(fire,now,hammer);
     wings(state,yaw);
 
     if(delta===1&&!state.ship&&!state.locked&&now-beat>.145){
@@ -308,13 +321,13 @@ function soundscape(ctx) {
   return {update,paper,contact:combatContact,door,quake,voice};
 }
 
-export function createAmbience() {
+export function createAmbience(fs) {
   const Audio=globalThis.AudioContext||globalThis.webkitAudioContext;
   if(!Audio)return {update:silent,paper:silent,contact:silent,door:silent,quake:silent};
   let ctx;
   try {
     ctx=new Audio();
-    return soundscape(ctx);
+    return soundscape(ctx,fs);
   } catch {
     ctx?.close?.()?.catch(silent);
     return {update:silent,paper:silent,contact:silent,door:silent,quake:silent};

@@ -172,6 +172,7 @@ function bentIron(b,f) {
 // underneath for the sleeping figure. Trent welds in the missing ribs.
 const skeleton=[[-2.84,.48],[-2.34,.65],[-1.52,.915],[-.7,.91],[.12,.8],
   [.94,.71],[1.76,.635],[2.34,.603],[2.84,.56]]
+export const openCageRibs=skeleton.filter((_,i)=>![3,4,5,7].includes(i))
 const arch=[[0,0,.98],[0,.51,.98],[0,.88,.59],[0,.95,0],[0,.88,-.59],[0,.51,-.98],[0,0,-.98]]
 const rib=tube(arch,.056,22)
 // A luminous wire follows the outer face of the iron. Keep both the
@@ -184,7 +185,7 @@ function soulCage(b,f) {
   b.shade(0,0,0,7.12,2.53)
   for(const sill of sills)b.primitive(sill)('forged',iron,0,0,0,1,1,1)
   for(let i=0;i<skeleton.length;i++) {
-    if(incomplete&&[3,4,5,7].includes(i))continue
+    if(incomplete&&!openCageRibs.includes(skeleton[i]))continue
     const [x,w]=skeleton[i]
     b.primitive(rib)('forged',powered?0x526780:0xa29e9d,x,.013,0,1,.974,w)
     if(powered)b.primitive(inlay)('flame',0x49bddd,x,.013,0,1,.974,w)

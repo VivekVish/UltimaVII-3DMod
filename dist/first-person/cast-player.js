@@ -4,6 +4,7 @@ import {acquireCast} from './cast-assets.js';
 import {castSpirit} from './people-spirits.js';
 import {supportsWear} from './avatar-outfit.js';
 import {mouthOpening} from './people-speech.js';
+import {fitTrent} from './trent.js';
 
 const faceParts=new Set(['face','eyes','teeth','brows','lashes','beard','hair','headgear']);
 
@@ -74,9 +75,11 @@ export function dressCast(actor,obj,portrait){
     if(portrait)portrait.userData.fitted=enabled;
     for(const [m,mask] of original)m.layers.mask=hideOriginal?0:mask;
   }
+  let hammer;
   function fit(file){
     design=file;
     rig=new T.Skeleton(bones,file.inverse);
+    if(id==='npc-142')hammer=fitTrent(rig,wardrobe,skin);
     for(const {geometry,material,slot} of file.parts){
       // A fallen actor already has fitted free arms and settled clothing.
       if(obj.fallVariant!=null&&!spirit&&!faceParts.has(slot))continue;
@@ -101,6 +104,7 @@ export function dressCast(actor,obj,portrait){
       if(spirit)mesh.material.dispose();
     }
     pieces.length=0;
+    if(hammer){wardrobe.clear();hammer=undefined;}
     rig?.dispose();
     rig=design=undefined;
   }
@@ -128,6 +132,7 @@ export function dressCast(actor,obj,portrait){
     return ready;
   }
   function update(time,walking,speaking=0,frame=0,framed,context){
+    hammer?.(context?.hammer);
     const o=context?.actor??obj;
     const helm=(o.party||context?.opening)&&supportsWear(o.outfit?.[0]??o.headgear,0);
     const cuirass=(o.party||context?.opening)&&supportsWear(o.outfit?.[9],9);

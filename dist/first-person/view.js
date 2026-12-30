@@ -10,6 +10,7 @@ import {shrineFigure,shrineView,truthShutter,dragonSpeaker,castleMirror,mirrorVi
   forgeStandIn,forgeCaster,exchangeFloor,exchangeRug,exchangeCrystal} from './fire-isle.js';
 import {lifeTree,lifeBase,ritualStone,stoneHeart,heartRest} from './castambre.js';
 import {createWorkshop,workshopPart,waterContact} from './workshop.js';
+import {cageStation,hammerStroke} from './trent.js';
 import {hearthFire} from './arch-hearth.js';
 import {bakeryBoxes} from './arch-bakery.js';
 import {shipMotion,hullCenter,onDeck,nearbySail,altitude,mistyFerry,ferryMotion,ferrySeat} from './voyage.js';
@@ -728,6 +729,11 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       }
       if(o.hp<entry.o.hp)entry.flinch=1;
       entry.o=o;entry.destination=destination;
+      if(o.npc===142){
+        entry.cage=cageStation(o,fixed?.objects??state.objects);
+        if(entry.cage)entry.cage.box=bodies.find(b=>b.o===o)?.box;
+        else entry.stroke=undefined;
+      }
       entry.bed=bedSleeper(beds,o);
     }
   }
@@ -959,31 +965,34 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     // change of map elevation should raise or lower the player's viewpoint.
     eye.copy(foot);eye.y+=1.72;
   }
-  // A seated speaker cannot turn the chair to face a visitor behind
-  // them. Cut to a clear angle near the speaker, then restore the view.
+  // A seated speaker or a working smith cannot turn to face a visitor
+  // behind them. Cut to a clear angle, then restore the view.
   let seatShot;
-  function portraitCamera(person,entry,state,close,seated){
+  function portraitCamera(person,entry,state,close,seated,cage){
     const {model}=entry;
     const v=model.position,toward=atan2(state.x-v.x,state.y-v.z);
-    const standing=close&&!seated;
+    const standing=close&&!seated&&!cage;
     const seat=seated&&findSeat(chairs,person,person.frame,entry.seat);
-    const face=standing?toward:idleAngle(person,seat),angle=toward-face;
-    if(!close&&cos(angle)>.35)return null;
+    const face=cage?.yaw??(standing?toward:idleAngle(person,seat)),angle=toward-face;
+    if(!cage&&!close&&cos(angle)>.35)return null;
     probe.origin.copy(v);
+    if(cage)probe.origin.set(cage.x,v.y,cage.z);
     probe.origin.y+=model.userData.eyeHeight||1.3;
     const side=sin(angle)<0?-1:1;
     // Look for a clear angle on the speaker's side of any obstruction.
     // Only a standing speaker can turn all the way around to face us.
-    const turns=standing?[0,.7,-.7,1.4,-1.4,2.1,-2.1,PI]:[.92*side,-.92*side,.42*side,-.42*side,0];
+    // Keep clear of the west wall when looking down the cage from its foot.
+    const turns=cage ? [cos(face)<-.9 ? .45 : .78,.92,-1.39]
+      : standing ? [0,.7,-.7,1.4,-1.4,2.1,-2.1,PI] : [.92*side,-.92*side,.42*side,-.42*side,0];
     for(const turn of turns){
       probe.direction.set(sin(face+turn),standing?.04:.158,cos(face+turn)).normalize();
-      let distance=1.85;
+      let distance=cage?3.3:1.85;
       for(const {box,o} of [...solids,...bodies]){
         if(o.id===person.id||!o.solid||o.z>=state.skipLift)continue;
         if(probe.intersectBox(box,hit))distance=Math.min(distance,probe.origin.distanceTo(hit)-.26);
         if(distance<1.05)break;
       }
-      if(distance>=1.05)return {id:person.id,eye:probe.at(distance,new T.Vector3()),turn,yaw,pitch,
+      if(distance>=(cage?2.1:1.05))return {id:person.id,eye:probe.at(distance,new T.Vector3()),turn,yaw,pitch,
         facing:standing?face+turn:undefined};
     }
     return null;
@@ -1062,7 +1071,9 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     let cut=streetShot!==wasStreet;
     const fixedShot=shrine?shrine.id:mirror?mirror.id:captive?lord.uuid:ferryman?ferry.id:null;
     const closeUp=focus&&!pair&&(delivery.prison||exchange);
-    const portrait=seated||closeUp;
+    const atCage=shot===142&&!pair&&!state.reunited&&speaker&&people.get(speaker.id)?.cage;
+    const smith=focus&&atCage;
+    const portrait=seated||closeUp||smith;
     if(seatShot&&seatShot.id!==(fixedShot??(portrait?speaker.id:null))){
       ({yaw,pitch}=seatShot);seatShot=null;cut=true;
     }
@@ -1070,7 +1081,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       seatShot={id:fixedShot,yaw,pitch};
       cut=true;
     }else if(portrait&&!seatShot&&people.has(speaker.id)){
-      seatShot=portraitCamera(speaker,people.get(speaker.id),state,closeUp,seated);
+      seatShot=portraitCamera(speaker,people.get(speaker.id),state,closeUp,seated,smith);
       cut=!!seatShot;
     }
     const hull=state.ship&&motion?.(state.ship,time,state.flightOffset,state.sailingBearing);
@@ -1117,6 +1128,11 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       const walking=move.travel>0;
       entry.walking=walking;
       const frame=pose?pose(o.frame,time,!walking&&entry.seat&&o.schedule===16):o.frame;
+      // A conversation can catch Trent between patrol stops. Stage him
+      // at the nearest rib for the cut, leaving his actual path intact.
+      const inShot=atCage&&speaker===o;
+      const working=entry.cage?.near&&!walking&&!pair&&!state.reunited&&[3,4,7,15].includes(frame&15);
+      const cage=(inShot||working)&&entry.cage;
       const seat=!walking&&!aboard&&!bench&&findSeat(chairs,o,frame,entry.seat);
       entry.seat=seat;
       const sleeping=!walking&&!aboard&&!bench&&(frame&15)===13&&entry.bed;
@@ -1125,9 +1141,16 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       else if(aboard) {
         const sit=(frame&15)===10?.86:0;
         seatOffset.set(-sin(o.facing*PI/4)*sit,0,cos(o.facing*PI/4)*sit);
-      } else if(seat)seatOffset.lerp(candidate.set((seat.x-o.x)*.86,0,(seat.y-o.y)*.86),track);
+      } else if(cage)seatOffset.lerp(candidate.set(cage.x-anchor.x,0,cage.z-anchor.z),inShot?1:1-Math.exp(-dt*5));
+      else if(entry.cage)seatOffset.multiplyScalar(move.warp||!entry.cage.near?0:Math.exp(-dt*6));
+      else if(seat)seatOffset.lerp(candidate.set((seat.x-o.x)*.86,0,(seat.y-o.y)*.86),track);
       else seatOffset.multiplyScalar(move.warp?0:1-track);
       model.position.copy(anchor).add(seatOffset);
+      if(entry.cage?.box){
+        const box=entry.cage.box;
+        box.getCenter(candidate);
+        box.translate(candidate.subVectors(model.position,candidate).setY(0));
+      }
       if(sleeping)model.position.copy(sleeping);
       if(aboard)onDeck(model.position,state.ship,hull);
       // An actor on the next storey can otherwise show through a cutaway
@@ -1146,6 +1169,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       const station=o.schedule===13?workshop.station(o,state.objects):undefined;
       let desired=idleAngle(o,seat);
       if(o.incomingMs>=0&&!seat)desired=atan2(dx,dz);
+      else if(cage)desired=cage.yaw;
       else if(walking)desired=move.heading;
       else if(framed&&!seat&&!bench)desired=seatShot?.facing??atan2(dx,dz)+(model.userData.headPoint?(conceding?.15:.61):0);
       else if(station?.shape===719&&o.tool===994&&o.stock){
@@ -1176,6 +1200,12 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
         else context.greeting=greetingWeight(age);
       }
       context.battle=battlePose(entry,state,dt);
+      if(cage){
+        const talking=inShot&&(dialogue.active||state.locked);
+        entry.stroke??=hammerStroke();
+        context.hammer=entry.stroke(frame,dt,talking);
+        if(context.hammer.hit)workshop.hammer(cage.point,talking);
+      }else if(entry.stroke)entry.stroke=undefined;
       if(o===stage?.caster)context.casting={raise,point};
       if(o===stage?.caster&&o.shape===528&&(o.frame&15)===12)context.actor={...o,hp:0};
       if(o===forge)context.casting={raise:forgeSpell,point:0};
@@ -1348,6 +1378,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       const lead=people.get(speaker.id)?.model;
       let v=lead?.position??center(speaker);
       if(pair)v=aim.set(pair.x,pair.y,pair.z);
+      if(smith)v=aim.set(smith.x,v.y,smith.z).lerp(smith.point,.41).setY(v.y);
       const facePoint=lead&&(lead.userData.headPoint??(golem?aim.set(0,lead.userData.eyeHeight,.29):null));
       if(facePoint){
         // Frame the speaking animal in three-quarter view. Back up only
@@ -1385,7 +1416,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       const single=human&&lead?.userData.talkingPortrait&&!pair&&!facePoint&&!delivery.chamber;
       const margin=seatShot||speaker.headgear ? .465 : .381;
       const halfSpan=single ? T.MathUtils.clamp(.27/camera.aspect,margin,.585) : .585;
-      const belowEyes=golem ? .245 : conceding ? .18 : facePoint ? .035
+      const belowEyes=smith ? .56 : golem ? .245 : conceding ? .18 : facePoint ? .035
         : human ? (single ? .30*halfSpan : .176) : .255;
       pitch=mix(pitch,Math.atan2(dy-belowEyes,d),cut?1:track);
       // Maintain headroom for a seated or elevated speaker. Focus on
@@ -1393,6 +1424,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       portraitDepth=Math.max(.2,hypot(d,dy)-.08);
       fov=T.MathUtils.clamp(human?360/PI*Math.atan2(halfSpan,portraitDepth):92/d,8,68);
       if(pair)fov=T.MathUtils.clamp(360/PI*Math.atan2(Math.max(.64,.79/camera.aspect),portraitDepth),8,82);
+      if(smith)fov=T.MathUtils.clamp(360/PI*Math.atan2(Math.max(1.24,1.32/camera.aspect),d),12,82);
       if(facePoint){
         const span=dragon?.89+.28*Math.max(0,1.5-lead.userData.eyeHeight):speaker.shape===375?.96:.83;
         fov=T.MathUtils.clamp(360/PI*Math.atan2(span,portraitDepth),10,74);

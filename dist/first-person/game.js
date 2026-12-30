@@ -3631,7 +3631,7 @@ $('start').onclick=()=>{
     view.setFixedCamera($('thirdCamera').value==='fixed');
     atlas=createAtlas(engine.FS,signs,journal.manualMark,mapWalker,followFromMap,noRoute,journal.caves,journal.carpet,carpetCrossing,planSailing,journal.vehicles);
     journal.connect(atlas);
-    sound=createAmbience();
+    sound=createAmbience(engine.FS);
     dialogue.voice=sound.voice;
   }
   catch(error){
