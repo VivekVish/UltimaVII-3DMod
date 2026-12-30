@@ -2,6 +2,7 @@ import * as T from 'three';
 import {buildArchitecture,streamArchitecture,addGeometry} from './architecture.js';
 import {lilyPads,intactMirror} from './arch-layout.js';
 import {showcasePlacements} from './arch-town.js';
+import {memorialKnight} from './arch-statuary.js';
 import {buildFerryman} from './ferryman.js';
 import {createDoors} from './door-view.js';
 import {mechanism,storePanels} from './store-panels.js';
@@ -179,13 +180,14 @@ function targetBox(o,objects,display) {
   const painting=paintingBox(o,objects);
   if(painting)return painting;
   if(o.sign) {
-    const {cx,cy,cz,width,height,vertical,stable}=o.sign;
+    const {cx,cy,cz,width,height,vertical,stable,pickDepth=.32}=o.sign;
     // The stable's horseshoe hangs immediately above its caption.
     return new T.Box3().setFromCenterAndSize(new T.Vector3(cx,cy+(stable?.55:0),cz),
-      new T.Vector3(vertical?.32:width,height+(stable?1.1:0),vertical?width:.32));
+      new T.Vector3(vertical?pickDepth:width,height+(stable?1.1:0),vertical?width:pickDepth));
   }
   const pos=center(o),small=o.movable && !o.container;
-  if(display)pos.set(display.x,display.y,display.z);
+  const pose=display??memorialKnight(o);
+  if(pose)pos.set(pose.x,pose.y,pose.z);
   if(honorFlag(o))return new T.Box3().setFromCenterAndSize(
     pos.add(new T.Vector3(0,1.23,0)),new T.Vector3(2.38,2.46,.4));
   if(bettingMarker(o))return new T.Box3().setFromCenterAndSize(

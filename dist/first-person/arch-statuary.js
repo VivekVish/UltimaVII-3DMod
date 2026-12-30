@@ -68,11 +68,20 @@ function beast(b){
   }
 }
 
+// Center the knight over the plaque on Skara Brae's two-tile pedestal.
+// The original one-tile sprite occupies the southeast corner.
+export function memorialKnight(o){
+  if(o.shape===854&&o.frame===3&&o.x===279&&o.y===1669&&o.z===2)
+    return {x:o.x-.5,y:o.z*.5,z:o.y-.5}
+}
+
 export function statuary(b,o){
   const f=o.frame&31
   if(o.shape===854){
     const yaw=[2,5,7,15,17].includes(f)?-half:f===3?Math.PI:0
-    b.origin(o.x,o.z*.5,o.y,yaw)
+    const knightPose=memorialKnight(o)
+    if(knightPose)b.origin(knightPose.x,knightPose.y,knightPose.z)
+    else b.origin(o.x,o.z*.5,o.y,yaw)
     if(f>=4&&f<=7||f>=12&&f<=16&&f!==13||f>=18) museumSculpture(b,f===6||f===7||f===12||f===16)
     else knight(b,f,false)
   }else if(o.shape===486){

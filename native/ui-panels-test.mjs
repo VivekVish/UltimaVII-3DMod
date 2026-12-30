@@ -10,7 +10,7 @@ import {setupDom} from './dom.mjs';
 import {modal,inputBridge} from './ui-input.mjs';
 import {paintPanels,paintReadingSign} from './ui-panels.mjs';
 import {createPanels,numberPrompt} from '../dist/first-person/panels.js';
-import {inscriptionReader} from '../dist/first-person/signs.js';
+import {inscription,inscriptionReader,prepareSigns} from '../dist/first-person/signs.js';
 
 const $=id=>document.getElementById(id);
 const dist=resolve(import.meta.dirname,'../dist');
@@ -114,6 +114,22 @@ test('Inscriptions retain their line breaks, material, clickable face and Contin
   }
   assert.equal(samples.size,3);
   assert.equal(count,3);
+});
+
+test('Skara Brae shows initials on the pedestal and the full dedication when read',()=>{
+  const plaque={shape:820,frame:2,quality:53,x:279,y:1670,z:2,w:1,d:1};
+  const nearby={...plaque,quality:52,x:294,z:3};
+  const words=new Map([['820:53','J R R T a Wise Guide a Dear Friend'],['820:52','Other Memorial']]);
+  prepareSigns([plaque,nearby],words);
+  const {text,plaque:scripted,back,cx,cy,cz,height,pickDepth}=plaque.sign;
+  assert.equal(text,'J R R T');
+  assert.ok(scripted&&!back);
+  assert.equal(cx,278.5);
+  assert.ok(cy-height/2>.276&&cy+height/2<.689,'fits between the stone ledges');
+  assert.ok(cz<1669.5&&cz+pickDepth/2>1669.5,'reachable ahead of the pedestal');
+  assert.equal(nearby.sign.text,'Other Memorial');
+  assert.deepEqual(inscription(51,'|j|r|r|t|\na|wise\nguide\na|dear\nfriend'),
+    {material:'brass',lines:['J R R T','A Wise Guide','A Dear Friend']});
 });
 
 test('Number prompt changes quantity, validates bounds and keeps the trade summary visible',()=>{

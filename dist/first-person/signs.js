@@ -17,6 +17,13 @@ function translate(raw) {
 export function inscription(shape,raw) {
   const material={49:'oak',50:'stone',51:'brass'}[shape];
   if(!material||!raw?.trim())return null;
+  // The Skara Brae dedication has a heading and two phrases, each
+  // split across two lines in the original narrow reader.
+  if(shape===51) {
+    const rows=raw.split('\n');
+    if(rows.length===5&&translate(rows[0])==='J R R T')
+      return {material,lines:[rows[0],rows[1]+' '+rows[2],rows[3]+' '+rows[4]].map(translate)};
+  }
   // Short brass clues were wrapped for a very narrow pixel font.
   // Reflow each stanza to the actual viewport, preserving its words.
   const lines=(shape===51?raw.replace(/([^\n])\n(?=[^\n])/g,'$1 '):raw).split('\n').map(translate);
@@ -130,6 +137,16 @@ export function prepareSigns(objects,words) {
     const stable=shape===361&&frame===7&&x===1067&&y===2211;
     const plaque=shape===820;
     const text=hanging?trades[frame]:words?.get(shape+':'+o.quality);
+    // Skara Brae's memorial sprite sits one tile south of the two-tile
+    // pedestal. Fit the initials between its outer diamonds and let the
+    // original plaque script show the full dedication when read.
+    if(plaque&&frame===2&&o.quality===53&&x===279&&y===1670&&z===2) {
+      // Extend the target just past the pedestal's full-tile collision
+      // box, even though the brass sits in the recessed stone band.
+      o.sign={text:text?.split(' ',4).join(' '),kind:'Plaque',plaque,vertical:false,back:false,
+        cx:x-.5,cy:.48,cz:y-.705,width:.9,height:.34,pickDepth:.46};
+      continue;
+    }
     const vertical=hanging?o.d>o.w:plaque?frame===1:frame<=3;
     const mount=!hanging&&supports.find(m=>at(m,x,y)&&m.z<=z&&z<m.z+m.h);
     const wall=mount&&mount.shape!==713;
