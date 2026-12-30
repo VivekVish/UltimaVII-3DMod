@@ -1,38 +1,15 @@
 import * as T from 'three';
 import {drylands} from './ground-cells.js';
+import {distantCrags} from './crags.js';
+import {distantProjection} from './distant-projection.js';
+import {texture} from './wild-textures.js';
 
-// Blender's polar grid is a backdrop beyond the currently loaded map.
-// Reconstruct from 4 bytes per vertex with no external model loader.
-const terrain=fetch(new URL('./wilds/highlands.bin',import.meta.url)).then(async response=>{
-  if(!response.ok)throw Error('Missing highlands mesh');
-  const bytes=new DataView(await response.arrayBuffer());
-  const cols=bytes.getUint16(0,true),rows=bytes.getUint16(2,true);
-  const start=bytes.getFloat32(4,true),step=bytes.getFloat32(8,true);
-  const vertices=new Float32Array(rows*cols*3),normals=new Float32Array(vertices.length);
-  const triangles=new Uint32Array((rows-1)*cols*6);
-  for(let i=0;i<cols;i++){
-    const a=i/cols*Math.PI*2,x=Math.cos(a),z=Math.sin(a);
-    for(let j=0;j<rows;j++) {
-      const r=start+j*step,k=j*cols+i,b=12+k*4;
-      vertices[3*k]=x*r;vertices[3*k+1]=bytes.getInt16(b,true)/512;vertices[3*k+2]=z*r;
-      const nx=bytes.getInt8(b+2)/127,nz=bytes.getInt8(b+3)/127;
-      normals[3*k]=nx;normals[3*k+1]=Math.sqrt(Math.max(0,1-nx*nx-nz*nz));normals[3*k+2]=nz;
-      if(j===rows-1)continue;
-      const next=j*cols+(i+1)%cols;
-      triangles.set([k,next,k+cols,next,next+cols,k+cols],6*k);
-    }
-  }
-  const g=new T.BufferGeometry();
-  g.setAttribute('position',new T.BufferAttribute(vertices,3));
-  g.setAttribute('normal',new T.BufferAttribute(normals,3));
-  g.setIndex(new T.BufferAttribute(triangles,1));return g;
-});
-// Probe the surface well beyond the loaded 3D scene. Scale the distant
-// relief by bearing so that islands have open horizons on their seaward side.
+// Angular land coverage is only for the offshore haze and low brush.
+// Peaks come from the same objects as the foreground cliffs.
 export function horizon(params,read){
   const n=128,data=new Uint8Array(n*4),sample=new Float32Array(data.length);
   const target=new Float32Array(data.length),current=new Float32Array(data.length);
-  for(let i=0;i<n;i++)data.set([158,229,228,86],4*i);
+  for(let i=0;i<n;i++)data.set([0,229,228,0],4*i);
   const tex=new T.DataTexture(data,n,1);
   tex.wrapS=T.RepeatWrapping;
   tex.magFilter=tex.minFilter=T.LinearFilter;
@@ -44,29 +21,23 @@ export function horizon(params,read){
   params.arid={value:0};
   let aridTarget=0;
   const sea=new Set([2,8,19,20,26,30,64,65,12,48]);
-  const ridge=new Set([5,49,50,51,63,180,182,183,195,196,197,395,396]);
-  const trees=new Set([181,306,310,327,328,453,670,674,683,922,932]);
   function survey(x,z){
     let sand=0;
     for(let i=0;i<n;i++){
       const a=i*Math.PI*2/n,dx=Math.cos(a),dz=Math.sin(a);
-      let water=0,mountains=0,near=0,far=0,wood=0;
+      let near=0,far=0;
       for(let d=44;d<236;d+=4){
         const shape=read((3072+Math.floor(x+d*dx))%3072,(3072+Math.floor(z+d*dz))%3072);
-        if(sea.has(shape)){water++;continue;}
+        if(sea.has(shape))continue;
         if(d<128&&(shape===10||shape===111))sand++;
-        if(ridge.has(shape))mountains++;
         if(d<96)near++;
         else far++;
-        if(d<148&&(trees.has(shape)||shape>=134&&shape<=145))wood++;
       }
-      sample[i*4]=Math.max(0,Math.min(1,.43-water*.011+mountains*.082));
       sample[i*4+1]=near/13;
       sample[i*4+2]=far/35;
-      sample[i*4+3]=Math.min(1,wood/10);
     }
     for(let i=0;i<data.length;i++){
-      const radius=i%4===0?5:3;
+      const radius=3;
       let value=0;
       for(let k=-radius;k<=radius;k++)
         value+=sample[(i+k*4+data.length)%data.length]*(radius+1-Math.abs(k));
@@ -112,115 +83,122 @@ export function horizon(params,read){
     if(changed)tex.needsUpdate=true;
   };
 }
-export async function addHighlands(group,params) {
-  const mountain=new T.Mesh(await terrain,new T.ShaderMaterial({
-    uniforms:params,
+
+function ridgeMaterial(params,compact,reach){
+  return new T.ShaderMaterial({
+    uniforms:{...params,centre:{value:new T.Vector2()},granite:{value:texture('rock-color',true)}},
+    side:T.DoubleSide,vertexColors:true,
     vertexShader:`
-      varying vec3 n,p;
-      varying vec4 profile;
-      uniform sampler2D skyline;
-      uniform float flight;
+      varying vec3 point,slope,tint;
+      uniform vec2 centre;
+      ${distantProjection}
       void main(){
-        p=position;n=normal;
-        float dir=atan(p.z,p.x)*.15915494+.00390625;
-        profile=texture2D(skyline,vec2(dir,.5));
-        // Preserve the skirt below eye level. Scaling it all the way to
-        // zero on coasts exposes a straight strip of the sky underneath.
-        if(p.y>0.)p.y*=max(profile.r,profile.g*.16);
-        // The backdrop follows the eye on foot. From a flying carpet
-        // expose more of the sky and let the far ridge recede below us.
-        vec3 ridge=p;
-        ridge.xz*=1.+.12*flight;
-        ridge.y-=cameraPosition.y*.62*flight;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(ridge,1.);
+        point=position;
+        slope=normal;
+        tint=color;
+        // Keep the seeded geometry in its original world copy. Select
+        // the nearest image for rendering as the player crosses the seam.
+        point.xz+=3072.*floor((centre-point.xz)/3072.+.5);
+        gl_Position=${compact?'projectionMatrix*viewMatrix*vec4(point,1.)':'projectDistant(point)'};
       }
     `,
     fragmentShader:`
-      varying vec3 n,p;
-      varying vec4 profile;
-      uniform sampler2D noiseTex;
+      varying vec3 point,slope,tint;
+      uniform vec2 centre;
+      uniform sampler2D granite;
       uniform vec3 sun,haze;
-      uniform float day,overcast,horizonFog,arid,flight;
-      float field(vec2 at){return texture2D(noiseTex,at/256.).r;}
+      uniform float day,overcast,horizonFog,arid;
       void main(){
-        vec3 norm=normalize(n);
-        float h=p.y;
-        float range=length(p.xz);
-        float cliff=smoothstep(.3,.95,norm.y);
-        float grain=texture2D(noiseTex,p.xy*.011+p.z*.016).r;
-        float snow=smoothstep(12.,18.,h+grain*3.)*smoothstep(.22,.64,norm.y);
-        vec3 granite=mix(vec3(.13,.142,.164),vec3(.38,.39,.404),cliff)*(.67+grain*.45);
-        vec3 rock=mix(granite,vec3(1.36,1.5,1.65),snow);
-        vec3 forest=vec3(.046,.109,.08)*(.64+grain*.72);
-        vec3 surface=mix(forest,rock,smoothstep(6.,11.,h+grain*2.));
-        if(arid>.0){
-          float fold=field(p.xz*.122);
-          float ledge=smoothstep(.18,.79,.33+.21*sin(h*2.9+grain+fold*12.)+.39*grain);
-          vec3 strata=mix(vec3(.335,.157,.096),vec3(.54,.305,.153),ledge);
-          surface=mix(surface,strata*(.61+grain*.44+.39*cliff),arid);
-        }
-        vec3 shading=vec3(.23,.36,.53)+vec3(1.,.81,.6)*max(dot(sun,norm),0.);
-        vec3 lit=surface*shading*(.04+.96*day);
-        float distanceFog=.27+.23*smoothstep(70.,106.,range);
-        vec3 fog=mix(haze,vec3(.38,.53,.72)*(.06+.94*day),smoothstep(.0,14.,h));
-        fog=mix(fog,haze,arid*.66);
-        float fade=smoothstep(.0,3.5,h);
-        vec3 result=mix(fog,lit,(1.-distanceFog)*fade);
-        // Two folded foothills, each with its own skyline. Sampling on a
-        // circle avoids an azimuth seam and adds a little lateral parallax.
-        float nearLand=smoothstep(.12,.85,profile.g);
-        float farLand=smoothstep(.12,.84,profile.b);
-        float altitude=p.y/range+clamp(cameraPosition.y,0.,3.6)/68.;
-        // The angular treeline assumes a ground-level eye. Trade it for
-        // the surveyed valley as we climb rather than stretching its tops.
-        if(flight<1.&&altitude<.16&&nearLand+farLand>.001){
-          vec3 ridge=result;
-          vec2 ray=p.xz/range;
-          vec2 farAt=ray*125.+cameraPosition.xz*.08;
-          vec2 nearAt=ray*114.+cameraPosition.xz*.16;
-          float rolling=.68*field(farAt*.056)+.32*field(farAt*.167);
-          float copses=.58*field(nearAt*.095)+.42*field(nearAt*.29);
-          float bark=field(nearAt*1.76);
-          float tips=field(nearAt*3.68);
-          float timber=clamp(.22+.78*profile.a+.3*(copses-.5),0.,1.);
-          float farEdge=.004+(.008+.011*profile.r+.064*rolling+
-            .008*field(farAt*.87)+.006*field(farAt*2.57))*farLand;
-          float nearEdge=.001+nearLand*(-.015+.075*copses+
-            timber*(.011+.016*bark+.008*tips));
-          // Flat-topped outcrops break through the rolling sand. The
-          // sampled angular land coverage still clips them at the coast.
-          float desert=arid*(1.-.82*profile.a);
-          float mesa=smoothstep(.46,.59,rolling+.068*bark);
-          farEdge+=farLand*desert*(.042*mesa+.009*rolling);
-          nearEdge=mix(nearEdge,nearLand*(.004+.055*copses+.005*bark),desert);
-          float trees=1.-smoothstep(nearEdge-.0015,nearEdge+.0015,altitude);
-          float hills=1.-smoothstep(farEdge-.002,farEdge+.002,altitude);
-          float hazeLayer=smoothstep(-.018,.013,altitude+.017*(copses-.48));
-          float sunward=max(0.,dot(sun.xz,ray));
-          vec3 glint=vec3(.115,.083,.052)*sunward*sunward;
-          vec3 blue=vec3(.089,.161,.17)*(.72+.54*rolling)+glint;
-          vec3 grove=mix(vec3(.148,.21,.105),vec3(.042,.11,.082),timber);
-          grove*=.42+.32*bark+.32*tips+.84*copses;
-          grove+=glint*(.74+.46*tips);
-          float light=.048+.952*day;
-          float cut=.56*field(nearAt*.84+altitude*ray*96.)
-                   +.44*field(nearAt*2.1-altitude*ray*195.);
-          float face=.47+.15*bark+.44*cut+.19*rolling;
-          blue=mix(blue,vec3(.35,.178,.114)*face+glint,desert);
-          grove=mix(grove,mix(vec3(.351,.182,.103),vec3(.72,.451,.224),
-            smoothstep(.32,.72,copses*.86+cut*.38))*face+glint,desert);
-          float woods=(.68+.17*cut)*(.79+.21*smoothstep(.005,.034,altitude));
-          result=mix(result,mix(haze,blue*light,.54+.14*cut),hills*farLand);
-          result=mix(result,mix(haze,grove*light,woods),trees*nearLand);
-          result=mix(mix(haze,result,hazeLayer),ridge,flight);
-        }
-        result=mix(result,haze,max(horizonFog,overcast*.86));
-        gl_FragColor=vec4(result,1.);
+        vec2 delta=abs(point.xz-centre);
+        float distanceXZ=length(point.xz-cameraPosition.xz);
+        const float horizon=${reach}.;
+        vec3 face=normalize(cross(dFdx(point),dFdy(point)));
+        vec3 n=normalize(mix(face,gl_FrontFacing?slope:-slope,.72));
+        // The foreground pass owns the inner square. Overlap its full
+        // fade band, including when the camera trails the carpet.
+        if(max(delta.x,delta.y)<${compact?'42.':'22.'}||distanceXZ>=horizon)discard;
+        // Project the foreground granite on all three axes to avoid
+        // stretching it down steep or overhanging faces.
+        vec3 w=n*n;
+        w*=w;
+        w/=max(.0001,w.x+w.y+w.z);
+        vec3 p=point*.25;
+        vec3 rock=texture2D(granite,p.zy).rgb*w.x+texture2D(granite,p.xz).rgb*w.y+
+          texture2D(granite,p.xy).rgb*w.z;
+        vec3 stone=rock*tint;
+        stone*=mix(vec3(1.),vec3(1.62,1.02,.71),arid);
+        vec2 flank=abs(point.xz-vec2(619.,959.));
+        float spine=1.-smoothstep(.78,1.,max(flank.x/84.,flank.y/129.));
+        float frost=smoothstep(12.,18.,point.y+rock.g*7.)*smoothstep(.32,.82,n.y+rock.r);
+        stone=mix(stone,stone*vec3(1.51,1.73,1.91)+.22,spine*frost);
+        float light=.065+.935*day;
+        float direct=max(0.,dot(n,sun))*(1.-overcast);
+        vec3 lit=stone*(vec3(.31,.36,.45)*(.73+.39*n.y)+vec3(1.23,1.05,.86)*direct)*light;
+        float mist=smoothstep(35.,148.,distanceXZ-.6*point.y);
+        vec3 air=mix(haze,vec3(.19,.317,.432)*light,.36);
+        vec3 colour=mix(lit,air,.16+.58*mist);
+        float fade=smoothstep(horizon*.63,horizon,distanceXZ);
+        // Beyond the surveyed ground, dissolve the foot into the haze.
+        float base=smoothstep(85.,133.,distanceXZ)*(1.-smoothstep(.0,6.,point.y));
+        fade=max(max(fade,base),max(horizonFog,overcast*.86));
+        gl_FragColor=vec4(mix(colour,haze,fade),1.);
         #include <colorspace_fragment>
       }`
-  }));
-  mountain.renderOrder=2;group.add(mountain);
+  });
+}
 
+export function addHighlands(group,params,survey,water){
+  addBrush(group,params);
+  if(!survey)return ()=>{};
+  const compact=!group.isScene,reach=compact?108:228;
+  const material=ridgeMaterial(params,compact,reach);
+  // Give every southeast anchor exactly one owner, independent of the
+  // camera. Reuse overlapping blocks even when the ground is resurveyed.
+  const size=64,blocks=new Map(),mountains=new T.Group();
+  mountains.name='Mapped mountains';
+  group.add(mountains);
+  function build(x,y){
+    const rocks=survey(x+size/2,y+size/2,size/2)
+      .filter(o=>o.x>=x&&o.x<x+size&&o.y>=y&&o.y<y+size);
+    if(!rocks.length)return null;
+    const mesh=new T.Mesh(distantCrags(rocks,water),material);
+    mesh.name='Distant crags';
+    mesh.frustumCulled=false;
+    mesh.renderOrder=2;
+    mountains.add(mesh);
+    return mesh;
+  }
+  let lastX=-1000,lastZ=-1000;
+  return (state,eye)=>{
+    mountains.visible=!state.map&&!state.dungeon&&!state.vision;
+    if(!mountains.visible)return;
+    material.uniforms.centre.value.set(state.x,state.y);
+    if(Math.hypot(eye.x-lastX,eye.z-lastZ)<16)return;
+    lastX=eye.x;lastZ=eye.z;
+    // Leave space for the next refresh and the full width of a rock
+    // that projects into the visible area from the neighbouring block.
+    const r=reach+32,keep=new Set();
+    for(let j=Math.floor((eye.z-r)/size)*size;j<=eye.z+r;j+=size){
+      const dz=Math.max(0,j-eye.z,eye.z-j-size);
+      for(let i=Math.floor((eye.x-r)/size)*size;i<=eye.x+r;i+=size){
+        const dx=Math.max(0,i-eye.x,eye.x-i-size);
+        if(dx*dx+dz*dz>r*r)continue;
+        const x=(i+3072)%3072,y=(j+3072)%3072,id=y*3072+x;
+        keep.add(id);
+        if(!blocks.has(id))blocks.set(id,build(x,y));
+      }
+    }
+    for(const [id,mesh] of blocks)if(!keep.has(id)){
+      if(mesh){
+        mountains.remove(mesh);
+        mesh.geometry.dispose();
+      }
+      blocks.delete(id);
+    }
+  };
+}
+
+function addBrush(group,params){
   // Distant ground dissolves into solid fog at the edge of the active map.
   // Bridge that join with a second, low bank of brush in the same mist.
   // Depth testing keeps the nearer world and its trees in front.

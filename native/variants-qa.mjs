@@ -227,7 +227,12 @@ export function createTest({window,engine}){
   // The production sky supplies its PMREM mapping, the same directional
   // shadow light, hemisphere, lantern and five lamps. The gate adds lamp 7.
   const terrain=(x,y)=>x%32===0&&y%32===0?306:y<state.y?8:3
-  const weather=atmosphere(scene,false,terrain,{landscape:(x,y)=>room(x,y-64)})
+  // Exercise the mapped skyline even when the test coast has no rocks.
+  const peak={name:'mountain',shape:180,frame:0,x:state.x,y:state.y-88,z:5,w:8,d:8,h:1}
+  const weather=atmosphere(scene,false,terrain,{
+    landscape:(x,y)=>room(x,y-64),
+    mountains:(x,y,r)=>Math.max(Math.abs(x-peak.x),Math.abs(y-peak.y))<=r?[peak]:[]
+  })
   weather.survey(state,[])
   moongates(scene)
   scene.getObjectByName('Sun').shadow.mapSize.set(512,512)

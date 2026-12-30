@@ -4,6 +4,21 @@ import {root} from './engine-profile.mjs';
 import {sceneSnapshot} from '../dist/first-person/scene-snapshot.js';
 import {carpetHelm,carpetRoute} from '../dist/first-person/carpet-route.js';
 import {hullCenter,shipMotion} from '../dist/first-person/voyage.js';
+import {terrainReader} from '../dist/first-person/surface-chart.js';
+import {mountainSurvey} from '../dist/first-person/mountain-survey.js';
+
+// Compare the distant survey with Exult at the foot of the Serpent's
+// Spine, including the raised caps, the lower rocks and a cave entrance.
+function checkMountains(game){
+  const {x,y,radius,objects}=sceneSnapshot(game);
+  const mountains=mountainSurvey(game.FS,terrainReader(game.FS));
+  const live=objects.filter(o=>o.name==='mountain');
+  assert.ok(live.some(o=>!o.z)&&live.some(o=>o.z&&o.w===8)&&live.some(o=>o.shape===931));
+  const describe=o=>[o.x,o.y,o.z,o.shape,o.frame,o.w,o.d,o.h];
+  // The live snapshot includes only anchors inside its square.
+  const survey=mountains(x,y,radius).filter(o=>Math.abs(o.x-x)<=radius&&Math.abs(o.y-y)<=radius);
+  assert.deepEqual(survey.map(describe).sort(),live.map(describe).sort());
+}
 
 export async function checkCarpet(game){
   // Replace Iolo's double-click in memory to visit the original carpet.
@@ -20,6 +35,7 @@ export async function checkCarpet(game){
   while(!world().ready||world().locked)await delay(20);
   use(o=>o.npc===1);
   while(world().x!==624||world().locked)await delay(20);
+  checkMountains(game);
 
   // SDL reads Date.now. Advance it between engine polls so host load
   // cannot change boarding, flight or landing times.

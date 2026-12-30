@@ -1,5 +1,5 @@
 // The backdrop has its own depth buffer. Use the aerial landscape's
-// uniform scale to fit all surveyed scenery in front of the mountains.
+// uniform scale for terrain, mountains, trees and buildings alike.
 // Scaling by vertex distance bends wide walls across their narrower panes.
 export const distantProjection=`
   vec4 projectDistant(vec3 point){

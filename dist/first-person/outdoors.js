@@ -96,7 +96,7 @@ function alignSun(sun,direction,x,y,z) {
   sun.position.copy(p).addScaledVector(direction,45);
 }
 
-export function atmosphere(scene,compact,readTerrain,towns) {
+export function atmosphere(scene,compact,readTerrain,towns,mountains=towns?.mountains,waterAt) {
   const sky=dome(skyHDR),background=compact?new T.Group():new T.Scene();
   background.add(sky);
   const updateHorizon=horizon(sky.material.uniforms,readTerrain);
@@ -108,7 +108,7 @@ export function atmosphere(scene,compact,readTerrain,towns) {
   const updateTowns=distantTowns(background,{...sky.material.uniforms,landVisibility:townVisibility},towns);
   background.userData.flight=new T.Vector3();
   const updateTreeLine=treeLine(background,sky.material.uniforms,readTerrain);
-  addHighlands(background,sky.material.uniforms).catch(console.error);
+  const updateHighlands=addHighlands(background,sky.material.uniforms,mountains,waterAt);
   const sun=new T.DirectionalLight(0xffd697,2.5), fill=new T.HemisphereLight(0xe7efff,0xe1ae82,1.65);
   sun.name='Sun';
   sun.castShadow=true;
@@ -176,6 +176,7 @@ export function atmosphere(scene,compact,readTerrain,towns) {
     shafts?.(camera,state,sources,sunVector,high,clouds,t,windows,1-day,inside,clear);
     background.position.copy(camera.position);
     background.visible=!state.dungeon;
+    updateHighlands(state,camera.position);
     scene.fog.color.copy(params.haze.value);
     if(state.dungeon)scene.fog.color.set(0x16232c);
     scene.background=scene.fog.color;

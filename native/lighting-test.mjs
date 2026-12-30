@@ -26,6 +26,7 @@ globalThis.fetch=window.fetch=async input=>{
 globalThis.ProgressEvent=ui.ProgressEvent
 const T=await import('./three.mjs')
 const {atmosphere,hallLights}=await import('../dist/first-person/outdoors.js')
+const {buildCrags}=await import('../dist/first-person/crags.js')
 const {animateWater,buildGround,rainSurface}=await import('../dist/first-person/terrain.js')
 const {reflectionEnabled}=await import('../dist/first-person/water.js')
 
@@ -234,6 +235,47 @@ test('Aerial ground, trees, sea and towns fade through storms without changing c
   step(5)
   assert.ok(ground.visible&&town.visible)
   assert.equal(landVisibility.value,1)
+})
+
+test('A carpet approaches the same summit across surveys and the foreground handoff',()=>{
+  // The southeast anchor is exactly on a block corner. Only one block
+  // may own it even though the mountain extends into all four.
+  const peak={name:'mountain',x:1216,y:1408,shape:180,frame:0,z:5,w:8,d:8,h:1}
+  const towns={landscape:()=>[],mountains:()=>[peak]}
+  const {state,frame,scene,camera}=fixture({ship:{carpet:true},radius:52},()=>49,towns)
+  const sky=scene.userData.backdrop
+  const summit=geometry=>{
+    const p=geometry.attributes.position
+    let top=0
+    for(let i=1;i<p.count;i++)if(p.getY(i)>p.getY(top))top=i
+    return [p.getX(top),p.getY(top),p.getZ(top)]
+  }
+  const live=buildCrags([peak],false,[peak],state)
+  const target=summit(live.geometry)
+  let mesh,time=0
+  for(const distance of [180,120,75,52,44,39,33,25,5]){
+    state.y=peak.y+distance
+    camera.position.set(state.x,30,state.y+17)
+    frame(++time,[],[],{x:state.x,y:24,z:state.y})
+    const range=sky.getObjectByName('Mapped mountains')
+    assert.equal(range.children.length,1)
+    mesh??=range.children[0]
+    assert.equal(range.children[0],mesh)
+    assert.deepEqual(summit(mesh.geometry),target)
+    assert.equal(sky.userData.edge,44)
+  }
+  // A full plain of stone tiles must not generate an aerial mountain.
+  const ground=sky.getObjectByName('Aerial landscape').geometry
+  ground.computeBoundingBox()
+  assert.ok(ground.boundingBox.max.y<1)
+  let disposed=false
+  mesh.geometry.addEventListener('dispose',()=>{disposed=true})
+  state.y+=600
+  camera.position.z=state.y+17
+  frame(++time,[],[],{x:state.x,y:24,z:state.y})
+  assert.ok(disposed)
+  assert.equal(sky.getObjectByName('Mapped mountains').children.length,0)
+  live.geometry.dispose()
 })
 
 test('DirectX keeps a fifth lamp from flashing across a wall as the sixth moves closer',async t=>{

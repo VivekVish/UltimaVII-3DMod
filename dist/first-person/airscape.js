@@ -22,19 +22,10 @@ colours.fill(7,85,110)
 const palette=[[.146,.194,.069],[.008,.033,.064],[.176,.151,.135],
   [.038,.091,.044],[.474,.302,.135],[.262,.204,.141],[.074,.097,.036],[.16,.11,.065]]
 
-// Three ridged noise bands, one period per world map. Mixing folds of
-// different widths avoids regular sine waves along the mountain chain.
 function noise(x,z,mask){
   let h=Math.imul(x&mask,1597334677)^Math.imul(z&mask,3812015801)
   h=Math.imul(h^(h>>>16),0x45d9f3b)
   return (h^(h>>>16))/2147483648
-}
-function fold(x,z,scale){
-  const u=x*scale/3072,v=z*scale/3072,i=Math.floor(u),j=Math.floor(v),mask=scale-1
-  const a=u-i,b=v-j
-  const low=noise(i,j,mask)*(1-a)+noise(i+1,j,mask)*a
-  const high=noise(i,j+1,mask)*(1-a)+noise(i+1,j+1,mask)*a
-  return Math.abs(low*(1-b)+high*b)
 }
 
 function survey(mesh,x,z,read,relief){
@@ -67,9 +58,10 @@ function survey(mesh,x,z,read,relief){
       }
       else if(kind===1)wet++
     }
-    const ridge=rock?17.8-10*fold(u,v,128)-5*fold(u,v,512)-3*fold(u,v,1024):0
+    // Stone paving, cave floors and the void under a cap have no peaks
+    // of their own. The mountain objects supply the entire ridge.
     const brush=wood?1.1+.6*noise(u,v,1023):0
-    relief[k]=Math.max(0,(ridge*rock+brush*wood+.24*(4-wet-rock-wood))*.25)
+    relief[k]=(brush*wood+.24*(4-wet-wood))*.25
     // R stores the smoothed elevation, G water, B exposed rock,
     // A vegetation cover with the strongest shade under a tree.
     data[k*4+1]=wet*255/4
@@ -78,7 +70,7 @@ function survey(mesh,x,z,read,relief){
     position.setXYZ(k,u,relief[k],v)
     tint.setXYZ(k,red*.25,green*.25,blue*.25)
   }
-  // Preserve sharp granite rims but soften the steps into a valley.
+  // Soften steps between samples.
   // Also store height for the sun visibility test in the vertex shader.
   for(let j=1;j<n;j++)for(let i=1;i<n;i++){
     const k=j*row+i
@@ -181,7 +173,7 @@ function oceanHorizon(params){
       void main(){
         bearing=position.xy;
         vec3 ray=vec3(bearing.x,-cameraPosition.y,bearing.y);
-        gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*ray*.09,1.);
+        gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*ray*.2,1.);
       }`,
     fragmentShader:`
       varying vec2 bearing;
@@ -263,9 +255,7 @@ function landscape(params) {
         vec3 norm=normalize(mix(normalize(n),face,.32*rock)+
           grit*(.17+.29*rock+.42*canopy)+vec3(grain-.5,fold-.5,fragments-.5)*rock*.46);
         float bright=max(0.,dot(sun,norm));
-        float frost=smoothstep(15.,19.5,p.y+2.7*grain)*smoothstep(.42,.81,norm.y);
         vec3 granite=mix(vec3(.085,.071,.064),vec3(.238,.218,.188),cut);
-        granite=mix(granite,vec3(.92,.94,1.),frost);
         vec3 base=mix(c,granite,rock);
         base=mix(base,vec3(.043,.092,.048),.87*canopy);
         base*=.44+.58*mottling+.28*grain+.28*cut;

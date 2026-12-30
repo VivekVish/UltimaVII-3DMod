@@ -93,7 +93,7 @@ function clearance(o,bounds,openings){
 
 // Stone outcrops follow the original impassable footprints. Their large
 // upper shapes share one ridge line. Smaller broken strata hide the seams.
-export function buildCrags(rocks,compact,structures=[],state,water){
+function cragBuffers(rocks,compact,structures,state,water){
   const basin=hasImpact(structures);
   const coast=water&&!state?.map&&!state?.dungeon;
   const walls=structures.filter(o=>o.name==='wall'&&o.h>=3);
@@ -213,6 +213,19 @@ export function buildCrags(rocks,compact,structures=[],state,water){
   if(isle)isleShore(rocks,compact,seed,{verts,uv,color,triangles},state);
   if(spine)spineRelief(rocks,compact,seed,{verts,uv,color,triangles});
   if(openings.some(p=>p.x===2807.5&&p.z===192&&!p.east))ambrosiaFace(verts,color);
+  return {verts,uv,color,triangles,isle,spine};
+}
+
+// Both views use the same footprints, seeded summit heights and lean,
+// including the split summits on the Isle and the ribs of the Spine.
+// Reuse the compact mesh in the sky pass, without close-up shore debris.
+export function distantCrags(rocks,water){
+  const {verts,uv,color,triangles}=cragBuffers(rocks,true,[],{map:0,x:0,y:0},water);
+  return rockGeometry(verts,uv,color,triangles);
+}
+
+export function buildCrags(rocks,compact,structures=[],state,water){
+  const {verts,uv,color,triangles,isle,spine}=cragBuffers(rocks,compact,structures,state,water);
   const cliffs=rockMesh('Cliffs',verts,uv,color,triangles);
   if(isle)cliffs.material=isleStone(cliffs.material,terrainNoise);
   if(spine)cliffs.material=spineMaterial(cliffs.material,terrainNoise);
@@ -246,13 +259,17 @@ function ambrosiaFace(verts,color){
   }
 }
 
-export function rockMesh(name,verts,uv,color,triangles){
+function rockGeometry(verts,uv,color,triangles){
   const mesh=new T.BufferGeometry();
   mesh.setAttribute('position',new T.Float32BufferAttribute(verts,3));
   mesh.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   mesh.setAttribute('color',new T.Float32BufferAttribute(color,3));
   mesh.setIndex(triangles);mesh.computeVertexNormals();
-  const cliff=new T.Mesh(mesh,stone());
+  return mesh;
+}
+
+export function rockMesh(name,verts,uv,color,triangles){
+  const cliff=new T.Mesh(rockGeometry(verts,uv,color,triangles),stone());
   cliff.name=name;cliff.castShadow=cliff.receiveShadow=true;
   return cliff;
 }

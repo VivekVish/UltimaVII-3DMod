@@ -87,15 +87,10 @@ function landscape(params){
         vec2 delta=p-cameraPosition.xz;
         float range=length(delta);
         float local=textureLod(surveyMap,grid,1.).a;
-        float region=textureLod(surveyMap,grid,2.).a;
-        float cliff=smoothstep(.28,.91,.63*local+.37*region);
-        float land=smoothstep(.02,.11,local);
-        vec2 large=vec2(texture2D(noiseTex,p*.00061).r,texture2D(noiseTex,p.yx*.0014).r);
-        vec2 fine=vec2(texture2D(noiseTex,p*.0047).r,texture2D(noiseTex,p.yx*.012).r);
-        float height=cliff*(4.2+4.4*large.x+3.9*large.y+1.5*fine.y);
-        height+=max(0.,local-.13)*land*(.58+1.73*large.y);
+        // Rock pigment also covers cave floors. Keep it at ground level
+        // beneath the surveyed crags instead of adding a second ridge.
+        float height=max(0.,local-.13)*(.58+1.73*texture2D(noiseTex,p.yx*.0014).r);
         height*=smoothstep(28.,42.,range);
-        p+=(fine-.5)*cliff*1.21;
         point=vec3(p.x,height,p.y);
         // Cast a coarse ridge shadow onto the lower slopes and shore.
         vec2 rayUV=sun.xz*texel;

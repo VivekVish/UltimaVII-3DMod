@@ -76,6 +76,7 @@ import {groundSections,animateWater} from './terrain.js';
 import {sceneryQueue} from './scene-work.js';
 import {atmosphere,vegetation,hallLights} from './outdoors.js';
 import {townSurvey} from './town-survey.js';
+import {mountainSurvey} from './mountain-survey.js';
 import {pennantPost} from './arch-pennant.js';
 import {animateTrees,treeSections} from './trees.js';
 import {buildCrags,entrance,lintel} from './crags.js';
@@ -423,8 +424,9 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
   // a headland keeps its shape as the ship approaches.
   const flags=fs?.readFile('/blackgate/static/tfa.dat');
   const waterAt=flags&&((x,y)=>flags[3*readTerrain((x+3072)%3072,(y+3072)%3072)]&16);
-  const towns=!compact&&fs&&townSurvey(fs,readTerrain);
-  const weather=atmosphere(scene,compact,readTerrain,towns);
+  const towns=!compact&&fs&&townSurvey(fs,readTerrain,flags);
+  const mountains=compact&&fs?mountainSurvey(fs,readTerrain,flags):towns?.mountains;
+  const weather=atmosphere(scene,compact,readTerrain,towns,mountains,waterAt);
   const workshop=createWorkshop(scene,compact);
   const magic=magicEffects(scene,camera,renderer,compact);
   const detonating=new Map();

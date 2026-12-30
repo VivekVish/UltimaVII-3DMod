@@ -1,19 +1,18 @@
 import {fixedChunks,initialSpans} from './fixtures.js';
+import {mountainCaps,mountainSurvey} from './mountain-survey.js';
 import {roofs} from './arch-roofs.js';
 import {townFixture} from './town-mesh.js';
 
-// The six mountain-top shapes in Exult's Black Gate shape_info. The
-// engine stores interior walls in the same plane under these 8x8 caps.
-const mountain=new Set([180,182,183,324,969,983]);
 const wrap=x=>(3072+x)%3072;
 const key=(x,y,z)=>(z*4096+y)*4096+x;
 const offsets=[[0,4],[4,0],[0,-4],[-4,0]];
 
 // Read the scenery in small pieces. Returning to a road only revisits the
 // cached fixtures, without loading a game chunk or scheduling its actors.
-export function townSurvey(fs,read){
+export function townSurvey(fs,read,tfa=fs.readFile('/blackgate/static/tfa.dat')){
   const file=name=>fs.readFile('/blackgate/static/'+name);
-  const tfa=file('tfa.dat'),fixed=fixedChunks(fs),chunks=new Map();
+  const fixed=fixedChunks(fs),chunks=new Map();
+  const mountains=mountainSurvey(fs,read,tfa,fixed);
   const initial=file('initgame.dat');
   const towers=initialSpans(initial,257);
   const bridges=initialSpans(initial,870);
@@ -26,7 +25,7 @@ export function townSurvey(fs,read){
     const fixtures=[],caps=[];
     function place(u,v,z,word){
       const shape=word&1023,frame=word>>10;
-      if(mountain.has(shape)){caps.push({u,v,z});return;}
+      if(mountainCaps.has(shape)){caps.push({u,v,z});return;}
       if(!townFixture(shape))return;
       const dim=tfa[3*shape+2],a=1+(dim&7),b=1+((dim>>3)&7);
       fixtures.push({shape,frame,x:u,y:v,z,w:frame&32?b:a,d:frame&32?a:b,h:tfa[3*shape]>>5});
@@ -35,7 +34,7 @@ export function townSurvey(fs,read){
     // A few mountain caps project into the previous chunk.
     for(const i of [0,16])for(const j of [0,16])if(i||j){
       fixed(wrap(x+i),wrap(y+j),(u,v,z,word)=>{
-        if(mountain.has(word&1023))caps.push({u:x+i+(u&15),v:y+j+(v&15),z});
+        if(mountainCaps.has(word&1023))caps.push({u:x+i+(u&15),v:y+j+(v&15),z});
       });
     }
     for(let j=y;j<y+16;j++)for(let i=x;i<x+16;i++){
@@ -103,5 +102,5 @@ export function townSurvey(fs,read){
     }
     return edge.length===start?objects:objects.concat(edge.slice(start));
   }
-  return {landscape,extendRoofs,observeBridges,get version(){return version;}};
+  return {landscape,mountains,extendRoofs,observeBridges,get version(){return version;}};
 }
