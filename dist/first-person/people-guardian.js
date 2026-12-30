@@ -1,6 +1,7 @@
 // The stone harpie atop the dais in Spektran. The original south-facing
 // frames show wings in place of arms, a dark mantle and long pale talons.
 import * as T from 'three'
+import {fitCrest} from './people-crest.js'
 
 const {PI,sin,cos,min,max}=Math
 const {damp,clamp,smoothstep}=T.MathUtils
@@ -12,7 +13,7 @@ const stone=0x9e9082,marble=0xc3b39d,shade=0x807066,horn=0xc4cad4
 // for the mantle, skin and feet. Leave the other actors' palette untouched.
 const plumage={[onyx]:0x28202a,[ash]:0x4a3f42,[shade]:0x75645f,[stone]:0xc1aca2,
   [marble]:0xeee0d1,[edge]:0xf9eee0}
-const ruddy={[onyx]:0x582012,[ash]:0x8f391d,[shade]:0x92492d,[stone]:0xb46842,
+const ruddy={[onyx]:0x582012,[ash]:0x8f391d,[shade]:0x92492d,[stone]:0xbd795e,
   [marble]:0xcf8865,[edge]:0xdb7e42,[cleft]:0x42191a}
 const ochre={[onyx]:0x713711,[ash]:0x985115,[shade]:0xc58432,[horn]:0xdfdfe9}
 
@@ -59,7 +60,8 @@ function plumageMaterial(geometry,featherStarts,light){
         totalEmissiveRadiance+=(vec3(.48,.21,.019)*(1.-pupil)+glint)*open*harpieLight.x;
       }else{
         vec3 p=plumePoint;
-        float hair=smoothstep(1.16,1.41,p.y)*(1.-smoothstep(.17,.22,p.z));
+        float hair=smoothstep(1.22,1.39,p.y)*(1.-smoothstep(.17,.22,p.z))
+          *smoothstep(.068,.125,abs(p.x)+max(.07-p.z,0.));
         float strand=566.*p.x+233.*p.z+7.*sin(17.*p.y)+2.*cos(37.*p.y+17.*p.x);
         float grain=fract(sin(dot(floor(p*560.),vec3(12.73,75.2,39.19)))*4375.12)-.5;
         diffuseColor.rgb*=1.+grain*.18+hair*.31*sin(strand)*(1.-smoothstep(.3,4.,fwidth(strand)));
@@ -196,9 +198,10 @@ function wing(r,spine,s){
   return {arm,wrist}
 }
 
-function crest(r,spine,fallen,locks){
+function crest(r,spine,fallen,locks,regions){
   const {bone,profile,path,oval}=r
   const head=bone(spine,0,1374,87)
+  const start=r.count
   profile(marble,[[1354,32,45,181],[1370,57,59,176],[1404,87,89,148],
     [1464,125,118,124],[1489,129,124,124],[1519,124,118,126],
     [1556,126,127,123],[1608,114,118,113],[1644,82,83,106],[1661,42,41,92]],20)
@@ -208,6 +211,7 @@ function crest(r,spine,fallen,locks){
     [18,1425,240,6],[38,1419,229,1]],8)
   path(stone,[[-33,1416,231,2],[0,1412,241,8],[33,1416,231,2]],8)
   path(cleft,[[-39,1418,231,1],[0,1419,245,3],[39,1418,231,1]],7)
+  regions.push([start,r.count])
   oval(onyx,0,1576,68,153,121,159,16)
   for(let i=-5;i<=5;i++){
     const u=i/5,x=sin(1.34*u),z=cos(1.34*u)
@@ -218,6 +222,7 @@ function crest(r,spine,fallen,locks){
   }
   for(const s of [-1,1]){
     const line=(c,knots,n=9,flat=1)=>path(c,knots.map(([x,...rest])=>[s*x,...rest]),n,flat)
+    const cheek=r.count
     // Swept temples, a deep socket and angular planes above the cheek.
     line(stone,[[19,1486,238,4],[64,1485,220,16],[106,1503,193,18],[127,1517,133,5]])
     line(ash,[[21,1514,239,3],[47,1517,236,18],[76,1526,216,19],[105,1537,193,4]])
@@ -228,6 +233,7 @@ function crest(r,spine,fallen,locks){
     oval(ash,s*15,1458,263,6,4,3,8)
     line(shade,[[11,1532,246,8],[35,1535,243,15],[84,1554,211,21],[124,1551,156,7]])
     line(onyx,[[8,1547,248,8],[39,1551,242,14],[85,1568,217,16],[130,1580,148,6]])
+    regions.push([cheek,r.count])
     line(stone,[[107,1489,109,24],[155,1513,87,23],[192,1569,25,2]])
     for(let i=0;i<7;i++){
       const t=i/6
@@ -245,6 +251,14 @@ function crest(r,spine,fallen,locks){
         line(i%2?ash:onyx,[[12+64*u,1659,173,23],[52+43*u,1643,203,24],
           [94+28*u,1598,198,16],[123+21*u,1551,152,14],[146+23*u,1411+104*u,99,1]])
       }
+      line(onyx,[[0,1604,233,7],[31,1622,226,23],[73,1615,211,23],
+        [109,1597,179,22],[134,1527,153,3]],12)
+      for(let j=0;j<9;j++){
+        const t=j/8
+        line(j%3?onyx:ash,[[3,1609+16*t,214,12],[10+14*t,1605+44*t,245-22*t,11],
+          [34+8*t,1606+45*t,252-27*t,8],[61,1605+36*t,237-10*t,7],
+          [94,1581+t*37,211-9*t,6],[122,1512+73*t,162,1]],7)
+      }
       const lock=bone(head,s*132,1548,99)
       for(let i=0;i<3;i++){
         const x=138+i*7
@@ -261,12 +275,12 @@ function crest(r,spine,fallen,locks){
       feather(r,i%2?stone:marble,[s*(22+77*u),1579+19*u,210-45*u],
         [s*(63+178*u),1751-82*u,60-174*u],31,36)
     }
-    line(edge,[[0,1551,252,5],[43,1572,240,9],[102,1593,207,11],
+    line(edge,[[0,1551,266,6],[43,1572,251,9],[102,1593,218,11],
       [158,1615,123,9],[163,1626,65,3]])
   }
   if(r.featherStarts)return head
   path(shade,[[0,1543,258,3],[0,1588,239,27],[0,1642,200,22],[0,1728,105,1]],8)
-  path(edge,[[0,1558,263,1],[0,1588,259,13],[0,1642,217,10],[0,1729,106,2]],7)
+  path(edge,[[0,1552,271,3],[0,1588,264,13],[0,1642,217,10],[0,1729,106,2]],7)
   return head
 }
 
@@ -334,7 +348,7 @@ export function createGuardian(rig,o){
     feather(r,[onyx,ash,shade,ash,stone,marble][row],
       spot(y,0,0),spot(y-193+18*sin(i*6.92+row),51,-.083*i/6),44+u*14,0,false)
   }
-  const locks=[],head=crest(face,spine,o.remains,locks)
+  const locks=[],regions=[],head=crest(face,spine,o.remains,locks,regions)
   const limbs=[-1,1].map(s=>({s,...wing(r,spine,s),...leg(r,root,s,rig)}))
   const group=new T.Group(),mesh=rig.finish({padding:2.25})
   const light={value:new T.Vector2()}
@@ -416,10 +430,11 @@ export function createGuardian(rig,o){
       foot.rotation.x=.58*fly-.31*load-.44*kick+.49*down
     }
     const blink=living?Math.pow(max(0,sin(1.73*time+phase)),217):0
+    light.strike=.21*load+.83*kick+.37*hit
     light.value.set(smoothstep(awake,0,.45)*live*(.88+.12*breath+.42*load)*(1-blink),hit)
     group.userData.eyeHeight=height*live+.737
   }
   group.userData.dispose=()=>{mesh.skeleton.dispose();mesh.geometry.dispose();mesh.material.dispose()}
   group.userData.animate(0,false)
-  return group
+  return fitCrest(group,o,head,regions,light)
 }

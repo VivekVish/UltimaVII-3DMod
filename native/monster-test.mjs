@@ -1,0 +1,105 @@
+// Run directly on a prepared Windows build with node native/monster-test.mjs.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {registerModules} from './modules.mjs';
+
+registerModules(resolve(import.meta.dirname,'../dist'));
+const T=await import('./three.mjs');
+
+// Include the named, egg and summoned forms. Don't depend on a particular
+// campaign having kept one of every monster alive in the same location.
+const forms=[
+  [501,-1,'cyclops'],[380,107,'iskander'],[533,-1,'troll'],[861,111,'gharl'],
+  [861,154,'hill-troll'],[519,141,'horance'],[354,-1,'lich'],[952,-1,'ferryman'],
+  [337,-1,'ghost'],[1015,293,'golem'],[883,-1,'gargoyle'],[805,274,'forskis'],
+  [274,181,'warrior'],[473,-1,'winged'],[475,-1,'worker'],[226,-1,'summoned'],
+  [480,-1,'red'],[805,298,'gate'],[514,-1,'headless'],[528,-1,'skeleton'],
+  [513,-1,'gremlin'],[532,-1,'harpy'],[753,261,'guardian'],[753,-1,'stone'],
+  [519,-1,'shade'],[380,-1,'giant'],[274,-1,'fighter']
+];
+
+function checkPose(model,name,shape,base){
+  const bounds=new T.Box3(),p=new T.Vector3();
+  model.updateMatrixWorld(true);
+  let points=0;
+  model.traverseVisible(m=>{
+    if(!m.isMesh||!m.layers.isEnabled(0))return;
+    if(!m.name.startsWith('Monster ')&&m.name!=='Headless'&&!(shape===528&&m.geometry!==base))return;
+    const {position,skinWeight,skinIndex}=m.geometry.attributes;
+    for(let i=0;i<position.count;i++){
+      if(m.isSkinnedMesh){
+        const w=skinWeight.array,j=skinIndex.array,k=4*i;
+        assert.ok(Math.abs(w[k]+w[k+1]+w[k+2]+w[k+3]-1)<.01,name+' weights');
+        assert.ok(Math.max(j[k],j[k+1],j[k+2],j[k+3])<m.skeleton.bones.length,name+' joints');
+      }
+      if(i%9===0){
+        m.getVertexPosition(i,p).applyMatrix4(m.matrixWorld);
+        assert.ok(p.lengthSq()<25,name+' invalid pose');
+        bounds.expandByPoint(p);
+        points++;
+      }
+    }
+  });
+  assert.ok(points>350,name+' missing detail');
+  assert.ok(Number.isFinite(model.userData.eyeHeight),name+' missing eye height');
+  return bounds;
+}
+
+const skip=process.env.NODE_TEST_CONTEXT?'Run node native/monster-test.mjs after native/build.ps1':false;
+test('fitted humanoids animate, render, switch distance and release in DirectX',{skip},async t=>{
+  const dir=mkdtempSync(resolve(import.meta.dirname,'../build/dx12/test-monsters-'));
+  t.diagnostic('Creature frames in '+dir);
+  const {studio}=await import('./actor-studio.mjs');
+  const draw=await studio(t,dir);
+  const {createPerson}=await import('../dist/first-person/people.js');
+  for(const [shape,npc,name] of forms){
+    const actor={actor:1,id:npc>0?npc:1000+shape,hp:30,shape,npc,frame:0,x:0,y:0,z:0};
+    const model=createPerson(actor),data=model.userData,base=model.children[0].geometry;
+    const pose=(time,range,ctx={},frame=0,voice=0)=>{
+      data.animate(time,frame===1,voice,frame,false,{actor,distance:range,...ctx});
+    };
+    try{
+      pose(.01,3);
+      assert.equal(await data.monsterReady,true,name);
+      assert.ok(data.monsterId,name+' dialogue appearance');
+      pose(.23,3);
+      const bounds=checkPose(model,name,shape,base);
+      const height=Math.max(data.eyeHeight+.4,bounds.max.y+.1);
+      draw(model,name,false,height);
+      draw(model,name+'-head',true);
+      if(shape===501||shape===380){
+        assert.equal(model.getObjectsByProperty('name','Monster eye').length,1);
+        assert.equal(model.getObjectByName('Monster eyes'),undefined);
+        pose(.29,3,{delivery:{blink:1}});
+        assert.equal(model.getObjectByName('Monster face').morphTargetInfluences[2],1);
+        draw(model,name+'-blink',true);
+      }
+      pose(.31,3,{},1);
+      pose(.44,3,{battle:{thrust:.89,flinch:.18},delivery:{jaw:.8,spread:.27}},6,1);
+      checkPose(model,name,shape,base);
+      if([380,501,519,861,805,1015].includes(shape))
+        assert.ok(model.getObjectByName('Monster face').morphTargetInfluences[0]>.5,name+' jaw');
+      if(shape===533)assert.ok(model.getObjectByName('Monster body'),name+' fitted torso');
+      model.rotation.y=.65;
+      draw(model,name+'-strike',false,height);
+      pose(1,36);
+      assert.equal(model.getObjectByName('Monster face'),undefined,name+' distant face');
+      assert.equal(model.getObjectByName('Headless'),undefined,name+' distant body');
+      assert.equal(model.children[0].geometry,base,name+' distant geometry');
+      pose(2,36,{delivery:{jaw:.2}});
+      assert.ok(await data.monsterReady,name+' reload');
+      pose(2.1,36,{delivery:{jaw:.4}});
+      checkPose(model,name,shape,base);
+      pose(2.3,19);
+      checkPose(model,name,shape,base);
+      pose(2.5,36);
+      pose(2.6,2);
+      const pending=data.monsterReady;
+      pose(2.7,36);
+      assert.equal(await pending,false,name+' outdated load');
+    }finally{data.dispose();}
+  }
+  t.diagnostic('Checked '+forms.length+' humanoid encounters');
+});

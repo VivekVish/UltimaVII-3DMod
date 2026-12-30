@@ -1,6 +1,7 @@
 // 513, the tiny green thieves in Despise. The bright white tip swings
 // from one side to the other in the installed run and attack frames.
 import * as T from 'three'
+import {fitCrest} from './people-crest.js'
 import {legSolver,stepFoot} from './people-stance.js'
 
 const {sin,cos,PI,max,abs}=Math
@@ -96,6 +97,7 @@ function jerkin(r,hips){
 
 function skull(r,hips){
   const head=r.bone(hips,0,602,94)
+  const regions=[],start=r.count
   r.profile(skin,[[573,52,62,173],[609,106,94,152],[661,135,112,146],
     [727,136,124,125],[778,148,137,113],[832,132,113,104],[864,72,64,96]],20)
   r.oval(socket,0,616,227,91,38,43,14)
@@ -104,9 +106,11 @@ function skull(r,hips){
   // Hooked nose with two short alar folds.
   r.path(light,[[0,789,211,21],[0,748,235,24],[0,706,266,26],
     [0,681,299,32],[0,651,308,21],[0,639,297,5]],12)
+  regions.push([start,r.count])
   const ears=[]
   for(const s of sides){
     r.bind(head)
+    const cheek=r.count
     r.oval(skin,s*29,670,277,25,20,19)
     r.oval(shade,s*26,667,290,11,6,6,8)
     r.oval(dark,s*70,719,222,55,43,34,14)
@@ -126,6 +130,7 @@ function skull(r,hips){
       r.path(tooth,[[s*x,y,z,9,.61],[s*(x+2),y-17,z+1,7],
         [s*(x+3),y-(i===2?39:29),z-4,1]],8)
     }
+    regions.push([cheek,r.count])
     // The ear bowl tapers behind the cheek. Its flexible rim flicks
     // independently of the cap and jaw as a target approaches.
     const pinna=r.bone(head,s*121,715,116)
@@ -138,14 +143,15 @@ function skull(r,hips){
       [s*215,794,66,10],[s*273,823,16,1]],8)
     r.path(dark,[[s*118,685,148,13],[s*149,686,153,14],[s*188,715,128,7]],8)
   }
-  const jaw=r.bone(head,0,618,157)
+  const chin=r.count,jaw=r.bone(head,0,618,157)
   r.path(moss,[[0,601,167,84],[0,591,220,88],[0,597,244,66],[0,594,265,38]],14,.54)
   r.oval(0x561b23,0,611,215,76,19,52,12)
   r.oval(0x982f30,0,619,227,46,11,36,12)
   r.path(skin,[[-88,615,217,16],[-62,599,252,19],[0,603,273,18],
     [57,604,260,17],[91,618,212,13]],11)
-  for(const s of sides)r.path(nail,[[s*74,591,253,12],[s*77,613,262,9],
-    [s*79,635,265,3]],8)
+  regions.push([chin,r.count])
+  for(const s of sides)r.path(nail,[[s*51,598,246,11],[s*58,611,271,10],
+    [s*63,630,279,7],[s*64,647,274,1]],10)
   r.bind(head)
   r.profile(cap,[[776,151,145,119],[808,162,153,106],[857,157,143,88],
     [898,143,123,71],[926,113,106,43],[939,53,69,28]],22,.013)
@@ -166,7 +172,7 @@ function skull(r,hips){
     const a=i*2.4,b=-.94+i*.089,c=Math.sqrt(1-b*b)
     r.oval(i%4?flax:0xc6c4b0,-198+32*c*sin(a),720+35*b,137+34*c*cos(a),18,18,17,7)
   }
-  return {head,jaw,ears,tip,tuft}
+  return {head,jaw,ears,tip,tuft,regions}
 }
 
 function limbs(r,root,hips,s){
@@ -211,7 +217,7 @@ export function createGremlin(r,obj){
   const model=new T.Group(),root=r.bone(null,0,0,0),hips=r.bone(root,0,345,-51)
   model.name='Gremlin'
   jerkin(r,hips)
-  const {head,jaw,ears,tip,tuft}=skull(r,hips)
+  const {head,jaw,ears,tip,tuft,regions}=skull(r,hips)
   const legs=sides.map(s=>limbs(r,root,hips,s))
   const mesh=r.finish({padding:.64}),signal={value:new T.Vector3()}
   mesh.material=material(signal)
@@ -298,5 +304,5 @@ export function createGremlin(r,obj){
     }
   }
   model.userData.animate(0,false,0,obj.frame)
-  return model
+  return fitCrest(model,obj,head,regions,signal,jaw)
 }

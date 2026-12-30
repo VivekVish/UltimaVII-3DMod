@@ -1,0 +1,27 @@
+# Humanoid enemies
+
+The head and body sources come from the project's [MetaHuman Creator](https://www.metahuman.com/) characters. The playable models are fitted to the mod's animation rigs. The [cast credits](../cast/CREDITS.md) and [Avatar credits](../atelier/CREDITS.md) cover the original work in Blender, the wardrobe, and the additional contributions from Create Game Characters. The [MIT notice](../atelier/LICENSE-CGC.txt) for those contributions does not cover Epic's MetaHuman content.
+
+| Encounter | Model construction |
+| --- | --- |
+| Headless | The Atelier male body with a closed shoulder ridge, long arms, claws and a stitched hide skirt. |
+| Troll | The same body fitted to a heavier build. The head and tusks were sculpted separately. The original straps, tunic and wraps move with the new body. |
+| Other trolls | Distinct faces for Gharl and the clothed troll. Gharl retains his emaciated torso. |
+| Cyclops and Iskander | Both original eye sockets were removed from the fitted heads. A new eye and eyelids share a single opening in the face. |
+| Skeleton | A skull shaped from the MetaHuman head envelope, eye positions and dental arches of cast member 001. The other bones are original sculptures. |
+| Liches and Ferryman | Recessed sockets, aged skin, fitted robes and animated jaws. Horance uses his own human likeness. |
+| Ghost | A fitted face inside the existing cowl with the ghost's translucent material. |
+| Gargoyle enemies | Sculpted faces with tusks. The ears, horns, wings and clothing use the existing gargoyle rig. Forskis has a separate appearance. |
+| Gremlin and harpies | The renderer reshapes cast members 135 and 005, including their facial expressions. The gremlin retains its cap, the harpies retain their wings, and the stone guardian retains its crown. |
+| Stone golem | A broad, angular head with a granite surface fitted between the shoulders. |
+
+## Rebuilding and checking the models
+
+Run these commands from the repository root. The Python scripts use NumPy and Pillow. The body fits also use SciPy. The skeleton sculpt requires SciPy, scikit-image and fast-simplification.
+
+- `python scripts/prepare-monsters.py` generates the heads and outfits from the existing game-ready cast.
+- `python scripts/prepare-skeleton.py` builds the skeletal enemy.
+- `python scripts/prepare-headless.py path/to/Male.bin` and `python scripts/prepare-troll.py path/to/Male.bin` use the original local Atelier body export described in the Headless script. The source export stays outside the repository.
+- `node native/monster-test.mjs` checks the fitted encounters and saves DirectX renders in a temporary test profile. A prepared native build is required.
+
+Close models load within 16 tiles, in previews and for conversations. The game restores the lightweight versions beyond 21 tiles. Generic static corpses keep their existing baked geometry.

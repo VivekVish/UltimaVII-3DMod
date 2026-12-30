@@ -34,6 +34,7 @@ import {createDragon} from './people-dragon.js';
 import {createHydra} from './people-hydra.js';
 import {createRat} from './people-rat.js';
 import {createGremlin} from './people-gremlin.js';
+import {fitMonster} from './people-monsters.js';
 
 const cloth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .89 });
 const sides = [-1, 1];
@@ -957,7 +958,7 @@ function makePose(rig,obj) {
 export function createPerson(obj) {
   if(obj.npc===141&&obj.shape===519&&obj.liberated&&!obj.remains)obj={...obj,shape:317};
   // 299 and 317 are the individual townsfolk of Skara Brae.
-  if(obj.shape===337&&!obj.remains)return createGhost(obj);
+  if(obj.shape===337&&!obj.remains)return fitMonster(createGhost(obj),obj,'ghost');
   if(obj.shape===479||obj.shape===784)return createEmp(makeRig(),obj);
   if(obj.shape===534)return createWisp(obj);
   if(obj.shape===494)return createBee(makeRig(),obj);
@@ -969,16 +970,17 @@ export function createPerson(obj) {
   if(obj.shape===492)return createAlligator(obj);
   if(obj.shape===529)return createSlime(obj);
   if(obj.shape===514)return createHeadless(makeRig(),obj);
-  if(obj.shape===1015)return createGolem(makeRig(),obj);
+  if(obj.shape===1015)return fitMonster(createGolem(makeRig(),obj),obj);
   if(obj.shape===230)return createEtherealMonster(makeRig(),obj);
   if(obj.shape===504)return createDragon(makeRig(),obj);
   if(obj.shape===381)return createHydra(makeRig(),obj);
   if(obj.shape===523)return createRat(makeRig(),obj);
   if(obj.shape===513)return createGremlin(makeRig(),obj);
-  if(obj.shape===533||obj.shape===528)return createDepthsFoe(makeRig(),obj);
+  if(obj.shape===533||obj.shape===528)return fitMonster(createDepthsFoe(makeRig(),obj),obj);
   if(obj.shape===511)return createGazer(makeRig(),obj);
-  if(isGargoyle(obj))return createGargoyle(makeRig(),obj);
-  if(obj.shape===532||obj.shape===753&&(obj.npc===261||obj.remains))return createGuardian(makeRig(),obj);
+  if(isGargoyle(obj)||!obj.remains&&[226,274,473,475,480,805,883].includes(obj.shape))
+    return createGargoyle(makeRig(),obj);
+  if(obj.shape===532||obj.shape===753)return createGuardian(makeRig(),obj);
   // Only the generic single-mesh remains need a vertex-coloured fallback.
   // A complete resting model uses the same tailor as a standing actor.
   if (!obj.remains) {
@@ -1008,5 +1010,6 @@ export function createPerson(obj) {
   group.userData.animate(0, false, false);
   if(pose.human&&obj.fallVariant!=null)settleHuman(actor);
   if(spirit)dressCast(group,obj);
+  else fitMonster(group,obj);
   return pose.human?humanFalls(group,obj,createPerson):group;
 }

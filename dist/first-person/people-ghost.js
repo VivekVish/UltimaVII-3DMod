@@ -176,6 +176,7 @@ function gown(grid){
   });
 }
 
+let hoodCount;
 function hood(grid){
   const rings=[
     [.115,.169,.018,-.014,.014],[.124,.175,.188,-.016,.16],
@@ -193,6 +194,7 @@ function hood(grid){
       z+Y*.035+groove*.009,tone+.27*groove,.83,0,j<2?0:1-v+.19];
   });
   // Sculpt brow, temples, cheekbones, nasal bridge and open jaw.
+  hoodCount=54*(rings.length-1)*6;
   grid(44,42,(u,v)=>{
     const y=.17-.345*v,x=(u*2-1)*(.135-.045*v)*Math.sqrt(Math.max(0,sin(v*PI)));
     const bump=(a,b,w,h)=>exp(-(((abs(x)-a)/w)**2+((y-b)/h)**2));
@@ -317,6 +319,8 @@ export function createGhost(obj){
   group.add(body);
   body.add(head,haze);
   head.position.set(0,1.615,.172);
+  body.userData.cowl=head;
+  head.userData.hoodCount=hoodCount;
   const arms=[-1,1].map(side=>{
     const arm=new T.Mesh(forms.arm,material);
     arm.position.set(.258*side,1.363,.021);

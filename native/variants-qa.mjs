@@ -190,6 +190,8 @@ function* variants(scene,state,camera,renderer,weather){
   for(const frame of [3,7])monsters.add(fallenBody(
     {id:31,shape:778,frame,x:0,y:0,z:0,body:1,container:1,w:5,d:7,h:1},0,0))
   yield ['creatures and spirits',monsters]
+  yield ['fitted monsters',actors([337,354,[519,141],501,[380,107],513,514,528,532,533,
+    [753,261],[861,111],[861,154],883,[805,274],952,1015])]
   yield ['wildlife',actors([479,784,494,537,498,716,970,375,476,500,502,727,796,865,492,523,513])]
   yield ['portraits',actors([[382,151],[317,140],[299,143],[473,180],[475,186],[304,87],
     [466,23],[467,25],[617,24],[506,291],[469,5],[485,10],[451,12],[394,225],[403,26]])]
@@ -254,6 +256,12 @@ export function createTest({window,engine}){
       return 'done'
     }
     const [name,batch,{world,closeUps:overlay,companions}={}]=frame.value
+    if(name==='fitted monsters'){
+      await Promise.all(batch.children.map(async actor=>{
+        actor.userData.animate(1,false,0,0,false,{distance:3})
+        assert.equal(await actor.userData.monsterReady,true,'Missing fitted monster')
+      }))
+    }
     if(name==='fitted cast'||name==='companions and avatars'){
       await Promise.all(batch.children.map(async actor=>{
         if(name==='fitted cast'||actor.userData.castId)

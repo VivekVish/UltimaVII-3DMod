@@ -77,7 +77,8 @@ function release({maps,parts}){
 }
 
 async function load(id){
-  const response=await fetch(new URL('./cast/'+id+'.bin',import.meta.url));
+  const path=id.startsWith('monster-')?'./monsters/'+id.slice(8):'./cast/'+id;
+  const response=await fetch(new URL(path+'.bin',import.meta.url));
   if(!response.ok)throw Error('Missing cast file '+id);
   const stream=response.body.pipeThrough(new DecompressionStream('gzip'));
   const data=await new Response(stream).arrayBuffer();

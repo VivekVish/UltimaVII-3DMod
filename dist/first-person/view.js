@@ -39,6 +39,7 @@ import {tableGoldBounds} from './arch-den-gold.js';
 import {denMotion} from './den-motion.js';
 import {drapeActor} from './arch-tapestries.js';
 import {createPerson} from './people.js';
+import {monsterDistance} from './people-monsters.js';
 import {modelAppearance} from './cast-player.js';
 import {hydraPortrait} from './people-hydra.js';
 import {visionFrame,visionActor} from './vision.js';
@@ -1194,7 +1195,9 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       if(framed&&seatShot)context.seatTurn=seatShot.turn;
       model.userData.animate(time+(o.id%11),walking,speaker===o?speech:0,frame,framed,context);
       if(model.userData.castId||model.userData.monsterId){
-        const fit=modelAppearance(entry,framed,context.distance);
+        // A distant speaker can have a line without a camera close-up.
+        // Watch the same fit that the creature requested during animate.
+        const fit=modelAppearance(entry,framed,monsterDistance(framed,context));
         // A click on a newly arrived NPC can hold the preceding frame.
         // Keep that frame free of a temporary face within talking reach.
         const arriving=fit&&fit.fitted==null&&context.distance<=5&&!state.combat&&!o.hostile;

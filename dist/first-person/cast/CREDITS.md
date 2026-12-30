@@ -1,5 +1,7 @@
 # Britannia cast
 
+See [Humanoid enemies](../monsters/CREDITS.md) for the creature models fitted to the combat rigs.
+
 The mod uses 257 fitted appearances for named characters, alternate story appearances and shared human encounters. The player Avatar has a separate wardrobe. The NPC heads and grooms were created with Epic Games’ MetaHuman Creator and edited in Blender. Hair and facial hair use curved strips with painted root shading. The [Avatar credits](../atelier/CREDITS.md) and [MIT notice](../atelier/LICENSE-CGC.txt) cover additional contributions from Create Game Characters. Epic’s MetaHuman content is separate.
 
 The outfits build on the mod’s [credited character meshes](../people/CREDITS.md), with tailoring, original accessories and separate spectral clothing for the nine human spirits. The exported models contain no original game files, dialogue portraits or saves.

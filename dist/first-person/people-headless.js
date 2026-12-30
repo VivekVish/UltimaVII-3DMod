@@ -2,6 +2,8 @@ import * as T from 'three';
 import {gait} from './people-gait.js';
 import {isProne} from './people-stance.js';
 import {fallenCreature} from './people-fallen-creatures.js';
+import {acquireCast} from './cast-assets.js';
+import {monsterDistance} from './people-monsters.js';
 
 // Shape 514 has a continuous sloping back between the shoulders. Its
 // hunched silhouette and very long arms are visible even in the small
@@ -27,11 +29,84 @@ hide.onBeforeCompile=program=>{
     }
   `+program.fragmentShader.replace('#include <color_fragment>',`
     #include <color_fragment>
-    vec3 p=grainPoint*vec3(34.,22.,34.);
-    float nap=freckles(p*vec3(5.,1.9,5.))*(1.-smoothstep(.10,.46,length(fwidth(p))));
-    diffuseColor.rgb*=1.+.43*freckles(p)+.62*nap+.29*freckles(p*.36);
+    vec3 p=grainPoint;
+    float fade=1.-smoothstep(.002,.009,length(fwidth(p)));
+    float fine=freckles(p*224.)*fade;
+    float grain=freckles(p*67.)+.35*fine;
+    float flush=freckles(p*11.3);
+    diffuseColor.rgb*=1.+.16*grain+.17*fine+flush*vec3(.11,.21,.26);
+    // A few old, raised scratches follow the upper chest as it twists.
+    vec2 q=p.xy-vec2(.133,1.264);
+    float seam=q.y-.76*q.x+.005*sin(q.x*44.)+.002*grain;
+    float cuts=min(abs(seam),min(abs(seam+.035),abs(seam-.039)));
+    float edge=max(.0015,fwidth(seam));
+    float scar=(1.-smoothstep(.0,.003+edge,cuts))*
+      (1.-smoothstep(.043,.104,length(q)))*smoothstep(.085,.132,p.z);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.59,.31,.21),scar*.54*fade);
   `);
 };
+
+// Both meshes follow the original rig, including its prone and attack
+// poses. Keep the actor's own hide strips, belt and knot at both distances.
+function fitBody(group,mesh,skirtEnd,tone,limbs){
+  const skirt=mesh.geometry.index.array.findIndex(i=>i>=skirtEnd);
+  // Let the split leather panels ride up with a raised knee. The cords
+  // at the waist stay on the pelvis while the lower hem follows the hips.
+  const {position,skinIndex,skinWeight}=mesh.geometry.attributes;
+  for(let i=0;i<skirtEnd;i++){
+    const hem=1-T.MathUtils.smoothstep(position.getY(i),.737,.875);
+    const right=T.MathUtils.smoothstep(position.getX(i),-.062,.062);
+    skinIndex.setXYZ(i,0,limbs[0].hip.userData.index,limbs[1].hip.userData.index);
+    skinWeight.setXYZ(i,1-hem,hem*(1-right),hem*right);
+  }
+  let lease,ready,body,retired=false;
+  function unload(){
+    if(body){
+      body.removeFromParent();
+      body.material.dispose();
+      mesh.geometry.setDrawRange(0,Infinity);
+    }
+    lease?.release();
+    body=ready=lease=undefined;
+  }
+  function request(){
+    if(retired||typeof DecompressionStream!=='function')return Promise.resolve(false);
+    if(ready)return ready;
+    const ticket=lease=acquireCast('monster-headless');
+    ready=ticket.ready.then(file=>{
+      if(ticket!==lease||!file)return false;
+      const material=hide.clone();
+      material.onBeforeCompile=hide.onBeforeCompile;
+      material.color.setHex([0xfff2ec,0xe2d3c5,0xfffaff,0xd0b89d][tone]);
+      material.roughness=.68;
+      body=new T.SkinnedMesh(file.parts[0].geometry,material);
+      body.name='Headless';
+      body.castShadow=body.receiveShadow=true;
+      body.boundingSphere=mesh.boundingSphere;
+      body.bind(mesh.skeleton,mesh.bindMatrix);
+      mesh.add(body);
+      mesh.geometry.setDrawRange(0,skirt);
+      return true;
+    }).catch(err=>{
+      if(lease===ticket)unload();
+      console.warn('Failed to fit headless',err);
+      return false;
+    });
+    return ready;
+  }
+  group.userData.monsterId='headless';
+  Object.defineProperty(group.userData,'monsterReady',{get:request});
+  group.userData.dispose=()=>{
+    retired=true;
+    unload();
+    mesh.skeleton.dispose();
+    mesh.geometry.dispose();
+  };
+  return distance=>{
+    if(distance>21&&lease)unload();
+    if(distance<=16&&!lease)request();
+  };
+}
 
 export function createHeadless(rig,obj){
   const {bone,profile,oval,path}=rig;
@@ -41,18 +116,34 @@ export function createHeadless(rig,obj){
   const umber=0x59362a,claw=0x9e8862,pelt=0x4e392b;
   const scale=.965+.054*cos(phase),width=1+.082*sin(phase);
   const root=bone(null,0,852,0);
-  profile(pelt,[[711,159,129,0,0,.59],[754,186,139],[833,190,147],[901,166,132],[928,151,116]],16,.033);
+  profile(pelt,[[730,198,145,0,0,.59],[765,201,151],[833,190,147],[901,166,132],[928,151,116]],32,.025);
   // Unequal strips of dark, weathered hide hang over the hips.
   for(const k of [-1,1])for(let i=-3;i<=3;i++){
-    const x=i*41,z=k*(130-i*i*4),y=670+8*i*i+26*sin(i*7.32+phase);
-    profile((i+tone)%2?0x604431:pelt,[[y,6,6,z+k*27,x-11,.61],
-      [y+57,28,12,z+k*24,x-4,.89],[809,36,17,z+k*16,x],[896,32,13,z,x,.66]],7);
+    const x=i*43,z=k*(134-i*i*3.6),y=620+10*i*i+23*sin(i*7.32+phase);
+    profile((i+tone)%2?0x70482d:pelt,[[y,9,5,z+k*38,x-11,.52],
+      [y+17,21,7,z+k*31,x-8,.76],[y+55,29,10,z+k*27,x-4,.89],
+      [805,36,15,z+k*18,x],[885,32,13,z,x,.66]],9);
+    if(k>0)for(const h of [823,840,857])path(0xab804e,[
+      [x+11,h,z+30,2.2],[x+14,h+6,z+32,2],[x+17,h+8,z+28,2.1]]);
   }
-  profile(umber,[[866,186,147,0,0,.65],[875,190,149],[923,176,143],[932,165,131]],18);
-  for(const y of [878,891,909])profile(0x96734f,[[y,188,149,0,0,.53],[y+5,190,151],[y+10,186,147]],22);
-  oval(pelt,-91,887,135,29,24,26);
-  path(0x826047,[[-90,890,148,12],[-115,826,153,8],[-103,776,155,3]]);
+  profile(umber,[[862,194,152,0,0,.65],[870,199,157],[921,184,146],[932,173,138]],36);
+  for(const y of [866,912])profile(0x956640,[[y,198,152,0,0,.53],
+    [y+5,202,159],[y+10,196,151]],36);
+  for(const k of [-1,1]){
+    const cord=[];
+    for(let i=0;i<=32;i++){
+      const a=i*Math.PI/16;
+      cord.push([197*sin(a),895+k*11*sin(a*2+.9),157*cos(a),5.2]);
+    }
+    path(0xb07d46,cord,7);
+  }
+  oval(0x493321,-91,887,147,29,24,21);
+  path(0x996540,[[-90,890,158,11],[-115,826,165,8],[-103,760,170,3]]);
+  for(const [x,y] of [[-114,803],[-110,781],[-105,759]])
+    oval(0xbd9d6a,x,y,167,12,11,10);
+  path(0xe0c89c,[[-105,751,166,11,.58],[-108,731,166,12],[-102,715,166,9],[-84,691,169,1]],9);
 
+  const skirtEnd=rig.count;
   const back=bone(root,0,917,0);
   profile(russet,[[863,157,118,0,0,.63],[937,156,118,-5,0,.85],
     [1010,175,133,-12],[1102,213,151,-9],[1196,242,173,-6],[1266,260,163,-14],
@@ -113,10 +204,12 @@ export function createHeadless(rig,obj){
   mesh.material=hide;
   mesh.scale.set(scale*width,scale,scale);
   group.add(mesh);
+  const fit=fitBody(group,mesh,skirtEnd,tone,limbs);
   const step=gait(id,scale,.383,.378,{width:scale*width,center:.069,length:.157,narrow:.032});
   const side=id%2?1:-1;
   let collapse=isProne(obj)?1:0,previous;
   group.userData.animate=(t,walking,speech,frame,framed,context)=>{
+    if(!obj.remains)fit(monsterDistance(framed,context));
     const variant=(context?.actor??obj).fallVariant;
     if(variant!=null){
       fallenCreature(variant,root,back,null,limbs,.198);
@@ -160,7 +253,7 @@ export function createHeadless(rig,obj){
     }
   };
   group.userData.eyeHeight=1.24*scale;
-  group.userData.dispose=()=>{mesh.skeleton.dispose();mesh.geometry.dispose();};
-  group.userData.animate(0,false);
+  // Establish the initial pose without starting a fetch for distant actors.
+  group.userData.animate(0,false,0,obj.frame,false,{distance:obj.fallVariant==null?Infinity:0});
   return group;
 }

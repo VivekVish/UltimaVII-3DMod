@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {gait} from './people-gait.js'
+import {fitBones} from './people-bones.js'
 import {isProne} from './people-stance.js'
 import {fallenCreature} from './people-fallen-creatures.js'
 
@@ -77,6 +78,9 @@ function troll(r,seed) {
     }
   }
   profile(flesh,[[1460,151,109,31],[1580,174,162,29],[1687,119,123,35]],21)
+  // Retain the tunic, fur, belt and short neck when fitting the close
+  // model. The arm and leg wraps below use the same animated joints.
+  const wear=root.userData.trollWear=[[0,r.count]]
   const head=bone(back,0,1591,62)
   profile(flesh,[[1548,92,111,133,0,.73],[1597,146,149,132],[1657,166,159,113],
     [1719,171,157,103],[1774,175,149,94],[1836,151,129,75],[1871,113,94,69],
@@ -129,7 +133,9 @@ function troll(r,seed) {
     oval(warm,k*173,506,57,78,92,71,13)
     profile(flesh,[[83,66,72,0,k*174],[164,74,74,0,k*176],[289,94,102,-18,k*184],
       [368,102,115,-22,k*188],[445,86,89,-9,k*173],[521,78,86,0,k*171]],14)
+    const shinWrap=r.count
     for(const y of [156,175,197])profile(hide,[[y,80,85,0,k*177],[y+15,81,86,0,k*177]],16)
+    wear.push([shinWrap,r.count])
     const foot=bone(knee,k*163,86,0)
     profile(flesh,[[4,97,151,56,k*183,.53],[31,113,162,59,k*181],[79,103,145,47,k*179],
       [122,68,76,4,k*173]],15)
@@ -146,10 +152,12 @@ function troll(r,seed) {
     const elbow=bone(upper,k*408,1082,0)
     profile(flesh,[[709,61,74,0,k*405],[804,83,94,-3,k*411],[956,121,128,-13,k*416],
       [1031,117,116,0,k*412],[1116,76,79,0,k*407]],15)
+    const wristWrap=r.count
     for(let j=0;j<5;j++){
       const y=724+26*j
       profile(j%2?hide:0x735037,[[y,72+6*j,86+5*j,0,k*407],[y+25,75+6*j,89+5*j,0,k*408]],15)
     }
+    wear.push([wristWrap,r.count])
     const hand=bone(elbow,k*408,731,0)
     oval(flesh,k*402,677,9,73,98,99,13)
     path(warm,[[k*376,696,76,33],[k*333,653,109,29],[k*312,610,77,23],[k*319,614,53,13]],10)
@@ -162,6 +170,21 @@ function troll(r,seed) {
     limbs.push({k,hip,knee,foot,upper,elbow,hand})
   }
   return {root,back,head,jaw,limbs,eyes}
+}
+
+// The front panels ride up with either thigh. The belt and buckle stay
+// on the pelvis, and the centre flap shares the motion of both legs.
+function drapeTrollSkirt(mesh,root,limbs){
+  const {position,skinIndex,skinWeight}=mesh.geometry.attributes
+  const end=root.userData.trollWear[0][1]
+  for(let i=0;i<end;i++){
+    const y=position.getY(i)
+    if(y>=.892)continue
+    const hem=1-T.MathUtils.smoothstep(y,.742,.89)
+    const right=T.MathUtils.smoothstep(position.getX(i),-.107,.107)
+    skinIndex.setXYZ(i,0,limbs[0].hip.userData.index,limbs[1].hip.userData.index)
+    skinWeight.setXYZ(i,1-hem,hem*(1-right),hem*right)
+  }
 }
 
 // Shape 528 is bare bone in the original frames. Arch each pair of
@@ -279,6 +302,7 @@ export function createDepthsFoe(r,obj){
   const {root,back,head,jaw,limbs,eyes}=heavy?troll(r,seed):skeleton(r,seed)
   const scale=(heavy?1.243:.974)+.025*cos(phase),group=new T.Group()
   const mesh=r.finish({padding:.82})
+  if(heavy)drapeTrollSkirt(mesh,root,limbs)
   mesh.scale.setScalar(scale)
   mesh.material=finish
   group.add(mesh)
@@ -295,7 +319,7 @@ export function createDepthsFoe(r,obj){
       // Extinguish the pinpricks in the sockets on the final body only.
       const {color}=mesh.geometry.attributes
       for(const [start,end] of eyes)for(let i=start;i<end;i++)color.setXYZ(i,.009,.006,.004)
-      color.needsUpdate=true
+      if(eyes.length)color.needsUpdate=true
       group.userData.eyeHeight=scale*(heavy?.285:.151)
       return
     }
@@ -327,5 +351,6 @@ export function createDepthsFoe(r,obj){
   }
   group.userData.dispose=()=>{mesh.skeleton.dispose();mesh.geometry.dispose()}
   group.userData.animate(0,false,0)
+  if(!heavy)fitBones(group,mesh,eyes,obj)
   return group
 }

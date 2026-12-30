@@ -4,6 +4,7 @@ import {motion} from './people-motion.js';
 import {fallenCreature} from './people-fallen-creatures.js';
 import {mouthOpening} from './people-speech.js';
 import {mouthCurve} from './people-mouth.js';
+import {fitMonster} from './people-monsters.js';
 
 const {sin,cos,abs,sqrt,PI,exp,min,max}=Math;
 const {lerp,clamp}=T.MathUtils;
@@ -429,6 +430,7 @@ function visage(r,c,spine){
       [k*55,1771-17*drop,212,6],[k*52,1771-27*drop,211,3],[k*48,1771-33*drop,207,1]],13);
     layer(hide);
     // Short swept ears sit behind temple horns, under the circlet.
+    const earStart=r.count;
     path(skin,[[k*125,1886,29,45],[k*158,1898,12,39],[k*199,1922,-14,26],
       [k*231,1953,-58,10],[k*241,1966,-84,1]],12,.57);
     path(shadow,[[k*138,1883,49,9],[k*159,1895,37,21],[k*194,1922,2,9],[k*227,1951,-47,1]],9,.49);
@@ -450,6 +452,7 @@ function visage(r,c,spine){
     // Keratin darkens at the root where it emerges through scales.
     const base=knots.slice(0,6).map(([x,y,z,r],i)=>[x,y,z,r+6-i*.9,[.6,.7,.57,.91,.8,.68][i]]);
     path(tint(horn,0x371b21,.48),base,16);
+    c.ornaments.push([earStart,r.count]);
     layer(hide);
     eyes.push(eyeSocket(r,c,head,k));
     const brow=bone(head,66*k,1947,184);
@@ -947,10 +950,13 @@ function limbs(r,c,hip,spine,k){
 }
 
 export function createGargoyle(rig,obj){
-  const npc=identity(obj.npc);
+  // Unnumbered encounters borrow a cut, never the resident's dialogue ID.
+  const resident=isGargoyle(obj);
+  const npc=resident?identity(obj.npc):
+    [475,883].includes(obj.shape)?187:obj.shape===805?274:obj.shape===473?182:181;
   const [shape,skin,iris,horn,length,size]=residents[npc];
   const [width,height,mandible,cheek,brow,corner,tusk,sweep,tilt]=likeness[npc];
-  const c={npc,skin,iris,horn,length,cheek,brow,corner,tusk,sweep,tilt,
+  const c={npc,skin,iris,horn,length,cheek,brow,corner,tusk,sweep,tilt,ornaments:[],
     king:npc===180,warrior:shape===274,wingless:shape===475||shape===805,
     mantle:robes[npc],
     dye:npc===180?0x28344b:robes[npc]?.[0]??(shape===475?0x613b27:shape===274?0x303339:0x55272d),
@@ -959,6 +965,7 @@ export function createGargoyle(rig,obj){
   // materials on a single moving joint, e.g. a ring around a horn.
   const ranges=[],folds=[];
   const r={...rig,
+    get count(){return rig.count;},
     layer(kind){ranges.push([rig.count,npc===99&&kind===hide?diseased:kind]);},
     // Blend a fold's moving edge back into a second, stationary joint.
     fold(color,anchor,columns,rows,sample,reverse){
@@ -1131,5 +1138,7 @@ export function createGargoyle(rig,obj){
   };
   group.userData.animate(0,false);
   group.userData.dispose=()=>{mesh.skeleton.dispose();mesh.geometry.dispose();};
+  if(!resident||shape===805||shape===274)
+    return fitMonster(group,obj,shape===805?'forskis':'gargoyle',c.ornaments);
   return group;
 }

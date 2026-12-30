@@ -35,19 +35,20 @@ globalThis[Symbol.for('u7.dx12')]=canvas=>({
   getContext(){return {getExtension(){return {}},getParameter(){return 'software'}}},
   extensions:{has(){return false}},
   setSize(){},setPixelRatio(){},initTexture(){},setRenderTarget(){},getRenderTarget(){return null},
-  getClearAlpha(){return 1},getClearColor(){},setClearColor(){},
+  getClearAlpha(){return 1},getClearColor(){},setClearColor(){},clearDepth(){},
   render(scene,lens){
     if(!lens.isPerspectiveCamera)return
     world=scene
     const frame={}
     for(const model of scene.children){
-      const id=model.userData.castId
+      const id=model.userData.castId??model.userData.monsterId
       if(!id)continue
       const parts=frame[id]=new Set()
       model.traverseVisible(mesh=>{
         if(!mesh.isMesh||!mesh.layers.test(lens.layers)||!mesh.geometry.drawRange.count||mesh.material.visible===false)return
         if(mesh===model.children[0])parts.add('original')
         if(mesh.name==='Cast face'||mesh.name==='Cast body')parts.add(mesh.name)
+        if(mesh.name==='Monster face'||mesh.name==='Monster body')parts.add(mesh.name)
       })
     }
     frames.push(frame)
@@ -69,14 +70,14 @@ function smithy(t){
   }
   view.rebuild(state)
   assert.equal(draw().length,1,'initial world')
-  function place(npc,name,shape=317){
-    const id=npc<0?'shape-'+shape:'npc-'+npc,gate={...Promise.withResolvers(),requests:0}
+  function place(npc,name,shape=317,monster){
+    const id=monster??(npc<0?'shape-'+shape:'npc-'+npc),gate={...Promise.withResolvers(),requests:0}
     pending.set(id+'.bin',gate)
     t.after(()=>{pending.delete(id+'.bin');gate.resolve(true)})
     state.objects.push({npc,id:npc+500,shape,name,x:233+state.objects.length,y:1588,z:0,
-      actor:1,human:1,frame:0,hp:30,w:1,d:1,h:3})
+      actor:1,human:monster?0:1,frame:0,hp:30,w:1,d:1,h:3})
     view.updatePeople(state)
-    const actor=world.children.find(m=>m.userData.castId===id)
+    const actor=world.children.find(m=>(m.userData.castId??m.userData.monsterId)===id)
     assert.ok(actor,name)
     return {gate,actor,id,page:{active:true,face:npc,line:'Greetings.',lineId:npc}}
   }
@@ -154,6 +155,33 @@ test('a missing cast file releases the camera without revealing the old face',as
   const frames=draw(missing.page)
   assert.equal(frames.length,1,'a failed request cannot block the world')
   assert.ok(!frames[0][missing.id]?.has('original'))
+})
+
+test('a creature speaking beyond the close-up range stays in the live dialogue shot',async t=>{
+  const {state,draw,place}=smithy(t)
+  const {actor,id,gate,page}=place(107,'Iskander',380,'iskander')
+  state.y+=23
+  assert.ok(draw()[0][id].has('original'))
+  assert.equal(gate.requests,0,'no distant model requested before the line')
+  assert.deepEqual(draw(page),[],'hold the shot while fitting the distant speaker')
+  assert.equal(gate.requests,1)
+  gate.resolve(true)
+  assert.ok(await actor.userData.monsterReady)
+  assert.deepEqual(draw(page)[0][id],new Set(['Monster body','Monster face']))
+  state.y-=23
+  assert.deepEqual(draw(page)[0][id],new Set(['Monster body','Monster face']))
+  assert.equal(gate.requests,1)
+})
+
+test('a hostile cyclops remains visible while the fitted model loads in combat',async t=>{
+  const {state,draw,place}=smithy(t)
+  const {actor,id,gate}=place(-1,'Cyclops',501,'cyclops')
+  state.combat=true
+  state.objects[0].hostile=1
+  assert.deepEqual(draw()[0][id],new Set(['original']))
+  gate.resolve(true)
+  assert.ok(await actor.userData.monsterReady)
+  assert.deepEqual(draw()[0][id],new Set(['Monster body','Monster face']))
 })
 
 test('the remote Time Lord waits for the fitted face before drawing his projection',async t=>{
