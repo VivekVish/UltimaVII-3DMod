@@ -61,12 +61,17 @@ export function fitMonster(model,obj,look=monsterLook(obj),ornaments){
   const wear=look==='troll'&&skin.skeleton.bones[0].userData.trollWear;
   const old=skin.geometry,mask=skin.layers.mask;
   const data=model.userData,{animate,dispose}=data,meshes=[];
-  let partial,ready,lease,body,retired=false;
+  let partial,ready,lease,body,sparks,retired=false;
   const last=[0,false,0,obj.frame,false,undefined];
   data.monsterId=look;
 
   function pose(time,walking,speech=0,frame=obj.frame,framed,ctx){
     const actor=ctx?.actor??obj,fallen=actor.fallVariant!=null||actor.hp<=0;
+    if(sparks){
+      // The skeleton rig animates the jaw directly, with no face morphs.
+      sparks.visible=!fallen;
+      return;
+    }
     const cue=ctx?.delivery,attack=ctx?.battle?.thrust||0;
     const cycle=(time+.61*Math.abs(actor.id??0))%4.17;
     const blink=fallen||((frame&15)===13&&!walking)?1:
@@ -90,7 +95,7 @@ export function fitMonster(model,obj,look=monsterLook(obj),ornaments){
     skin.geometry=old;
     lease?.release();
     body?.release();
-    lease=body=ready=undefined;
+    lease=body=ready=sparks=undefined;
   }
   function fit(file,bodyFile){
     if(ghost){
@@ -111,6 +116,14 @@ export function fitMonster(model,obj,look=monsterLook(obj),ornaments){
       }
       for(const {slot,geometry,material} of file.parts.concat(bodyFile?.parts??[])){
         const m=new T.SkinnedMesh(geometry,material);
+        if(look==='ferryman'){
+          // Use the skeleton's bone grain and the cool light of the ferry lamps.
+          if(slot==='sparks'){
+            sparks=m;
+            material.emissive.setHex(0x65d8ed);
+          }
+          else if(slot!=='robe')m.material=skin.material;
+        }
         m.name='Monster '+slot;
         m.bind(skin.skeleton,skin.bindMatrix);
         m.boundingSphere=skin.boundingSphere.clone();

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {gait} from './people-gait.js'
 import {fitBones} from './people-bones.js'
+import {mouthOpening} from './people-speech.js'
 import {isProne} from './people-stance.js'
 import {fallenCreature} from './people-fallen-creatures.js'
 
@@ -189,23 +190,15 @@ function drapeTrollSkirt(mesh,root,limbs){
 
 // Shape 528 is bare bone in the original frames. Arch each pair of
 // ribs independently so the gaps stay open when lit from behind.
-function skeleton(r,seed){
-  const {bone,profile,oval,path}=r
-  const eyes=[]
-  const boneWhite=[0xd4c8ad,0xc8bda3,0xd8cdb0][seed%3],joint=0xa59375,shade=0x7b6853
-  function shaft(x,y,z,X,Y,Z,w) {
-    path(boneWhite,[[x,y,z,w*1.53,.69],[x*.86+X*.14,y*.86+Y*.14,z*.86+Z*.14,w],
-      [x*.46+X*.54,y*.46+Y*.54,z*.46+Z*.54,w*.83],
-      [x*.16+X*.84,y*.16+Y*.84,z*.16+Z*.84,w*.99],[X,Y,Z,w*1.49,.75]],8)
-  }
-  const root=bone(null,0,914,0)
+function bareTorso({bind,profile,path},root,back,boneWhite,joint){
+  bind(root)
   profile(joint,[[839,22,32,-54],[909,86,56,-67],[995,62,37,-59],[1011,23,24,-54]],14)
   for(const k of sides){
     path(boneWhite,[[k*13,928,-62,44],[k*84,951,-72,62],[k*131,972,-48,76],
       [k*172,966,-2,34],[k*154,905,12,35],[k*89,866,68,23],[0,866,92,22]],12,.58)
     path(joint,[[k*124,915,-18,39],[k*89,808,-6,26],[k*41,816,61,17],[k*31,873,92,19]],10)
   }
-  const back=bone(root,0,988,-45)
+  bind(back)
   for(let i=0;i<20;i++) {
     const y=990+i*35,z=-47-36*sin(i*.24),w=37-.77*i
     profile(boneWhite,[[y-22,w*.69,w*.78,z,0,.45],[y-12,w,w,z],[y+13,w*.96,w,z],
@@ -228,7 +221,78 @@ function skeleton(r,seed){
   }
   profile(boneWhite,[[1204,7,8,135],[1249,21,12,145],[1341,17,14,137],
     [1423,29,14,103],[1477,35,12,99]],10)
+}
+
+// Shape 952 keeps the same joints in the distance. Replace the covered
+// bones with cloth so no ribs or shins can tear through it during a stride.
+const wool=0x303240,mantle=0x414453,brass=0x977a4d
+function ferrymanRobe(r,root){
+  const {profile,oval,path,sheet}=r
+  profile(wool,[[74,351,287,0,0,.59],[98,348,286],[179,315,263],[382,269,225,-9],
+    [522,249,202],[729,225,178],[927,198,157],[983,183,146],[1064,202,154],
+    [1283,237,173,-9],[1439,257,168,-19],[1509,192,155,-17],[1556,107,103]],32,.058)
+  profile(brass,[[87,353,290],[98,352,289]],32,.058)
+  root.userData.robeEnd=r.count
+  profile(0x203339,[[954,204,162],[994,201,161],[1024,206,163]],24,.021)
+  const rings=[[1300,330,185,1],[1305,363,216,1],[1370,354,208,.8],
+    [1460,294,188,.36],[1531,232,176,.12],[1585,172,139,0],[1599,48,52,0]]
+  const size=32
+  function point(u,j){
+    const [h,w,d,lift]=rings[j],a=u*2*PI,x=sin(a),z=cos(a)
+    const y=h+lift*(81*abs(x)-42*Math.max(0,z)**6)-35*Math.max(0,z)**3
+    return [w*x,y,d*z]
+  }
+  sheet(mantle,size,rings.length-1,(u,v)=>point(u,Math.round(v*(rings.length-1))))
+  path(brass,Array.from({length:size+1},(_,i)=>[...point(i/size,1),6]))
+  oval(brass,0,1342,211,46,46,18,12)
+  oval(0x39747a,0,1342,226,26,26,9)
+}
+
+// Carry the left and right sides of the robe with each shin, sharing
+// motion across the middle and fading it out above the knees.
+function drapeFerrymanSkirt(mesh,root,limbs){
+  const {position,skinIndex,skinWeight}=mesh.geometry.attributes
+  for(let i=0;i<root.userData.robeEnd;i++){
+    const y=position.getY(i)
+    if(y>.944)continue
+    const right=T.MathUtils.smoothstep(position.getX(i),-.166,.166)
+    const joint=y>.522?'hip':'knee'
+    const blend=T.MathUtils.smoothstep(y,.522,.944)
+    skinIndex.setXYZ(i,0,limbs[0][joint].userData.index,limbs[1][joint].userData.index)
+    skinWeight.setXYZ(i,blend,(1-blend)*(1-right),(1-blend)*right)
+  }
+}
+
+function ferrymanHood({sheet,path}){
+  // Sweep from the dark lining out over the brass binding, then back
+  // around the skull. Give the opening an overhang at the brow.
+  const rings=[[-38,2,2,.15],[88,145,198,.24],[172,149,209,.43],
+    [194,164,224,1],[92,203,253,1.12],[-75,203,248,1],[-191,139,174,.87],[-247,1,1,.7]]
+  const size=28
+  function point(u,j){
+    const [z,w,h,light]=rings[j],a=u*2*PI,t=cos(a)
+    const peak=Math.max(0,t)**20
+    return [w*sin(a)*(1-.09*t),1736+h*t+13*peak,z+29*t+14*peak,light]
+  }
+  sheet(wool,size,rings.length-1,(u,v)=>point(u,Math.round(v*(rings.length-1))))
+  path(brass,Array.from({length:size+1},(_,i)=>[...point(i/size,3).slice(0,3),6]))
+}
+
+function skeleton(r,seed,robed){
+  const {bone,profile,oval,path}=r
+  const eyes=[]
+  const boneWhite=[0xd4c8ad,0xc8bda3,0xd8cdb0][seed%3],joint=0xa59375,shade=0x7b6853
+  function shaft(x,y,z,X,Y,Z,w) {
+    path(boneWhite,[[x,y,z,w*1.53,.69],[x*.86+X*.14,y*.86+Y*.14,z*.86+Z*.14,w],
+      [x*.46+X*.54,y*.46+Y*.54,z*.46+Z*.54,w*.83],
+      [x*.16+X*.84,y*.16+Y*.84,z*.16+Z*.84,w*.99],[X,Y,Z,w*1.49,.75]],8)
+  }
+  const root=bone(null,0,914,0)
+  const back=bone(root,0,988,-45)
+  if(robed)ferrymanRobe(r,root)
+  else bareTorso(r,root,back,boneWhite,joint)
   const head=bone(back,0,1608,0)
+  if(robed)ferrymanHood(r)
   profile(boneWhite,[[1617,57,56,21,0,.56],[1658,109,104,9],[1702,129,128,7],
     [1796,143,133,2],[1854,133,129,1],[1899,101,99,-9],[1923,56,51,-11],
     [1929,18,19,-13]],25)
@@ -236,8 +300,8 @@ function skeleton(r,seed){
   for(const k of sides){
     oval(0x1b1716,k*59,1750,121,51,48,31,16)
     const start=r.count
-    oval(0x813411,k*57,1744,154,11,12,4)
-    oval(0xffed14,k*57,1746,158,4,6,2,7)
+    oval(robed?0x3dcad8:0x813411,k*57,1744,154,11,12,4)
+    oval(robed?0xbbfeff:0xffed14,k*57,1746,158,4,6,2,7)
     eyes.push([start,r.count])
     path(boneWhite,[[k*2,1786,146,12],[k*38,1791,148,15],[k*89,1804,121,14],
       [k*114,1783,95,13],[k*121,1733,79,8]],11)
@@ -259,13 +323,17 @@ function skeleton(r,seed){
   const limbs=[]
   for(const k of sides) {
     const hip=bone(root,k*119,914,0)
-    oval(joint,k*131,902,-4,49,51,52,9)
-    shaft(k*139,904,0,k*115,500,0,31)
-    for(const i of [-1,1])oval(joint,k*115+i*25,502,0,33,45,46,9)
+    if(!robed){
+      oval(joint,k*131,902,-4,49,51,52,9)
+      shaft(k*139,904,0,k*115,500,0,31)
+      for(const i of [-1,1])oval(joint,k*115+i*25,502,0,33,45,46,9)
+    }
     const knee=bone(hip,k*119,500,0)
-    oval(boneWhite,k*115,508,39,32,42,26)
-    shaft(k*105,482,0,k*115,94,0,24)
-    shaft(k*157,475,-7,k*153,87,-3,12)
+    if(!robed){
+      oval(boneWhite,k*115,508,39,32,42,26)
+      shaft(k*105,482,0,k*115,94,0,24)
+      shaft(k*157,475,-7,k*153,87,-3,12)
+    }
     const foot=bone(knee,k*119,86,0)
     oval(joint,k*124,49,-19,39,45,58)
     oval(boneWhite,k*124,63,18,44,34,47)
@@ -275,12 +343,25 @@ function skeleton(r,seed){
       shaft(x,22,114,x,11,177-7*j,9-j*.48)
     }
     const upper=bone(back,k*216,1440,0)
-    oval(joint,k*217,1436,0,45,42,42)
-    shaft(k*217,1433,0,k*248,1116,0,23)
+    if(robed){
+      path(wool,[[k*199,1482,0,80],[k*216,1426,0,104],[k*232,1305,0,93],
+        [k*248,1116,0,75],[k*248,1080,0,62]],12)
+    }else{
+      oval(joint,k*217,1436,0,45,42,42)
+      shaft(k*217,1433,0,k*248,1116,0,23)
+    }
     const elbow=bone(upper,k*248,1116,0)
-    oval(joint,k*248,1116,0,33,31,37)
-    shaft(k*244,1127,18,k*237,838,24,16)
-    shaft(k*251,1116,-19,k*257,836,-17,15)
+    if(robed){
+      profile(wool,[[861,111,119,0,k*246,.2],[874,114,120,0,k*246],
+        [1033,83,91,0,k*248],[1124,79,78,0,k*248],[1165,62,66,0,k*248]],16,.032)
+      profile(brass,[[883,117,122,0,k*246],[896,115,120,0,k*246]],16,.032)
+      shaft(k*244,876,18,k*237,838,24,16)
+      shaft(k*251,876,-19,k*257,836,-17,15)
+    }else{
+      oval(joint,k*248,1116,0,33,31,37)
+      shaft(k*244,1127,18,k*237,838,24,16)
+      shaft(k*251,1116,-19,k*257,836,-17,15)
+    }
     const hand=bone(elbow,k*246,840,0)
     oval(joint,k*246,839,7,24,27,38)
     shaft(k*244,821,21,k*213,757,66,11)
@@ -298,15 +379,16 @@ function skeleton(r,seed){
 
 export function createDepthsFoe(r,obj){
   const seed=Math.abs(obj.id??7),phase=seed*3.829
-  const heavy=obj.shape===533
-  const {root,back,head,jaw,limbs,eyes}=heavy?troll(r,seed):skeleton(r,seed)
-  const scale=(heavy?1.243:.974)+.025*cos(phase),group=new T.Group()
+  const heavy=obj.shape===533,ferryman=obj.shape===952
+  const {root,back,head,jaw,limbs,eyes}=heavy?troll(r,seed):skeleton(r,seed,ferryman)
+  const scale=ferryman?1:(heavy?1.243:.974)+.025*cos(phase),group=new T.Group()
   const mesh=r.finish({padding:.82})
   if(heavy)drapeTrollSkirt(mesh,root,limbs)
+  if(ferryman)drapeFerrymanSkirt(mesh,root,limbs)
   mesh.scale.setScalar(scale)
   mesh.material=finish
   group.add(mesh)
-  group.name=heavy?'Troll':'Skeleton'
+  group.name=heavy?'Troll':ferryman?'Ferryman':'Skeleton'
   const steps=gait(seed,scale,.414,.414,{center:.058,length:heavy?.215:.134,narrow:heavy?.067:.021,width:scale})
   let fall=isProne(obj)?1:0,last
   const side=seed%2===0?1:-1
@@ -328,29 +410,30 @@ export function createDepthsFoe(r,obj){
     fall=T.MathUtils.damp(fall,isProne(ctx?.actor??obj)?1:0,8,dt)
     const step=steps(t,walking,ctx?.move)
     const {wind=0,thrust=0,flinch=0}=ctx?.battle??{}
-    const breath=sin(t*2.4+phase),angle=fall*PI*.5,live=1-fall
+    const breath=ferryman?.25*sin(t*1.6+phase):sin(t*2.4+phase),angle=fall*PI*.5,live=1-fall
     root.position.set(step.shift,(.914-step.dip)*cos(angle)+(heavy?.289:.143)*sin(angle),0)
     root.rotation.set(-angle,.081*step.swing*live,.066*flinch*live)
-    back.rotation.set(live*((heavy?.178:.084)+.036*breath+.177*thrust-.138*wind-.23*flinch),
-      live*(.078*step.swing+side*(.46*wind-.56*thrust)),live*.05*cos(t*1.45+phase))
-    head.rotation.set(live*((heavy?-.148:-.054)-.045*breath-.112*thrust),live*.094*cos(t*1.8+phase),
+    back.rotation.set(live*((heavy?.178:ferryman?0:.084)+.036*breath+.177*thrust-.138*wind-.23*flinch),
+      live*(.078*step.swing+side*(.46*wind-.56*thrust)),live*(ferryman?.008:.05)*cos(t*1.45+phase))
+    head.rotation.set(live*((heavy?-.148:ferryman?0:-.054)-.045*breath-.112*thrust),live*(ferryman?.034:.094)*cos(t*1.8+phase),
       .16*fall+live*(.036*breath+.19*flinch))
-    jaw.rotation.x=.036+.038*breath+thrust*.39+wind*.16+flinch*.23+fall*.17+speech*.24
+    const opening=ferryman?ctx?.delivery?.jaw??ctx?.delivery?.mouth??mouthOpening(t,speech):speech
+    jaw.rotation.x=.036+.038*breath+thrust*.39+wind*.16+flinch*.23+fall*.17+opening*.24
     for(const {k,hip,knee,foot,upper,elbow,hand} of limbs){
       const leg=step.legs[k>0?1:0],reach=k===side?1:.25
       hip.rotation.x=leg.thigh*live-.38*fall
       knee.position.x=-step.shift-k*(heavy?.058:.018)*leg.narrow
       knee.rotation.x=leg.shin*live+.95*fall
       foot.rotation.x=leg.foot*live-.58*fall
-      upper.rotation.set(live*(-.16+.46*k*step.swing-.04*breath-reach*(1.74*wind+1.31*thrust)),
-        live*k*.14*wind,k*(.55*fall+live*(.095+.037*breath+reach*(.49*wind-.12*thrust))))
-      elbow.rotation.x=live*((heavy?-.36:-.51)-.19*step.run-.49*wind+.317*thrust)-.09*fall
-      hand.rotation.set(.12*live-.22*thrust,k*.112*sin(t+phase),k*(.051+.085*wind))
+      upper.rotation.set(live*((ferryman?-.025:-.16)+.46*k*step.swing-.04*breath-reach*(1.74*wind+1.31*thrust)),
+        live*k*.14*wind,k*(.55*fall+live*((ferryman?.18:.095)+.037*breath+reach*(.49*wind-.12*thrust))))
+      elbow.rotation.x=live*((heavy?-.36:ferryman?-.2:-.51)-.19*step.run-.49*wind+.317*thrust)-.09*fall
+      hand.rotation.set(.12*live-.22*thrust,k*(.112*sin(t+phase)-(ferryman?.74:0)),k*(.051+.085*wind))
     }
-    group.userData.eyeHeight=scale*((heavy?1.69:1.78)*live+.195*fall)
+    group.userData.eyeHeight=scale*((heavy?1.69:ferryman?1.749:1.78)*live+.195*fall)
   }
   group.userData.dispose=()=>{mesh.skeleton.dispose();mesh.geometry.dispose()}
   group.userData.animate(0,false,0)
-  if(!heavy)fitBones(group,mesh,eyes,obj)
+  if(!heavy&&!ferryman)fitBones(group,mesh,eyes,obj)
   return group
 }

@@ -170,7 +170,7 @@ function costume({ shape: s, npc }) {
   const bard = s === 465, mayor = npc === 12 && s === 451;
   const g = [226,274,473,475,480,805,883].includes(s);
   const emp = [479,784].includes(s);
-  const undead = [354,519,528,952].includes(s);
+  const undead = [354,519,528].includes(s);
   const ghost = [299,317,337].includes(s);
   const monk = [227,318,448,403,482,881,882,884,929].includes(s);
   const noble = [451,456,466,472].includes(s);
@@ -999,7 +999,7 @@ export function createPerson(obj) {
   if(obj.shape===381)return createHydra(makeRig(),obj);
   if(obj.shape===523)return createRat(makeRig(),obj);
   if(obj.shape===513)return createGremlin(makeRig(),obj);
-  if(obj.shape===533||obj.shape===528)return fitMonster(createDepthsFoe(makeRig(),obj),obj);
+  if(obj.shape===533||obj.shape===528||obj.shape===952)return fitMonster(createDepthsFoe(makeRig(),obj),obj);
   if(obj.shape===511)return createGazer(makeRig(),obj);
   if(isGargoyle(obj)||!obj.remains&&[226,274,473,475,480,805,883].includes(obj.shape))
     return createGargoyle(makeRig(),obj);

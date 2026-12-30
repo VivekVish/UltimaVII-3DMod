@@ -43,6 +43,47 @@ function checkGargoyle(model,shape){
   assert.ok(pits.every(z=>center-z>.006),look+' paired nasal slits');
 }
 
+async function checkFerryman(model,pose,draw){
+  const skull=model.getObjectByName('Monster skull'),jaw=model.getObjectByName('Monster mandible');
+  assert.equal(model.getObjectByName('Monster face'),undefined);
+  assert.ok(model.getObjectByName('Monster robe'));
+  assert.equal(skull.geometry.attributes.skinIndex.getX(0),2);
+  assert.equal(jaw.geometry.attributes.skinIndex.getX(0),3);
+  const limbs=model.getObjectByName('Monster bones').geometry.attributes.skinIndex;
+  const joints=new Set(Array.from({length:limbs.count},(_,i)=>limbs.getX(i)));
+  for(const joint of [6,9,12,15])assert.ok(joints.has(joint),'Ferryman hands and feet');
+  const hinge=jaw.skeleton.bones[3];
+  pose(.23,3,{delivery:{jaw:0}});
+  const closed=hinge.rotation.x;
+  pose(.23,3,{delivery:{jaw:1}});
+  assert.ok(hinge.rotation.x>closed+.15);
+
+  // The scripted crossing has its own prop, pose and dialogue controller.
+  const {buildFerryman}=await import('../dist/first-person/ferryman.js');
+  const {addGeometry}=await import('../dist/first-person/architecture.js');
+  const guide={x:.5,y:.5,z:0};
+  const cancelled=buildFerryman(guide,addGeometry);
+  cancelled.root.userData.dispose();
+  assert.equal(await cancelled.ready,false);
+  const boat=buildFerryman(guide,addGeometry);
+  try{
+    assert.ok(await boat.ready);
+    const {root,update}=boat,chin=root.getObjectByName('Jaw');
+    assert.equal(root.getObjectByName('Ferryman skull').geometry.index.count,skull.geometry.index.count);
+    assert.equal(chin.getObjectByName('Ferryman mandible').geometry.index.count,jaw.geometry.index.count);
+    assert.ok(root.getObjectByName('Ferryman sparks'));
+    const line={active:true,face:285,lineId:1,line:'Pay my price'};
+    update(1,.12,line,0,2,false,{jaw:0});
+    const palm=root.getObjectByName('Toll hand'),rest=palm.rotation.x;
+    assert.equal(chin.rotation.x,0);
+    update(1.12,.12,line,0,2,false,{jaw:1});
+    assert.ok(chin.rotation.x>.15&&palm.rotation.x<rest);
+    draw(root,'ferryman-toll',false,2.8);
+    root.userData.eyeHeight=1.882;
+    draw(root,'ferryman-deck',true);
+  }finally{boat.root.userData.dispose();}
+}
+
 function checkPose(model,name,shape,base){
   const bounds=new T.Box3(),p=new T.Vector3();
   model.updateMatrixWorld(true);
@@ -94,6 +135,7 @@ test('fitted humanoids animate, render, switch distance and release in DirectX',
       const height=Math.max(data.eyeHeight+.4,bounds.max.y+.1);
       draw(model,name,false,height);
       draw(model,name+'-head',true);
+      if(shape===952)await checkFerryman(model,pose,draw);
       if([226,274,473,475,480,805,883].includes(shape))checkGargoyle(model,shape);
       if(shape===501||shape===380){
         assert.equal(model.getObjectsByProperty('name','Monster eye').length,1);
@@ -121,6 +163,12 @@ test('fitted humanoids animate, render, switch distance and release in DirectX',
       assert.equal(model.getObjectByName('Monster face'),undefined,name+' distant face');
       assert.equal(model.getObjectByName('Headless'),undefined,name+' distant body');
       assert.equal(model.children[0].geometry,base,name+' distant geometry');
+      if(shape===952){
+        assert.equal(model.getObjectByName('Monster skull'),undefined);
+        assert.equal(model.getObjectByName('Monster robe'),undefined);
+        assert.ok(model.children[0].layers.isEnabled(0));
+        draw(model,name+'-distant',false,height);
+      }
       if(name==='horance'){
         assert.equal(model.getObjectByName('Monster hood'),undefined);
         assert.equal(model.getObjectByName('Monster beard'),undefined);

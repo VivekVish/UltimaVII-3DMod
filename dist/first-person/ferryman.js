@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {construction} from './arch-geometry.js';
 import {ferryman} from './arch-ferry.js';
+import {acquireCast} from './cast-assets.js';
 import {mouthCurve} from './people-mouth.js';
 
 const {sin,cos,abs,exp,PI}=Math;
@@ -101,7 +102,7 @@ function regalia(body){
   for(const s of [-1,1]){
     for(const [dy,r,color] of [[0,.008,0x513d26],[.015,.003,brass]]){
       cord(body,[[0,1.447+dy,.31],[s*.136,1.483+dy,.309],[s*.308,1.575+dy,.237],
-        [s*.419,1.583+dy,.064],[s*.355,1.57+dy,-.139]],r,color,'brass');
+        [s*.349,1.583+dy,.064]],r,color,'brass');
     }
   }
   for(let i=0;i<12;i++){
@@ -112,6 +113,34 @@ function regalia(body){
   for(let i=0;i<12;i++){
     const h=1.056+i*.016;
     body.cylinder('wood',i%2?0x74533c:0x573d2c,.126+.219*h,h,.746-.224*h,.086,.017,.086,-.211,-.215);
+  }
+}
+
+// The boat has its own hood, staff grip and toll gesture. Take just the
+// rigid pieces of the walking Ferryman's skull, in the same bind pose.
+// Copy only what the deck needs so the cast can release the entire outfit.
+function fitSkull(parts,hood,chin){
+  const pieces=[
+    ['skull',hood.getObjectByName('Architecture iron')],
+    ['mandible',chin.getObjectByName('Architecture iron')],
+    ['sparks',hood.getObjectByName('Architecture flame')]
+  ];
+  const fitted=pieces.map(([slot,mesh])=>{
+    const source=parts.find(p=>p.slot===slot)?.geometry;
+    if(!source||!mesh)throw Error('Missing Ferryman '+slot);
+    const g=new T.BufferGeometry();
+    g.setIndex(source.index.clone());
+    for(const key of ['position','normal','color'])g.setAttribute(key,source.attributes[key].clone());
+    // Place the sockets at deck height 1.882 against the hood opening.
+    g.translate(0,.134,.330);
+    return {mesh,slot,g};
+  });
+  // Swap both dental arches together, retaining the deck's iron and flame
+  // shaders. The jaw hinge animates the lower teeth without stretching them.
+  for(const {mesh,slot,g} of fitted){
+    mesh.geometry.dispose();
+    mesh.geometry=g;
+    mesh.name='Ferryman '+slot;
   }
 }
 
@@ -136,13 +165,40 @@ export function buildFerryman(guide,addGeometry){
   }
   addGeometry(root,body.finish());
   const neck=[0,1.68,.097],hood=joint(root,head,'Hood',neck);
-  const chin=joint(hood,jaw,'Jaw',[0,1.805,.346],neck);
-  // The two rows of teeth are in separate hinged meshes under the hood.
-  const teeth=[];
-  hood.traverse(m=>{
-    if(m.name==='Architecture iron')teeth.push(mouthCurve(m,1.774,.056,.418));
-  });
+  const chin=joint(hood,jaw,'Jaw',[0,1.822,.370],neck);
   const palm=joint(root,arm,'Toll hand',[-.462,1.092,.153]);
+  const teeth=[];
+  let lease;
+  function release(){
+    lease?.release();
+    lease=null;
+  }
+  async function load(){
+    try{
+      if(typeof DecompressionStream==='function'){
+        lease=acquireCast('monster-ferryman');
+        const file=await lease.ready;
+        if(!lease)return false;
+        if(file){
+          fitSkull(file.parts,hood,chin);
+          return true;
+        }
+      }
+    }catch(error){
+      console.warn('Using the carved Ferryman skull',error);
+    }finally{
+      release();
+    }
+    hood.traverse(m=>{
+      if(m.name==='Architecture iron')teeth.push(mouthCurve(m,1.774,.056,.418));
+    });
+    return false;
+  }
+  const ready=load();
+  root.userData.dispose=()=>{
+    release();
+    root.traverse(m=>m.geometry?.dispose());
+  };
   let page=-1,started=0,turn=0,offer=0;
   function update(t,dt,dialogue,dx,dz,reduced,delivery){
     const speaking=dialogue.active&&dialogue.face===285;
@@ -162,7 +218,9 @@ export function buildFerryman(guide,addGeometry){
     palm.rotation.x=.21-.64*offer;
     palm.rotation.y=point?-.43*offer:.065*offer;
     const voice=delivery?.speech??(age<Math.min(4,line.length*.054)&&/["“]/.test(line));
-    chin.rotation.x=amount*(voice*(.049+.027*sin(age*22)+.021*sin(age*37))+.064*sigh+.042*Math.max(0,smile));
+    const opening=delivery?.jaw??delivery?.mouth;
+    const speech=opening==null?voice*(.049+.027*sin(age*22)+.021*sin(age*37)):.24*opening;
+    chin.rotation.x=amount*(speech+.064*sigh+.042*Math.max(0,smile));
   }
-  return {root,update};
+  return {root,update,ready};
 }

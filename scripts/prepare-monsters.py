@@ -171,7 +171,6 @@ SCULPTS = {
     'forskis': ('npc-018', 1914, 158, 1.88, 1.77, 1.68, [170, 46, 38], 4),
     'lich': ('npc-001', 1770, 114, 1.48, 1.47, 1.43, [168, 152, 110], 3),
     'horance': ('npc-141', 1770, 114, 1.47, 1.48, 1.45, [162, 168, 140], 3),
-    'ferryman': ('npc-016', 1770, 114, 1.50, 1.49, 1.46, [120, 154, 151], 3),
     'golem': ('shape-247', 1981, 291, 2.81, 2.25, 2.18, [169, 162, 152], 2),
     'ghost': ('npc-001', 14, 110, 1.25, 1.27, 1.10, [106, 180, 166], 0),
 }
@@ -499,7 +498,7 @@ def sculpt(model, spec):
     troll = name in ('troll', 'hill-troll', 'gharl')
     stone = name == 'golem'
     ghost = name == 'ghost'
-    dead = name in ('lich', 'ferryman', 'horance') or ghost
+    dead = name in ('lich', 'horance') or ghost
 
     def warp(coords, drape_beard):
         x, y, z = coords.T
@@ -833,6 +832,6 @@ if __name__ == '__main__':
             costume(model, 'shape-401' if name=='cyclops' else 'npc-018')
         if name=='hill-troll':
             costume(model, 'npc-061')
-        if name in ('lich', 'horance', 'ferryman'):
+        if name in ('lich', 'horance'):
             costume(model, 'shape-154' if name=='horance' else 'shape-884', True)
         model.save()

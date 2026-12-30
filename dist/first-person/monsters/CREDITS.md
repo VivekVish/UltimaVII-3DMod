@@ -9,7 +9,8 @@ The head and body sources come from the project's [MetaHuman Creator](https://ww
 | Other trolls | Distinct faces for Gharl and the clothed troll. Gharl retains his emaciated torso. |
 | Cyclops and Iskander | Both original eye sockets were removed from the fitted heads. A new eye and eyelids share a single opening in the face. |
 | Skeleton | A skull shaped from the MetaHuman head envelope, eye positions and dental arches of cast member 001. The other bones are original sculptures. |
-| Liches and Ferryman | Recessed sockets, aged skin, fitted robes and animated jaws. Horance uses his own face and animated silver beard, with Nicodemus's hood fitted to his cloak. |
+| Ferryman | The skeleton's skull, articulated jaw, hands and feet in a hooded robe. The boatman on the Misty Channel uses the same skull and jaw with his own robe, pole and toll gesture. |
+| Liches | Recessed sockets, aged skin, fitted robes and animated jaws. Horance uses his own face and animated silver beard, with Nicodemus's hood fitted to his cloak. |
 | Ghost | A fitted face inside the existing cowl with the ghost's translucent material. |
 | Gargoyle enemies | Winged, wingless, warrior and Forskis heads use four different cast meshes. They have a flat midface with two recessed slits, sculpted cheekbones, scaled skin and individual irises. The ears, horns, wings and clothing use the existing gargoyle rig. |
 | Gremlin and harpies | The renderer reshapes cast members 135 and 005, including their facial expressions. The gremlin retains its cap, the harpies retain their wings, and the stone guardian retains its crown. |
@@ -21,6 +22,7 @@ Run these commands from the repository root. The Python scripts use NumPy, Pillo
 
 - `python scripts/prepare-monsters.py` generates the heads and outfits from the existing game-ready cast.
 - `python scripts/prepare-skeleton.py` builds the skeletal enemy.
+- `python scripts/prepare-ferryman.py` fits the robe to the finished `skeleton.bin` and exports the Ferryman.
 - `python scripts/prepare-headless.py path/to/Male.bin` and `python scripts/prepare-troll.py path/to/Male.bin` use the original local Atelier body export described in the Headless script. The source export stays outside the repository.
 - `node native/monster-test.mjs` checks the fitted encounters and saves DirectX renders in a temporary test profile. A prepared native build is required.
 
