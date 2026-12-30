@@ -53,6 +53,8 @@ export function motion(seed){
     p.tilt=idle*(.021*cos(t*.9)-.024*scan)+p.sleep*.17;
     p.pitch=idle*(.019+.013*cos(t*.81)+(late?.036:0))+speaking*.006*sin(t*2.35);
     const cue=sleep?null:context?.delivery;
+    const free=!walking&&!kneeling&&!context?.battle&&!context?.casting;
+    p.handGesture=easeTo(p.handGesture,free?cue?.handGesture||0:0,16);
     // Follow the narrated beat, including its release on an early page turn.
     // Let the eyes lead the head and use faster filters for short pulses.
     p.glance=easeTo(p.glance,cue?.glance||0,24);
@@ -89,7 +91,13 @@ export function motion(seed){
         case 'field': reach=.43+.23*sin(2.72*t);lean=.091-.056*sin(2.72*t);left=.71;break;
         case 'eat':   reach=.82*ease(cos(1.33*t),-.06,.92);lean=.042;left=.12;break;
         case 'trade': reach=.21*ease(cos(1.55*t),-.41,.25);left=.37;break;
-        case 'speak': reach=.48+.19*sin(2.2*t);turn=.13*cos(t);break;
+        case 'speak': {
+          // Public preaching runs outside the dialogue camera too.
+          const age=t%10;
+          if(!cue)reach=.42*ease(age,0,.55)*ease(age,1.6,.65);
+          turn=.13*cos(t);
+          break;
+        }
         case 'dance': reach=.32+.15*sin(3*t);turn=.2*sin(3*t);break;
         case 'play':  reach=.21+.17*sin(2.7*t);turn=.12*sin(1.74*t);break;
       }

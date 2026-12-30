@@ -497,7 +497,8 @@ export function createEmp(rig,obj){
     attention+=(listen-attention)*blend;
     point+=(raise-point)*blend;
     nerves+=(shy-nerves)*blend;
-    gesture+=(talk*(1-g.weight)-gesture)*blend;
+    const accent=context?.battle?0:cue?.handGesture||0;
+    gesture+=(accent*(1-g.weight)-gesture)*blend;
     const glance=(alert?.093:.035)*Math.tanh(5*sin(t*1.51+cos(t)))+.29*(cue?.glance||0);
     hip.position.set(g.shift,.448-g.dip-.286*rest-.168*crouch+.039*sit,0);
     hip.rotation.x=-PI*.5*rest;
@@ -536,7 +537,7 @@ export function createEmp(rig,obj){
       foot.rotation.x=leg.foot-1.02*crouch;
       const reach=k===1?.75:.25;
       const signal=k===1?point:0;
-      const handTalk=gesture*(.54+.35*sin(t*3.3+k*1.4))*(k===(elder?-1:1)?1:.46);
+      const handTalk=k===(elder?-1:1) ? .44*gesture : 0;
       const cradle=nerves*(k===1?.78:.95);
       arm.rotation.set(.095+.49*motion-.25*sit-.40*handTalk-1.50*signal-.34*cradle-
           reach*(wind+1.35*thrust)+.032*sin(t*1.24+k),

@@ -1114,7 +1114,7 @@ export function createGargoyle(rig,obj){
       soles[i].set(k*(.156-boot.narrow*leg.narrow)*size,
         (leg.y+sleep+crouch)*size,(leg.z+boot.center+.441*seated)*size);
       soles[i].ground=leg.ground*size;
-      const gesture=emphasis*(.43+.19*sin(t*3.31+.43*k)+.24*k*cos(t*1.47));
+      const gesture=k<0 ? .42*m.handGesture : 0;
       const work=m.reach*(k>0?1:m.offhand);
       const stretch=(frame&15)===14?2.59:(frame&15)===15?1.22:0;
       const dominant=k<0?1:.44;

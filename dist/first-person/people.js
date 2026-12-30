@@ -489,7 +489,6 @@ function human(rig, obj) {
   spiritCostume(c);
   c.gharl=c.s===861&&c.id===111;
   const smith=c.spectral&&c.id===142,portly=c.spectral&&c.id===140;
-  const caine=c.spectral&&c.id===247;
   const root = rig.bone(null,0,884,0);
   const drape = rig.bone(root,0,884,0);
   const trunk = rig.bone(root,0,1003,0);
@@ -565,7 +564,8 @@ function human(rig, obj) {
         knee.rotation.x = sitting || kneeling ? PI/2 : leg.shin;
         knee.position.x = .024*k-g.shift-.038*k*leg.narrow;
         foot.rotation.x = leg.foot;
-        const gesture = k<0&&!caine ? speaking*(.39+.27*sin(t*3.25)) : 0;
+        const gesture = k<0&&!c.spectral&&!walking&&!context?.battle&&(f<=2||sitting)
+          ? .45*(context?.delivery?.handGesture||0) : 0;
         shoulder.rotation.z = k*(.054+.012*breath+gesture*.21);
         if(troll){
           shoulder.position.y=.421+.064*(cue?.shrug||0);
@@ -574,6 +574,7 @@ function human(rig, obj) {
         shoulder.rotation.x = f===14 ? -2.9 : f===15 ? -1.6 : (stance||wind||thrust) && k>0 ? -1.1-.85*wind-.36*thrust :
           swing*.33 - .035*breath - gesture*.24 - (sitting ? .38 : 0);
         elbow.rotation.x = -.115 - gesture - (sitting || stance ? .5 : 0) - Math.max(0,swing)*.18-.44*g.run;
+        elbow.rotation.z = 0;
         if(g.hop)balanceLeap(g,k,shoulder,elbow);
       }
       perform?.(time,walking,speaking,framed,context,f,limbs);

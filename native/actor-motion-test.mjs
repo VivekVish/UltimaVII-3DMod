@@ -98,6 +98,52 @@ test('a knockout in bed keeps the sleeping figure instead of starting a standing
   assert.ok(model.children[0]!==sleeper,'a knockout on the floor still uses the fallen figure')
 })
 
+test('speakers rest between brief gestures across page turns and during choices',async t=>{
+  const {createPerson}=await import('../dist/first-person/people.js')
+  // Speaker, shape and gesturing forearm on each skeleton. The Skara Brae
+  // spirits keep both hands free for their scripted actions.
+  for(const [npc,shape,fore] of [[11,319,10],[151,382,10],[65,473,20],[101,479,19],
+    [111,861,7],[143,299,17]]){
+    const actor={id:npc,npc,shape,frame:0,hp:30,actor:1}
+    const model=createPerson(actor),conversation=conversationMotion()
+    t.after(()=>model.userData.dispose())
+    const elbow=model.children[0].skeleton.bones[fore]
+    let volume,rest,raised=false,gestures=0,moving=0
+    const voice={level:()=>volume}
+    const dialogue={active:true,face:npc,line:'"Listen."',voice}
+    for(let i=0;i<36*30;i++){
+      const time=i/30
+      dialogue.lineId=Math.floor(Math.min(time,25)/2)
+      dialogue.choosing=time>=25
+      volume=time<1?0:i%6<3?1:.25
+      const delivery=conversation(dialogue,{objects:[actor]},time)
+      model.userData.animate(time,false,delivery.speech,0,true,{actor,delivery})
+      rest??=elbow.rotation.x
+      const up=Math.abs(elbow.rotation.x-rest)>.1
+      if(up&&!raised)gestures++
+      if(up)moving++
+      raised=up
+      if(time<2||time>27)assert.ok(!raised,'resting arm for '+npc)
+    }
+    if(npc===143)assert.equal(gestures,0)
+    else assert.ok(gestures>=2&&gestures<=4,'occasional gestures for '+npc)
+    assert.ok(moving<5*30,'at least 80% of the conversation at rest for '+npc)
+  }
+})
+
+test('scripted actions and short calls keep their own timing',()=>{
+  const conversation=conversationMotion(),state={objects:[]}
+  const dialogue={face:11,active:true,lineId:1,line:'He shrugs. "Listen."',voice:{level:()=>1}}
+  let shrug=false
+  for(let i=0;i<600;i++){
+    if(i===300)Object.assign(dialogue,{active:false,bark:true,lineId:2,barkText:'Hello!'})
+    const cue=conversation(dialogue,state,i/30)
+    if(cue.shrug)shrug=true
+    assert.equal(cue.handGesture,undefined)
+  }
+  assert.ok(shrug)
+})
+
 test('Caine sweeps both hands once on the narrated cue and rests through speech',async t=>{
   const {createPerson}=await import('../dist/first-person/people.js')
   const actor={id:247,npc:247,shape:317,frame:0,hp:30,name:'Caine',actor:1}

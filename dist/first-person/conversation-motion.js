@@ -135,9 +135,39 @@ function reaction(text,name,face,statement,objects) {
   return cue;
 }
 
+// Count voiced time across page turns. Once a gesture starts, the hand
+// follows a single arc even if the speaker pauses mid-sentence.
+function handGestures(){
+  let speaker,last,wait,started=-Infinity,strength;
+  return (time,canStart,delivery)=>{
+    const {shot,speech}=delivery;
+    const dt=Math.max(0,Math.min(.15,time-(last??time)));
+    last=time;
+    if(speaker!==shot){
+      speaker=shot;
+      started=-Infinity;
+      wait=1.8+.3*(shot%7);
+    }
+    if(!shot||shot===247)return; // Caine only moves on his narrated sweep.
+    if(canStart&&speech>.12){
+      wait-=dt;
+      if(wait<=0){
+        const variation=Math.sin(shot+time*2.7);
+        started=time;
+        strength=.8+.15*variation;
+        wait=9+2*variation;
+      }
+    }
+    const age=time-started;
+    const u=Math.min(1,age/.5,(1.4-age)/.85);
+    if(u>0)delivery.handGesture=strength*u*u*(3-2*u);
+  };
+}
+
 // Exult ends a click wait between pages, even while the same NPC is still
 // speaking. Keep the shot through that gap, independently of the mouth pose.
 export function conversationMotion() {
+  const hands=handGestures();
   let shot=null,portrait,prison=false,lastVisible=-Infinity,lineId=-1,start=0,duration=0,cue;
   let pointAt=-Infinity,barkId;
   return (dialogue,state,time,looking=false)=>{
@@ -218,6 +248,8 @@ export function conversationMotion() {
       // Feridwyn sizes up the visitor once, before his first spoken line.
       if(cue.appraise&&age>.5&&age<2.1)result.nod=Math.sin(Math.PI*(age-.5)/1.6)**2;
     }
+    const scripted=cue?.plan?.events.length||cue?.emp||cue?.bow!=null||result.point;
+    hands(time,dialogue.active&&!dialogue.choosing&&!scripted,result);
     return result;
   };
 }

@@ -176,7 +176,7 @@ export function createTimeLord(o,state){
     head.rotation.x+=clamp(Math.atan2(lord.position.y+1.97-eye.y,d),-.28,.49)
     for(const {upper,fore,k} of sides){
       upper.rotation.z+=k*.091
-      fore.rotation.x-=.13+.045*sin(time*1.8+k)+(speaks&&k===1?.16:0)
+      fore.rotation.x-=.13
     }
   }
   // Streamed geometry is released by the scene. Free just the private

@@ -1432,7 +1432,7 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
       thigh.rotation.set(leg.thigh,-g.twist,0,'YXZ');
       shin.rotation.x=leg.shin;
       foot.rotation.x=leg.foot;
-      const gesture=k===1 ? speaking*(.43+.22*sin(t*3.2)) : 0;
+      const gesture=k===1 ? m.handGesture : 0;
       const work=m.reach*(k===1?1:m.offhand);
       const fixed=held || body==='guard'&&k<0 ||type==='farmer'&&k>0||type==='publican'&&(k>0||style.oneArm);
       if(gear)upper.rotation.y=fore.rotation.y=0;

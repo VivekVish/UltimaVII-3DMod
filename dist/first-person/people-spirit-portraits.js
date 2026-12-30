@@ -323,14 +323,6 @@ export function spiritPortrait(rig,c,trunk){
           elbow.rotation.x-=1.25*gather+.68*spread;
           elbow.rotation.z=k*(.47*spread-.76*gather);
         }
-        return;
-      }
-      for(const {k,shoulder,elbow} of limbs){
-        const reach=(!walking&&(f<=2||f===10))?((k>0)===mordra?1:.23)*focus*(.15+talk*(.46+.28*beat)):0;
-        shoulder.rotation.x-=.45*reach;
-        shoulder.rotation.z+=k*.14*reach;
-        elbow.rotation.x-=1.08*reach;
-        elbow.rotation.z=-k*.39*reach;
       }
     }
   };

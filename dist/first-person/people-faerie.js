@@ -181,12 +181,13 @@ export function faerieFlight(actor,skin,trunk,sides,head){
       trunk.rotation.x+=lean
       head.rotation.x-=focus*lean
       trunk.rotation.z+=flight*.069*cos(t*2.35)
+      // The human pose already handles conversation. Quiet the balancing
+      // motion while hovering in front of the listener.
+      const balance=1-.85*focus
       for(const {k,upper,fore,thigh,shin,foot} of sides){
-        const gesture=focus*(k<0?.78+.18*sin(t*3.2):.2+.13*cos(t*3.2))
-        upper.rotation.z+=flight*k*(.27+.2*pace+.114*cos(t*3.1+k)-.14*gesture)
-        upper.rotation.x+=flight*(.21*pace-.18-.13*sway-.32*gesture)
-        fore.rotation.x-=flight*(.14+.23*speaking+.97*gesture)
-        fore.rotation.z-=flight*k*.28*gesture
+        upper.rotation.z+=flight*k*(.27+.2*pace+.114*balance*cos(t*3.1+k))
+        upper.rotation.x+=flight*(.21*pace-.18-.13*balance*sway)
+        fore.rotation.x-=flight*.14
         thigh.rotation.x+=flight*(.14*pace-.058+.07*k*cos(t*2.8))
         shin.rotation.x+=flight*(.39+.36*pace+.15*k)
         foot.rotation.x+=flight*.55
