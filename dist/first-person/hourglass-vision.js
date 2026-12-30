@@ -80,6 +80,7 @@ function projection(compact){
       lens.position.set(.054*Math.sin(age*.52),1.74+.017*Math.sin(age*.68),2.22);
       lens.lookAt(0,1.72,0);
       lord.userData.animate(age,lens.position,speaking,delivery);
+      if(lord.userData.castId&&!lord.userData.castFit?.fitted)return;
       uniforms.age.value=age;
       const size=Math.min(.742,aspect*.97);
       uniforms.size.value.set(size/aspect,size);

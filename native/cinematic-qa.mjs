@@ -135,14 +135,23 @@ export async function createTest(options){
     view.updatePeople(s)
     const context={autoWalk:c.autoWalk,travelActive:c.travelActive,flag:c.flag,statement:c.statement,blocked:false}
     Object.assign(d.cue,c.cue)
+    // A controlled cut can introduce a speaker on the very first tick.
+    // Count the shot from its first submitted frame, after fitting.
+    async function render(time,step,page){
+      view.render(s,time,step,page,0,false,0,undefined,undefined,context)
+      if(view.waitingForCast){
+        assert.ok((await Promise.all(view.waitingForCast)).every(Boolean),'Failed to fit speaker in '+id)
+        view.render(s,time,step,page,0,false,0,undefined,undefined,context)
+      }
+    }
     if(id==='well'&&!count){
       // Forsythe has already been beside the player throughout the previous
       // exchange. Finish fitting the same actor before the close-up.
-      view.render(s,clock-.01,.01,f.before[0].dialogue,0,false,0,undefined,undefined,context)
+      await render(clock-.01,.01,f.before[0].dialogue)
       await last.people.get(147).model.userData.castReady
     }
     last=null
-    view.render(s,clock,dt,c.dialogue,0,false,0,undefined,undefined,context)
+    await render(clock,dt,c.dialogue)
     clock+=dt
     if(id==='well'&&d.seen(id)){
       assert.ok(count>=146&&count<=149,'only after the complete release')

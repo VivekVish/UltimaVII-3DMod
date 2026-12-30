@@ -39,6 +39,7 @@ import {tableGoldBounds} from './arch-den-gold.js';
 import {denMotion} from './den-motion.js';
 import {drapeActor} from './arch-tapestries.js';
 import {createPerson} from './people.js';
+import {modelAppearance} from './cast-player.js';
 import {hydraPortrait} from './people-hydra.js';
 import {visionFrame,visionActor} from './vision.js';
 import {hourglassVision,remoteCounsel} from './hourglass-vision.js';
@@ -987,9 +988,13 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     return null;
   }
   let samples=0,total=0,lastStage=false,freeLook=false,incantation,raise=0,point=0,forgeSpell=0,embrace=0;
-  let streetShot=false,forgeWide=false;
+  let streetShot=false,forgeWide=false,waitingForCast;
+  function waitForFit(fit){
+    if(fit&&fit.fitted==null)(waitingForCast??=[]).push(fit.ready);
+  }
   function render(state,time,dt,dialogue,intro,zoom=false,charge=0,routeSteps,leg,context={}) {
     cinematics?.beginFrame();
+    waitingForCast=null;
     const track=1-Math.exp(-dt*12);
     const delivery=conversation(dialogue,state,time,looking);
     const {shot,speech}=delivery;
@@ -1039,6 +1044,8 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       (delivery.prison||exchange||hypot(state.x-speaker.x,state.y-speaker.y)<(delivery.chamber?42:hydra?27:dragon?20:13));
     const seated=focus&&speaker.human&&(speaker.frame&15)===10&&!state.ship;
     const pair=focus&&reunionShot(state,speaker,dialogue.line);
+    // The camera holds its shot across click waits and changes of speaker.
+    const conversationShot=dialogue.active||shot!=null||streetShot||intro;
     if(pair){
       embrace=pair.embrace?1:reduceMotion.matches?0:Math.max(0,embrace-dt*1.3);
       pair.close=T.MathUtils.smoothstep(embrace,0,1);
@@ -1186,6 +1193,18 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       if(framed&&model.userData.talkingPortrait)context.viewer=seatShot?.eye??eye;
       if(framed&&seatShot)context.seatTurn=seatShot.turn;
       model.userData.animate(time+(o.id%11),walking,speaker===o?speech:0,frame,framed,context);
+      if(model.userData.castId||model.userData.monsterId){
+        const fit=modelAppearance(entry,framed,context.distance);
+        // A click on a newly arrived NPC can hold the preceding frame.
+        // Keep that frame free of a temporary face within talking reach.
+        const arriving=fit&&fit.fitted==null&&context.distance<=5&&!state.combat&&!o.hostile;
+        if(model.visible&&!fit?.fitted&&(conversationShot||arriving)){
+          model.visible=false;
+          // Background figures never delay a cut. Both faces matter in
+          // the reunion, even though only one person is speaking.
+          if(conversationShot&&(framed||partner||speaker===o||intro&&(o.npc===1||o.npc===11)))waitForFit(fit);
+        }
+      }
       if(model.visible&&model.userData.radiance)spiritLights.push(model.userData.radiance);
       // A tight shadow under each planted boot keeps contact readable in
       // diffuse light and on GPUs where the sun shadow map is disabled.
@@ -1523,6 +1542,11 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     architecture.userData.tickClocks?.(state.hour,state.minute);
     if(architecture.userData.team)for(const horse of architecture.userData.team)horse.userData.animate(time,false,0);
     lord?.userData.animate?.(time,camera.position,shot===284&&speech>0,shot===284?delivery:undefined);
+    if(lord?.userData.castId){
+      const fit=lord.userData.castFit;
+      lord.visible=!conversationShot||!!fit?.fitted;
+      if(captive)waitForFit(fit);
+    }
     architecture.userData.arcadion?.(shot===290?delivery:undefined);
     for(const wheel of architecture.userData.wheels){
       wheel.rotation.x=time*.428;
@@ -1550,6 +1574,10 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       cinematics?.cancel();
       return null;
     }
+    // Leave the previous world frame on screen. Input, dialogue and asset
+    // decoding keep running. A failed fit stays out of the shot without
+    // blocking the rest of the scene.
+    if(waitingForCast)return null;
     const shake=state.quake&&!reduceMotion.matches&&state.quake.age<state.quake.seconds;
     if(shake)shakeLens(camera,state.quake);
     const mirrors=architecture.userData.mirrors;
@@ -1667,6 +1695,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     return aimed;
   }
   return {
+    get waitingForCast(){return waitingForCast;},
     hearthSound:workshop.sound,
     lockFeedback:lockResult,
     games,
@@ -1712,6 +1741,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       return {image,pose:{yaw,pitch,deckView,thirdPerson}};
     },
     reset(){
+      waitingForCast=null;
       // A new world can reuse every old object ID, even on the same tile.
       keepFallenPoses([],people,fallen,removePerson);
       updatePeople({objects:[]});

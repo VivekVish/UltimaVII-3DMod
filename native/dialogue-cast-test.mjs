@@ -1,0 +1,172 @@
+// Exercise the live conversation camera, holding individual cast files at
+// fetch. Check what is submitted to the renderer before any promises run.
+import test,{after} from 'node:test'
+import assert from 'node:assert/strict'
+import {resolve} from 'node:path'
+import {tmpdir} from 'node:os'
+import {readFileSync,mkdtempDisposableSync} from 'node:fs'
+import {registerModules} from './modules.mjs'
+import {setupDom} from './dom.mjs'
+
+const dist=resolve(import.meta.dirname,'../dist')
+registerModules(dist)
+const profile=mkdtempDisposableSync(resolve(tmpdir(),'u7-dialogue-cast-'))
+const ui=setupDom({dist,saveDir:profile.path,width:256,height:144})
+after(async()=>{
+  await ui.happyDOM.close()
+  profile.remove()
+})
+globalThis.requestAnimationFrame=()=>1
+globalThis.ProgressEvent=ui.ProgressEvent
+const pending=new Map()
+globalThis.fetch=async input=>{
+  const url=new URL(input.url??input)
+  const gate=pending.get(url.pathname.split('/').at(-1))
+  if(gate){
+    gate.requests++
+    if(!await gate.promise)return new Response(null,{status:404})
+  }
+  return new Response(readFileSync(url))
+}
+
+let world,frames
+globalThis[Symbol.for('u7.dx12')]=canvas=>({
+  domElement:canvas,shadowMap:{},
+  getContext(){return {getExtension(){return {}},getParameter(){return 'software'}}},
+  extensions:{has(){return false}},
+  setSize(){},setPixelRatio(){},initTexture(){},setRenderTarget(){},getRenderTarget(){return null},
+  getClearAlpha(){return 1},getClearColor(){},setClearColor(){},
+  render(scene,lens){
+    if(!lens.isPerspectiveCamera)return
+    world=scene
+    const frame={}
+    for(const model of scene.children){
+      const id=model.userData.castId
+      if(!id)continue
+      const parts=frame[id]=new Set()
+      model.traverseVisible(mesh=>{
+        if(!mesh.isMesh||!mesh.layers.test(lens.layers)||!mesh.geometry.drawRange.count||mesh.material.visible===false)return
+        if(mesh===model.children[0])parts.add('original')
+        if(mesh.name==='Cast face'||mesh.name==='Cast body')parts.add(mesh.name)
+      })
+    }
+    frames.push(frame)
+  }
+})
+const {createView}=await import('../dist/first-person/view.js')
+
+function smithy(t){
+  const view=createView(document.getElementById('world'),()=>10)
+  t.after(()=>view.reset())
+  const state={x:233,y:1592,z:0,objects:[],map:0,radius:30,
+    cells:new Uint16Array(61*61).fill(10),skipLift:16,day:3,hour:12,minute:15,
+    weather:0,inside:0,dungeon:0,hp:30,outfit:[]}
+  let time=1
+  function draw(page={}){
+    frames=[]
+    view.render(state,time+=1/60,1/60,page,false)
+    return frames
+  }
+  view.rebuild(state)
+  assert.equal(draw().length,1,'initial world')
+  function place(npc,name,shape=317){
+    const id=npc<0?'shape-'+shape:'npc-'+npc,gate={...Promise.withResolvers(),requests:0}
+    pending.set(id+'.bin',gate)
+    t.after(()=>{pending.delete(id+'.bin');gate.resolve(true)})
+    state.objects.push({npc,id:npc+500,shape,name,x:233+state.objects.length,y:1588,z:0,
+      actor:1,human:1,frame:0,hp:30,w:1,d:1,h:3})
+    view.updatePeople(state)
+    const actor=world.children.find(m=>m.userData.castId===id)
+    assert.ok(actor,name)
+    return {gate,actor,id,page:{active:true,face:npc,line:'Greetings.',lineId:npc}}
+  }
+  return {state,draw,place}
+}
+
+function fitted(frames,...ids){
+  assert.equal(frames.length,1,'a world frame must resume')
+  for(const id of ids)assert.deepEqual(frames[0][id],new Set(['Cast body','Cast face']),id)
+}
+
+test('the first dialogue frame shows the fitted speaker, including both spirits in a reunion',async t=>{
+  const {state,draw,place}=smithy(t)
+  const trent=place(142,'Trent')
+  const first=draw(trent.page)
+  assert.equal(trent.actor.children[0].layers.isEnabled(0),false,'mask the original immediately')
+  assert.equal(trent.gate.requests,1,'the camera initiated the cold cast request')
+  assert.deepEqual(first,[],'hold the previous frame instead of drawing the original or an empty portrait')
+  assert.deepEqual(draw({...trent.page,active:false}),[],'a page gap still holds the speaker')
+  trent.gate.resolve(true)
+  assert.ok(await trent.actor.userData.castReady)
+  fitted(draw(trent.page),trent.id)
+
+  state.reunited=true
+  const rowena=place(144,'Rowena',299)
+  assert.deepEqual(draw(trent.page),[],'the second face must also be ready in a two-shot')
+  assert.equal(rowena.gate.requests,1)
+  rowena.gate.resolve(true)
+  assert.ok(await rowena.actor.userData.castReady)
+  fitted(draw(trent.page),trent.id,rowena.id)
+  fitted(draw(rowena.page),trent.id,rowena.id)
+
+  // Crossing both thresholds releases the rig's fitted meshes but keeps
+  // the decoded model in memory. A cache hit can still cost one frame.
+  state.reunited=false
+  state.y+=23
+  state.moving=true
+  assert.ok(draw()[0][trent.id].has('original'),'the distance model still works outside dialogue')
+  assert.equal(trent.actor.getObjectByName('Cast face'),undefined)
+  state.y-=23
+  state.moving=false
+  const warm=draw(trent.page)
+  if(warm.length)fitted(warm,trent.id)
+  assert.ok(await trent.actor.userData.castReady)
+  fitted(draw(trent.page),trent.id)
+  assert.equal(trent.gate.requests,1,'warm re-entry used the cache')
+})
+
+test('a new speaker can take over while the previous face is still loading',async t=>{
+  const {draw,place}=smithy(t)
+  const caine=place(247,'Caine')
+  assert.equal(draw()[0][caine.id].size,0,'no placeholder in the frame held at interaction range')
+  assert.deepEqual(draw(caine.page),[])
+  const guard=place(-1,'Guard',806)
+  // Face 259 addresses a guard sharing a shape, not the named NPC 259.
+  const page={...guard.page,face:259,targetId:499,multiple:true}
+  assert.deepEqual(draw(page),[])
+  guard.gate.resolve(true)
+  assert.ok(await guard.actor.userData.castReady)
+  const next=draw(page)
+  fitted(next,guard.id)
+  assert.equal(next[0][caine.id].size,0,'pending background actors stay out of the shot')
+  caine.gate.resolve(true)
+  assert.ok(await caine.actor.userData.castReady)
+  fitted(draw(page),guard.id)
+})
+
+test('a missing cast file releases the camera without revealing the old face',async t=>{
+  const {draw,place}=smithy(t)
+  const missing=place(147,'Forsythe')
+  assert.deepEqual(draw(missing.page),[])
+  assert.equal(missing.gate.requests,1)
+  missing.gate.resolve(false)
+  assert.equal(await missing.actor.userData.castReady,false)
+  const frames=draw(missing.page)
+  assert.equal(frames.length,1,'a failed request cannot block the world')
+  assert.ok(!frames[0][missing.id]?.has('original'))
+})
+
+test('the remote Time Lord waits for the fitted face before drawing his projection',async t=>{
+  const {draw}=smithy(t)
+  const page={active:true,face:284,freed:true,line:'Avatar!',lineId:284}
+  assert.deepEqual(draw(page),[{}],'only the world should draw until the portrait is ready')
+  // Join the existing file request and let the live rig finish binding.
+  const {acquireCast}=await import('../dist/first-person/cast-assets.js')
+  const ticket=acquireCast('time-lord')
+  t.after(()=>ticket.release())
+  assert.ok(await ticket.ready)
+  await new Promise(resolve=>setImmediate(resolve))
+  const [scene,...portrait]=draw(page)
+  assert.deepEqual(scene,{})
+  fitted(portrait,'time-lord')
+})

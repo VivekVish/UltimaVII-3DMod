@@ -3515,11 +3515,16 @@ function frame(now,prepared) {
         const helm=vehicleRoute?routeStep:flight;
         state.flightOffset=helm?.offset;
         state.sailingBearing=state.ship?.carpet?helm?.bearing:helm?.sailingBearing;
-        if(entering)startup.step('Drawing the first frame');
+        if(entering&&!view.waitingForCast)startup.step('Drawing the first frame');
         hover=view.render(targeting?{...state,locked:false,targeting:true}:state,elapsed,dt,dialogue,intro?Math.max(.001,elapsed-firstTime):0,input.has('KeyZ'),fight.charge,routeStep?.steps,journal.caveLeg,{
           flag:engine._u7_fp_flag,statement,autoWalk,travelActive:travel.active,
           blocked:!!(skipping||classic||numbers.open||document.hidden||company.advancing)
         });
+        if(entering&&view.waitingForCast){
+          // Keep the startup cover until the first world frame is drawn.
+          requestAnimationFrame(frame);
+          return;
+        }
         if(entering)engine.fpMusic.ready();
         const mode=view.shoulder?'third':view.thirdPerson?'close':'first';
         if(canvas.dataset.view!==mode)canvas.dataset.view=mode;

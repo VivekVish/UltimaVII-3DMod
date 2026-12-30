@@ -7,6 +7,27 @@ import {mouthOpening} from './people-speech.js';
 
 const faceParts=new Set(['face','eyes','teeth','brows','lashes','beard','hair','headgear']);
 
+// Watch the fitting on this rig, even for a cached file. A completion for
+// a discarded rig or a previous distance level can only update its own fit.
+function watchFit(ready){
+  const fit={ready};
+  ready.then(ok=>{fit.fitted=ok;},()=>{fit.fitted=false;});
+  return fit;
+}
+
+// The cast reports its current fit without requesting distant assets.
+// Creature rigs with a separate fitting pass expose a promise on demand.
+export function modelAppearance(entry,framed,distance){
+  const data=entry.model.userData;
+  if(!data.monsterId)return data.castFit;
+  if(!framed&&distance>21)entry.fit=undefined;
+  else if(framed||distance<=16){
+    const ready=data.monsterReady;
+    if(ready&&entry.fit?.ready!==ready)entry.fit=watchFit(ready);
+  }
+  return entry.fit;
+}
+
 // Lift only the cloth lying over the pauldrons. Keep the neck and the
 // circular brooch in place as the wearer puts on a breastplate.
 function raisedMantle(source,height){
@@ -25,7 +46,9 @@ function raisedMantle(source,height){
 // studio pose. A camera or item can therefore follow the actor during a load.
 export function dressCast(actor,obj,portrait){
   const id=castId(obj);
-  if(!id||typeof createImageBitmap!=='function'||typeof DecompressionStream!=='function')return actor;
+  if(!id)return actor;
+  actor.userData.castId=id;
+  if(typeof createImageBitmap!=='function'||typeof DecompressionStream!=='function')return actor;
   const spirit=isCastSpirit(obj),skin=actor.children[0],bones=skin.skeleton.bones;
   if(bones.length!==(spirit?21:14))return actor;
   const data=actor.userData,{animate,dispose}=data;
@@ -40,16 +63,16 @@ export function dressCast(actor,obj,portrait){
     if(m.isMesh&&m.material.blending!==T.AdditiveBlending)original.push([m,m.layers.mask]);
   });
   actor.add(wardrobe);
-  data.castId=id;
   const pieces=[],expression=[0,0,0,0,0,0,0];
-  let lease,ready,rig,design,retired=false,active=false,last;
+  let lease,ready,rig,design,retired=false,active=false,hidden=false,last;
   const rest=new T.Matrix4();
-  function show(enabled){
-    if(active===enabled)return;
+  function show(enabled,hideOriginal=enabled){
+    if(active===enabled&&hidden===hideOriginal)return;
     active=enabled;
+    hidden=hideOriginal;
     wardrobe.visible=enabled;
     if(portrait)portrait.userData.fitted=enabled;
-    for(const [m,mask] of original)m.layers.mask=enabled?0:mask;
+    for(const [m,mask] of original)m.layers.mask=hideOriginal?0:mask;
   }
   function fit(file){
     design=file;
@@ -70,7 +93,7 @@ export function dressCast(actor,obj,portrait){
     show(true);
     update(...last);
   }
-  function unload(){
+  function unfit(){
     show(false);
     for(const {mesh,raised} of pieces){
       mesh.removeFromParent();
@@ -79,8 +102,12 @@ export function dressCast(actor,obj,portrait){
     }
     pieces.length=0;
     rig?.dispose();
+    rig=design=undefined;
+  }
+  function unload(){
+    unfit();
     lease?.release();
-    rig=design=lease=ready=undefined;
+    data.castFit=lease=ready=undefined;
   }
   function request(){
     if(retired)return Promise.resolve(false);
@@ -91,10 +118,13 @@ export function dressCast(actor,obj,portrait){
       fit(file);
       return true;
     }).catch(err=>{
-      if(lease===ticket)unload();
+      // Keep the failed result until the actor leaves range. Retrying a
+      // broken fit every frame would keep the camera waiting forever.
+      if(lease===ticket)unfit();
       console.warn('Failed to fit '+id,err);
       return false;
     });
+    data.castFit=watchFit(ready);
     return ready;
   }
   function update(time,walking,speaking=0,frame=0,framed,context){
@@ -147,12 +177,14 @@ export function dressCast(actor,obj,portrait){
     }
     if(!sleep&&obj.fallVariant==null)data.eyeHeight+=design.eye-design.origin;
   }
-  // Keep the inexpensive original figure in the distance and during I/O.
+  // Never expose the original face while a portrait is being fitted.
+  // The listener in a two-shot can be outside the player's normal radius.
   // The separate thresholds avoid repeated uploads at the survey boundary.
   last=[0,false,0,obj.frame??0,false,undefined];
   data.animate=(time,walking,speaking,frame,framed,context)=>{
     animate(time,walking,speaking,frame,framed,context);
-    const distance=framed||context?.preview?0:context?.distance??0;
+    const portraitShot=framed||context?.reunion||context?.delivery?.shot!=null;
+    const distance=portraitShot||context?.preview?0:context?.distance??0;
     if(distance>21){
       if(lease)unload();
       return;
@@ -161,7 +193,10 @@ export function dressCast(actor,obj,portrait){
     last[0]=time;last[1]=walking;last[2]=speaking;last[3]=frame??obj.frame??0;
     last[4]=framed;last[5]=context;
     if(active)update(...last);
-    else if(!lease)request();
+    else{
+      show(false,!!portraitShot);
+      if(!lease)request();
+    }
   };
   Object.defineProperty(data,'castReady',{get:request});
   if(obj.fallVariant!=null)request();

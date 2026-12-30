@@ -118,7 +118,7 @@ test('spell aiming reaches the last ground tile and distant objects in clear sig
 })
 
 for(const thirdPerson of [true,false]){
-  test('Erethian keeps the forge camera through page gaps and casting in '+(thirdPerson?'third':'first')+' person',()=>{
+  test('Erethian keeps the forge camera through page gaps and casting in '+(thirdPerson?'third':'first')+' person',async()=>{
     const view=createView(document.getElementById('world'),()=>10)
     const hero={shape:721,npc:0,id:0,actor:1,x:2192,y:1530,z:0,frame:0,hp:30,w:1,d:1,h:3}
     const mage={...hero,shape:154,npc:-1,id:1,y:1525,human:1,name:'Erethian'}
@@ -128,9 +128,12 @@ for(const thirdPerson of [true,false]){
     view.rebuild(state)
     view.updatePeople(state)
     if(thirdPerson)view.togglePerson()
+    const page={face:286,line:'Watch the forge.',active:true,lineId:1}
+    view.render(state,0,1/60,page,false)
+    if(view.waitingForCast)assert.ok((await Promise.all(view.waitingForCast)).every(Boolean))
     function frame(t,active,lineId=1){
       position=null
-      view.render(state,t,1/60,{face:286,line:'Watch the forge.',active,lineId},false)
+      view.render(state,t,1/60,{...page,active,lineId},false)
       assert.ok(position)
       return {position,yaw:view.yaw,pitch:view.pitch,shoulder:view.shoulder}
     }
