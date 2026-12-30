@@ -131,13 +131,18 @@ The included Windows player and updater are ready to run. To rebuild both, use W
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launcher\build.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launcher\updater-test.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launcher\history-update-test.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launcher\checkout-update-test.ps1
 node --test scripts/updates.test.mjs native/ui-title-test.mjs
 node --test scripts/score-reader.test.mjs scripts/music.test.mjs native/score-test.mjs
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launcher\test.ps1 -GamePath "C:\Program Files\GOG Galaxy\Games\Ultima 7" -Launch -StartupFailures
 ```
 
-The tests check complete, missing, and altered files in a temporary copy. The optional `-Launch` test starts the actual 3D scene with a temporary profile. `-StartupFailures` checks the on-screen message and log for a missing interface script, a failed data request, and disabled WebGL. See [rebuilding the engine](scripts/REBUILD.md) for the C++ and WebAssembly build.
+**Test a real update locally.** From a Git checkout, run `history-update-test.ps1` as shown above. It extracts a full ZIP from two commits ago, interrupts the current updater after a few downloads, then starts a fresh process to finish the update to `HEAD`. It checks every tracked file against Git, verifies that completed downloads were reused, and removes the temporary copy. Allow about 4 GB of free space for recent revisions. The test runs offline and never starts the game or reads your saves.
+
+Use `-From HEAD~4` to start four commits back, or pass an older commit ID. Pick a version with a title-screen revision stamp and at least two distinct new or changed files. Add `-Live` to fetch file lists and changed files from GitHub for the same two commits. Both commits must already be published for that option.
+
+The installation tests check complete, missing, and altered files in a temporary copy. The optional `-Launch` test starts the actual 3D scene with a temporary profile. `-StartupFailures` checks the on-screen message and log for a missing interface script, a failed data request, and disabled WebGL. See [rebuilding the engine](scripts/REBUILD.md) for the C++ and WebAssembly build.
 
 ## Credits
 
