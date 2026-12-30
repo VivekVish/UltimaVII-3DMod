@@ -1,3 +1,5 @@
+import {renderFrames} from './render-frames.js';
+
 const $=id=>document.getElementById(id);
 const timestamp=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
 
@@ -72,7 +74,8 @@ export function installMovies(engine){
   // Unavailable movie modules leave the original player in charge.
   Promise.all([import('./ending-scene.js'),face]).then(([mod,data])=>installEndings(engine,resources(data),mod))
     .catch(error=>console.warn('Using classic ending',error));
-  let context,scene,origin,pausedAt,frame,timer,session=0;
+  const frames=renderFrames();
+  let context,scene,origin,pausedAt,timer,session=0;
   const tracks=[],sources=[];
   const position=()=>pausedAt??(context.currentTime-origin);
 
@@ -90,7 +93,7 @@ export function installMovies(engine){
   }
   function finish(){
     session++;
-    cancelAnimationFrame(frame);
+    frames.cancel();
     silence();
     for(const track of tracks)track.gain?.disconnect();
     tracks.length=0;
@@ -122,7 +125,7 @@ export function installMovies(engine){
       }
       const line=cc.getAttribute('aria-pressed')==='true'?scene.caption(t):'';
       if(caption.textContent!==line)caption.textContent=line;
-      if(pausedAt==null)frame=requestAnimationFrame(render);
+      if(pausedAt==null)frames.request(render);
     }catch(error){failed(error);}
   }
 
@@ -141,7 +144,7 @@ export function installMovies(engine){
   // Picture, captions, speech and music share one clock.
   function move(t,paused){
     if(!scene)return;
-    cancelAnimationFrame(frame);
+    frames.cancel();
     silence();
     t=Math.max(0,t);
     pausedAt=paused?t:null;

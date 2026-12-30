@@ -1,4 +1,5 @@
 import {inspectModel} from './inventory-art.js';
+import {renderFrames} from './render-frames.js';
 
 // Leave the original selection, search filter, scroll offsets and game
 // pause intact. The same viewer can sit above the pack or the loot grids.
@@ -36,11 +37,10 @@ export function inspect(parent,row,stats,onClose) {
     find('.inspect-info').append(warning);
   }
   const [less,home,more]=dialog.querySelectorAll('.inspect-zoom button');
-  let zoom=1,dx=0,dy=0,reset=false,pointer,frame=0;
+  const frames=renderFrames();
+  let zoom=1,dx=0,dy=0,reset=false,pointer;
   function redraw() {
-    if(frame)return;
-    frame=requestAnimationFrame(()=>{
-      frame=0;
+    frames.request(()=>{
       view.draw(dx,dy,zoom,reset);
       dx=dy=0;
       reset=false;
@@ -79,7 +79,7 @@ export function inspect(parent,row,stats,onClose) {
   };
   function close(){
     if(!dialog.open)return;
-    cancelAnimationFrame(frame);
+    frames.cancel();
     view.dispose();
     dialog.close();
     dialog.remove();

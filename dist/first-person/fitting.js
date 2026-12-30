@@ -8,6 +8,7 @@ import {quiverAmmo} from './people-quiver.js';
 import {makeHuman} from './people-humans.js';
 import {outfitFor} from './people-wardrobe.js';
 import {renderPortrait} from './inventory-art.js';
+import {renderFrames} from './render-frames.js';
 
 // Build a private view of the engine's real slots. Only top-level possessions
 // can be worn. Trying something on never sends an inventory action or runs
@@ -220,11 +221,12 @@ export function characterPreview(dialog){
   const canvas=dialog.querySelector('canvas'),form=dialog.querySelector('form');
   const picker=setupPortraitPicker(dialog);
   const portraitZoom=2.55;
-  let render,appearance,frame=0,angle=initialAngle,zoom=portraitZoom,request=0,loading=false;
+  const frames=renderFrames();
+  let render,appearance,angle=initialAngle,zoom=portraitZoom,request=0,loading=false;
   const resize=new ResizeObserver(redraw);
   const clock=portraitClock(redraw);
   function redraw(){
-    if(dialog.open&&!frame&&!loading&&!canvas.parentElement.hidden)frame=requestAnimationFrame(paint);
+    if(dialog.open&&!loading&&!canvas.parentElement.hidden)frames.request(paint);
   }
   async function choose(){
     const ticket=++request,id=picker.value;
@@ -240,7 +242,6 @@ export function characterPreview(dialog){
     redraw();
   }
   function paint(now){
-    frame=0;
     if(loading||!dialog.open||!sizePortrait(canvas))return clock.stop();
     try{
       render??=studio();
@@ -264,8 +265,7 @@ export function characterPreview(dialog){
     setPortraitStatus(dialog);
     resize.disconnect();
     clock.stop();
-    cancelAnimationFrame(frame);
-    frame=0;
+    frames.cancel();
     render?.dispose();
     render=appearance=undefined;
   }
@@ -335,16 +335,16 @@ export function fitting(parent,gear,button,busy){
   const caption=modal.querySelector('[aria-live]');
   const rating=parent.querySelector('.fit-rating');
   const status=parent.querySelector('.fit-message');
-  let pack,row,trial,render,frame=0,signature='',lastView='',angle=initialAngle,zoom=1;
+  const frames=renderFrames();
+  let pack,row,trial,render,signature='',lastView='',angle=initialAngle,zoom=1;
   let failed=false;
   const clock=portraitClock(redraw);
   const resize=new ResizeObserver(redraw);
   resize.observe(canvas);
   function redraw(){
-    if(!frame)frame=requestAnimationFrame(paint);
+    frames.request(paint);
   }
   function paint(now){
-    frame=0;
     if(!pack||!sizePortrait(canvas))return clock.stop();
     try{
       render??=studio();
@@ -485,7 +485,7 @@ export function fitting(parent,gear,button,busy){
   function dispose(){
     resize.disconnect();
     clock.stop();
-    cancelAnimationFrame(frame);
+    frames.cancel();
     if(modal.open)modal.close();
     render?.dispose();
     pack=render=null;

@@ -45,6 +45,8 @@ Both graphics modes use the same local recordings, including for existing saves 
 
 ## Display options
 
+Both DirectX 12 and WebGL limit 3D rendering to 60 frames per second to reduce CPU and GPU use on high-refresh displays. Slower displays and demanding scenes can run below 60 FPS.
+
 Choose **Display options** on the title screen or press **Esc** or **H** during play and select **Settings → Display options**. Changes take effect immediately. Both desktop players remember your choices for the selected adventure.
 
 - **Display mode** switches between a resizable window and borderless fullscreen. Fullscreen uses your desktop resolution and leaves your Windows display settings alone.

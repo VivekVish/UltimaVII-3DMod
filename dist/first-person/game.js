@@ -1,4 +1,5 @@
 import {createView} from './view.js';
+import {renderFrames} from './render-frames.js';
 import {installDisplayOptions} from './display-options.js';
 import {createDirector} from './cinematics/controller.js';
 import {installMovies} from './intro-player.js';
@@ -3458,6 +3459,7 @@ function sample(now,light) {
     }
   }
 }
+const worldFrames=renderFrames();
 function frame(now,prepared) {
   if(!playing||engine.u7Exited)return;
   try {
@@ -3479,7 +3481,7 @@ function frame(now,prepared) {
         // Keep the sampled events across this one asynchronous boundary.
         if(!prepared&&avatar&&avatar.portrait!=='classic'&&
            (revision!==light.revision||avatar.portrait!==previous?.portrait||avatar.female!==previous?.female)){
-          loadPortrait(avatar.portrait,!!avatar.female).then(()=>requestAnimationFrame(t=>frame(t,light)));
+          loadPortrait(avatar.portrait,!!avatar.female).then(()=>worldFrames.request(t=>frame(t,light)));
           return;
         }
         lastRead=now;
@@ -3522,7 +3524,7 @@ function frame(now,prepared) {
         });
         if(entering&&view.waitingForCast){
           // Keep the startup cover until the first world frame is drawn.
-          requestAnimationFrame(frame);
+          worldFrames.request(frame);
           return;
         }
         if(entering)engine.fpMusic.ready();
@@ -3554,7 +3556,7 @@ function frame(now,prepared) {
       sound.update(state,lastScene,paused||native||reading()?0:Number($('ambience').value)/100,view.hearthSound,view.yaw,state.spanSound);
       state.spanSound=undefined;
     }
-    requestAnimationFrame(frame);
+    worldFrames.request(frame);
   } catch(error) {
     travel.stop();
     mouse.stop();
@@ -3647,5 +3649,5 @@ $('start').onclick=()=>{
   engine.play();
   if(startup.failed)return;
   startup.step('Waiting for the first view of Britannia');
-  lastTick=performance.now();requestAnimationFrame(frame);
+  lastTick=performance.now();worldFrames.request(frame);
 };
