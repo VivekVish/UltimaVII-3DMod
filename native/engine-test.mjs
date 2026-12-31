@@ -17,6 +17,7 @@ import {sceneSnapshot} from '../dist/first-person/scene-snapshot.js';
 import {createSaveStore} from '../dist/first-person/save-store.js';
 import {createMusic} from '../dist/first-person/music.js';
 import {checkPawsSale} from './paws-qa.mjs';
+import {checkAlagner} from './alagner-qa.mjs';
 import {checkRings} from './penumbra-ring-qa.mjs';
 import {checkGenerator} from './generator-qa.mjs';
 import {checkWand} from './wand-qa.mjs';
@@ -57,8 +58,9 @@ async function session(saveDir,mode) {
   assert.equal(game.resume,resume);
   assert.ok(installUsecodeFixes(game.FS,game.FS.readFile('/blackgate/static/usecode')));
   const saves=createSaveStore(game);
-  if(quest||mode==='deceit-quake'||mode==='rings'||mode==='wand'||mode==='spells'||mode==='stones'||mode==='spell-shop'||mode==='reagent-shop'||mode.startsWith('carpet')||mode==='child-defense'||mode==='talk-pause'||mode==='royal-healing'||mode.startsWith('sleeper-')||mode.startsWith('guardian')||mode.startsWith('paws-')||mode.startsWith('generator-')){
+  if(quest||mode==='alagner'||mode==='deceit-quake'||mode==='rings'||mode==='wand'||mode==='spells'||mode==='stones'||mode==='spell-shop'||mode==='reagent-shop'||mode.startsWith('carpet')||mode==='child-defense'||mode==='talk-pause'||mode==='royal-healing'||mode.startsWith('sleeper-')||mode.startsWith('guardian')||mode.startsWith('paws-')||mode.startsWith('generator-')){
     if(mode==='wand')await checkWand(game);
+    else if(mode==='alagner')await checkAlagner(game,saves);
     else if(quest)await quest.checkQuestUses(game);
     else if(mode==='rings')await checkRings(game,saves);
     else if(mode.startsWith('generator-'))await checkGenerator(game,mode.slice('generator-'.length));
@@ -148,6 +150,11 @@ if(process.argv[2]==='--test-session') {
         {windowsHide:true,timeout:90000});
     });
   }
+
+  test('Alagner’s workshop recovers on arrival or load after an earlier visit before the Wisp exchange',t=>{
+    execFileSync(process.execPath,[import.meta.filename,'--test-session',temporary(t),'alagner'],
+      {windowsHide:true,timeout:90000});
+  });
 
   test('Penumbra’s plaque accepts every ring and leaves it available to pick up',t=>{
     execFileSync(process.execPath,[import.meta.filename,'--test-session',temporary(t),'rings'],

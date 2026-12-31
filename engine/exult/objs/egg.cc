@@ -947,9 +947,18 @@ bool Egg_object::is_active(
 	if (cheat.in_map_editor()) {
 		return false;    // Disable in map-editor.
 	}
-	if ((flags & (1 << static_cast<int>(hatched)))
-		&& !(flags & (1 << static_cast<int>(auto_reset)))) {
-		return false;    // For now... Already hatched.
+	if (is_hatched() && !is_auto_reset()) {
+#ifdef U7_FIRST_PERSON
+		// A visit before the Wisp exchange can leave Alagner's workshop
+		// marked as hatched across carpet travel and saves. On approach or
+		// load, let the original script stage the scene once it is due.
+		if (type == usecode && criteria == cached_in && get_usecode() == 0x6c1 && GAME_BG) {
+			return obj == gwin->get_main_actor() && area.has_world_point(tx, ty)
+				   && ucmachine->get_global_flag(0x157) && !ucmachine->get_global_flag(0x194)
+				   && !Usecode_script::find(this);
+		}
+#endif
+		return false;
 	}
 	if (flags & (1 << static_cast<int>(nocturnal))) {
 		// Nocturnal.
