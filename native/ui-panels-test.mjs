@@ -116,6 +116,27 @@ test('Inscriptions retain their line breaks, material, clickable face and Contin
   assert.equal(count,3);
 });
 
+test('Royal Museum harpsichord plaques share the wall and have separate reading targets',()=>{
+  const wall={shape:348,x:912,y:1326,z:0,w:1,d:4,h:5,solid:true};
+  const instrument={shape:820,frame:1,quality:25,x:912,y:1324,z:2,w:1,d:1};
+  const title={...instrument,quality:26,x:913,y:1325};
+  const fossil={...instrument,quality:23,y:1314};
+  const words=new Map([['820:25','Harpsichord'],['820:26','Ania of Spring']]);
+  prepareSigns([wall,title,instrument,fossil],words);
+  const upper=instrument.sign,lower=title.sign;
+  assert.equal(upper.text,'Harpsichord');
+  assert.equal(lower.text,'Ania of Spring');
+  assert.ok(upper.cy-upper.height/2>lower.cy+lower.height/2,'clear gap between targets');
+  assert.ok(lower.cy-lower.height/2>.581&&upper.cy+upper.height/2<2.072,'clear of the wall trim');
+  for(const sign of [upper,lower]){
+    assert.ok(sign.plaque&&sign.vertical&&!sign.back);
+    assert.equal(sign.cx,wall.x+.5);
+    assert.equal(sign.cz,wall.y-(wall.d-1)/2);
+    assert.ok(sign.width<wall.d);
+  }
+  assert.equal(fossil.sign.cz,fossil.y,'the next exhibit keeps its own position');
+});
+
 test('Skara Brae shows initials on the pedestal and the full dedication when read',()=>{
   const plaque={shape:820,frame:2,quality:53,x:279,y:1670,z:2,w:1,d:1};
   const nearby={...plaque,quality:52,x:294,z:3};

@@ -137,6 +137,16 @@ export function prepareSigns(objects,words) {
     const stable=shape===361&&frame===7&&x===1067&&y===2211;
     const plaque=shape===820;
     const text=hanging?trades[frame]:words?.get(shape+':'+o.quality);
+    // The Royal Museum splits the harpsichord caption across two sprites.
+    // The title sits one tile out in the aisle. Stack both on the same
+    // four-tile wall, keeping each plaque's own script and reading target.
+    if(plaque&&frame===1&&z===2&&(
+      o.quality===25&&x===912&&y===1324||o.quality===26&&x===913&&y===1325)) {
+      const title=o.quality===26;
+      o.sign={text,kind:'Plaque',plaque,vertical:true,back:false,
+        cx:912.5,cy:title?.94:1.63,cz:1324.5,width:2.7,height:title?.48:.7};
+      continue;
+    }
     // Skara Brae's memorial sprite sits one tile south of the two-tile
     // pedestal. Fit the initials between its outer diamonds and let the
     // original plaque script show the full dedication when read.
