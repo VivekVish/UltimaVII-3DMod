@@ -17,6 +17,7 @@ const T=await import('./three.mjs')
 const {installRenderer}=await import('./renderer.mjs')
 const {planArchitecture}=await import('../dist/first-person/arch-layout.js')
 const {batchGeometry}=await import('../dist/first-person/arch-geometry.js')
+const {tableSetting}=await import('../dist/first-person/provisions.js')
 const player=loadBinary('player.node')
 let renderer,device
 before(()=>{
@@ -65,6 +66,33 @@ test('The order comparison detects a pair of overlapping faces',()=>{
 })
 
 const piece=(shape,w=4,h=5,d=1,x=1620,y=1232,z=0)=>({shape,w,d,h,x,y,z,frame:0,name:'',solid:1})
+
+test('Lord British’s musket rests along the Royal Museum pedestal and fits its target',()=>{
+  const stand=piece(898,3,2,1,924,1324)
+  const musket={...piece(278,5,1,1,925,1324,1),movable:1}
+  const objects=[musket,stand]
+  // At this distance the pedestal omits its polished ornaments, leaving
+  // only the musket in the polished batch.
+  const state={x:895,y:1324,z:0,map:0,radius:52,objects}
+  const {batches}=planArchitecture(objects,state)
+  function bounds(finish){
+    const geometry=batchGeometry(batches.find(b=>b.finish===finish))
+    geometry.computeBoundingBox()
+    geometry.dispose()
+    return geometry.boundingBox
+  }
+  const cap=bounds('plaster'),gun=bounds('polished')
+  assert.ok(gun.min.y>=cap.max.y&&gun.min.y-cap.max.y<.02,'rests on the top slab')
+  assert.ok(gun.max.x-gun.min.x>1.2&&gun.max.z-gun.min.z<.3,'aligned with the long edge')
+  const {dx,base,width,height,depth}=tableSetting(musket,objects)
+  const target=new T.Box3().setFromCenterAndSize(
+    new T.Vector3(musket.x+dx,base+height/2,musket.y),new T.Vector3(width,height,depth))
+  assert.ok(target.containsBox(gun))
+  assert.equal(tableSetting(musket,[musket]),undefined)
+  assert.equal(tableSetting({...musket,z:0},objects),undefined)
+  assert.equal(musket.z,1)
+})
+
 function inspect(label,o,roof){
   const {x,y,z,w,d,h}=o,objects=[o]
   if(roof)objects.push(piece(roof,4,1,4,x,y,5))

@@ -273,7 +273,7 @@ export function furnish(b, o, name, w, h, d, state, objects) {
   if (studyProp(b,o)) return
   if (s===404) return honeycomb(b,o,h)
   if (s===667) return cobweb(b,o)
-  if (s===377||s===616||s===642) {
+  if (s===278||s===377||s===616||s===642) {
     const rest=tableSetting(o,objects)
     if(rest)b.origin(o.x+(rest.dx||0),rest.base,o.y,rest.yaw)
   }

@@ -2,7 +2,16 @@
 // the visible surface without changing the object's lift in the game.
 export function tableSetting(o,objects) {
   const {shape,x,y,z}=o;
-  if(!objects||o.actor||o.w!==1||o.d!==1||o.h!==1)return;
+  if(!objects||o.actor||o.d!==1||o.h!==1)return;
+  // Lord British's five-tile musket is stored one lift inside the Royal
+  // Museum pedestal. Centre it on the slab and undo portableGear's -.62
+  // turn so the barrel runs along the long edge.
+  if(shape===278&&o.frame===0&&o.w===5&&x===925&&y===1324&&z===1){
+    const stand=objects.find(p=>p.shape===898&&p.x===924&&p.y===y&&p.z===0&&p.h===2);
+    if(stand)return {base:stand.h*.5,dx:stand.x-(stand.w-1)/2-x,yaw:.62-Math.PI/2,
+      width:1.28,depth:.32,height:.16};
+  }
+  if(o.w!==1)return;
   // The plain plate's ceramic surface is .04 + .051/2 above its base.
   // Raised bread plates and the western study have their own supports.
   if(shape===377&&z>0&&objects.some(p=>p.shape===717&&p.frame===0&&p.x===x&&p.y===y&&p.z===z-1&&p.h===1)){
