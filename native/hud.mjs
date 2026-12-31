@@ -217,7 +217,7 @@ export function createHud(){
     if(hud.classList.contains('finishing')){
       box(0,0,W,H*.05,'#000',null);
       box(0,H*.95,W,H*.05,'#000',null);
-      text('Click to skip',W*.978,H*.978,15,ivory,W,'right');
+      text('F8 to skip',W*.978,H*.978,15,ivory,W,'right');
       return;
     }
     if(visible($('recovery'))){

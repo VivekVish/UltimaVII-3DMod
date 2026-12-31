@@ -68,7 +68,7 @@ progress{accent-color:var(--gold);height:4px;border:0;width:36%}
 #hud{pointer-events:none;text-shadow:0 2px 6px black,0 1px 3px black}
 #hud button{pointer-events:all}
 #hud.finishing>*{display:none!important}
-#hud.finishing::before{content:"Click to skip";position:absolute;inset:0;padding:0 2.2vw 1.7vh;display:flex;align-items:flex-end;justify-content:flex-end;color:var(--ivory);font:15px Georgia,serif;background:linear-gradient(#000 5%,transparent 5% 95%,#000 95%)}
+#hud.finishing::before{content:"F8 to skip";position:absolute;inset:0;padding:0 2.2vw 1.7vh;display:flex;align-items:flex-end;justify-content:flex-end;color:var(--ivory);font:15px Georgia,serif;background:linear-gradient(#000 5%,transparent 5% 95%,#000 95%)}
 #caveDial{
   position:absolute;top:4vh;right:3vw;width:clamp(110px,min(15vw,21vh),200px);aspect-ratio:1;
   border-radius:50%;background:#0a1016e6;border:1px solid #d2b279;

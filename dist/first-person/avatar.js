@@ -11,6 +11,7 @@ import {travelGear,tailor} from './avatar-outfit.js';
 import {avatarHair} from './avatar-hair.js';
 import {wovenMantle} from './avatar-weave.js';
 import {wearAtelier} from './atelier.js';
+import {guardMotion,braceTorso} from './guard-motion.js';
 
 const {PI,sin,cos,hypot,atan2,exp}=Math;
 const {clamp,smoothstep}=T.MathUtils;
@@ -254,6 +255,7 @@ export function createAvatar(o,compact=true) {
   const held=[];
   const scabbards=[];
   const strikePose=createStrikePose();
+  const defend=guardMotion();
   let gesture=createGesture();
   const hands=[new T.Vector3(),new T.Vector3()];
   function drop(i){
@@ -331,6 +333,10 @@ export function createAvatar(o,compact=true) {
     balance.shift=-.054*draw+.051*push+.027*block-.024*jolt+.036*send;
     balance.advance=-.052*draw+.118*push+.037*block-.091*jolt+.061*send-.027*lift;
     const grounded=!down&&!state.jump&&pose!==10&&pose!==12&&pose!==13;
+    const guarding=ready&&grounded&&model.visible&&!casting&&state.weapon&&!state.ranged;
+    const defense=defend(time,move,guarding?Math.max(0,1-draw-hit-settle-recoil):0,
+      isShield(state.shield)?time-blocked:Infinity);
+    if(defense)balance.drop+=defense.drop;
     model.userData.animate(time,walking&&!down,0,frame,false,{actor,move,combat:state.combat&&!down,
       airborne:!!state.jump,castingSpell:!!casting,
       balance:grounded&&balance.drop>.0001?balance:null,hour:state.hour,watch:0,distance:15});
@@ -347,6 +353,7 @@ export function createAvatar(o,compact=true) {
     trunk.rotation.z+=.098*draw-.059*hit-.089*settle-.047*block+.065*send;
     head.rotation.x-=.69*lean;
     head.rotation.y-=.82*twist;
+    if(defense)braceTorso(defense,trunk,head);
     const speed=move.travel/Math.max(dt,.001);
     const stride=sides[0].thigh.rotation.x-sides[1].thigh.rotation.x;
     sway+=(stride+.59*hit-.42*draw-sway)*(1-exp(-dt*9));
@@ -417,6 +424,13 @@ export function createAvatar(o,compact=true) {
           upper.rotation.z+=.117*hit-.299*block;
           fore.rotation.x-=.18*block+.178*hit+.13*jolt;
         }
+        if(defense&&item){
+          // Keep the weapon socket fixed to the palm. Counter-rotate the
+          // shield as the elbow rises so its face still covers the head.
+          const raise=right?defense.sword:shield?defense.shield:0;
+          upper.rotation.x-=1.5*raise;
+          fore.rotation.x-=.32*raise;
+        }
         if(lift>0) {
           // Gather at the chest, turn the shoulders and reach out. The
           // palms remain attached to the animated forearm bones.
@@ -429,7 +443,7 @@ export function createAvatar(o,compact=true) {
         if(ready&&item){
           const cut=jab?.087:.34;
           const angle=1.42+1.41*wrist+cut*settle-.16*recoil+.106*draw;
-          item.rotation.set(right?angle:shield?1.12+.55*block-.164*jolt:1.42,
+          item.rotation.set(right?angle:shield?1.12+.55*block-.164*jolt+1.24*(defense?.shield??0):1.42,
             PI,right?.22-(state.heavy?.842:.734)*hit+cut*settle:0,'XYZ');
         }
       }

@@ -14,17 +14,26 @@ export function createFinisher(world,state,kill,contact,select=choose){
   const {scene,camera,draw,people,hero,foot,solids,backdrop,shadow}=world
   const old=people.get(kill.victim.id)
   const victim={...old?.o,...kill.victim,frame:0,hp:Math.max(1,kill.victim.hp||0),downed:false,asleep:false}
+  // Reconstruct the actual attacker, including a projectile's owner after
+  // they have moved or put the weapon away. Keep both live actors untouched.
+  const companion=kill.killer?.npc>0
+  const actor=companion?people.get(kill.killer.id):null
+  const killer=companion?{...actor?.o,...kill.killer,party:1}:state.hero
+  if(!killer||companion&&!kill.killer.party)return null
+  const start=companion?actor?.model.position??
+    new T.Vector3(killer.x,foot.y+(killer.z-state.z)*.5,killer.y):foot
   const body=anatomy(victim)
   const shield=isShield(kill.shield)?kill.shield:0
   const kind=select({...kill,shield},body)
-  if(!kind||!state.hero||Math.abs(victim.z-state.z)>1)return null
+  if(!kind||Math.abs(victim.z-killer.z)>1||Math.abs(victim.z-state.z)>2)return null
 
-  const dx=victim.x-((victim.w||1)-1)/2-foot.x,dz=victim.y-((victim.d||1)-1)/2-foot.z
+  const dx=victim.x-((victim.w||1)-1)/2-start.x,dz=victim.y-((victim.d||1)-1)/2-start.z
   const aim=Math.atan2(dz,dx),range=Math.hypot(dx,dz)
   const cue=strikes[kind],reach=cue.release?T.MathUtils.clamp(range-body.radius,2.9,10):cue.distance
   const distance=reach+body.radius
-  const shot={...body,...cue,kind,weapon:kill.weapon,black:kill.weapon===707,shield,enemy:victim.shape,distance}
-  const origin=foot.clone().addScaledVector(new T.Vector3(Math.cos(aim),0,Math.sin(aim)),(range-distance)*.5)
+  const shot={...body,...cue,kind,approach:kind==='sword'&&range>distance+.24,
+    weapon:kill.weapon,black:kill.weapon===707,shield,enemy:victim.shape,distance}
+  const origin=start.clone().addScaledVector(new T.Vector3(Math.cos(aim),0,Math.sin(aim)),(range-distance)*.5)
   const frame=new T.Group(),stage=new T.Group()
   frame.rotation.y=-aim
   frame.position.copy(origin)
@@ -33,14 +42,22 @@ export function createFinisher(world,state,kill,contact,select=choose){
   const space={state,solids}
   function cameraPath(t,side,flight){
     const {eye,look,fov,roll}=lens(shot,t,flight)
-    eye.z*=side
-    return {eye:position(eye),target:position(look),local:eye,fov:Math.min(90,fov*Math.max(1,1.33/camera.aspect)),roll:roll*side}
+    // For tight rooms move closer on the same sightline and widen the
+    // field of view to preserve framing. Use one lens for the whole shot.
+    const scale=Math.abs(side)
+    eye.lerp(look,1-scale)
+    eye.z*=Math.sign(side)
+    const wide=2*Math.atan(Math.tan(fov*Math.PI/360)/scale)*180/Math.PI
+    return {eye:position(eye),target:position(look),local:eye,
+      fov:Math.min(90,wide*Math.max(1,1.33/camera.aspect)),roll:roll*Math.sign(side)}
   }
   const clear=({eye,target,fov})=>clearView(space,{eye:eye.toArray(),target:target.toArray(),fov})
   // Prefer the shield side for a bash. Avoid committing to a camera which
   // would be inside a wall at the moment of impact or during recovery.
-  const side=(kind==='bash'?[-1,1]:[1,-1]).find(s=>
-    [0,cue.first??.68,cue.hit,2.3,3].every(t=>clear(cameraPath(t,s))))
+  const near=kind==='bash'?-1:1
+  const sides=[near,-near,near*.68,-near*.68]
+  const side=sides.find(s=>[0,.34,cue.first??.68,cue.release??1,cue.hit,1.94,2.3,2.7,3]
+    .every(t=>clear(cameraPath(t,s))))
   if(!side)return null
 
   let fighter,foe,fx
@@ -52,7 +69,8 @@ export function createFinisher(world,state,kill,contact,select=choose){
     }
   }
   try{
-    fighter=createFighter(stage,state,shot)
+    fighter=createFighter(stage,companion?{hero:killer,hp:killer.hp,outfit:killer.outfit,
+      outfitFrames:killer.outfitFrames,companion:true}:state,shot)
     foe=createReaction(stage,victim,shot)
     fx=effects(stage,shot)
     for(const x of [0,distance]){
@@ -64,11 +82,12 @@ export function createFinisher(world,state,kill,contact,select=choose){
     }
   }catch(error){dispose();throw error}
 
-  const hide=[hero?.model,old?.model]
+  const hide=[companion?actor?.model:hero?.model,old?.model]
   const lane=new T.Line3(origin,position(new T.Vector3(distance,0,0)))
+  const inLane=p=>lane.closestPointToPoint(p,true,new T.Vector3()).distanceTo(p)<1.84
+  if(companion&&hero?.model&&inLane(foot))hide.push(hero.model)
   for(const {model} of people.values()){
-    const p=model.position
-    if(model!==old?.model&&lane.closestPointToPoint(p,true,new T.Vector3()).distanceTo(p)<1.84)hide.push(model)
+    if(model!==old?.model&&model!==actor?.model&&inLane(model.position))hide.push(model)
   }
   const lamp=scene.children.filter(o=>o.isPointLight&&o.visible).at(-1)
   const backup=lamp&&{position:lamp.position.clone(),color:lamp.color.clone(),intensity:lamp.intensity,distance:lamp.distance}
@@ -89,10 +108,10 @@ export function createFinisher(world,state,kill,contact,select=choose){
       }
       previous=u
     }
-    foe.update(t)
+    const contactPoint=foe.update(t)
     const path=cameraPath(t,side,pose.flight)
     if(!clear(path))return false
-    const {light,intensity,hue}=fx.update(t,pose,path.local)
+    const {light,intensity,hue}=fx.update(t,pose,path.local,contactPoint)
     const hidden=hide.filter(o=>o?.visible)
     try{
       for(const model of hidden)model.visible=false

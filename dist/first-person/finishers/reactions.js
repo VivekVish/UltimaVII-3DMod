@@ -2,7 +2,8 @@ import * as T from 'three'
 import {createPerson} from '../people.js'
 import {anatomy} from './anatomy.js'
 import {fracture} from './fracture.js'
-import {sever} from './sever.js'
+import {sever,scatterShins} from './sever.js'
+import {slash} from './slash.js'
 
 const {PI,sin,cos}=Math
 const {smoothstep,clamp,lerp}=T.MathUtils
@@ -44,47 +45,64 @@ function buckle(rig,model,shot,age,first,stagger,flinch){
   const driven=kind==='impale'||kind==='stab'||bash
   const crush=kind==='hammer'||kind==='cleave'
   const lift=kind==='uppercut'||kind==='brand'
-  const fall=sweep?first:age-(driven?.225:spin?.195:crush?.048:.105)
-  const drop=smoothstep(fall,.035,sweep?.69:.78)
-  const bend=arc(fall,0,sweep?.536:.642)
-  const land=arc(fall,sweep?.69:.78,sweep?.88:.97)
-  const jab=sweep?pulse(age,0,.062,.29):0
+  // Sweep time is measured between the two contacts. Catch the chest partway
+  // down, then let the return stroke spin the shoulders into the ground.
+  const fall=sweep?first/(shot.hit-shot.first)+Math.max(0,age)*1.85:age-(driven?.225:spin?.195:crush?.048:.105)
+  const drop=smoothstep(fall,.035,sweep?1.79:.78)
+  const bend=arc(fall,0,sweep?1.48:.642)
+  const land=arc(fall,sweep?1.79:.78,sweep?2.33:.97)
+  const jab=sweep?pulse(age,0,.084,.32):0
+  const opened=kind==='uppercut'?pulse(age,-.104,.066,.52):0
   const recoil=sweep?0:flinch
   const hit=stagger*(bash?1:.68)+recoil
   const pitch=PI*.5*drop
   const floor=family==='troll'?.252:family==='skeleton'?.17:.188
   const hipY=skin.position.y+root.position.y*skin.scale.y
   const height=hipY*cos(pitch)+floor*skin.scale.y*sin(pitch)
-    -(crush?.225:sweep?.158:.06)*bend-.019*jab+.043*land
+    -(crush?.225:sweep?.132:.06)*bend-.052*jab+.043*land
   root.position.y=(height-skin.position.y)/skin.scale.y
   root.rotation.x=-pitch+.073*land
   back.rotation.x=lerp(back.rotation.x,.016,drop)+(crush?.47:driven?.37:-.17)*recoil
-    +(sweep?.36:.21)*bend-.24*stagger-.038*jab
+    +(sweep?.24:.21)*bend-.24*stagger-.11*jab-.22*opened
   back.rotation.y=lerp(back.rotation.y,cut?.145:-.035,drop)+
-    (cut?.67:.17)*recoil+(bash?-.35:.51)*stagger
+    (cut?.67:.17)*recoil+(bash?-.35:.51)*stagger+.46*jab-.23*opened
   back.rotation.z=lerp(back.rotation.z,.054,drop)+.09*hit
-  head.rotation.x=lerp(head.rotation.x,.134,drop)-.45*hit+.37*bend+.1*jab
+  head.rotation.x=lerp(head.rotation.x,.134,drop)-.45*hit+.37*bend-.36*jab-.21*opened
   head.rotation.y=lerp(head.rotation.y,-.47,drop)-.56*hit
   for(const {side,arm,elbow,hip,knee,foot} of limbs){
     // The first heel flies forward, the other catches briefly. The arms
     // open during the fall, then slap down beside the grounded chest.
-    const slip=sweep?arc(fall,side<0?0:.084,side<0?.62:.746):0
-    const kick=(side>0?.22:.11)*land+(side<0?.24:.09)*jab
+    const slip=sweep?arc(fall,side<0?0:.073,side<0?1.23:1.435):0
+    const kick=(side>0?.22:.11)*land+(side<0?.14:.06)*jab
     hip.rotation.x=lerp(hip.rotation.x,side<0?-.45:-.168,drop)
-      -(crush?.83:.57)*bend-.67*slip-kick-.13*stagger
+      -(crush?.83:.57)*bend-1.21*slip-kick-.13*stagger
     hip.rotation.z=side*(.168*drop+.22*slip)
     knee.rotation.x=lerp(knee.rotation.x,side<0?.81:.26,drop)
       +(crush?1.65:.94)*bend+.44*slip+.193*stagger+kick*.7
     foot.rotation.x=lerp(foot.rotation.x,side<0?-.34:-.1,drop)-.32*bend
-    arm.rotation.x=lerp(arm.rotation.x,.094,drop)-.59*bend-.14*jab-.31*hit
-    arm.rotation.z=lerp(arm.rotation.z,side*(side<0?.64:.91),drop)+side*(.57*hit+.52*bend)
+    arm.rotation.x=lerp(arm.rotation.x,.094,drop)-.59*bend-.27*jab-.31*hit-.38*opened
+    arm.rotation.z=lerp(arm.rotation.z,side*(side<0?.64:.91),drop)+side*(.57*hit+.52*bend+.54*opened+.23*jab)
     elbow.rotation.x=lerp(elbow.rotation.x,-.18,drop)-.29*hit-.17*bend
   }
-  const shove=sweep?(family==='troll'?-.19:-.12):lift?.66:crush?.185:driven?.47:.386
-  model.position.x+=shove*smoothstep(fall,-.054,.69)+(bash?.26:.125)*stagger
+  if(sweep){
+    // Account for tall trolls and different pelvis heights. Translate the
+    // whole model rather than stretching the spine to reach the blade.
+    const focus=smoothstep(fall,.25,.97)*(1-smoothstep(age,0,.34))
+    model.position.x+=.21*smoothstep(age,0,.41)
+    if(focus>0){
+      const chest=back.getWorldPosition(new T.Vector3()).lerp(head.getWorldPosition(new T.Vector3()),.48)
+      model.parent.worldToLocal(chest)
+      model.position.x+=focus*(shot.distance+.12-chest.x)
+      model.position.y+=focus*(.73-1.04*age-chest.y)
+    }
+    model.position.z+=.24*smoothstep(age,0,.39)
+  }else{
+    const shove=lift?.66:crush?.185:driven?.47:.386
+    model.position.x+=shove*smoothstep(fall,-.054,.69)+(bash?.26:.125)*stagger
+  }
   model.position.y+=(lift?.37:driven?.105:0)*arc(fall,-.07,.625)+.087*stagger
-  const yaw=spin?-.78:cut?.72:driven?-.232:sweep?.074:kind==='punch'?-.61:.32
-  model.rotation.y+=yaw*drop+.12*stagger
+  const yaw=spin?-.78:cut?.72:driven?-.232:sweep?.074:.32
+  model.rotation.y+=yaw*drop+.12*stagger+(sweep?.59*smoothstep(age,0,.35):0)
 }
 
 function creature(model,actor,shot,age,stagger,thrust){
@@ -163,18 +181,21 @@ export function createReaction(stage,victim,shot){
   shot={...anatomy(victim),...shot}
   const {kind,family,hit,distance}=shot
   const model=createPerson(actor)
-  let rig,split,cut,disposed=false
+  let rig,split,cut,shins,wound,disposed=false
   function dispose(){
     if(disposed)return
     disposed=true
     model.removeFromParent()
-    try{(split??cut)?.dispose()}finally{model.userData.dispose()}
+    try{(split??cut??wound)?.dispose()}finally{model.userData.dispose()}
   }
   try{
     stage.add(model)
     rig=biped(model.children[0],actor,family)
     if(family==='golem')split=fracture(stage,model)
     else if(kind==='spin'&&rig&&shot.decap)cut=sever(stage,model,rig.head,rig.tailored)
+    else if(kind==='sweep'&&rig&&actor.shape===528)shins=scatterShins(stage,rig.limbs)
+    if(rig&&(kind==='sweep'||kind==='uppercut')&&shot.height>=1.15&&
+      (family==='human'||family==='troll'))wound=slash(stage,model,rig,shot)
   }catch(error){
     dispose()
     throw error
@@ -185,6 +206,7 @@ export function createReaction(stage,victim,shot){
   function update(t){
     if(disposed)return
     const age=t-hit,first=t-(shot.first??hit)
+    if(shins&&first>0&&!shins.ready)update(shot.first)
     const stagger=shot.first!=null&&kind!=='sweep'?pulse(first,0,.147,.64):0
     const flinch=pulse(age,0,.087,.41)
     const wind=pulse(first,-1.042,-.29,.04)
@@ -204,6 +226,8 @@ export function createReaction(stage,victim,shot){
     }else if(rig){
       buckle(rig,model,shot,age,first,stagger,flinch)
       cut?.(age)
+      if(shins&&first>=0)shins(first)
+      return wound?.(age)
     }else creature(model,actor,shot,age,stagger,thrust)
   }
   return {model,update,dispose}

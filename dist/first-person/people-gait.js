@@ -361,6 +361,13 @@ export function gait(seed,scale,thigh,shin,boot={center:.055,length:.17,narrow:.
       leg.side=across+k*(.15*leg.narrow*abs(side)+.027*split);
       // Hold the ankle fixed while the pelvis moves over it. Keep this
       // separate from the stride so a lunge can't leak into the next step.
+      const plant=balance?.feet?.[i];
+      if(plant){
+        const mix=balance.mix;
+        leg.forward+=mix*(plant.forward-leg.forward);
+        leg.side+=mix*k*plant.width;
+        leg.y+=mix*plant.lift;
+      }
       leg.relative=leg.forward-pose.advance+k*pivot;
       // Toe-off and heel strike rotate opposite ends of the sole down.
       leg.y=max(leg.y,(boot.length+Math.sign(leg.roll)*boot.center)*abs(sin(leg.roll)));

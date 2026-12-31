@@ -339,13 +339,23 @@ std::unordered_map<Game_object*, Handle> handles;
 unsigned next_id = 0, generation = 0;
 unsigned last_fallen_body = 0;
 
-// Only the last confirmed player kill can be shown. Keep the serial
+// Only the last confirmed party kill can be shown. Keep the serial
 // after its short presentation window so slow readers can still count
 // simultaneous impacts. This state never belongs in an adventure save.
+struct KillActor {
+    unsigned id;
+    int x, y, z, shape, frame, w, d, h, npc, facing;
+    bool female, human;
+};
+struct Outfit {
+    int shape[both_hands], frame[both_hands];
+};
 struct KillSnapshot {
-    unsigned serial = 0, at = 0, target = 0, body = 0;
-    int weapon, shield, map, x, y, z, shape, frame, w, d, h, npc, hp, facing;
-    bool female, human, asleep, downed, ranged;
+    unsigned serial = 0, at = 0, body = 0;
+    KillActor killer, victim;
+    Outfit outfit;
+    int weapon, shield, map, hp;
+    bool asleep, downed, ranged;
 } player_kill;
 
 // A lethal hit may transfer inventory, change shape, or even leave no
@@ -512,7 +522,11 @@ unsigned fire_time = 0;
 std::unordered_map<int,unsigned> last_wound;
 std::unordered_map<int,unsigned> last_burn;
 Game_object* manual_target = nullptr;
-Game_object* projectile_target = nullptr;
+struct WeaponHit {
+    Game_object* from;
+    Game_object* to;
+    bool ranged;
+} weapon_hit{};
 
 struct Defence {
     static constexpr unsigned window = 300, recovery = 680, opening = 1300;
@@ -754,6 +768,43 @@ void field(const char* name, int value) {
     number(value);
 }
 
+Outfit outfit_of(Actor* actor) {
+    Outfit outfit;
+    for (int slot = 0; slot < both_hands; ++slot) {
+        const auto* item = actor->get_readied(slot);
+        outfit.shape[slot] = item ? item->get_shapenum() : 0;
+        outfit.frame[slot] = item ? item->get_framenum() : 0;
+    }
+    return outfit;
+}
+
+void append_outfit(const Outfit& outfit) {
+    for (bool frames : {false, true}) {
+        state += frames ? ",\"outfitFrames\":[" : ",\"outfit\":[";
+        for (int slot = 0; slot < both_hands; ++slot) {
+            if (slot) state += ',';
+            number(frames ? outfit.frame[slot] : outfit.shape[slot]);
+        }
+        state += ']';
+    }
+}
+
+void append_kill_actor(const KillActor& a) {
+    field("id", a.id);
+    field("npc", a.npc);
+    field("shape", a.shape);
+    field("frame", a.frame);
+    field("x", a.x);
+    field("y", a.y);
+    field("z", a.z);
+    field("w", a.w);
+    field("d", a.d);
+    field("h", a.h);
+    field("facing", a.facing);
+    field("female", a.female);
+    field("human", a.human);
+}
+
 void append_kill(int map) {
     const auto& k = player_kill;
     field("killSerial", k.serial);
@@ -767,21 +818,16 @@ void append_kill(int map) {
     field("shield", k.shield);
     field("ranged", k.ranged);
     field("body", k.body);
-    state += ",\"victim\":{\"actor\":1,\"hostile\":1";
-    field("id", k.target);
-    field("npc", k.npc);
-    field("shape", k.shape);
-    field("frame", k.frame);
-    field("x", k.x);
-    field("y", k.y);
-    field("z", k.z);
-    field("w", k.w);
-    field("d", k.d);
-    field("h", k.h);
+    state += ",\"killer\":{\"actor\":1,\"party\":1";
+    append_kill_actor(k.killer);
+    field("weapon", k.weapon);
+    field("shield", k.shield);
+    field("ranged", k.ranged);
+    field("headgear", k.outfit.shape[head]);
+    append_outfit(k.outfit);
+    state += "},\"victim\":{\"actor\":1,\"hostile\":1";
+    append_kill_actor(k.victim);
     field("hp", k.hp);
-    field("facing", k.facing);
-    field("female", k.female);
-    field("human", k.human);
     if (k.asleep) field("asleep", 1);
     if (k.downed) field("downed", 1);
     state += "}}";
@@ -865,15 +911,7 @@ void append_opponent(Actor* avatar, int skip_lift) {
 // as inventory edits. Two wearables can share a shape but differ in
 // appearance by frame. Keep Exult's physical slots in both arrays.
 void append_outfit(Actor* actor) {
-    for (bool frames : {false, true}) {
-        state += frames ? ",\"outfitFrames\":[" : ",\"outfit\":[";
-        for (int slot = 0; slot < both_hands; ++slot) {
-            if (slot) state += ',';
-            const auto* item = actor->get_readied(slot);
-            number(!item ? 0 : frames ? item->get_framenum() : item->get_shapenum());
-        }
-        state += ']';
-    }
+    append_outfit(outfit_of(actor));
 }
 
 // In the renderer's bulk survey, plain scenery needs only its name in
@@ -1467,48 +1505,52 @@ void u7_fp_kill_body(Actor* actor, Dead_body* body) {
     if (death_link.actor == actor) death_link.body = identify(body);
 }
 
-// A thrown dagger can also make a melee hit. Only a projectile reaching
-// its actual target sets this marker, never a launch or a missed roll.
-void u7_fp_projectile_hit(Game_object* from, Game_object* to, int weapon, int ammo) {
-    const auto previous = projectile_target;
-    projectile_target = to;
+// Manual swings, companion schedules and projectiles all pass here only
+// after a hit roll succeeds. Match both actors so scripts or retaliation
+// nested inside attacked() cannot borrow the current weapon contact.
+void u7_fp_weapon_hit(Game_object* from, Game_object* to, int weapon, int ammo, bool ranged) {
+    const auto previous = weapon_hit;
+    weapon_hit = {from, to, ranged};
     to->attacked(from, weapon, ammo, false);
-    projectile_target = previous;
+    weapon_hit = previous;
+}
+
+static KillActor kill_actor(Actor* actor, const Tile_coord& origin) {
+    const auto tile = actor->get_tile();
+    const auto& info = actor->get_info();
+    const int frame = actor->get_framenum();
+    const auto* appearance = info.get_npc_paperdoll();
+    return {identify(actor), origin.tx + Tile_coord::delta(origin.tx, tile.tx),
+        origin.ty + Tile_coord::delta(origin.ty, tile.ty), tile.tz,
+        actor->get_shapenum(), frame, info.get_3d_xtiles(frame), info.get_3d_ytiles(frame),
+        info.get_3d_height(), actor->get_npc_num(), actor->get_dir_facing(),
+        appearance ? appearance->is_npc_female() : actor->get_type_flag(Actor::tf_sex),
+        info.get_shape_class() == Shape_info::human};
 }
 
 // Called after a successful weapon or projectile hit roll. Bracket
 // apply_damage itself, before weapon usecode runs. A tournament script,
 // immunity, failed damage roll or mere knockout cannot confirm a kill.
-int u7_fp_player_damage(Actor* avatar, Actor* actor, int weapon, int strength,
+int u7_fp_player_damage(Actor* attacker, Actor* actor, int weapon, int strength,
         int points, int type, int bias, int* xp) {
-    const auto damage = [&] { return actor->apply_damage(avatar, strength, points, type, bias, xp); };
-    if (!ready || classic || (manual_target != actor && projectile_target != actor)
-        || Game_window::get_instance()->is_online()
-        || !enemy(actor, avatar) || !actor->get_chunk() || actor->get_map() != avatar->get_map())
+    const auto damage = [&] { return actor->apply_damage(attacker, strength, points, type, bias, xp); };
+    auto* window = Game_window::get_instance();
+    auto* avatar = window->get_main_actor();
+    if (!ready || classic || weapon_hit.from != attacker || weapon_hit.to != actor || window->is_online()
+        || !enemy(actor, avatar) || !actor->get_chunk() || actor->get_map() != avatar->get_map()
+        || !attacker->get_chunk() || attacker->get_map() != avatar->get_map())
         return damage();
     const auto revision = world_revision;
-    const auto from = avatar->get_tile(), to = actor->get_tile();
-    const auto& info = actor->get_info();
-    const auto* appearance = info.get_npc_paperdoll();
+    const auto origin = avatar->get_tile();
     KillSnapshot k{};
-    k.target = identify(actor);
+    k.killer = kill_actor(attacker, origin);
+    k.victim = kill_actor(actor, origin);
+    k.outfit = outfit_of(attacker);
     k.weapon = std::max(0, weapon);
-    k.shield = shield(avatar);
-    k.ranged = projectile_target == actor;
+    k.shield = shield(attacker);
+    k.ranged = weapon_hit.ranged;
     k.map = actor->get_map_num();
-    k.x = from.tx + Tile_coord::delta(from.tx, to.tx);
-    k.y = from.ty + Tile_coord::delta(from.ty, to.ty);
-    k.z = to.tz;
-    k.shape = actor->get_shapenum();
-    k.frame = actor->get_framenum();
-    k.w = info.get_3d_xtiles(k.frame);
-    k.d = info.get_3d_ytiles(k.frame);
-    k.h = info.get_3d_height();
-    k.npc = actor->get_npc_num();
     k.hp = actor->get_property(Actor::health) + combat_reserve(actor);
-    k.facing = actor->get_dir_facing();
-    k.female = appearance ? appearance->is_npc_female() : actor->get_type_flag(Actor::tf_sex);
-    k.human = info.get_shape_class() == Shape_info::human;
     k.asleep = actor->get_flag(Obj_flags::asleep);
     k.downed = k.hp <= 0 && (downed_person(actor) || downed_monster(actor));
     const DeathLink previous = death_link;
@@ -3372,7 +3414,7 @@ void u7_fp_clear() {
     strike = {};
     resume_control = false;
     manual_target = nullptr;
-    projectile_target = nullptr;
+    weapon_hit = {};
     guard_dir = -1;
     swing_serial = block_serial = 0;
     defence = {};

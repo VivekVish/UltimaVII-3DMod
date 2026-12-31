@@ -17,7 +17,7 @@ const {createReaction}=await import('../dist/first-person/finishers/reactions.js
 const {anatomy}=await import('../dist/first-person/finishers/anatomy.js')
 
 const weapons={sword:599,hammer:600,spin:707,bash:599,sweep:707,cleave:601,stab:594,reap:707,
-  impale:592,brand:707,uppercut:599,smash:659,punch:0,storm:629,fire:630,bolt:598,bow:597,throw:593}
+  impale:592,brand:707,uppercut:599,smash:659,storm:629,fire:630,bolt:598,bow:597,throw:593}
 function stage(kind,height,weapon=weapons[kind],female=false){
   const hero=Object.freeze({shape:female?989:721,npc:0,id:0,hp:30,frame:8,female})
   const shield=kind==='bash'?543:0
@@ -79,7 +79,7 @@ test('spin crosses the neck after a full turn, bash lands before the blade, swee
   bash.dispose()
   const sweep=stage('sweep',1.32)
   checkContact(sweep.update(sweep.first),sweep.distance,.232)
-  checkContact(sweep.update(sweep.hit),sweep.distance+sweep.radius+.28,.34)
+  checkContact(sweep.update(sweep.hit),sweep.distance+sweep.radius+.12,.73)
   sweep.dispose()
 })
 
@@ -154,4 +154,51 @@ test('a close spear hits point first and stays with the chest between fighter up
   assert.equal(p.bolt.parent,null)
   foe.dispose()
   assert.equal(group.children.length,0)
+})
+
+test('the rising blade follows the abdomen and chest rather than jumping to the final mark',()=>{
+  for(const [weapon,height] of [[707,1.22],[599,1.34],[547,1.26]]){
+    const f=stage('uppercut',height,weapon)
+    for(const age of [-.11,-.07,-.03,0,.03,.06]){
+      const p=f.update(f.hit+age)
+      checkContact(p,f.distance,height-.32+.45*(age+.11)/.17)
+    }
+    f.dispose()
+  }
+})
+
+test('the two sweep contacts travel in opposite directions through the legs and falling chest',()=>{
+  for(const weapon of [547,602,707]){
+    const f=stage('sweep',1.28,weapon)
+    for(const [time,x,h,direction] of [[f.first,f.distance,.232,-1],[f.hit,f.distance+f.radius+.12,.73,1]]){
+      const before=f.update(time-.04)
+      checkContact(f.update(time),x,h)
+      const after=f.update(time+.04)
+      assert.ok((after.tip.z-before.tip.z)*direction>.08)
+    }
+    f.dispose()
+  }
+})
+
+test('a closer lens can stage combat in a corridor, but a wall in front of the action still wins',async()=>{
+  const {createFinisher}=await import('../dist/first-person/finishers/scene.js')
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(60,16/9)
+  const state={x:10,y:10,z:0,hp:30,skipLift:16,hero:{shape:721,npc:0,frame:0,hp:30,z:0}}
+  const victim={shape:461,x:11,y:10,z:0,id:89}
+  const wall=(z,far)=>({o:{solid:true,z:0},box:new T.Box3(new T.Vector3(0,0,z),new T.Vector3(20,4,far))})
+  const solids=[wall(6,7.35),wall(12.65,14)]
+  let count=0
+  const stage=()=>createFinisher({scene,camera,solids,foot:new T.Vector3(10,0,10),
+    backdrop:new T.Group(),shadow:()=>new T.Group(),people:new Map(),draw(){
+      assert.ok(camera.position.z>7.35&&camera.position.z<12.65)
+      count++
+    }},state,{victim,weapon:599},null,()=>'sword')
+  const shot=stage()
+  assert.ok(shot)
+  for(let f=0;f<30;f++)assert.ok(shot.render(f*.1))
+  shot.dispose()
+  assert.equal(count,30)
+  solids.push(wall(6,14))
+  assert.equal(stage(),null)
+  assert.equal(scene.children.length,0)
 })

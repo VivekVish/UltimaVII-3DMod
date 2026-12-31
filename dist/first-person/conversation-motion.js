@@ -139,8 +139,8 @@ function reaction(text,name,face,statement,objects) {
 // Count voiced time across page turns. Once a gesture starts, the hand
 // follows a single arc even if the speaker pauses mid-sentence.
 function handGestures(){
-  let speaker,last,wait,started=-Infinity,strength;
-  return (time,canStart,delivery)=>{
+  let speaker,last,wait,started=-Infinity,strength,gesture;
+  return (time,canStart,delivery,line)=>{
     const {shot,speech}=delivery;
     const dt=Math.max(0,Math.min(.15,time-(last??time)));
     last=time;
@@ -155,13 +155,21 @@ function handGestures(){
       if(wait<=0){
         const variation=Math.sin(shot+time*2.7);
         started=time;
+        // Keep the same take across page turns, even when the next
+        // sentence has a different tone.
+        gesture=/\b(hail|greetings|welcome|well met|good morrow)\b/i.test(line)?'welcome':
+          /[!?]|\b(beware|remember|must|never)\b/i.test(line)?'emphasis':'explain';
         strength=.8+.15*variation;
         wait=9+2*variation;
       }
     }
     const age=time-started;
     const u=Math.min(1,age/.5,(1.4-age)/.85);
-    if(u>0)delivery.handGesture=strength*u*u*(3-2*u);
+    if(u>0){
+      delivery.handGesture=strength*u*u*(3-2*u);
+      delivery.gesture=gesture;
+      delivery.gesturePhase=age/1.4;
+    }
   };
 }
 
@@ -254,7 +262,8 @@ export function conversationMotion() {
     const acting=smith(result,time,!dialogue.active&&state.locked,blueEyes);
     if(acting)result.smith=acting;
     const scripted=cue?.plan?.events.length||cue?.emp||cue?.bow!=null||result.point;
-    hands(time,dialogue.active&&!dialogue.choosing&&!scripted,result);
+    hands(time,dialogue.active&&!dialogue.choosing&&!scripted,result,dialogue.line);
+    if(state.combat||scripted)result.gesture=undefined;
     return result;
   };
 }

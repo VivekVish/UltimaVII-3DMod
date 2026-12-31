@@ -50,15 +50,23 @@ export function playback({stage,pause,save,random}){
     advance(dt){
       time+=dt*1.5
       try{
-        if(!skip&&time<3&&shot.render(time))return
-      }catch(error){console.warn('Ending finisher',error)}
+        if(!skip&&time<3){
+          if(shot.render(time))return
+          timer.interrupted()
+          save()
+        }
+      }catch(error){
+        console.warn('Ending finisher',error)
+        timer.interrupted()
+        save()
+      }
       return finish()
     }
   }
 }
 
-// A click may straddle two frames. Swallow the release and synthetic click
-// as well, including the desktop player's separate pointer/mouse events.
+// Repeated combat clicks are neither a skip nor input for the next target.
+// Swallow the matching release and click even when the shot ends first.
 export function skipInput(target,player){
   let swallowed=false
   function input(event){
@@ -68,10 +76,9 @@ export function skipInput(target,player){
     if(!player.active&&!swallowed)return
     event.preventDefault()
     event.stopImmediatePropagation()
-    if(down||type==='click')player.skip()
     if(type==='click'||type==='contextmenu'||type==='auxclick')swallowed=false
   }
-  for(const name of ['pointerdown','mousedown','pointerup','mouseup','click','auxclick','contextmenu'])
+  for(const name of ['pointerdown','mousedown','pointerup','mouseup','click','dblclick','auxclick','contextmenu'])
     target.addEventListener(name,input,true)
   target.addEventListener('blur',()=>{swallowed=false;player.skip()})
 }

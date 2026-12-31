@@ -402,14 +402,18 @@ export async function createTest({engine,hud,window}){
     const ccall=engine.ccall;
     const active=()=>$('hud').classList.contains('finishing');
     const start=performance.now();
+    const ally=read().objects.find(o=>o.npc===1);
+    assert.ok(ally?.party,'Iolo already in party');
+    let serial=3,killer;
     try{
       engine.ccall=(name,...args)=>{
         const result=ccall(name,...args);
         if(name!=='u7_fp_state')return result;
         const s=JSON.parse(result);
-        s.killSerial=20;
-        s.kill={serial:20,weapon:707,age:0,victim:{id:-42,npc:-1,actor:1,hostile:1,shape:528,
-          x:s.x-1,y:s.y,z:s.z,w:1,d:1,h:3}};
+        s.killSerial=serial;
+        s.kill={serial,killer,weapon:killer?598:707,ranged:+!!killer,age:0,
+          victim:{id:-42,npc:-1,actor:1,hostile:1,shape:528,
+            x:killer?killer.x-3:s.x-1,y:killer?.y??s.y,z:s.z,w:1,d:1,h:3}};
         return JSON.stringify(s);
       };
       while(!active()){
@@ -418,12 +422,35 @@ export async function createTest({engine,hud,window}){
       }
       yield 'finisher';
       assert.ok(active());
-      const remaining=JSON.parse(window.localStorage.getItem('u7.3d.controls')).killsUntilShot;
-      assert.ok(remaining>=10&&remaining<=20);
-      hud.event({type:'mousedown',x:630,y:380,button:0,buttons:1});
+      const remaining=JSON.parse(window.localStorage.getItem('u7.3d.controls')).partyKillsUntilShot;
+      assert.ok(remaining>=4&&remaining<=7);
+      for(let click=0;click<4;click++){
+        hud.event({type:'mousedown',x:630,y:380,button:0,buttons:1});
+        hud.event({type:'mouseup',x:630,y:380,button:0,buttons:0});
+        yield;
+        assert.ok(active(),'Combat clicks must not skip a finisher');
+      }
+      press('F8');
       yield;
-      assert.ok(!active(),'Finisher should skip immediately');
-      hud.event({type:'mouseup',x:630,y:380,button:0,buttons:0});
+      assert.ok(!active(),'F8 should skip the finisher');
+      // Now spend exactly the saved interval on a companion attack.
+      // Hold the same serial throughout and let this shot run to completion.
+      killer=ally;
+      serial+=remaining;
+      const next=performance.now();
+      while(!active()){
+        assert.ok(performance.now()-next<3000,'Missing party close-up');
+        yield;
+      }
+      yield 'party-finisher';
+      const began=performance.now();
+      while(active()){
+        assert.ok(performance.now()-began<5000,'Party close-up did not release the world');
+        hud.event({type:'mousedown',x:630,y:380,button:0,buttons:1});
+        hud.event({type:'mouseup',x:630,y:380,button:0,buttons:0});
+        yield;
+      }
+      assert.ok(performance.now()-began>1600,'Attack spam bypassed the party shot');
       yield;
       assert.equal($('world').dataset.view,'third');
       assert.equal(read().attackMs||0,0);

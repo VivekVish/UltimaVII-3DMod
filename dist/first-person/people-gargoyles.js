@@ -1029,6 +1029,9 @@ export function createGargoyle(rig,obj){
   mesh.scale.setScalar(size);
   const group=new T.Group();
   group.add(mesh);
+  if(obj.finisher)group.userData.rig={trunk:spine,root:hip,head,
+    sides:arms.map(({arm,fore,hand,...leg})=>({...leg,upper:arm,fore,
+      palm:hand.position.clone().add(new T.Vector3(0,-.082,0))}))};
   const soles=group.userData.soles=sides.map(()=>new T.Vector3());
   const boot={center:.074,length:.184,narrow:.046,width:size};
   const steps=gait(npc,size,.441,.423,boot),drive=motion(npc);

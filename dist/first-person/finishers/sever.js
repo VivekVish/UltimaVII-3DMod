@@ -77,3 +77,38 @@ export function sever(stage,model,head,tailored){
   }
   return update
 }
+
+
+// Only bare skeletons have two independent shin meshes. Keep each foot
+// attached to its shin, but send the knee socket down the first cut's arc.
+export function scatterShins(stage,limbs){
+  const pieces=limbs.map(({knee,foot,side})=>({
+    knee,foot,side,start:new T.Vector3(),base:new T.Quaternion(),scale:new T.Vector3()
+  }))
+  const center=new T.Vector3(0,-.21,0),spin=new T.Vector3(1,0,0)
+  const at=new T.Vector3(),offset=new T.Vector3(),turn=new T.Quaternion(),frame=new T.Matrix4()
+  function update(age){
+    for(const {knee,foot,side,start,base,scale} of pieces){
+      knee.updateWorldMatrix(true,false)
+      if(!update.ready){
+        frame.copy(stage.matrixWorld).invert().multiply(knee.matrixWorld).decompose(start,base,scale)
+        start.add(offset.copy(center).multiply(scale).applyQuaternion(base))
+      }
+      const flight=side<0?.48:.55
+      const t=Math.min(flight,age),u=t/flight
+      const bounce=T.MathUtils.clamp(age-flight,0,.19)
+      const slide=1-Math.exp(-6*Math.max(0,age-flight))
+      turn.setFromAxisAngle(spin,1.49*u+.12*slide).multiply(base)
+      offset.copy(center).multiply(scale).applyQuaternion(turn)
+      at.set(start.x+side*.29*u,
+        T.MathUtils.lerp(start.y,.063+Math.abs(offset.y),u)+4.9*(t*(flight-t)+bounce*(.19-bounce)),
+        start.z-(side<0?.99:.78)*u-.29*slide)
+      frame.compose(at.sub(offset),turn,scale).premultiply(stage.matrixWorld)
+        .premultiply(knee.parent.matrixWorld.clone().invert())
+      frame.decompose(knee.position,knee.quaternion,knee.scale)
+      foot.rotation.x=.27*u
+    }
+    update.ready=true
+  }
+  return update
+}

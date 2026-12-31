@@ -21,6 +21,8 @@ import {watchHeadwear} from './people-watch.js';
 import {pirateHook} from './people-hook.js';
 import {gait,balanceLeap} from './people-gait.js';
 import {humanCapture} from './people-mocap.js';
+import {guardMotion,braceTorso} from './guard-motion.js';
+import {gestures} from './people-gesture-data.js';
 import {companionGear} from './people-gear.js';
 import {batlinMedallion,travelGear,supportsWear} from './avatar-outfit.js';
 import {costumeDetails} from './people-costume.js';
@@ -129,6 +131,17 @@ const smooth = (a,b,x) => {
   return t*t*(3-2*t);
 };
 const {sin,cos,abs,PI} = Math;
+
+// Retarget the two elbow arcs to the wider sleeves of the town outfits.
+// The voiced gesture envelope handles both the lift and the return.
+function speakingArm(clip,phase,weight,k,upper,fore){
+  const t=phase*(clip.length/8-1),frame=Math.floor(t);
+  const i=8*frame+(k>0?4:0),b=.001*weight*(t-frame),a=.001*weight-b;
+  upper.rotation.x+=.25*(clip[i]*a+clip[i+8]*b)-.09*weight;
+  upper.rotation.z+=.51*(clip[i+1]*a+clip[i+9]*b);
+  fore.rotation.x+=.56*(clip[i+2]*a+clip[i+10]*b);
+  fore.rotation.z+=.41*(clip[i+3]*a+clip[i+11]*b);
+}
 
 // Each garment was scanned on a different figure. Measure the sternum
 // against the pelvis in profile and the distance between sleeves from
@@ -1275,7 +1288,7 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
   const eyes=face ? portrait.position.y+head.pivot.y+portrait.scale.y*faces[face].eye+rise : spec.eye;
   const depth=portrait?portrait.position.z+head.pivot.z:undefined;
   const helmetFit={body,eyes:eyes-rise,depth,child:type==='child'};
-  if(playerStyle)actor.userData.rig={trunk,sides,root,head,portrait,helmetFit};
+  if(playerStyle||obj.finisher)actor.userData.rig={body,trunk,sides,root,head,portrait,helmetFit};
   let worn,workwear,neckLift=0,lastPose;
   const phase=(id*5.72)%4.6;
   const seed=id>0?id:obj.id||1;
@@ -1293,6 +1306,9 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
     hip:sides[1].thigh.pivot.x};
   const steps=gait(seed,scale,-sides[0].shin.position.y,-sides[0].foot.position.y,boot);
   const capture=fallen||flight?null:humanCapture(seed,style);
+  const civilian=!playerStyle&&!fallen&&!flight&&!hook&&!style.oneArm&&
+    (body==='woman'||body==='monk'||type==='trade');
+  const defend=gear&&!fallen&&!flight&&!playerStyle?guardMotion():null;
   const brace={};
   actor.userData.animate=(seconds,walking,speaking=0,pose=frame,framed=false,context)=>{
     const m=drive(seconds,walking,speaking,pose,framed,context);
@@ -1309,6 +1325,13 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
       brace.twist=-.135*wind+.18*thrust+.084*follow;
     }
     const {crouch,seated,sleep}=m;
+    // Only a party fighter with a drawn weapon uses the stationary
+    // pivot. Normal path following and scheduled turns use the walk rig.
+    const fighter=context?.actor;
+    const guarding=defend&&fighter?.party&&fighter.hp>0&&fighter.weapon&&!fighter.ranged&&
+      !walking&&!framed&&!speaking&&!battle&&context.move&&!context.preview&&!context.finisher&&
+      !context.casting&&!fighter.hop&&!m.busy&&crouch+seated+sleep<.01;
+    const defense=defend?.(seconds,context?.move,guarding?1:0);
     // Only ordinary travel and standing use captured motion. Leave
     // performances, grips, jumps, and equipment previews in their own poses.
     const travelling=context?.move&&!context.preview&&!framed&&!speaking&&
@@ -1379,6 +1402,7 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
       head.rotation.y-=.74*turn;
     }
     head.rotation.x+=.145*bow+free*(.069*m.sigh+.065*m.sob-.064*m.laugh-.04*m.gasp);
+    if(defense)braceTorso(defense,trunk,head);
     // Keep the shoulders stooped as the speaker turns to meet our eyes.
     // Account for the torso's depth scale when pitching the neck.
     if(style.stoop){
@@ -1436,6 +1460,12 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
       }
     }
     cape.rotation.x=.025*sin(2.1*t)+.028*step;
+    const cue=context?.delivery;
+    const talk=cue?.gesture&&civilian&&framed&&cue.shot===fighter?.npc&&!walking&&
+      !battle&&!context.combat&&!context.casting&&!context.finisher&&!context.preview&&
+      !fighter.party&&!fighter.weapon&&!fighter.shield&&!fighter.tool&&!fighter.stock&&
+      !fighter.outfit?.[3]&&!fighter.outfit?.[8]&&!fighter.hostile&&!m.busy&&
+      crouch+seated+sleep+m.reach<.01&&gestures[cue.gesture];
     for (const {k,upper,fore,thigh,shin,foot} of sides) {
       const swing=(step+.26*g.pass)*k;
       const i=k>0?1:0,leg=g.legs[i];
@@ -1452,7 +1482,7 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
       thigh.rotation.set(leg.thigh,-g.twist,0,'YXZ');
       shin.rotation.x=leg.shin;
       foot.rotation.x=leg.foot;
-      const gesture=k===1 ? m.handGesture : 0;
+      const gesture=k===1 ? m.handGesture*(talk?.53:1) : 0;
       const work=m.reach*(k===1?1:m.offhand);
       const fixed=held || body==='guard'&&k<0 ||type==='farmer'&&k>0||type==='publican'&&(k>0||style.oneArm);
       if(gear)upper.rotation.y=fore.rotation.y=0;
@@ -1479,6 +1509,7 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
         }
         upper.rotation.z+=k*.153*shrug;
         fore.rotation.x-=.48*shrug;
+        if(talk)speakingArm(talk,cue.gesturePhase,m.handGesture,k,upper,fore);
       }
       if(battle){
         const right=k<0;
@@ -1509,7 +1540,7 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
     if(den)den(t,speaking,m,framed,context);
     if(details)details(context,sleep,seated);
     workwear?.pose(m,context,step,framed,soles);
-    if(gear)gear.pose(context,step,m.breath,sleep>.2||seated>.2||crouch>.2||framed,g.hop);
+    if(gear)gear.pose(context,step,m.breath,sleep>.2||seated>.2||crouch>.2||framed,g.hop,defense);
     if(!playerStyle){
       const o=context?.actor;
       const helmet=!!((o?.party||context?.opening)&&supportsWear(o?.outfit?.[0]??o?.headgear,0));

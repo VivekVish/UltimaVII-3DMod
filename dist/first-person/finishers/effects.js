@@ -11,7 +11,9 @@ export function effects(stage,shot){
   const {kind,hit,first,black,distance,radius,height}=shot
   const storm=kind==='storm',fire=kind==='fire',magic=storm||fire
   const hue=black?violet:storm?ice:fire?ember:gold
-  const point=v(kind==='sweep'?distance+.28:distance-radius,kind==='spin'?shot.neck:kind==='sweep'?.31:height,0)
+  const sweep=kind==='sweep'
+  const point=v(sweep?distance+.12:distance-radius,kind==='spin'?shot.neck:sweep?.73:height,0)
+  const firstPoint=v(distance-radius,sweep?.232:height*.82,.06)
   const geometry=new T.BufferGeometry()
   for(const k of ['position','color'])
     geometry.setAttribute(k,new T.BufferAttribute(new Float32Array(4096*3),3).setUsage(T.DynamicDrawUsage))
@@ -47,7 +49,6 @@ export function effects(stage,shot){
     }
   }
   function blade({trail},time){
-    if(kind==='punch')return
     for(let i=1;i<trail.length;i++){
       const a=trail[i-1],b=trail[i]
       const speed=min(1,a.tip.distanceTo(b.tip)/max(.001,b.t-a.t)/6)
@@ -98,22 +99,39 @@ export function effects(stage,shot){
       streak(p.clone().add(v(-.55,.04+.08*sin(i+age*18),.015)),p,.066,i%2?gold:ember,3*(1-ease(0,.36,age)))
     }
   }
-  function update(t,pose,localEye){
+  // Carry a narrow shower along the cut instead of obscuring the body's
+  // reaction with a single stationary flash. Keep the path in shot space.
+  const sparks=[]
+  function slice(trace,t){
+    if(trace&&(!sparks.length||t-sparks.at(-1).t>=1/120))sparks.push({trace,t})
+    while(sparks.length&&t-sparks[0].t>.24)sparks.shift()
+    const tint=black?ice:ember
+    for(const {trace:p,t:start} of sparks){
+      const age=t-start,k=157*start
+      const at=u=>p.clone().add(v(-.82*u,u*(sweep?.47:1.22)-4.9*u*u,(sweep?1.41:-.61)*u))
+        .add(v(.54*sin(k),.8*cos(k),.76*sin(k*3)).multiplyScalar(u))
+      streak(at(max(0,age-.066)),at(age+.018),.009,tint,2.13*exp(-age*11))
+    }
+  }
+  function update(t,pose,localEye,trace){
     eye=localEye
     n=0
     const age=t-hit
     blade(pose,t)
     if(black)drain(pose,age)
     if(magic)spell(pose.tip,age)
-    if(first)flash(v(distance-radius,kind==='sweep'?.22:height*.82,.06),t-first,.57,hue)
-    flash(point,age,magic||kind==='hammer'?1.37:black?1:.75,hue)
+    if(first)flash(firstPoint,t-first,.57,hue)
+    if(trace||sparks.length)slice(trace,t)
+    flash(point,age,magic||kind==='hammer'?1.37:sweep||kind==='uppercut'?.53:black?1:.75,hue)
     mesh.visible=n>0
     geometry.setDrawRange(0,n)
     position.needsUpdate=color.needsUpdate=true
-    const light=age<0&&black?pose.tip:point
-    const intensity=(black?1.3:0)+(magic?3*ease(-.5,0,age)*(1-ease(0,.48,age)):0)+
+    const impact=sweep&&t>=first&&t<first+.21
+    const light=trace??(impact?firstPoint:age<0&&black?pose.tip:point)
+    const sweepLight=impact?2.8*exp(-18*(t-first)):trace?.73:0
+    const intensity=sweepLight+(black?1.3:0)+(magic?3*ease(-.5,0,age)*(1-ease(0,.48,age)):0)+
       (age>=0?exp(-age*11)*(black||magic?10:3):0)
     return {light,intensity,hue}
   }
-  return {update,dispose(){geometry.dispose();material.dispose()}}
+  return {update,dispose(){mesh.removeFromParent();geometry.dispose();material.dispose()}}
 }

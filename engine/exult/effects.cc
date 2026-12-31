@@ -924,8 +924,8 @@ void Projectile_effect::handle_event(
 #endif
 					tgt_obj->play_hit_sfx(weapon, true);
 #ifdef U7_FIRST_PERSON
-					extern void u7_fp_projectile_hit(Game_object*, Game_object*, int, int);
-					u7_fp_projectile_hit(att_obj.get(), tgt_obj.get(), weapon, projectile_shape);
+					extern void u7_fp_weapon_hit(Game_object*, Game_object*, int, int, bool);
+					u7_fp_weapon_hit(att_obj.get(), tgt_obj.get(), weapon, projectile_shape, true);
 #else
 					tgt_obj->attacked(
 							att_obj.get(), weapon, projectile_shape, false);

@@ -1586,6 +1586,12 @@ bool Combat_schedule::attack_target(
 					attacker));
 		} else {
 			const Game_object_weak trg_check = weak_from_obj(trg);
+#ifdef U7_FIRST_PERSON
+			if (combat && att_party) {
+				extern void u7_fp_weapon_hit(Game_object*, Game_object*, int, int, bool);
+				u7_fp_weapon_hit(attacker, target, weapon, ammo ? ammo->get_shapenum() : -1, false);
+			} else
+#endif
 			target->attacked(
 					attacker, weapon, ammo ? ammo->get_shapenum() : -1, false);
 			if (trg && !trg_check.expired()) {

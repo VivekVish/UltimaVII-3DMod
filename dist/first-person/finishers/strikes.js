@@ -1,7 +1,9 @@
 import * as T from 'three'
 import {createAvatar} from '../avatar.js'
+import {companionFighter} from './companion.js'
 import {arcArt,quiverArt} from '../arms-art.js'
 import {isShield} from '../people-gear.js'
+import {performanceFor} from './performance.js'
 import {keys,strikes} from './strike-keys.js'
 export {strikes}
 
@@ -32,7 +34,7 @@ function sample(keys,time){
 // stay in the model's own coordinate system. Bend toward the elbow pole.
 function reach(side,to,pole){
   const {upper,fore,k}=side
-  const palm=v(k*.412,-.104,.031).sub(fore.pivot)
+  const palm=side.palm?.clone()??v(k*.412,-.104,.031).sub(fore.pivot)
   const a=fore.position.length(),b=palm.length()
   const axis=upper.parent.worldToLocal(to.clone()).sub(upper.position)
   const d=T.MathUtils.clamp(axis.length(),Math.abs(a-b)+.001,a+b-.001)
@@ -46,12 +48,23 @@ function reach(side,to,pole){
   fore.quaternion.setFromUnitVectors(palm.normalize(),hand)
 }
 
-function orient(item,group,axis,bow,roll=0){
+function orient(item,group,axis,bow,roll=0,take){
   // The body rig is nonuniformly scaled. Cancel it on the prop so a
   // blade still has its full length when swung across the shoulders.
   const hand=group.worldToLocal(item.getWorldPosition(v()))
   const angle=new T.Quaternion().setFromUnitVectors(bow?forward:up,axis)
   if(roll)angle.multiply(new T.Quaternion().setFromAxisAngle(bow?forward:up,roll))
+  if(take&&!bow){
+    // Keep the cutting edge in the plane of the swing after correcting
+    // reach. Local +Y is the handle and X runs across the sharpened edge.
+    const normal=v().crossVectors(take.m.edge,axis)
+    if(normal.lengthSq()>.001){
+      normal.normalize()
+      const edge=v().crossVectors(axis,normal)
+      const basis=new T.Matrix4().makeBasis(edge,axis,normal)
+      angle.slerp(new T.Quaternion().setFromRotationMatrix(basis),take.mix)
+    }
+  }
   item.matrixAutoUpdate=false
   item.matrix.compose(hand,angle,v(1,1,1)).premultiply(group.matrixWorld)
     .premultiply(item.parent.matrixWorld.clone().invert())
@@ -131,7 +144,7 @@ function footing(kind,t,hit,step){
   const turn=2*PI*pivot
   const lift=sin(PI*pivot)
   const move=ease(hit-.48,hit-.1,t)
-  const downswing=kind==='sweep'?ease(.99,1.64,t):0
+  const downswing=kind==='sweep'?ease(.95,hit-.04,t):0
   const stride=kind==='sweep'?downswing:move
   return {turn,lift,stride,pos:v(step*stride,.094*lift-.021,0)}
 }
@@ -140,12 +153,12 @@ function footing(kind,t,hit,step){
 // can continue through the plane of contact while the cutting edge lands.
 function reachPlan(kind,edge,height,distance,radius){
   const sweep=kind==='sweep'
-  const h=sweep?.34:height
-  const x=sweep?distance+.28:distance-radius
-  const full=['hammer','smash','punch','stab','impale','bash'].includes(kind)
+  const h=sweep?.73:height
+  const x=sweep?distance+.12:distance-radius
+  const full=['hammer','smash','stab','impale','bash'].includes(kind)
   const low=clamp((1.09-h)*1.2,0,1)
   const working=edge*(full?.89:kind==='spin'?.77:.78+.104*low)
-  const pitch=sweep?-.886:kind==='brand'?-.92*low:
+  const pitch=sweep?-.42:kind==='brand'?-.92*low:
     kind==='uppercut'?.295:kind==='impale'?.16-.82*low:kind==='sword'?-.099-.72*low:
     kind==='hammer'||kind==='cleave'?-.68*low:kind==='reap'?-.77*low:-.52*low
   const step=clamp(x-working*cos(pitch)-.771+.083*low,0,sweep?.73:.44)
@@ -153,13 +166,12 @@ function reachPlan(kind,edge,height,distance,radius){
 }
 
 function freeHand(kind,t,first,shield,height,turn,advance,lean){
-  const jab=kind==='punch'
   const bash=kind==='bash'
-  const drive=bash||jab?pulse(t,first,.317,.328,.046):0
+  const drive=bash?pulse(t,first,.317,.328,.046):0
   const x=shield?.433:.33-.45*advance-.23*turn
-  const y=(shield||jab?1.26:1.067)-.23*lean+.07*sin(t*4)
+  const y=(shield?1.26:1.067)-.23*lean+.07*sin(t*4)
   const z=shield?-.35:-.383-.07*turn
-  const goal=v(lerp(x,jab?.966:.879,drive),lerp(y,height,drive),lerp(z,-.054,drive))
+  const goal=v(lerp(x,.879,drive),lerp(y,height,drive),lerp(z,-.054,drive))
   return {goal,drive}
 }
 
@@ -176,12 +188,15 @@ export function createFighter(group,state,shot){
   const outfit={...(state.outfit??hero.outfit),3:weapon,8:shieldId}
   const armed={hero,hp:hero.hp,outfit,outfitFrames:state.outfitFrames??hero.outfitFrames,
     combat:1,blocks:0,weapon,shield:shieldId,ranged:+archer}
-  const avatar=createAvatar(hero,false),model=avatar.model
+  const avatar=state.companion?companionFighter(hero,weapon,shieldId,archer):createAvatar(hero,false)
+  const model=avatar.model
   group.add(model)
   const {sides,trunk,head}=model.userData.rig
   const [right,left]=sides
-  avatar.pose(armed,v(),PI/2,.1,.1,()=>null,0)
-  avatar.pose(armed,v(),PI/2,.2,.1,()=>null,0)
+  if(!state.companion){
+    avatar.pose(armed,v(),PI/2,.1,.1,()=>null,0)
+    avatar.pose(armed,v(),PI/2,.2,.1,()=>null,0)
+  }
   // Close the support hand without changing the weapon's art family.
   if(twoHands){
     const grip=left.fore.children.find(o=>o.userData.atelierSlot==='gloves')
@@ -197,7 +212,7 @@ export function createFighter(group,state,shot){
     prop.visible=false
     if(bow){
       left.fore.add(item)
-      item.position.set(.412,-.104,.031).sub(left.fore.pivot)
+      item.position.copy(left.palm??v(.412,-.104,.031).sub(left.fore.pivot))
     }else{
       right.fore.add(item)
       item.position.copy(prop.position)
@@ -208,29 +223,46 @@ export function createFighter(group,state,shot){
   const edge=item?item.geometry.boundingBox.max.y:.063
   const target=v(distance-radius,height,0)
   const projectile=bolt&&missile(group,bolt,shot,edge,target)
+  const performance=performanceFor(shot,strikes[kind])
   const plan=reachPlan(kind,edge,height,distance,radius)
   const trail=[]
   const toGroup=(object,local=v())=>group.worldToLocal(object.localToWorld(local))
   function update(t){
     // Sample the exact release pose if low frame rates jump across it.
     if(projectile&&t>release&&!released)update(release)
-    const [advance,drop,twist,lean,turn,x,y,z,theta,phi]=sample(keys[kind],t)
+    const take=performance?.(t)
+    let [advance,drop,twist,lean,turn,x,y,z,theta,phi]=sample(keys[kind],t)
+    if(take){
+      const {m,weight}=take
+      advance=lerp(advance,clamp(m.root.x,-.14,.18),weight*.58)
+      drop=lerp(drop,clamp(.095-m.root.y,.025,.34),weight*.55)
+      twist=lerp(twist,m.twist*.65,weight)
+      lean=lerp(lean,m.lean,weight*.8)
+      turn=lerp(turn,m.turn,weight)
+    }
     const melee=!magic&&!projectile
     const {pos,turn:angle,lift,stride}=footing(kind,t,hit,melee?plan.step:0)
     model.position.copy(pos)
     model.rotation.y=PI/2+angle
     const place=p=>p.applyAxisAngle(up,angle).add(pos)
     const world=p=>group.localToWorld(place(p))
-    const contact=melee?pulse(t,hit,.251,.254,kind==='stab'||kind==='bash'||kind==='sweep'?.174:.028):0
-    const prior=kind==='reap'||kind==='sweep'?pulse(t,first,.226,.217):0
-    const low=plan.low*(contact+prior*(kind==='reap'?1:0)+(kind==='punch'?pulse(t,first,.286,.32):0))
-    const crouch=clamp(drop+(kind==='punch'?.323:.214)*low,0,.432)
-    const close=kind==='stab'||kind==='punch'
+    const rise=kind==='uppercut'&&height>.86
+    const contact=rise?ease(hit-.29,hit-.11,t)*(1-ease(hit+.06,hit+.27,t)):
+      melee?pulse(t,hit,.155,.156,kind==='stab'||kind==='bash'?.174:0):0
+    const prior=kind==='reap'||kind==='sweep'?pulse(t,first,.15,.15):0
+    const low=plan.low*(contact+prior*(kind==='reap'?1:0))
+    const crouch=clamp(drop+.214*low,0,.432)
+    const close=kind==='stab'
     const bend=lean+(close?.793:.322)*low
     const balance={stance:1-lift,advance,drop:crouch,twist,shift:.18*advance}
+    if(take){
+      balance.feet=take.feet
+      balance.mix=take.mix*.8
+      balance.shift-=take.m.root.z*take.mix*.33
+    }
     const move={travel:0,heading:model.rotation.y,yaw:model.rotation.y}
-    model.userData.animate(.5+t,false,0,0,false,{actor:hero,move,combat:true,balance})
-    trunk.rotation.set(bend,turn-twist,.036*sin(5*t)-.058*turn,'YXZ')
+    model.userData.animate(.5+t,false,0,0,false,{actor:hero,move,combat:true,balance,finisher:true})
+    trunk.rotation.set(bend,turn-twist,(take?take.m.roll*take.weight:.036*sin(5*t))-.058*turn,'YXZ')
     const look=atan2(1.57-height,Math.max(1,distance))+.425*ease(hit+.33,hit+1.183,t)
     head.rotation.set(look-.86*bend,-.89*turn+.51*lift,.02)
     if(lift>0){
@@ -248,15 +280,26 @@ export function createFighter(group,state,shot){
     }
     const goal=v(x,y,z)
     const axis=v(cos(theta)*cos(phi),sin(theta),cos(theta)*sin(phi))
+    if(take){
+      const {m,mix,weight}=take
+      goal.lerp(m.hand,weight)
+      // Avoid a zero axis when the original pose and the capture wind up
+      // on opposite sides of the body. The capture owns the full arc.
+      axis.lerp(m.axis,mix).normalize()
+    }
     let focus=target,weight=contact
     if(melee){
       if(contact){
-        const {x,h,pitch,working}=plan
-        focus=v(x,h,0)
-        goal.lerp(v(x-pos.x-working*cos(pitch),h-pos.y-working*sin(pitch),.04),contact)
+        const {x,pitch,working}=plan
+        const h=rise?height+lerp(-.32,.13,clamp((t-hit+.11)/.17,0,1)):plan.h
+        // Let a cutting edge travel through the mark. A pinned target
+        // would stop it in mid-swing before the return across the chest.
+        const lateral=kind==='sweep'||kind==='reap'?3.7*(t-hit):kind==='sword'?(shot.approach?3:-3)*(t-hit):0
+        focus=v(x,h,lateral)
+        goal.lerp(v(x-pos.x-working*cos(pitch),h-pos.y-working*sin(pitch),.04+.39*lateral),contact)
       }else if(prior){
         const sweep=kind==='sweep'
-        focus=v(range,sweep?.232:height*.827,0)
+        focus=v(range,sweep?.232:height*.827,-3.7*(t-first))
         const pitch=sweep?-.631:-.17-.69*plan.low
         goal.lerp(v(range-plan.working*cos(pitch),focus.y-pos.y-plan.working*sin(pitch),.063),prior)
         weight=prior
@@ -274,11 +317,12 @@ export function createFighter(group,state,shot){
       axis.setLength(Math.sqrt(1-lowest*lowest))
       axis.y=lowest
     }
-    if(item)orient(item,group,axis,archer,kind==='spin'||kind==='smash'?1.48:kind==='sword'?.25:.07)
+    if(item)orient(item,group,axis,archer,kind==='spin'||kind==='smash'?1.48:kind==='sword'?.25:.07,take)
     const {goal:guard,drive}=freeHand(kind,t,first,shield,height,turn,advance,lean)
+    if(take?.off&&!shield&&!twoHands)guard.lerp(take.m.off,take.weight*.73)
     let support
     if(archer){
-      const tension=(bow?ease(.02,.74,t):1)*(1-ease(release,release+.054,t))
+      const tension=(bow?ease(.17,.59,t):1)*(1-ease(release,release+.054,t))
       item.morphTargetInfluences[0]=tension
       if(t<=release){
         const rest=bow?v(.034,.063,.135+.269*tension):v(0,.116,-.082)
@@ -286,7 +330,7 @@ export function createFighter(group,state,shot){
         bolt.quaternion.copy(group.getWorldQuaternion(new T.Quaternion()).invert()).multiply(item.getWorldQuaternion(new T.Quaternion()))
       }
       if(bow){
-        support=item.localToWorld(v(.034,.063,.135+.269*ease(.02,.74,t)))
+        support=item.localToWorld(v(.034,.063,.135+.269*ease(.17,.59,t)))
         support.lerp(world(v(.123,1.507,.196)),ease(release,release+.122,t))
         support.lerp(world(guard),ease(release+.25,release+1.083,t))
       }else support=item.localToWorld(v(0,.03,-.29))

@@ -4398,7 +4398,7 @@ int Actor::figure_hit_points(
 		}
 		// A projectile keeps the weapon that launched it even if the
 		// attacker has switched equipment by the time it lands.
-		if (!explosion && npc && npc == gwin->get_main_actor()) {
+		if (!explosion && npc && (npc == gwin->get_main_actor() || npc->is_in_party())) {
 			extern int u7_fp_player_damage(Actor*, Actor*, int, int, int, int, int, int*);
 			hits = u7_fp_player_damage(npc, this, weapon_shape, strength, wpoints, type, bias, &expval);
 		} else

@@ -12,9 +12,14 @@ const cases=[
   ['hammer',623,1015],['bolt',598,511],['brand',707,504],
   ['sword',547,865],['storm',629,337],['cleave',601,533],
   ['throw',594,514],['uppercut',707,226],['fire',630,529],
-  ['reap',707,528],['punch',0,490],['stab',594,513],
+  ['reap',707,528],['sword',599,490,0,7,488],['stab',594,513],
   ['bow',597,494],['smash',590,952],['impale',589,381],
-  ['spin',707,528],['sword',707,523]
+  ['spin',707,528],['sword',707,523],
+  ['uppercut',707,461],['sweep',602,528],['sword',599,448,545,4,488],
+  ['bolt',598,528,0,1,465],['sword',599,448],['bow',597,448,0,3,487],
+  ['cleave',601,461],['hammer',600,461],['reap',602,448],
+  ['stab',594,448,0,2,489],['sweep',599,461,0,8,459],
+  ['sword',599,448,0,5,469],['bow',597,448,0,10,485]
 ]
 
 export async function createTest({window,sandbox,saveDir,engine}){
@@ -39,12 +44,14 @@ export async function createTest({window,sandbox,saveDir,engine}){
   return {async step(){
     if(!scene){
       if(index===cases.length)return 'done'
-      const [kind,weapon,shape,shield=0]=cases[index]
+      const [kind,weapon,shape,shield=0,npc,killerShape]=cases[index]
       const cue=strikes[kind]
       name=String(index).padStart(2,'0')+'-'+kind
+      const killer=npc?{...actor,id:300+npc,npc,shape:killerShape,x:x+2,y:y+2,weapon,shield,
+        outfit:{3:weapon,8:shield}}:null
       const victim={...actor,id:index+5,npc:-1,party:0,hostile:1,human:+[448,461,490].includes(shape),
-        shape,x:x+cue.distance+.25,outfit:[]}
-      state={x,y,z,radius,cells,objects:[...grove,victim],map:0,ready:1,combat:1,hp:30,maxHp:30,
+        shape,x:(killer?.x??x)+cue.distance+(npc ? .8 : .25),y:killer?.y??y,outfit:[]}
+      state={x,y,z,radius,cells,objects:[...grove,victim,...(killer?[killer]:[])],map:0,ready:1,combat:1,hp:30,maxHp:30,
         skipLift:16,day:3,hour:index%3===2?17:14,minute:35,weather:0,inside:0,dungeon:0,mana:19,
         maxMana:22,stamina:100,outfit:{3:weapon,8:shield},weapon,hero:{...actor}}
       view.rebuild(state,null,12+index)
@@ -53,7 +60,7 @@ export async function createTest({window,sandbox,saveDir,engine}){
       view.render(state,12+index,.05,{},0)
       const ranged=!!cue.release
       feedback=[]
-      scene=view.finisher(state,{victim,weapon,shield,ranged},key=>feedback.push(key),(kill,body)=>{
+      scene=view.finisher(state,{victim,killer,weapon,shield,ranged},key=>feedback.push(key),(kill,body)=>{
         assert.ok(repertoire(weaponFamily(weapon,ranged),body,kill.shield).includes(kind),kind)
         return kind
       })
@@ -73,6 +80,6 @@ export async function createTest({window,sandbox,saveDir,engine}){
     const t=times[count]
     assert.ok(scene.render(t),name+' '+t)
     const mark=name+'-'+String(count++).padStart(3,'0')
-    if(capture||count===4||count===5)return mark
+    if(capture||count===4||count===5||count===2&&['sweep','bolt','bow'].includes(cases[index][0]))return mark
   }}
 }

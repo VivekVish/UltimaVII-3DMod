@@ -15,6 +15,7 @@ globalThis.createImageBitmap=async()=>({width:1,height:1})
 after(()=>ui.happyDOM.close())
 const {Group,Vector3}=await import('./three.mjs')
 const {createReaction}=await import('../dist/first-person/finishers/reactions.js')
+const {effects}=await import('../dist/first-person/finishers/effects.js')
 
 async function perform(shape,kind,measure,npc=-1){
   // Passing a frozen death-event snapshot also exercises revival for the
@@ -25,9 +26,10 @@ async function perform(shape,kind,measure,npc=-1){
   const stage=new Group(),reaction=createReaction(stage,victim,shot)
   const {model}=reaction
   function frame(t){
-    reaction.update(t)
+    const point=reaction.update(t)
     stage.updateMatrixWorld(true)
     stage.traverse(o=>assert.ok(o.matrixWorld.elements.every(Number.isFinite),String(shape)))
+    return point
   }
   try{
     frame(0)
@@ -82,7 +84,7 @@ test('a spinning cut releases the original skull or helmet and leaves shared ski
   })
 })
 
-test('shield staggers before the thrust, swept bodies meet the second blow on the floor',async()=>{
+test('shield staggers before the thrust, swept bodies meet the return edge in mid-fall',async()=>{
   for(const shape of [446,528,533,1009]){
     const chest=bones=>bones[shape===1009?2:1].getWorldPosition(new Vector3())
       .lerp(bones[shape===1009?3:2].getWorldPosition(new Vector3()),.48)
@@ -103,11 +105,88 @@ test('shield staggers before the thrust, swept bodies meet the second blow on th
       assert.ok(heel.getWorldPosition(new Vector3()).y>.3)
       frame(shot.hit)
       const at=chest(bones)
-      assert.ok(at.y<.42&&Math.abs(at.x-shot.distance-.28)<.085)
+      assert.ok(Math.abs(at.y-.73)<.05&&Math.abs(at.x-shot.distance-.12)<.05)
       frame(shot.hit+.062)
       assert.ok(chest(bones).y<at.y)
+      frame(3)
+      assert.ok(chest(bones).y<.44)
     })
   }
+})
+
+test('bare skeletons shed both shins on the first cut, robed skeletons keep their rig',async()=>{
+  for(const shape of [528,952])await perform(shape,'sweep',({stage,model,shot,frame,bones})=>{
+    stage.rotation.y=-1.37
+    stage.position.set(62,7,-89)
+    const knees=[bones[5],bones[11]],heels=[bones[6],bones[12]]
+    const ankle=i=>stage.worldToLocal(heels[i].getWorldPosition(new Vector3()))
+    frame(shot.first)
+    const start=knees.map(knee=>knee.position.clone())
+    frame(shot.first+.28)
+    assert.ok(ankle(0).y>.27)
+    frame(shot.hit)
+    assert.equal(model.getObjectByName('Cut through tunic'),undefined)
+    frame(3)
+    for(const [i,knee] of knees.entries()){
+      if(shape===528){
+        assert.ok(knee.position.distanceTo(start[i])>.55)
+        assert.ok(ankle(i).y>0&&ankle(i).y<.17)
+      }else assert.ok(knee.position.distanceTo(start[i])<.05)
+    }
+  })
+})
+
+test('a travelling cut opens on the chest, stays on the moving spine and leaves shared clothing intact',async()=>{
+  for(const shape of [446,461,720,533,1009])for(const kind of ['uppercut','sweep'])
+    await perform(shape,kind,({stage,model,shot,frame,bones})=>{
+      stage.rotation.y=1.4
+      stage.position.set(510,8,122)
+      const wound=model.getObjectByName('Cut through tunic')
+      const skin=model.children[0].geometry
+      const before=skin.attributes.position.array.slice()
+      assert.equal(wound.parent,bones[shape===1009?2:1])
+      frame(shot.hit-.15)
+      assert.equal(wound.visible,false)
+      const start=frame(shot.hit-(kind==='sweep'?.05:.092))
+      assert.ok(wound.visible)
+      const middle=frame(shot.hit)
+      const end=frame(shot.hit+.053)
+      for(const point of [start,middle,end])assert.ok(point&&point.toArray().every(Number.isFinite))
+      if(kind==='uppercut')assert.ok(end.y>start.y+.22)
+      else assert.ok(end.z>start.z+.12)
+      frame(3)
+      assert.ok(wound.visible)
+      for(const key of ['position','color'])assert.ok(wound.geometry.attributes[key].array.every(Number.isFinite))
+      assert.ok(wound.geometry.attributes.position.getZ(0)>.04)
+      assert.deepEqual(skin.attributes.position.array,before)
+    })
+  for(const shape of [471,528,337,865])await perform(shape,'uppercut',({model,shot,frame})=>{
+    frame(shot.hit)
+    assert.equal(model.getObjectByName('Cut through tunic'),undefined)
+  })
+})
+
+test('first flash stays at boot height and sparks climb the moving cut in stage coordinates',async()=>{
+  for(const kind of ['sweep','uppercut'])await perform(461,kind,({stage,shot,frame})=>{
+    const fx=effects(stage,{...shot,black:false})
+    const sparks=stage.children.at(-1)
+    const sample=t=>fx.update(t,{trail:[]},new Vector3(.3,1.4,3),frame(t))
+    try{
+      if(kind==='sweep'){
+        const {light,intensity}=sample(shot.first)
+        assert.ok(Math.abs(light.y-.232)<.01&&intensity>2)
+      }
+      const start=sample(shot.hit-.05).light
+      const end=sample(shot.hit+.053).light
+      if(kind==='uppercut')assert.ok(end.y>start.y+.2)
+      else assert.ok(end.z>start.z+.12)
+      assert.ok(sparks.visible)
+      assert.ok(sparks.geometry.drawRange.count<=sparks.geometry.attributes.position.count)
+      for(const attr of Object.values(sparks.geometry.attributes))assert.ok(attr.array.every(Number.isFinite))
+      sample(3)
+      assert.equal(sparks.visible,false)
+    }finally{fx.dispose()}
+  })
 })
 
 test('the golem fractures into independently falling stones on the local floor',async()=>{

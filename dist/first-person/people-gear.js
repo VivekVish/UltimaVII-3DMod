@@ -37,7 +37,7 @@ function sparkProp(){
   return new T.Mesh(mergeGeometries(sparkPieces()),new T.MeshStandardMaterial({vertexColors:true,roughness:.73}));
 }
 
-function restHand(k,body){
+export function restHand(k,body){
   return body==='farmer'?new T.Vector3(k*.402,-.104,.031):
     body==='woman'?new T.Vector3(k*.384,-.032,.035):
     body==='warrior'?new T.Vector3(k*.32,-.04,.111):new T.Vector3(k*.273,-.084,.144);
@@ -189,9 +189,9 @@ export function companionGear(trunk,sides,child,body=child?'farmer':'archer'){
     trunk.add(item);
     return item;
   }
-  function pose(context,step,breath,down,hop=0){
+  function pose(context,step,breath,down,hop=0,defense){
     const o=context?.actor,preview=context?.preview;
-    const active=o?.party&&(preview||o.hp>0&&!down&&!context.casting);
+    const active=o?.party&&!context.finisher&&(preview||o.hp>0&&!down&&!context.casting);
     const {weapon:shape,shield,offhand}=active?companionHands(o,preview):{};
     main=fit(main,shape);
     off=fit(off,shield||offhand);
@@ -222,7 +222,7 @@ export function companionGear(trunk,sides,child,body=child?'farmer':'archer'){
     const stride=step*Math.max(0,1-wind-thrust-follow);
     // Bring both grips up together. The hand solvers below still own
     // the wrists so a drawn bow or shield remains attached.
-    const lift=.127*hop+sway,offLift=.127*hop-sway;
+    const lift=.127*hop+sway+(defense?.sword??0),offLift=.127*hop-sway+(defense?.shield??0);
     if(main){
       const wide=shape===598||shape===647;
       if(arc){

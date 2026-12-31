@@ -348,12 +348,13 @@ function applyPreferences() {
 }
 function savePreferences(){
   const values=Object.fromEntries(settings.map(id=>[id,$(id).type==='checkbox'?$(id).checked:$(id).value]));
-  try {localStorage.setItem(preferences,JSON.stringify({...values,showCaveMap,killsUntilShot:finishers.remaining}));}catch{}
+  try {localStorage.setItem(preferences,JSON.stringify({...values,showCaveMap,partyKillsUntilShot:finishers.remaining}));}catch{}
 }
 try {
   const saved=JSON.parse(localStorage.getItem(preferences));
   showCaveMap=saved?.showCaveMap!==false;
-  finishers.restore(saved?.killsUntilShot);
+  if(saved?.partyKillsUntilShot!=null)finishers.restore(saved.partyKillsUntilShot);
+  else finishers.restore(saved?.killsUntilShot,true);
   for(const id of settings)if(saved?.[id]!=null) {
     if($(id).type==='checkbox')$(id).checked=saved[id]===true;
     else if(!$(id).options||Array.from($(id).options).some(o=>o.value===saved[id]))$(id).value=saved[id];

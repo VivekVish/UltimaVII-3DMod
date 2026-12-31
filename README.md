@@ -76,7 +76,7 @@ Choose **Display options** on the title screen or press **Esc** or **H** during 
 | Share food automatically | H → Settings → Auto-eat when hungry |
 | Pause and open the game menu | Esc or H. Press Esc again to resume mouse look |
 | Return from a cinematic camera angle | F8 |
-| Skip a cinematic kill | Click, F8, Space or Esc |
+| Skip a cinematic kill | F8, Space or Esc |
 | Toggle cinematic kills | H → Settings → Cinematic kills |
 | Quicksave, load menu | F5, F9 |
 | Toggle fullscreen | F11 or Alt + Enter |
@@ -127,7 +127,7 @@ When following a pin with **P**, the ship tries to sail around new obstacles, mo
 
 The world atlas, local map and cloth map show a ship or cart while someone in the party carries its deed or title. The flying carpet appears at its last landing after your first flight. Click a vehicle icon in the atlas to mark it, or preview it on the cloth map and choose **Set waypoint**.
 
-Cinematic kills are on by default in 3D. After a random 10–20 hostile kills by the Avatar, the next suitable finishing blow gets a two-second close-up. Combat pauses during the shot. Skip it with a click or turn it off under **H → Settings → Cinematic kills**. Reduced motion also suppresses these shots. The move depends on the weapon, shield and enemy. The Black Sword has moves for every enemy, including creatures that leave no body.
+Cinematic kills are on by default in 3D. The Avatar and companions share a countdown. The first close-up is due after 1–3 hostile kills, then every 4–7. If the camera is blocked or the weapon has no suitable move, the next eligible kill gets the close-up. Combat pauses for two seconds. Attack clicks are ignored during the shot. Press F8, Space or Esc to skip, or turn shots off under **H → Settings → Cinematic kills**. Reduced motion also suppresses them. The move depends on the attacker's weapon, shield and enemy. [Motion capture credits and adaptations](dist/first-person/finishers/CREDITS.md)
 
 Auto-eat is off by default. It shares carried rations with nearby hungry travellers outside combat, starting with the hungriest, and saves garlic for spells. Open **K** to feed someone manually.
 
