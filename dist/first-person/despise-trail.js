@@ -5,6 +5,27 @@ import {caveHazard,caveTerrain} from './atlas-caves.js';
 // outgoing passage. The regular walker still checks each step.
 const via=(x,y,localHint,range=1)=>({localHint,caveTurn:{x,y,range}});
 const stop=(face,localHint)=>({localHint,caveTurn:{face,pause:localHint}});
+
+// Neither working mirror leads to the Sphere. Leave the actual crossing
+// to the player, just as at the hidden passages in the main dungeon.
+export function mirrorPassage({x,y,caveMarker,canUseOrb}){
+  if(caveMarker)return {localHint:'Clear your marker in J to follow the way out of the mirror room.'};
+  // The recess behind the broken mirror has no safe automatic first step.
+  if(x===563&&(y===934||y===935))return stop(0,'Walk north out from behind the broken mirror, then press P.');
+  if(y<=905)return via(x<570?566:573,906,'Go around the table and head south.',0);
+  if(canUseOrb){
+    if(x>=567&&x<=570&&y>=925&&y<=927){
+      const turn=stop(0,'No passage to the Sphere here. Press O, then P to aim for Britain and E to open the gate.');
+      turn.caveTurn.orb='Britain';
+      return turn;
+    }
+    return via(569,926,'Move to clear ground for the Orb. Keep east of the broken mirror.');
+  }
+  if(x===567&&y===930)return stop(-Math.PI/2,
+    'Step west into the mirror to reach the forest tower. Watch for a ghost. The lever is upstairs.');
+  return via(567,930,'Approach the second mirror from the north. Avoid the broken third mirror.',0);
+}
+
 function corridor(x,y,bends){
   for(let i=bends.length-1;i>0;i--){
     const [a,b]=bends[i-1],[u,v]=bends[i];

@@ -36,6 +36,8 @@ export const atSpirituality=({x,y,dungeon,map})=>map===0&&!dungeon&&x>=2912&&x<=
 // the label to the sections reached from the south mouth at (631,1040).
 export const inDespise=({x,y,map,dungeon})=>map===0&&!!dungeon&&x>=512&&x<768&&y>=912&&y<1216&&
   (y>=1024||x<720)&&(y>=944||x>=576);
+// The tower drops the party into a sealed gallery beside the main caves.
+export const inDespiseMirrors=({x,y,map,dungeon})=>map===0&&!!dungeon&&x>=562&&x<=574&&y>=900&&y<=940;
 export const inDeceit=({x,y,map,dungeon})=>map===0&&!!dungeon&&x>=2608&&x<2816&&y>=832&&
   (y<1108||x<2624&&y<1116);
 // The enclosed meadow is open to the sky. Its only way out on foot
@@ -83,6 +85,7 @@ export function placeAt({x,y,z,dungeon,map,ship}) {
   if(dungeon&&insideCube({x,y,z,map}))return 'Inside the Cube';
   if(inRetreatCave({x,y,dungeon,map}))return 'Retreat Cave';
   if(inAmbrosia({x,y,map}))return dungeon?'Ambrosia Caverns':'Ambrosia';
+  if(inDespiseMirrors({x,y,dungeon,map}))return 'Despise · Mirror room';
   if(inDespise({x,y,dungeon,map}))return 'Dungeon Despise';
   if(inDeceit({x,y,dungeon,map}))return 'Dungeon Deceit';
   if(deceitMeadow({x,y,z,map,dungeon,ship}))return 'Deceit · Meadow';

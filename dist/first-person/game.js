@@ -224,6 +224,7 @@ const journal=createJournal(engine,{
   clean,snapshot:packOf,
   location:()=>state&&{x:state.x,y:state.y,z:state.z,map:state.map,dungeon:state.dungeon,ship:state.ship,
     walkingRoute:!!walker?.running,combat:state.combat,
+    get canUseOrb(){return !engine._u7_fp_flag(4)&&!!carriedOrb();},
     etherealRing:state.etherealRing,objects:lastScene?.objects,actors:state.objects,weapon:state.weapon,
     companions:state.companions,hour:state.hour,difficulty:state.difficulty,weather:state.weather,wizardEye:state.wizardEye,vision:state.vision},
   paper:opening=>sound.paper(opening,Number($('volume').value)),
@@ -465,7 +466,10 @@ const orbAim=()=>orbBearing(view.groundTarget(state),heardMessage());
 const orbCompass=createOrbCompass($('orbCompass'),aimOrb,turnOrb);
 let pickedOrb=null,lastTurn=-Infinity;
 function markGate(dest){
-  if(!canNavigate(state)||state.dungeon&&(dest||!journal.shrine))return;
+  if(!canNavigate(state))return;
+  if(state.dungeon&&!dest&&journal.caveTurn?.orb)
+    return orbRoute(placeAt(state),journal.caveTurn.orb,heardMessage());
+  if(state.dungeon&&(dest||!journal.shrine))return;
   if(dest&&journal.carpet.detour){
     const gate=forestCarpetGate(placeAt(state),state,journal.carpet.detour);
     if(gate)return gate;

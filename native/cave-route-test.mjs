@@ -2,7 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createCaveMap,caveTerrain} from '../dist/first-person/atlas-caves.js';
 import {walkingRoute} from '../dist/first-person/footpath.js';
-import {caveDestination} from '../dist/first-person/atlas.js';
+import {caveDestination,placeAt} from '../dist/first-person/atlas.js';
+import {orbRoute} from '../dist/first-person/orb.js';
 import {honeyArrival} from '../dist/first-person/bee-cave.js';
 import {hermitArrival} from '../dist/first-person/journal-yew.js';
 import {destardArrival} from '../dist/first-person/journal-destard.js';
@@ -199,6 +200,53 @@ function sphere(at,enchanted=false){
   guideToContact({id:'generators',steps:[step]},()=>-1,at,'generators');
   return step.caveTurn;
 }
+
+const gallery=(x,y)=>x>=562&&x<=574&&y>=900&&y<=940&&
+  !(x>=567&&x<=572&&y>=902&&y<=905);
+
+test('The isolated Despise gallery offers the Britain gate and leaves the crossing manual',()=>{
+  const run=cave(567,927,gallery);
+  const at={...run.at,canUseOrb:true};
+  assert.equal(placeAt(at),'Despise · Mirror room');
+  assert.equal(caveDestination(at,{x:585,y:912,dungeon:true},run.map),undefined);
+  assert.equal(sphere({...at,caveMarker:{x:570,y:927}}),undefined);
+  assert.equal(sphere({...at,vision:true}),undefined);
+  assert.equal(sphere({...at,dungeon:false}),undefined);
+  assert.match(sphere({...at,x:563,y:935}).pause,/behind the broken mirror/);
+  for(const enchanted of [false,true]){
+    const turn=sphere(at,enchanted);
+    assert.equal(turn.face,0);
+    assert.match(turn.pause,/Britain/);
+    assert.equal(orbRoute(placeAt(at),turn.orb).index,0);
+  }
+  for(const [x,y] of [[566,925],[566,928],[565,934],[570,940],[566,900],[574,900]]){
+    const walk=cave(x,y,gallery);
+    const stop=walk.follow(Math.PI,s=>sphere({...s,canUseOrb:true}));
+    assert.equal(stop.orb,'Britain');
+    assert.ok(walk.at.x>=567&&walk.at.y<=927);
+  }
+});
+
+test('Without the Orb, P stops one step east of the tower mirror and avoids the broken mirror',async()=>{
+  const run=cave(565,940,gallery);
+  const stop=run.follow(Math.PI,sphere);
+  assert.deepEqual([run.at.x,run.at.y,stop.face],[567,930,-Math.PI/2]);
+  assert.match(stop.pause,/tower/);
+  assert.equal(stop.orb,undefined);
+  for(const y of [930,938])for(let j=y-1;j<=y+1;j++)for(let x=564;x<=566;x++)
+    assert.equal(caveTerrain(run.map,x,j),'threshold');
+  for(let y=933;y<=935;y++)for(let x=563;x<=565;x++)
+    assert.equal(caveTerrain(run.map,x,y),undefined);
+  assert.ok(run.map.mark(565,940));
+  const path=await run.walker.plan(run.at,run.map.waypoint);
+  assert.ok(path?.length);
+  assert.ok(path.every(({x,y})=>['floor','trail'].includes(caveTerrain(run.map,x,y))));
+  for(const [y,edge] of [[930,567],[934,566],[938,567]]){
+    const plain=cave(571,y,(i,j)=>i>=562&&i<=573&&j===y);
+    plain.follow(-Math.PI/2);
+    assert.equal(plain.at.x,edge);
+  }
+});
 
 test('The first Sphere search turns away from the key door and reaches the west edge of the crossing',()=>{
   const floor=(x,y)=>x>=580&&x<=587&&y>=911&&y<=999||x>=572&&x<=619&&y>=964&&y<=971;

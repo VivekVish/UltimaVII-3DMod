@@ -1,4 +1,4 @@
-import {towns,atSpirituality,inDespise,inDeceit,deceitMeadow,insideSphere,inDenCaves} from './atlas.js';
+import {towns,atSpirituality,inDespise,inDespiseMirrors,inDeceit,deceitMeadow,insideSphere,inDenCaves} from './atlas.js';
 import {mountedPrism,gateArrival} from './journal-gate.js';
 import {fireFlags,fireSteps,fireArrival} from './journal-fire.js';
 import {ankhQuest,ankhArrival} from './journal-ankh.js';
@@ -6,7 +6,7 @@ import {errandFlags,errandQuests} from './journal-errands.js';
 import {courtFlags,courtQuests} from './journal-court.js';
 import {jobFlags,jobQuests} from './journal-jobs.js';
 import {destard,destardArrival} from './journal-destard.js';
-import {spherePassage} from './despise-trail.js';
+import {mirrorPassage,spherePassage} from './despise-trail.js';
 import {westonQuests,westonArrival,royalArrival} from './journal-weston.js';
 import {britainQuests,pattersonArrival} from './journal-britain.js';
 import {theatreQuest} from './journal-theatre.js';
@@ -280,6 +280,10 @@ function sphereArrival(step,at){
       else step.localHint='Look for a pattern among the moongates inside the Sphere.';
       return;
     }
+  }
+  if(inDespiseMirrors(at)&&z===0&&!at.ship){
+    delete step.point;
+    return Object.assign(step,mirrorPassage(at));
   }
   if(!inDespise(at)){
     if(!at.dungeon&&z===0&&Math.abs(x-spine.x)<6&&Math.abs(y-spine.y)<8)
