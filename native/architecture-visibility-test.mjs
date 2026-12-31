@@ -67,6 +67,30 @@ test('The order comparison detects a pair of overlapping faces',()=>{
 
 const piece=(shape,w=4,h=5,d=1,x=1620,y=1232,z=0)=>({shape,w,d,h,x,y,z,frame:0,name:'',solid:1})
 
+function bounds(batches,finish){
+  const geometry=batchGeometry(batches.find(b=>b.finish===finish))
+  geometry.computeBoundingBox()
+  geometry.dispose()
+  return geometry.boundingBox
+}
+
+test('The upstairs Lycaeum tapestry hangs between the west wall and the grandfather clock',()=>{
+  const objects=[piece(293,1,4,4,2692,1561,6),piece(910,1,5,2,2692,1559,6),
+    {...piece(879,1,5,1,2692,1560,6),frame:3},piece(366,1,5,3,2692,1563,6),
+    piece(869,4,5,1,2691,1560,6)]
+  const clock=piece(252,1,4,1,2693,1560,6)
+  for(const distance of [0,30]){
+    const state={x:2695+distance,y:1560,z:6,map:0,radius:52,objects}
+    const {batches}=planArchitecture(objects,state)
+    // Keep the clock's brass fittings out of the rod measurement.
+    const back=bounds(planArchitecture([clock],{...state,objects:[clock]}).batches,'wood').min.x
+    const wall=bounds(batches,'stone'),cloth=bounds(batches,'tapestry'),rod=bounds(batches,'brass')
+    assert.ok(cloth.min.x>wall.max.x&&cloth.max.x<back,'cloth clears the pillar and clock')
+    assert.ok(rod.min.x>2692.5&&rod.max.x<back,'rod stays on the room side')
+    assert.ok(cloth.min.z<1558&&cloth.max.z>1561,'spans both wall sections')
+  }
+})
+
 test('Lord British’s musket rests along the Royal Museum pedestal and fits its target',()=>{
   const stand=piece(898,3,2,1,924,1324)
   const musket={...piece(278,5,1,1,925,1324,1),movable:1}
@@ -75,13 +99,7 @@ test('Lord British’s musket rests along the Royal Museum pedestal and fits its
   // only the musket in the polished batch.
   const state={x:895,y:1324,z:0,map:0,radius:52,objects}
   const {batches}=planArchitecture(objects,state)
-  function bounds(finish){
-    const geometry=batchGeometry(batches.find(b=>b.finish===finish))
-    geometry.computeBoundingBox()
-    geometry.dispose()
-    return geometry.boundingBox
-  }
-  const cap=bounds('plaster'),gun=bounds('polished')
+  const cap=bounds(batches,'plaster'),gun=bounds(batches,'polished')
   assert.ok(gun.min.y>=cap.max.y&&gun.min.y-cap.max.y<.02,'rests on the top slab')
   assert.ok(gun.max.x-gun.min.x>1.2&&gun.max.z-gun.min.z<.3,'aligned with the long edge')
   const {dx,base,width,height,depth}=tableSetting(musket,objects)

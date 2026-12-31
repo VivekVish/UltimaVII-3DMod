@@ -612,16 +612,23 @@ export function planArchitecture(objects, state) {
       coreSconce(b,o,lights)
       continue
     }
-    if (s===293 || s===849 || !trinsic(x,y) && [435,481,535,268,848].includes(s)) {
+    const tapestry = s===293 || s===849
+    if (tapestry || !trinsic(x,y) && [435,481,535,268,848].includes(s)) {
       // Wall hangings share the host's tile in the original orthographic
       // art. Bring them out of the masonry, facing into the room.
       const m = mounts.get(Math.round(cz)*4096+Math.round(cx))
       if (m && z>=m.z && z<m.z+m.h) {
-        const vertical = m.d>m.w
+        // A square junction post has no long axis. Follow the cloth across
+        // it and clear the projecting base, as behind the Lycaeum clock.
+        const onPost = tapestry && m.w===m.d
+        const vertical = onPost ? o.d>o.w : m.d>m.w
         const delta = vertical?1:4096
         const key = y*4096+x
-        const inward = cover.has(key+delta) && !cover.has(key-delta) ? 1 : -1
-        const offset = inward*(s===435 || s===481 || s===535 ? .69 : .558)
+        const positive = cover.has(key+delta), negative = cover.has(key-delta)
+        // Where roof cover is ambiguous, post-mounted cloth faces east or south.
+        const facePositive = positive===negative ? onPost : positive
+        const clearance = onPost ? .6 : s===435 || s===481 || s===535 ? .69 : .558
+        const offset = facePositive ? clearance : -clearance
         b.origin(cx+(vertical?offset:0),z*.5,cz+(vertical?0:offset),vertical?-half:0)
       }
     }
