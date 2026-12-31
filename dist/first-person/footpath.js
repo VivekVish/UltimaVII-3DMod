@@ -266,6 +266,8 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
   // Its two-lift drop on the far side needs a jump. Walk around it.
   const onTop=(o,x,y,z)=>z===o.z+o.h&&x>o.x-o.w&&x<=o.x&&y>o.y-o.d&&y<=o.y;
   const avoidStep=(x,y,z,escape,bed)=>fenceTops.has(key(x,y,z))||gates.some(g=>nearGate(g,x,y,z,g===escape?0:1))||
+    // The upstairs mirror in the tower off Despise teleports on approach.
+    z===6&&x>=673&&x<=675&&y>=1211&&y<=1213||
     cages.some(o=>o!==bed&&onTop(o,x,y,z));
   const magicAt=(x,y,z)=>magicDoors.some(o=>nearGate(o,x,y,z,0));
   function footingFrom(start,followers,to,traceLocks=false){

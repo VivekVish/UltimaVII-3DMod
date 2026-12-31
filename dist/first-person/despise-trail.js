@@ -45,6 +45,11 @@ const descent=[
   [696,1127],[696,1144],[680,1144],[680,1175],[648,1175],[648,1192],
   [664,1192],[664,1207],[583,1207]
 ];
+// South of the first magic door the passage winds back towards the
+// tower. Retrace it to the west turn, even if every door is now open.
+const fromTower=[
+  [696,1183],[696,1160],[712,1160],[712,1143],[728,1143]
+];
 // Skirt the fire on the east. There is a clear strip between the
 // poison and sleep fields in the last north passage.
 const hall=[[580,1207],[536,1207],[536,1191],[544,1191],[544,1174],[536,1174],[536,1127]];
@@ -101,12 +106,36 @@ export function spherePassage({x,y,z,ship,caveMarker},enchanted){
   if(x>=676&&x<=683&&y>=988&&y<=1003)
     return via(679,983,'Go north to the east passage, then turn south.');
   if(x>=687&&x<=703&&y===1006)return stop(Math.PI,'Walk south through the hidden crossing, then press P.');
+  // P can resume anywhere in the wide junction, including either side
+  // of the southbound passage. Line up before turning towards the doors.
+  if(x>=692&&x<=700&&y>=1100&&y<=1114)
+    return via(696,1095,'Return north to the junction, then go east.');
+  if(x>=692&&x<=747&&y>=1092&&y<=1099&&(x<724||x>731))
+    return via(727,1095,'Take the south passage, then turn west before the doors.');
+  if(x>=718&&x<=732&&y>=1108&&y<=1115)
+    return via(712,1112,'Turn west for the Sphere. The doors to the south lead to the mirrors.');
+  if(x>=724&&x<=732&&y>=1116&&y<=1147)
+    return via(727,1111,'Go back north through the doorway, then turn west for the Sphere.');
+  if(x>=716&&x<=721&&y>=1146&&y<=1147)
+    return via(714,1143,'Go around the west end of the door to rejoin the passage.');
   if(x===583&&y>=1205&&y<=1210)return stop(-Math.PI/2,'Jump west over the caltrops. Hold Shift + W and tap Space, then press P.');
   if(x>=534&&x<=537&&y===1127)return stop(0,enchanted?
     'Walk north through the red moongate. The hourglass works from your pack.':
     'Walk north through the red moongate to investigate the Sphere.');
   if(x<=580)return y>=1127?corridor(x,y,hall):undefined;
-  return corridor(x,y,upper)??corridor(x,y,descent);
+  return corridor(x,y,upper)??corridor(x,y,descent)??corridor(x,y,fromTower);
+}
+
+// A start off the trail must not turn a quest into a walk in the
+// camera direction. Rejoin on connected, surveyed floor. The chart
+// also visits boundary walls when it searches for exits.
+export function rejoinSphere(chart,at,enchanted){
+  const bend=chart.connected(at,(x,y)=>{
+    const tile=caveTerrain(chart,x,y);
+    if((tile==='trail'||tile==='floor')&&spherePassage({x,y,z:0},enchanted))return {x,y,range:0};
+  });
+  const localHint=bend?'Rejoin the passage to the Sphere.':'No connected passage to the Sphere here. Check the cave map with J.';
+  return {localHint,caveTurn:bend??{pause:localHint}};
 }
 
 // The three passages are one-way. Use the saved footprints on BOTH

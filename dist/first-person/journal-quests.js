@@ -6,7 +6,7 @@ import {errandFlags,errandQuests} from './journal-errands.js';
 import {courtFlags,courtQuests} from './journal-court.js';
 import {jobFlags,jobQuests} from './journal-jobs.js';
 import {destard,destardArrival} from './journal-destard.js';
-import {mirrorPassage,spherePassage} from './despise-trail.js';
+import {mirrorPassage,rejoinSphere,spherePassage} from './despise-trail.js';
 import {westonQuests,westonArrival,royalArrival} from './journal-weston.js';
 import {britainQuests,pattersonArrival} from './journal-britain.js';
 import {theatreQuest} from './journal-theatre.js';
@@ -285,6 +285,14 @@ function sphereArrival(step,at){
     delete step.point;
     return Object.assign(step,mirrorPassage(at));
   }
+  // The tower uses surface navigation. Its north doorway leads back
+  // into the same side passage, much closer than the world-map pin.
+  if(!at.dungeon&&!at.ship&&x>=672&&x<=703&&y>=1184&&y<=1215){
+    step.point={name:'Despise · North passage',x:696,y:1181};
+    step.approach={...step.point,z:0,range:0};
+    step.localHint='Leave the mirror tower through the north door. Press P again inside Despise.';
+    return;
+  }
   if(!inDespise(at)){
     if(!at.dungeon&&z===0&&Math.abs(x-spine.x)<6&&Math.abs(y-spine.y)<8)
       step.localHint='Walk north through the cave mouth into Dungeon Despise.';
@@ -293,13 +301,15 @@ function sphereArrival(step,at){
   delete step.point;
   const passage=spherePassage(at,step.enchanted);
   if(passage)return Object.assign(step,passage);
+  const approach=Math.abs(x-535)<=6&&y>=1119&&y<=1138;
+  if(at.caveMap&&!at.ship&&!at.caveMarker&&z===0&&!(approach&&y<=1126))
+    return Object.assign(step,rejoinSphere(at.caveMap,at,step.enchanted));
   if(!step.enchanted){
-    step.localHint='Find the Sphere in Dungeon Despise. P follows the passage ahead. J shows the passages you’ve explored.';
+    step.localHint='Find the Sphere in Dungeon Despise. J shows the passages you’ve explored.';
     return;
   }
   // 06cf checks the whole party on crossing the first gate. The
   // hourglass's own Use action (0347) only works after the rescue.
-  const approach=Math.abs(x-535)<=6&&y>=1119&&y<=1138;
   if(approach&&y<1126)step.localHint='Continue north to the foot of the Sphere.';
   else if(approach&&objects.some(o=>o.shape===776&&o.x===537&&o.y===1126))
     step.localHint='Walk north through the red moongate. The hourglass works from your pack.';
@@ -468,6 +478,12 @@ export function guideToContact(quest,locate,at,tracked){
       if(step.point?.name===here.name)delete step.point;
       step.localHint??=step.text;
     }
+    return;
+  }
+  if(step?.shrine&&at&&inDespise(at)&&!at.caveMarker&&!at.wizardEye&&!at.vision&&!at.ship&&at.canUseOrb){
+    // Once the Sphere repels the party, P must not explore the loop
+    // around the gate while the journal is pointing to the Time Lord.
+    step.caveTurn={face:-Math.PI/4,pause:'Use the Orb to reach the Time Lord. Press O, then P to aim northwest and E to open the gate.'};
     return;
   }
   if(step?.shrine&&at&&atSpirituality(at)){

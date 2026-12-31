@@ -309,6 +309,53 @@ test('Despise routes exclude every fireball lane even before a projectile appear
   assert.equal(corridor.at.x,599,'unmarked P stops short of the last exposed tile');
 });
 
+test('The Sphere route turns west even with the entire mirror branch open and recovers from the tower',()=>{
+  const floor=(x,y)=>
+    x>=692&&x<=747&&y>=1092&&y<=1099||x>=724&&x<=731&&y>=1064&&y<=1147||
+    x>=708&&x<=730&&y>=1109&&y<=1115||x>=708&&x<=715&&y>=1110&&y<=1129||
+    x>=690&&x<=715&&y>=1124&&y<=1130||x>=708&&x<=730&&y>=1142&&y<=1147||
+    x>=708&&x<=715&&y>=1144&&y<=1163||x>=692&&x<=715&&y>=1156&&y<=1163||
+    x>=692&&x<=699&&y>=1158&&y<=1183;
+  for(const [x,y] of [[727,1080],[723,1099],[733,1098],[727,1115],[727,1117],[720,1146],[708,1150],[696,1183]]){
+    const run=cave(x,y,floor);
+    const stop=run.follow(Math.PI,at=>at.x<=699&&at.y<1131?{pause:'west'}:sphere(at));
+    assert.equal(stop.pause,'west','rejoin from '+[x,y]);
+    assert.ok(run.at.y>=1124);
+    if(y<1116)for(let i=724;i<=731;i++)
+      assert.notEqual(run.map.tile(i,1116),8,'stay north of the open doorway');
+  }
+});
+
+test('P rejoins the Sphere route on connected floor and stops at a disconnected branch',()=>{
+  const spur=cave(736,1105,(x,y)=>y===1105&&x>=728&&x<=740);
+  const at={...spur.at,caveMap:spur.map};
+  assert.deepEqual(sphere(at),{x:732,y:1105,range:0});
+  assert.equal(sphere({...at,caveMarker:{x:740,y:1105}}),undefined);
+  const isolated=cave(736,1105,(x,y)=>y===1105&&x>=733&&x<=740);
+  assert.match(sphere({...isolated.at,caveMap:isolated.map}).pause,/cave map/);
+});
+
+test('Tower guidance returns downstairs and surface P avoids the hidden mirror only on its own floor',async()=>{
+  const at={x:674,y:1214,z:6,dungeon:false,map:0};
+  const step={point:{name:'Serpent’s Spine'}};
+  guideToContact({id:'generators',steps:[step]},()=>-1,at,'generators');
+  assert.deepEqual([step.approach.x,step.approach.y,step.approach.z],[696,1181,0]);
+  for(const z of [0,6]){
+    const walker=walkingRoute({cost:()=>10},()=>z);
+    const path=await walker.plan({...at,z},{x:674,y:1209,z,range:0,name:'Marker'});
+    assert.equal(path.at(-1).y,1209);
+    assert.equal(path.some(p=>Math.abs(p.x-674)<=1&&Math.abs(p.y-1212)<=1),z===0);
+  }
+});
+
+test('After the Sphere repels the party, P points to the Orb instead of exploring the gallery',()=>{
+  const at={x:533,y:1130,z:0,dungeon:true,map:0,canUseOrb:true};
+  const step={shrine:true};
+  guideToContact({id:'generators',steps:[step]},()=>-1,at,'generators');
+  assert.equal(step.caveTurn.face,-Math.PI/4);
+  assert.match(step.caveTurn.pause,/Time Lord/);
+});
+
 test('The Sphere route turns before the magic lock, stops for the jump and skirts the fire to reach the gate',()=>{
   const south=cave(695,1031,(x,y)=>y>=1027&&y<=1211&&x>=580&&x<=731,[
     {door:true,magicLock:true,shape:270,frame:15,x:729,y:1116,z:0,w:4,d:1,h:5},

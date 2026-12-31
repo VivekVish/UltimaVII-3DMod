@@ -120,6 +120,7 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
     const at=location();
     supplier=!history.track?nearbySupplier(history.point,at):undefined;
     if(at?.dungeon){
+      at.caveMap=history.caves;
       at.caveMarker=caveDestination(at,history.caves.waypoint,history.caves);
       at.destardSearched=history.destardSearched;
     }
