@@ -64,12 +64,15 @@ export function openLoot({snapshot,action,close}) {
   const chosen = new Map();
   const tiles=itemTiles(dialog,()=>pending);
   const {makeTile,hide}=tiles;
-  let avatar, name, found, carried, pending = false, dragging, lastAction, recipient;
+  let avatar, name, found, carried, pending = false, dragging, lastAction, previousId, recipient;
 
   function send(verb,id,slot=-1) {
     if (pending || !dialog.open) return;
     pending = true;
     lastAction = verb;
+    // Remember the preceding tile in display order, including items inside bags.
+    const index = verb === 'take' ? found.findIndex(row=>row.item.id===id) : -1;
+    previousId = index > 0 ? found[index-1].item.id : undefined;
     recipient = verb==='give' ? avatar.party.find(p=>p.id===slot)?.name : '';
     dialog.setAttribute('aria-busy','true');
     for (const b of dialog.querySelectorAll('[data-action]')) b.disabled = true;
@@ -155,9 +158,10 @@ export function openLoot({snapshot,action,close}) {
     }
     if (!rows.length && panel === player)
       grid.append(el('p','inv-empty',filter.value ? 'No matching items' : 'No items carried'));
-    // A chest can hold both an offered item and private belongings.
-    // Start on the safe choice without disturbing a manual selection.
+    // Keep a selection that survived the transfer. Otherwise step back after
+    // a take, preserving the safe default when opening a chest.
     select(panel,rows.find(row=>row.item.id===oldId) ||
+      (panel===source && previousId!=null && rows.find(row=>row.item.id===previousId)) ||
       (panel===source&&rows.find(row=>!row.item.theft)) || rows[0]);
   }
   for (const panel of [source,player]) {
@@ -195,7 +199,8 @@ export function openLoot({snapshot,action,close}) {
   }
   function refresh(text='') {
     hide();
-    const focus = document.activeElement?.closest('.loot-panel');
+    // Disabling the Take button can clear browser focus before the refresh.
+    const focus = document.activeElement?.closest('.loot-panel') || (lastAction === 'take' && source);
     pending = false;
     dialog.removeAttribute('aria-busy');
     avatar = snapshot();

@@ -146,6 +146,61 @@ test('Loot has separate source and pack controls with working transfer buttons',
   assert.deepEqual(calls[0].slice(0,2),['take',560]);
 });
 
+test('Taking loot steps back through the displayed items and keeps keyboard focus',t=>{
+  const {paint,click,input}=harness();
+  const items=[item(560,'Torch'),{...item(561,'Bag'),contents:[item(562,'Cup')]},item(563,'Key'),item(564,'Coin')];
+  const state={...pack(4),loot:{...item(555,'Chest'),items}};
+  const calls=[];
+  const loot=openLoot({snapshot:()=>state,action:(verb,id)=>calls.push([verb,id]),close(){}});
+  t.after(()=>loot.dismiss());
+  const selected=()=>find('.loot-source .inv-slot[aria-pressed=true]')?.dataset.id;
+  paint();
+  click(find('.loot-source [data-id="563"]'));paint();
+  click(find('.loot-source [data-action=take]'));
+  assert.deepEqual(calls.pop(),['take',563]);
+  document.activeElement.blur(); // Browsers can blur the disabled Take button.
+  items.splice(2,1);
+  loot.refresh();paint();
+  assert.equal(selected(),'562');
+  assert.equal(document.activeElement.dataset.id,'562');
+  input.event({type:'keydown',code:'Enter',key:'Enter'});
+  assert.deepEqual(calls.pop(),['take',562]);
+  loot.refresh('Too heavy');
+  assert.equal(selected(),'562');
+  input.event({type:'keydown',code:'Enter',key:'Enter'});
+  assert.deepEqual(calls.pop(),['take',562]);
+  items[1].contents.pop();
+  loot.refresh();
+  assert.equal(selected(),'561');
+});
+
+test('Looting a body steps back from the last item and handles the first and empty slots',t=>{
+  const {paint,click}=harness();
+  const items=[item(560,'Cup'),item(561,'Key'),item(562,'Coin')];
+  const state={...pack(4),loot:{...item(555,'Body'),body:true,items}};
+  const loot=openLoot({snapshot:()=>state,action:(verb,id)=>{
+    assert.equal(verb,'take');
+    const index=items.findIndex(item=>item.id===id);
+    assert.ok(index>=0);
+    items.splice(index,1);
+  },close(){}});
+  t.after(()=>loot.dismiss());
+  paint();
+  const last=find('.loot-source .inv-grid').lastElementChild;
+  click(last);click(last);
+  loot.refresh();paint();
+  assert.equal(find('.loot-source .inv-slot[aria-pressed=true]').dataset.id,'561');
+  click(find('.loot-source .inv-grid').firstElementChild);
+  for(const id of ['560','561']){
+    paint();
+    assert.equal(find('.loot-source .inv-slot[aria-pressed=true]').dataset.id,id);
+    click(find('.loot-source [data-action=take]'));
+    loot.refresh();
+  }
+  assert.equal(find('.loot-empty').hidden,false);
+  assert.equal(find('.loot-source [data-action=take]'),null);
+});
+
 test('Plaque inventory preserves the verse and uses the real placement action',t=>{
   const {paint,click}=harness();
   const calls=[];
