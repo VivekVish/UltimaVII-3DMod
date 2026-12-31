@@ -1281,6 +1281,35 @@ unsigned u7_fp_object_handle(Game_object* item) { return identify(item); }
 bool u7_fp_classic_mode() { return classic; }
 bool u7_fp_guided_move() { return !classic && desired.route_origin != 0; }
 
+// Only interrupt ordinary walks. In particular, a Talk schedule is
+// already bringing the NPC over to start a conversation on their own.
+bool u7_fp_can_pause_for_talk(Actor* actor) {
+    if (classic || !ready || actor->get_npc_num() <= 0 || actor->is_in_party()
+        || !actor->get_chunk() || !actor->can_act()) return false;
+    switch (actor->get_schedule_type()) {
+    case Schedule::horiz_pace: case Schedule::vert_pace: case Schedule::patrol:
+    case Schedule::loiter: case Schedule::wander: case Schedule::kid_games:
+    case Schedule::walk_to_schedule: case Schedule::tend_shop: case Schedule::waiter:
+    case Schedule::farm: case Schedule::miner: case Schedule::blacksmith:
+    case Schedule::bake: case Schedule::sew: case Schedule::lab: case Schedule::desk_work:
+        break;
+    default:
+        return false;
+    }
+    auto* window = Game_window::get_instance();
+    auto* avatar = window->get_main_actor();
+    if (actor->get_map() != avatar->get_map() || std::abs(actor->get_lift() - avatar->get_lift()) >= 5
+        || actor->get_tile().square_distance_2d(avatar->get_tile()) > 25) return false;
+    // Named speakers include nonhuman characters such as Sherry.
+    if (actor->get_usecode() != 0x400 + actor->get_npc_num() || !actor->usecode_exists()
+        || !visible(actor, avatar) || enemy(actor, avatar) || actor->get_flag(Obj_flags::charmed)
+        || window->is_online() || window->in_combat() || window->get_moving_barge() || locked(window)
+        || window->get_usecode()->in_usecode() || actor->in_usecode_control() || Usecode_script::find(actor)
+        || (actor->get_action() && actor->get_action()->as_usecode_path())) return false;
+    return !Game_object::find_door(actor->get_tile())
+        && Fast_pathfinder_client::is_straight_path(avatar, actor);
+}
+
 // A sleep schedule can outlast its wake timer. Give a newly unconscious
 // sleeper the normal recovery timer, also repairing old combat saves in
 // which the schedule stood the NPC up despite non-positive health.

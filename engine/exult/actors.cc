@@ -5674,6 +5674,10 @@ void Npc_actor::activate(int event) {
 	Actor::activate(event);
 }
 
+#ifdef U7_FIRST_PERSON
+extern bool u7_fp_can_pause_for_talk(Actor* actor);
+#endif
+
 /*
  *  Handle a time event (for animation).
  */
@@ -5710,6 +5714,17 @@ void Npc_actor::handle_event(
 	}
 
 #ifdef U7_FIRST_PERSON
+	// Keep the current path and frame time. Recheck frequently so a
+	// script, a fight or the Avatar walking away releases the walker.
+	if (talk_pause_start) {
+		if (!u7_fp_can_pause_for_talk(this)) {
+			steps_until_pause = 1;
+		} else if (curtime - talk_pause_start < 2500) {
+			gwin->get_tqueue()->add(curtime + 100, this, udata);
+			return;
+		}
+		talk_pause_start = 0;
+	}
 	// Resuming a timetable or being resurrected doesn't undo the feud.
 	// Restart combat only upon actually seeing the Avatar again.
 	if (schedule_type != Schedule::combat && get_flag(Obj_flags::defended_child)
@@ -5843,6 +5858,18 @@ bool Npc_actor::step(
 		return false;
 	}
 	quake_on_walk();
+#ifdef U7_FIRST_PERSON
+	// Count successful steps, including direct pacing and pathfinding.
+	// Keep facing the same way so a pacer continues in that direction.
+	if (force || oldtile == t || !u7_fp_can_pause_for_talk(this) || get_tile() != t) {
+		steps_until_pause = 1;
+		talk_pause_start = 0;
+	} else if (--steps_until_pause == 0) {
+		steps_until_pause = 3 + (get_npc_num() & 1);
+		talk_pause_start = Game::get_ticks();
+		change_frame(get_dir_framenum(standing));
+	}
+#endif
 	return true;    // Add back to queue for next time.
 }
 

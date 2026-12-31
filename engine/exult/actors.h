@@ -896,6 +896,10 @@ using Main_actor_shared = std::shared_ptr<Main_actor>;
 class Npc_actor : public Actor {
 	bool nearby;    // Queued as a 'nearby' NPC.  This is
 					//   to avoid being added twice.
+#ifdef U7_FIRST_PERSON
+	unsigned talk_pause_start = 0;
+	int      steps_until_pause = 1;
+#endif
 protected:
 	unsigned char    num_schedules;    // # entries below.
 	Schedule_change* schedules;        // List of schedule changes.
