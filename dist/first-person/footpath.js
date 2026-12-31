@@ -559,7 +559,7 @@ export function walkingRoute(roads,checkTile,visible=()=>true,caves,useDoor,vehi
       // whole side passage can be hidden when the first leg is laid out.
       if(index>=7||!points[index+1]||!planned.turn&&index>0&&!last&&points.length-index<=5){
         points=passagePath(s,planned);
-        if(planned.fork)return finish('Choose a passage · Look left or right and press P');
+        if(planned.fork)return {...finish('Exploring · Choose a passage, face it and press P'),fork:true};
         if(!points?.[1])return finish(planned.turn?'Check the passage ahead · J for cave map':'Look along a passage · P to follow');
         index=0;measure();last=null;segment=[];
       }

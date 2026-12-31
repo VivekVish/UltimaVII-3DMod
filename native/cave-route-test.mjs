@@ -29,6 +29,10 @@ function cave(x,y,floor,objects=[],blocked=()=>false){
     map.walk(state);
   }
   survey();
+  function move(x,y){
+    state={...state,x,y};
+    survey();
+  }
   function follow(yaw,quest){
     for(let i=0;i<500;i++){
       if(!walker.running){
@@ -47,12 +51,11 @@ function cave(x,y,floor,objects=[],blocked=()=>false){
       }
       if(dx&&dy){check(state.x+dx,state.y);check(state.x,state.y+dy);}
       check(state.x+dx,state.y+dy);
-      state={...state,x:state.x+dx,y:state.y+dy};
-      survey();
+      move(state.x+dx,state.y+dy);
     }
     assert.fail('Route did not finish');
   }
-  return {follow,map,walker,get at(){return state;},get time(){return time;}};
+  return {follow,move,map,walker,get at(){return state;},get time(){return time;}};
 }
 
 test('Unmarked P rounds consecutive left and right bends on newly charted floor',()=>{
@@ -96,6 +99,23 @@ test('A shallow recess opposite a through passage does not make a fork',()=>{
     run.follow(0);
     assert.deepEqual([run.at.x,run.at.y],[400+side*20,520]);
   }
+});
+
+test('Unequal branches only need a choice when there is no direction to follow',async()=>{
+  const floor=(x,y)=>x===400&&y>=520||y===520&&x>=393&&x<=411;
+  const run=cave(400,540,floor);
+  const stop=run.follow(0);
+  assert.equal(stop.fork,true);
+  assert.match(stop.message,/Choose a passage/);
+  for(const x of [393,411]){
+    assert.ok(run.map.mark(x,520));
+    const path=await run.walker.plan(run.at,run.map.waypoint);
+    assert.equal(path.at(-1).x,x);
+    assert.equal(path[1].x,400+Math.sign(x-400));
+  }
+  run.map.mark(null);
+  const turn=run.follow(0,at=>at.x===411?{pause:'east'}:{x:411,y:520,range:0});
+  assert.equal(turn.pause,'east');
 });
 
 test('Unmarked P pauses at forks, obstructions and fields but passes nearby enemies',()=>{
@@ -254,7 +274,7 @@ test('The first Sphere search turns away from the key door and reaches the west 
   const run=cave(582,916,floor,[door]);
   const stop=run.follow(0,sphere);
   assert.deepEqual([run.at.x,run.at.y,stop.face],[606,967,Math.PI/2]);
-  assert.match(stop.pause,/east through the hidden crossing/);
+  assert.match(stop.pause,/east through the first crossing/);
   assert.notEqual(caveTerrain(run.map,583,967,true),'trail','avoid the poison trigger');
   assert.equal(despiseLeg(run.map,run.at),undefined);
   run.map.survey({...run.at,x:647,y:967,radius:0,cells:[1]});
@@ -275,6 +295,53 @@ test('The main entrance avoids the fire bend and the pillar branch, then takes t
     x>=692&&x<=699&&y>=980&&y<=1019);
   assert.equal(upper.follow(-Math.PI/2,sphere).face,Math.PI);
   assert.deepEqual([upper.at.x,upper.at.y],[695,1006]);
+});
+
+test('Despise crossings interrupt both passage walking and saved map connections',async()=>{
+  for(const [x,y,r] of [[615,967,8],[647,999,8],[695,1015,8],[711,1031,4]]){
+    const run=cave(x,y+r+2,(i,j)=>i===x&&Math.abs(j-y)<=r+2);
+    run.follow(0);
+    assert.equal(run.at.y,y+r+1,'stop short even before the first crossing');
+    run.move(x,y-r-1);
+    const other={x,y:y+r+1};
+    assert.ok(run.map.mark(other.x,other.y));
+    run.map.load(run.map.save());
+    assert.equal(run.map.connects(run.at,other),false);
+    assert.equal(await run.walker.plan(run.at,run.map.waypoint),null);
+  }
+});
+
+test('The Sphere trail advances after teleporting even with both sides and the north loop charted',()=>{
+  const floor=(x,y)=>x>=612&&x<=619&&y>=948&&y<=989||x>=612&&x<=683&&y>=964&&y<=971||
+    x>=612&&x<=635&&y>=948&&y<=955||x>=628&&x<=635&&y>=932&&y<=955||
+    x>=628&&x<=651&&y>=932&&y<=939||x>=644&&x<=651&&y>=935&&y<=971||
+    x>=676&&x<=683&&y>=964&&y<=987||x>=676&&x<=699&&y>=980&&y<=987||
+    x>=692&&x<=699&&y>=980&&y<=1064;
+  const run=cave(616,976,floor);
+  const {map,move}=run;
+  const landing={x:647,y:967};
+  move(647,967);
+  move(636,967); // Looking west fills in the seemingly continuous floor.
+  assert.equal(sphere(run.at,true).x,647,'turn back east toward the landing');
+  move(647,967);
+  assert.equal(despiseLeg(map,run.at),undefined);
+  assert.equal(map.connects(run.at,{x:616,y:976}),false);
+  for(const [x,y] of [[647,953],[647,935],[631,935],[631,951],[616,951],[616,958]])move(x,y);
+  assert.ok(map.connects(run.at,landing),'the long way around really does connect');
+  assert.equal(sphere(run.at,true).face,Math.PI);
+  move(647,967);
+  map.load(map.save());
+  assert.equal(despiseLeg(map,run.at),undefined,'never retrace to the north side from its own landing');
+  const stop=run.follow(-Math.PI/2,at=>sphere(at,true));
+  assert.deepEqual([run.at.x,run.at.y,stop.face],[695,1006,Math.PI]);
+  assert.match(stop.pause,/second crossing/i);
+  move(695,1031);
+  assert.equal(despiseLeg(map,run.at),undefined);
+  assert.equal(sphere(run.at,true).y,1064);
+  const onward=despiseLeg(map,{...run.at,...landing});
+  assert.deepEqual([onward.x,onward.y],[695,1006]);
+  assert.match(onward.instruction,/second crossing/i);
+  assert.equal(despiseLeg(map,{...run.at,x:616,y:958}),undefined,'keep the north approach local');
 });
 
 test('On either side of the firing pillar the party can rejoin the route above the blast',()=>{

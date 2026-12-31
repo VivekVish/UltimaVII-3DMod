@@ -5,6 +5,8 @@ import {caveHazard,caveTerrain} from './atlas-caves.js';
 // outgoing passage. The regular walker still checks each step.
 const via=(x,y,localHint,range=1)=>({localHint,caveTurn:{x,y,range}});
 const stop=(face,localHint)=>({localHint,caveTurn:{face,pause:localHint}});
+const northApproach=(x,y)=>x>=612&&x<620&&y>=916&&y<=958;
+const through=(name,direction)=>'Walk '+direction+' through the '+name.toLowerCase()+', then press P.';
 
 // Neither working mirror leads to the Sphere. Leave the actual crossing
 // to the player, just as at the hidden passages in the main dungeon.
@@ -62,7 +64,7 @@ export function spherePassage({x,y,z,ship,caveMarker},enchanted){
   if(x>=580&&x<=587&&y<964)
     return via(586,965,'Skip the locked door. Go south to the first junction, then east.');
   if(x>=572&&x<=606&&y>=964&&y<=971){
-    if(x===606)return stop(Math.PI/2,'Walk east through the hidden crossing, then press P.');
+    if(x===606)return stop(Math.PI/2,through('First crossing','east'));
     return via(606,967,'Go east toward the hidden crossing. Stay north of the fire pillar.',0);
   }
   // West of the north shot, the blast spans the entire narrow lane.
@@ -92,20 +94,22 @@ export function spherePassage({x,y,z,ship,caveMarker},enchanted){
   if(x>=621&&x<=635&&y>=1012&&y<=1019)
     return via(616,1013,'Pass north of the fire and turn north at the bend.');
   if(x>=612&&x<=620&&y>=976&&y<=1019){
-    if(y===976)return stop(0,'Walk north through the hidden crossing, then press P.');
+    if(y===976)return stop(0,through('First crossing','north'));
     return via(616,976,'Follow the north passage to the hidden crossing.',0);
   }
-  if(x>=612&&x<620&&y>=916&&y<=958){
-    if(y===958)return stop(Math.PI,'Walk south through the hidden crossing, then press P.');
+  if(northApproach(x,y)){
+    if(y===958)return stop(Math.PI,through('First crossing','south'));
     return via(616,958,'Follow the south passage to the hidden crossing.',0);
   }
+  if(x>=624&&x<643&&y>=964&&y<=971)
+    return via(647,967,'Head east away from the first crossing.');
   if(x>=644&&x<=651&&y>=972&&y<=990)
     return via(647,967,'Go north to the east passage.');
   if(x>=656&&x<=675&&y>=996&&y<=1003)
     return via(680,999,'Go east, then take the north passage.');
   if(x>=676&&x<=683&&y>=988&&y<=1003)
     return via(679,983,'Go north to the east passage, then turn south.');
-  if(x>=687&&x<=703&&y===1006)return stop(Math.PI,'Walk south through the hidden crossing, then press P.');
+  if(x>=687&&x<=703&&y===1006)return stop(Math.PI,through('Second crossing','south'));
   // P can resume anywhere in the wide junction, including either side
   // of the southbound passage. Line up before turning towards the doors.
   if(x>=692&&x<=700&&y>=1100&&y<=1114)
@@ -138,7 +142,7 @@ export function rejoinSphere(chart,at,enchanted){
   return {localHint,caveTurn:bend??{pause:localHint}};
 }
 
-// The three passages are one-way. Use the saved footprints on BOTH
+// The crossings are one-way. Use the saved footprints on BOTH
 // sides of the jump, including notebooks made before route guidance.
 // Only the last square on the near side is a walking destination.
 export function despiseLeg(chart,at,returning=false){
@@ -148,24 +152,25 @@ export function despiseLeg(chart,at,returning=false){
   function add(x,y,name,turn,instruction){
     stops.set(x+y*4096,{x,y,dungeon:true,name,turn,instruction});
   }
-  function crossing(left,y,targetX,targetY,south){
+  function crossing(name,left,y,targetX,targetY,south){
     if(!walked(targetX,targetY))return;
     for(let x=left;x<=left+16;x++)if(walked(x,y))
-      add(x,y,'Hidden crossing',south?Math.PI:0,
-        'Walk '+(south?'south':'north')+' through the crossing, then press P.');
+      add(x,y,name,south?Math.PI:0,through(name,south?'south':'north'));
   }
   if(returning){
-    crossing(639,1008,615,999,false);
+    crossing('Return crossing',639,1008,615,999,false);
     // First return from the Sphere. Retrace the trail to the last
     // known landing. Beyond it the west branch must be explored.
     if(!stops.size&&(at.y>1036||at.x>701||at.x>=695&&at.y>=1031)&&walked(695,1031))
       add(695,1031,'Last crossing',-Math.PI/2,'The crossing was one-way. Explore the passage west.');
   }else{
-    crossing(607,976,647,967,false);
-    crossing(607,958,647,967,true);
+    // The north approach (616,958) connects back to its own landing
+    // around the upper loop. Only use it locally via spherePassage.
+    if(northApproach(at.x,at.y))return;
+    crossing('First crossing',607,976,647,967,false);
     if(walked(647,967))for(let y=964;y<=971;y++)if(walked(606,y))
-      add(606,y,'Hidden crossing',Math.PI/2,'Walk east through the crossing, then press P.');
-    crossing(687,1006,695,1031,true);
+      add(606,y,'First crossing',Math.PI/2,through('First crossing','east'));
+    crossing('Second crossing',687,1006,695,1031,true);
     for(let x=534;x<=537;x++)if(walked(x,1127)&&caveTerrain(chart,x,1126)==='threshold')
       add(x,1127,'Sphere gate',0,'Walk north through the red moongate. The hourglass works from your pack.');
   }

@@ -46,14 +46,15 @@ export function deceitExposure(x,y){
     y>=869&&y<=889&&x>=2733&&x<=2753;
 }
 
-// The second and fourth mirrors teleport on approach. The return
-// crossing in the main dungeon also looks like continuous floor once
-// both approaches have been charted. Stop before each of these jumps.
-function hiddenCrossing(tile,x,y){
-  if(x>=564&&x<=566&&(y>=929&&y<=931||y>=937&&y<=939))return true;
-  if(x<639||x>655||y<991||y>1007||tile(615,999)!==TRAIL)return false;
-  for(let i=639;i<=655;i++)if(tile(i,1008)===TRAIL)return true;
-  return false;
+// Despise's working mirrors and four one-way crossings look like floor,
+// even in saved maps with both sides surveyed. Stop at the first tile
+// that would teleport the Avatar, whichever direction we approach from.
+function hiddenCrossing(x,y){
+  return x>=564&&x<=566&&(y>=929&&y<=931||y>=937&&y<=939)||
+    x>=607&&x<=623&&y>=959&&y<=975||   // first crossing
+    x>=639&&x<=655&&y>=991&&y<=1007||  // return to the entrance
+    x>=687&&x<=703&&y>=1007&&y<=1023|| // second crossing
+    x>=707&&x<=715&&y>=1027&&y<=1035;  // return to the west passage
 }
 
 // Route planning is limited to what this adventure has charted. Gates
@@ -64,7 +65,7 @@ export function caveTerrain(map,x,y,origin=false){
   switch(kind){
     case FLOOR: case TRAIL:
       if(!origin&&despiseTrap(x,y))return;
-      return hiddenCrossing(map.tile,x,y)?'threshold':kind===TRAIL?'trail':'floor';
+      return hiddenCrossing(x,y)?'threshold':kind===TRAIL?'trail':'floor';
     case STAIRS:return 'floor';
     case DOOR:return 'door';
     case GATE: case EXIT:return 'threshold';
@@ -144,7 +145,7 @@ export function createCaveMap(){
     const queue=[index(x,y)],visited=new Set(queue);
     for(let i=0;i<queue.length;i++){
       const key=queue[i],kind=tile(key&4095,key>>12);
-      if(hiddenCrossing(tile,key&4095,key>>12)||i!==0&&despiseTrap(key&4095,key>>12))continue;
+      if(hiddenCrossing(key&4095,key>>12)||i!==0&&despiseTrap(key&4095,key>>12))continue;
       const result=match(key&4095,key>>12,kind);
       if(result)return result;
       if(kind!==FLOOR&&kind!==TRAIL&&kind!==DOOR&&kind!==STAIRS&&(i!==0||!underLeaf(from)))continue;

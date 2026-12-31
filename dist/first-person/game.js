@@ -593,7 +593,7 @@ function disembark(){
   manualLook=0;
   showTravel(vehicleRoute.label);
 }
-async function followRoute(findGround=false,speakTo=null,continuing=false){
+async function followRoute(findGround=false,speakTo=null,continuation=null){
   if(followingRoute()){release();return;}
   if(!state?.ready||state.locked||state.boarding||state.wizardEye||paused||native||jumping||
     dialogue.active||placing||waiting||opening||targeting)return;
@@ -601,8 +601,8 @@ async function followRoute(findGround=false,speakTo=null,continuing=false){
   if(findGround!==true&&!canNavigate(state))return notice(sextantHint);
   // Following the next bend is still the same trip, even if combat
   // started without a hit. Only a new route requires leaving combat.
-  if(state.combat&&!continuing)return notice('Leave combat to follow a route.');
-  const resumeFast=continuing&&travel.active;
+  if(state.combat&&!continuation)return notice('Leave combat to follow a route.');
+  const resumeFast=continuation&&travel.active;
   // An immediate P after a jump or a crossing must plan from this side,
   // even when the regular journal refresh is still a few frames away.
   if(state.dungeon&&!destination())journal.update(performance.now(),state,true);
@@ -622,6 +622,9 @@ async function followRoute(findGround=false,speakTo=null,continuing=false){
     const turn=journal.caveTurn;
     const sprint=['ShiftLeft','ShiftRight'].find(code=>input.has(code));
     release();
+    // The walk may have revealed a quest turn or connected a saved
+    // trail. Only ask for a direction if the fresh journal has neither.
+    if(continuation?.fork&&!turn)return notice(continuation.message);
     if(turn?.pause){
       if(turn.focus)focusExhibit(turn);
       else if(turn.face!=null)pointCamera(turn.face,0,{range:0});
@@ -2513,7 +2516,7 @@ function control(dt) {
     if([...input].some(code=>code.startsWith('Arrow')||code==='KeyZ'))manualLook=elapsed+2.3;
     const next=vehicleRoute?vehicleRoute.update(state,elapsed,vehicleRoute.docking?lastScene:lastScene?.objects):
       walker.update(state,destination(),elapsed,journal.routeQuest);
-    if(next?.replan){followRoute(false,talkOnArrival,true);return;}
+    if(next?.replan||next?.fork){followRoute(false,talkOnArrival,next);return;}
     if(!next||next.message){
       const fastWalk=travel.active&&!state.ship;
       const requested=talkOnArrival,contact=state.dungeon||destination()?.channel?null:journal.contact;
