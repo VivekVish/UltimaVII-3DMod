@@ -17,7 +17,7 @@ import {correctSpelling} from './spelling.js';
 import {readInscriptions,penumbraPlaque,inscription,inscriptionReader} from './signs.js';
 import {installUsecodeFixes} from './usecode-fixes.js';
 import {terfinStatement} from './journal-terfin.js';
-import {interactionVerb,takeOnUse,pedestalRing,hearthStatus,stationeryDetail,wispToCall,gateConversation,doorwayAim,winchSelected,canGreet,greetingAnimal,textileRecipe,textileOutput,bakingRecipe,craftPrompt,bakeryTarget} from './interaction.js';
+import {interactionVerb,takeOnUse,pedestalRing,hearthStatus,stationeryDetail,wispToCall,gateConversation,doorwayAim,winchSelected,canGreet,greetingAnimal,textileRecipe,textileOutput,atWheel,bakingRecipe,craftPrompt,bakeryTarget} from './interaction.js';
 import {inspect} from './inspection.js';
 import {bridgeAction,deckHint} from './bridge-control.js';
 import {shrineFigure,keeperTarget,studyTarget,golemName,nameTrialDragon,castleMirror,mirrorAction,fireVision,
@@ -135,7 +135,7 @@ const options='123456789abcdefghijklmnopqrstuvwxyz';
 let atlas,autoWalk=false,lastStep=0,region='',arrivalTimer,sound;
 let walker,journey=0,planning=false,routeStep,manualLook=0,greeting,talkOnArrival,waypointTurn,menuRoute;
 let inventory=null,inventoryAction='',openingItem=false,targeting=false,tryingLock=false;
-let usingOrb=false,usingWand=false,crossing=null;
+let usingOrb=false,usingWand=false,usingWool=false,crossing=null;
 let carpetUse=null,vehicleRoute=null,planSailing,travelLabel='';
 const travel=travelTime(engine);
 let placing=null,placementPending=null,plaquePose=null;
@@ -1146,6 +1146,7 @@ engine.fpWaiting=(active,conversation,x,y,w,h,selecting=false)=>{
   // Direct spells and items can submit a target to this prompt only.
   // Leave the next number press free as soon as control returns.
   const direct=active&&selecting?(directSpell?.spell===aimedSpell?directSpell.id:quickPending?.on):null;
+  const station=quickPending?.station;
   if(active&&aimedSpell>=0)directSpell=null;
   if(active&&quickPending?.verb==='use')quickPending=null;
   if(active){
@@ -1160,7 +1161,7 @@ engine.fpWaiting=(active,conversation,x,y,w,h,selecting=false)=>{
     engine.canvas.focus({preventScroll:true});
   }
   if(targeting&&!active){
-    usingOrb=usingWand=false;
+    usingOrb=usingWand=usingWool=false;
     aimedSpell=-1;
     lastRead=0; // Refresh the input lock on the first frame after aiming.
   }
@@ -1185,8 +1186,9 @@ engine.fpWaiting=(active,conversation,x,y,w,h,selecting=false)=>{
     // Let Exult enter its targeting loop before submitting the same
     // object the player aimed at. Never retarget a later request.
     setTimeout(()=>{
-      if(serial===dialogSerial&&targeting&&!engine._u7_fp_target(direct,0,0))
-        notice('That target moved. Aim again or press Esc.');
+      if(serial!==dialogSerial||!targeting)return;
+      if(!engine._u7_fp_target(direct,0,0))notice('That target moved. Aim again or press Esc.');
+      else if(station?.id===direct)watchTextile(station);
     },0);
   }
   if(active&&(!conversation||engine.fpAnswers.length||shop))stopAdvance(true);
@@ -1522,6 +1524,7 @@ function packAction(verb,id,slot=-1,item) {
     if(travelling()&&!opensPanel(item))release();
     usingOrb=item?.shape===785;
     usingWand=item?.shape===771;
+    usingWool=item?.shape===653;
     tryingLock=true;
     if(inventory){
       // The engine may open a reader or another panel on its next tick.
@@ -1606,6 +1609,7 @@ function useShortcut(index,world){
       release();
       usingOrb=item.shape===785;
       usingWand=item.shape===771;
+      usingWool=item.shape===653;
       if(usingOrb&&engine._u7_fp_flag(4)&&engine._u7_fp_flag(0x12))
         notice('The Orb lost its power when the Sphere fell.');
     }
@@ -1629,6 +1633,7 @@ function chooseTarget(self=false) {
   }
   if(!engine._u7_fp_target(self?0:hover?.id||0,ground?.dx||0,ground?.dy||0))
     notice('That target is out of reach.');
+  else if(usingWool&&!self&&hover?.shape===651)watchTextile(hover);
 }
 function offeringAtTarget(){
   if(state.combat||state.map)return;
@@ -1644,6 +1649,19 @@ function labAtTarget(){
   return caineLab(hover,lastScene.objects);
 }
 let riteSupplies,riteSurvey,pumping,workFocus,clothWork;
+const woolCount=()=>engine._u7_fp_party_count(653,-1,-1);
+function watchTextile(on){
+  // A previous spindle may have appeared since the last scenery poll.
+  // Record it before the VM resumes the accepted target request.
+  const existing=new Set(sceneSnapshot(engine).objects.filter(o=>o.shape===654||o.shape===851).map(o=>o.id));
+  clothWork={on,existing,until:elapsed+(on.shape===651?8:4)};
+  if(on.shape===651)clothWork.wool=woolCount();
+}
+function textilePickup(on){
+  if(clothWork?.on.id===on.id)return clothWork.result;
+  // A spindle from an earlier visit can still be lying at the wheel.
+  if(on.shape===651)return textileOutput(on,lastScene.objects);
+}
 function riteAtTarget(fresh=false){
   const reward=!state.map&&!state.combat&&courageReward(hover,lastScene.objects);
   if(reward)return {verb:'take',on:reward,label:'Take Talisman of Courage'};
@@ -1666,7 +1684,7 @@ function riteAtTarget(fresh=false){
   }
   if(recipe){
     const prompt=craftPrompt(recipe,riteSupplies);
-    if(prompt&&clothWork?.on.id===hover.id)prompt.result=clothWork.result;
+    if(prompt)prompt.result=textilePickup(hover);
     return prompt;
   }
   if(forge)return forgeAction(hover,state.objects,riteSupplies,engine._u7_fp_flag(0x337));
@@ -1705,6 +1723,7 @@ function performRite({verb,item,label,on=hover},held){
 function followStation(dt){
   if(!workFocus)return;
   if(dialogue.active||state.combat||targeting||state.map||state.recovery||
+      workFocus.on.shape===651&&!atWheel(workFocus.on,state)||
       elapsed>workFocus.until){workFocus=null;return;}
   const {on,piece}=workFocus;
   // Walking, taking the item and placing it run on three separate
@@ -1886,8 +1905,8 @@ function interact(pickup=false,held=false) {
     return;
   }
   if(pickup&&!state.combat&&hover.sign?.text&&penumbraPlaque(hover))return openPack(0,null,hover);
-  if(pickup&&!state.combat&&clothWork?.on.id===hover.id&&clothWork.result)
-    return performRite({verb:'take',on:clothWork.result});
+  const product=pickup&&!state.combat&&textilePickup(hover);
+  if(product)return performRite({verb:'take',on:product});
   if(pickup&&!hover.movable){notice('You cannot carry that.');return;}
   release();
   const gateway=!pickup&&!state.combat&&blackGateState(hover,lastScene);
@@ -1968,6 +1987,7 @@ function interact(pickup=false,held=false) {
     if(used&&hover.shape===840)carpetUse={since:elapsed};
     tryingLock=!!(used&&!post&&hover.locked&&!state.combat&&!(hover.shape===798&&hover.quality===1));
     usingOrb=!!used&&hover.shape===785;
+    usingWool=!!used&&hover.shape===653;
   }
   refresh=performance.now()+200;
 }
@@ -2245,10 +2265,7 @@ function gameKeyDown(event) {
     const queued=delayed?engine._u7_fp_use_tool(item.id,hover.id):engine._u7_fp_quick_item(verbs.use,item.id);
     if(!queued)return notice('Finish your current action first.');
     quickPending={verb:'use',name:label,on:delayed?undefined:hover.id,ritual:true};
-    if(hover.shape===651||hover.shape===261){
-      const existing=new Set(lastScene.objects.filter(o=>o.shape===654||o.shape===851).map(o=>o.id));
-      clothWork={on:hover,existing,until:elapsed+4};
-    }
+    if(hover.shape===651||hover.shape===261)quickPending.station=hover;
     refresh=1;
     return;
   }
@@ -3253,7 +3270,7 @@ function sample(now,light) {
       clearTimeout(barkTimer);clearTimeout(arrivalTimer);
       dialogue.bark=false;clearGuardian();$('place').hidden=true;
       hover=take=placementPending=plaquePose=state=lastScene=null;
-      aimedSpell=castId=-1;tryingLock=saveWhenReady=intro=usingOrb=usingWand=false;
+      aimedSpell=castId=-1;tryingLock=saveWhenReady=intro=usingOrb=usingWand=usingWool=false;
       picksBefore=undefined;
       clearLockFeedback();
       readingSign=inspecting=0;lastTarget=region='';dialogue.targetId=null;
@@ -3353,6 +3370,8 @@ function sample(now,light) {
   if(now-lastWorld>150&&(now<shutterUntil||cinematics.survey(light,lastScene?.objects??[],engine._u7_fp_flag)))refresh=1;
   // Products appear at the end of a scripted walk. Refresh the floor
   // when control returns, even if the player hasn't moved the camera.
+  const tookThread=take?.shape===654&&light.take===take.id;
+  if(tookThread)refresh=1;
   if(clothWork&&!clothWork.result){
     if(light.locked)clothWork.until=elapsed+2;
     else if(state?.locked||now-lastWorld>650)refresh=1;
@@ -3374,18 +3393,38 @@ function sample(now,light) {
     }
     lastWorld=now;refresh=0;
   }
+  // Sitting down directly in the wheel's chair also turns the view.
+  if(!clothWork&&!restored&&(light.hero?.frame&15)===10&&(state?.hero?.frame&15)!==10){
+    const wheel=light.objects.find(o=>atWheel(o,light));
+    if(wheel)workFocus={on:wheel,until:elapsed+.9};
+  }
   if(clothWork){
-    const {on,existing,result,until}=clothWork;
-    if(changed||light.combat||light.recovery||!light.objects.some(o=>o.id===on.id))clothWork=null;
+    const {on,existing,result}=clothWork;
+    const station=light.objects.find(o=>o.id===on.id);
+    if(light.combat||light.recovery||!station)clothWork=null;
     else{
+      // Follow once the walk reaches the wheel. The chair locks input,
+      // but a standing spinner can walk away or turn the view at any time.
+      if(!clothWork.spinning&&!result&&atWheel(on,light)&&!targeting&&
+          ((light.hero?.frame&15)===10||station.frame!==on.frame)){
+        clothWork.spinning=true;
+        clothWork.until=elapsed+5;
+        workFocus={on,until:elapsed+3};
+      }
       const made=textileOutput(on,lastScene.objects,existing);
       if(result&&made?.id!==result.id)clothWork=null;
-      else if(!result&&made){
+      else if(!result&&made&&!light.locked){
         clothWork.result=made;
         clothWork.until=elapsed+15;
-        notice('Ready · '+relicName(made)+' · R to take');
-      }else if(elapsed>until){
-        if(!result&&!waiting&&!inventory)notice('Check the work area and try again when it’s clear.');
+        // Only collect a new spindle after the script spent our wool.
+        // The normal take action still checks reach and carrying capacity.
+        if(atWheel(on,light)&&clothWork.wool>woolCount()&&canFight(light)&&!light.loot&&!travelling()&&
+            engine._u7_fp_take(made.id))take={...made,spun:true};
+        else notice(on.shape===651?'Thread beside the wheel · Aim at the wheel and press R to take it.':
+          'Ready · '+relicName(made)+' · R to take');
+      }else if(elapsed>clothWork.until){
+        if(!result&&!waiting&&!inventory)notice(on.shape===651&&clothWork.wool===woolCount()?
+          'No wool used. Clear a path to the spinning wheel and try again.':'Check the work area and try again when it’s clear.');
         clothWork=null;
       }
     }
@@ -3471,10 +3510,13 @@ function sample(now,light) {
     if(!placed)refresh=1;
   }
   if(take&&Math.abs(light.take)===take.id) {
-    if(light.take>0)notice('Taken · '+relicName(take));
+    if(take.spun)notice(light.take>0?'Wool spun · Spindle of thread added to inventory (I).':
+      (errors[-light.transfer]||'Unable to take thread.')+' Press R at the wheel to collect the thread.');
+    else if(light.take>0)notice('Taken · '+relicName(take));
     else if(light.takeExcess>0)notice('Too heavy · Free '+weight(light.takeExcess)+' st in inventory (I)');
     else notice(errors[-light.transfer]||'Unable to take it.');
-    take=null;refresh=1;
+    if(!tookThread)refresh=1;
+    take=null;
   }
   if(tryingLock&&light.keyResult) {
     tryingLock=false;lastTarget='';
@@ -3505,7 +3547,7 @@ function sample(now,light) {
     shortcuts.invalidate();
   }
   if(light.transfer||restored)openingItem=false;
-  if(light.transfer){tryingLock=usingOrb=usingWand=false;picksBefore=undefined;}
+  if(light.transfer){tryingLock=usingOrb=usingWand=usingWool=false;picksBefore=undefined;}
   // The 3D answer field still uses Exult's modal slider event loop.
   // Keep that backing panel off screen and focus on the number field.
   const needsNative=!light.vision&&!targeting&&!dialogue.active&&!numbers.open&&!!(light.gump||waiting);

@@ -107,6 +107,9 @@ export function createWorkshop(scene,compact=false){
     const root=new T.Group(),fire=hearthFire(o),lamp=new T.Vector3();
     root.position.set(cx(o),o.z*.5,cz(o));
     root.rotation.y=o.d>o.w?-Math.PI/2:0;
+    // The spinner sits at the narrow end. Cant the wheel slightly so
+    // the distaff doesn't hide the turning spokes behind it.
+    if(o.shape===651)root.rotation.y-=.24;
     const entry={o,root,fire,lamp,heat:fire?.heat??0,compression:compression(o),airDuct:ducts.has(o.id)};
     if(moving.has(o.shape)){
       entry.model=model(o);

@@ -281,14 +281,17 @@ export function bakeryTarget(hit,objects){
 }
 
 // Both scripts drop a physical object one tile southeast of the machine
-// anchor. Don't take the shopkeeper's existing goods or another player's
-// earlier work off a nearby table.
+// anchor. Exclude existing goods during crafting. An explicit R at the
+// wheel may also retrieve an unclaimed spindle left on the output tile.
 export function textileOutput(station,objects,existing){
   const shape=station.shape===651?654:station.shape===261?851:null;
-  if(!shape)return;
-  return objects.find(o=>o.shape===shape&&o.movable&&o.x===station.x+1&&
-    o.y===station.y+1&&o.z===station.z&&!existing.has(o.id));
+  if(!shape||station.actor)return;
+  return objects.find(o=>o.shape===shape&&o.movable&&!o.actor&&!o.theft&&o.x===station.x+1&&
+    o.y===station.y+1&&o.z===station.z&&!existing?.has(o.id));
 }
+
+// 062d walks to the east end of the wheel, even in a shop with no chair.
+export const atWheel=(on,state)=>on.shape===651&&!on.actor&&state.x===on.x+1&&state.y===on.y&&state.z===on.z;
 
 export function interactionVerb(o,combat,guarded=false,objects) {
   if(o.shape===730&&!o.actor)return 'Check on';

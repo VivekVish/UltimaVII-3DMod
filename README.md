@@ -99,6 +99,8 @@ Reagent sellers show how many of each ingredient the party carries, the price pe
 
 At Buccaneer’s Den, Virtue Roulette, Rat Race and Triples accept up to **100 gold per square** from the Avatar and nearby companions combined. The amount starts at 1. The picker shows party gold before and after the bet. The Avatar pays first, then companions cover the rest. Press **E** on an unplayed bet or winnings to pick up the gold.
 
+To spin wool into thread, aim at a spinning wheel and press **U**, or choose **Use** on a bale of wool in inventory and target the wheel. Stay at the wheel until the spindle goes into your pack. If you’re carrying too much or left thread behind, make room, aim at the wheel and press **R** to collect the spindle beside it.
+
 Press **M** for the world atlas and **J** for nearby streets or explored cave passages. Press the current map key again to close it. You can always place pins. Choose **Use** on the cloth map in inventory to unfold it.
 
 On the surface, anyone in the party can carry a **sextant** to reveal your position, compass bearings, distances and routes. Gargan sells them for 80 gold at the Trinsic shipyard. Beverlea sells one for 20 gold at the House of Items in Paws. If you paid her in an older version and still need to collect it, aim at the sextant between the mirror and the bell on the north table and press **R**. You don’t need to pay again. Cave navigation works without one.

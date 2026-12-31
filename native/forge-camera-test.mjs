@@ -34,6 +34,7 @@ globalThis[Symbol.for('u7.dx12')]=canvas=>({
   }
 })
 const {createView}=await import('../dist/first-person/view.js')
+const {textileOutput}=await import('../dist/first-person/interaction.js')
 const {Raycaster}=await import('./three.mjs')
 const {finalBlow}=await import('../dist/first-person/cinematics/soul-cage.js')
 const {hearthSound}=await import('../dist/first-person/hearth-sound.js')
@@ -447,7 +448,47 @@ test('spell aiming reaches the last ground tile and distant objects in clear sig
   view.reset()
 })
 
+const wheel={id:1,name:'spinning wheel',shape:651,frame:0,x:2680,y:1506,z:0,w:3,d:1,h:3,solid:1}
+test('the wheel offers a loose spindle but only fresh thread counts as new work',()=>{
+  const old={id:2,shape:654,x:2681,y:1507,z:0,movable:1}
+  const stock=[{...old,id:3,theft:1},{...old,id:4,z:2},{...old,id:5,x:2680},{...old,id:6,shape:851}]
+  assert.equal(textileOutput(wheel,stock),undefined)
+  stock.push(old)
+  const existing=new Set(stock.map(o=>o.id))
+  assert.equal(textileOutput(wheel,stock),old)
+  assert.equal(textileOutput(wheel,stock,existing),undefined)
+  const spun={...old,id:7}
+  stock.push(spun)
+  assert.equal(textileOutput(wheel,stock,existing),spun)
+})
+
 for(const thirdPerson of [true,false]){
+  test('turn from a sideways approach to the spinning wheel in '+(thirdPerson?'third':'first')+' person',t=>{
+    const view=createView(document.getElementById('world'),()=>10)
+    t.after(()=>view.reset())
+    const chair={id:2,name:'chair',shape:873,frame:3,x:2682,y:1506,z:0,w:1,d:1,h:2,movable:1}
+    const hero={id:0,shape:721,npc:0,actor:1,human:1,x:2681,y:1506,z:0,frame:42,facing:6,hp:30,w:1,d:1,h:3}
+    const state={x:hero.x,y:hero.y,z:0,hero,objects:[wheel],map:0,radius:16,skipLift:16,
+      cells:new Uint16Array(33*33).fill(10),day:3,hour:12,minute:15,weather:0,inside:1,dungeon:0,hp:30,outfit:[]}
+    for(const seated of [true,false]){
+      hero.frame=seated?42:0
+      view.rebuild({...state,objects:seated?[wheel,chair]:[wheel]})
+      view.updatePeople(state)
+      view.restorePose({thirdPerson,yaw:0,pitch:-.35},state)
+      let hit
+      for(let i=0;i<18;i++){
+        view.faceStation(wheel,state,.08)
+        hit=view.render(state,(seated?0:2)+i*.08,.08,{},false)
+      }
+      assert.equal(hit?.id,wheel.id,seated?'seated':'standing')
+      assert.equal(view.shoulder,thirdPerson)
+      if(!thirdPerson){
+        assert.ok(Math.abs(view.yaw+Math.PI/2)<.001)
+        assert.ok(Math.abs(view.pitch-Math.atan2(.87-(seated?1.36:1.72),seated?2.86:2))<.001)
+      }
+    }
+  })
+
   test('Erethian keeps the forge camera through page gaps and casting in '+(thirdPerson?'third':'first')+' person',async()=>{
     const view=createView(document.getElementById('world'),()=>10)
     const hero={shape:721,npc:0,id:0,actor:1,x:2192,y:1530,z:0,frame:0,hp:30,w:1,d:1,h:3}

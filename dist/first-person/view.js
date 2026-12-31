@@ -28,7 +28,7 @@ import {meteorBounds} from './arch-caddellite.js';
 import {curtainBoxes} from './curtain.js';
 import {storedWorkshopProp,workshopVictim} from './arch-workshop.js';
 import {prepareSigns,coveredKey} from './signs.js';
-import {gateOccluders,paintingBox,touchPanel,preferItem,switchBox,throneSeat,partedDrape,greetingAnimal,greetingWeight,talkMargin,lightPatch,companionHit} from './interaction.js';
+import {gateOccluders,paintingBox,touchPanel,preferItem,switchBox,throneSeat,partedDrape,greetingAnimal,greetingWeight,talkMargin,lightPatch,companionHit,atWheel} from './interaction.js';
 import {createPlacement} from './placement.js';
 import {ritualStage,ritualLighting,ritualCamera} from './core-ritual.js';
 import {coreBeams} from './core-beams.js';
@@ -1921,12 +1921,19 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     get yaw(){return yaw;},
     get pitch(){return pitch;},
     faceStation(o,state,dt){
-      const dx=o.x-(o.w-1)*.5-state.x,dz=o.y-(o.d-1)*.5-state.y;
+      const spinning=atWheel(o,state);
+      const seat=spinning&&playerSeat(chairs,state);
+      const dx=o.x-(o.w-1)*.5-(seat?.x??state.x),dz=o.y-(o.d-1)*.5-(seat?.z??state.y);
       const distance=hypot(dx,dz);
       if(distance<.6)return;
       const ease=reduceMotion.matches?1:1-Math.exp(-dt*7);
-      yaw=turn(yaw,atan2(dx,-dz),ease);
-      pitch=mix(pitch,atan2((o.z-state.z)*.5+o.h*.29-1.64,distance+offset),ease);
+      const bearing=atan2(dx,-dz);
+      // With no chair the third-person body otherwise keeps its last walking direction.
+      if(spinning&&!seat)arrival={x:state.x,y:state.y,bearing};
+      const right=spinning&&offset?(camera.position.x-eye.x)*cos(yaw)+(camera.position.z-eye.z)*sin(yaw):0;
+      yaw=turn(yaw,arrivalBearing(bearing,distance,right),ease);
+      const height=seat?1.36:spinning?1.72:1.64;
+      pitch=mix(pitch,atan2((o.z-state.z)*.5+o.h*.29-height-(spinning&&offset?.18:0),distance+offset),ease);
     },
     faceRoute(delta,dt,instant,range,state,npc,winch=false,keeper,height,item=winch){
       const contact=range&&npc&&bodies.find(({o})=>isContact(o,npc))?.o;
