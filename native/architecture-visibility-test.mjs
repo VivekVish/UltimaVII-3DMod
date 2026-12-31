@@ -17,6 +17,8 @@ const T=await import('./three.mjs')
 const {installRenderer}=await import('./renderer.mjs')
 const {planArchitecture}=await import('../dist/first-person/arch-layout.js')
 const {batchGeometry}=await import('../dist/first-person/arch-geometry.js')
+const {gateOccluders}=await import('../dist/first-person/interaction.js')
+const {townMesh}=await import('../dist/first-person/town-mesh.js')
 const {tableSetting}=await import('../dist/first-person/provisions.js')
 const player=loadBinary('player.node')
 let renderer,device
@@ -73,6 +75,23 @@ function bounds(batches,finish){
   geometry.dispose()
   return geometry.boundingBox
 }
+
+test('All four Lycaeum gateways leave the upper courtyard walk open',()=>{
+  for(const [x,y,frame] of [[2723,1561,1],[2735,1561,1],[2729,1555,0],[2729,1567,0]]){
+    const gate={...piece(257,4,1,4,x,y,4),frame}
+    const top=(gate.z+gate.h)/2
+    const objects=[gate]
+    const {batches}=planArchitecture(objects,{x,y,z:5,map:0,radius:52,objects})
+    assert.equal(bounds(batches,'plaster').max.y,top,'deck at lift five')
+    for(const {finish} of batches)
+      assert.ok(bounds(batches,finish).max.y<=top,`${finish} above the deck at ${x},${y}`)
+    const arches=gateOccluders(gate)
+    assert.ok(arches.some(({box})=>box.min.y<.1),'ground floor jambs')
+    assert.ok(arches.every(({box})=>box.max.y<=top),'no invisible piers above the arch')
+    const {position}=townMesh(objects)
+    assert.ok(position.every((v,i)=>i%3!==1||v<=top),'distant skyline stays open')
+  }
+})
 
 test('The upstairs Lycaeum tapestry hangs between the west wall and the grandfather clock',()=>{
   const objects=[piece(293,1,4,4,2692,1561,6),piece(910,1,5,2,2692,1559,6),

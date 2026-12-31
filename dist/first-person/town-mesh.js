@@ -1,5 +1,6 @@
 import {roofs,roofPlans,roofProfile} from './arch-roofs.js'
 import {bridgeRail,bridgeTimbers} from './arch-bridge.js'
+import {lycaeumGate} from './arch-lycaeum.js'
 
 // Work only with permanent fixtures. The near scene owns the live leaves,
 // actors, clutter and lights. Missing modules (including roads through a
@@ -126,24 +127,26 @@ function turret({face,box},x,y,r,h,rise,lantern=false) {
   box(oak,x,y+h+rise-.14,0,.123,lantern?1.085:.89,.123)
 }
 
-function gatehouse(b){
-  // The two raised chambers straddle the actual four-tile passage.
+function gatehouse(b,openDeck){
+  for(const side of sides){
+    b.panels(trim,side*2.025,-2,.34,1.44,2.28)
+    b.panels(trim,side*2.025,-.795,.49,.15,2.39)
+    // Follow the elliptic arch of the live gateway. Keep the opening
+    // transparent from either direction, including the gallery above.
+    const arch=(j,r)=>[side*(2.13+r)*Math.sin(j*.19),(.92+r)*Math.cos(j*.19)-.82,side*2.28]
+    for(let i=-7;i<=7;i++)b.face(i%2?masonry:trim,arch(i-.5,-.21),arch(i+.5,-.21),
+      arch(i+.5,.21),arch(i-.5,.21))
+  }
+  if(openDeck)return
   for(const side of sides){
     const x=side*3.55
     b.box(masonry,x,-2,0,2.83,4.56,4.34)
     b.box(trim,x,2.37,0,3.24,.23,4.79)
     b.panels([.193,.032,.023],x,-.94,1.23,2.92,2.35)
     b.panels([.56,.335,.098],x,.54,.53,.56,2.38)
-    b.panels(trim,side*2.025,-2,.34,1.44,2.28)
-    b.panels(trim,side*2.025,-.795,.49,.15,2.39)
     turret(b,x,2.58,1.84,2.04,3.7)
     const z=side*1.84
     b.face(slate,[-side*2.36,2.56,z],[side*2.36,2.56,z],[side*2.36,3.42,0],[-side*2.36,3.42,0])
-    // Follow the elliptic arch of the live gateway. Keep the opening
-    // transparent from either direction, including the gallery above.
-    const arch=(j,r)=>[side*(2.13+r)*Math.sin(j*.19),(.92+r)*Math.cos(j*.19)-.82,side*2.28]
-    for(let i=-7;i<=7;i++)b.face(i%2?masonry:trim,arch(i-.5,-.21),arch(i+.5,-.21),
-      arch(i+.5,.21),arch(i-.5,.21))
   }
   b.panels(beam,0,2.33,4.21,.3,1.695)
   b.panels(oak,0,1.48,4.21,.14,1.655)
@@ -157,7 +160,7 @@ function wallsAndTowers(b,o){
   if(fortress.has(s)){
     b.box(masonry,0,0,0,w,h,d)
     b.box(trim,0,h-.21,0,w+.22,.2,d+.22)
-    if(s===257)gatehouse(b)
+    if(s===257)gatehouse(b,lycaeumGate(o))
     else if(w>=3&&d>=3&&!trinsic(x,y))b.panels(beam,0,h*.34,.29,.99,d*.5+.02)
   }else if(battlements.has(s)){
     b.box(masonry,0,0,0,w,.62,.866)

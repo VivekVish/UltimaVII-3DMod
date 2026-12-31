@@ -91,10 +91,12 @@ export function gatehouse(b) {
 
 // The masonry reaches down from the overhead map tile. Keep the outer
 // piers clear of the next walkable tile and use these stones for picking.
-export function gateMasonry(box) {
+export function gateMasonry(box,openDeck=false) {
   for (const side of signs) {
     const z = side*2.04
-    for(const s of signs) {
+    // On an open wall walk the adjoining fortress blocks already support
+    // the arch. The extra tall piers belong to the sentry rooms only.
+    if(!openDeck)for(const s of signs) {
       const x = s*3.55
       box('masonry',0x979593,x,.3,side*1.75,2.76,4.52,.71)
       for (const v of signs) {

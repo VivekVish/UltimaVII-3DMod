@@ -5,27 +5,34 @@ const ivory=0xffe1ac,limestone=0xd9c19f,gold=0xeac069,bronze=0xa46b37
 const leather=0x763138,slate=0x323e56,oak=0x603928,ink=0x272533
 const sides=[-1,1]
 
-// A carved codex on the outer keystone. The splayed folios are relief,
-// distinct from the readable volumes inside the library.
+// Four gateway slabs form a continuous walk around the sundial at lift 5.
+// The original wall and crenellations define its outside edges.
+export function lycaeumGate(o){
+  return o.shape===257&&o.z===4&&(
+    o.frame===1&&o.y===1561&&(o.x===2723||o.x===2735)||
+    o.frame===0&&o.x===2729&&(o.y===1555||o.y===1567))
+}
+
+// Fit the carved codex to the keystone below the edge of the walkway.
 function codex(b){
-  b.tower('brass',bronze,0,2.55,2.391,1.32,.19,1.32,0,half)
-  b.tower('forged',leather,0,2.55,2.497,1.23,.063,1.23,0,half)
-  b.ring('brass',gold,0,2.55,2.533,1.089,1.089,.281)
+  b.tower('brass',bronze,0,2.16,2.391,.64,.12,.64,0,half)
+  b.tower('forged',leather,0,2.16,2.456,.6,.032,.6,0,half)
+  b.ring('brass',gold,0,2.16,2.477,.534,.534,.138)
   for(const s of sides){
-    const panel=(mat,c,y,z,w,h,d)=>b.box(mat,c,s*.258,y,z,w,h,d,s*.142)
-    panel('brass',gold,2.503,2.557,.537,.658,.106)
-    panel('forged',leather,2.503,2.625,.492,.612,.072)
-    panel('plaster',0xc08d50,2.532,2.681,.462,.536,.107)
-    panel('polished',ivory,2.558,2.751,.448,.497,.06)
+    const panel=(mat,c,y,z,w,h,d)=>b.box(mat,c,s*.126,y,z,w,h,d,s*.142)
+    panel('brass',gold,2.137,2.489,.263,.322,.052)
+    panel('forged',leather,2.137,2.522,.241,.3,.035)
+    panel('plaster',0xc08d50,2.151,2.549,.226,.263,.052)
+    panel('polished',ivory,2.164,2.583,.22,.244,.03)
     for(let i=0;i<6;i++){
-      const y=2.402+i*.062
-      const x=s*(.251-.14*(y-2.558))
-      b.block('brass',i===5?leather:bronze,x,y,2.785,i%3?.328:.243,i===5?.032:.014,.01,s*.142)
+      const y=2.088+i*.03
+      const x=s*(.123-.14*(y-2.164))
+      b.block('brass',i===5?leather:bronze,x,y,2.6,i%3?.161:.119,i===5?.016:.007,.005,s*.142)
     }
-    b.foliage('brass',gold,s*.582,2.534,2.616,.114,.223,.095)
+    b.foliage('brass',gold,s*.285,2.152,2.518,.056,.109,.047)
   }
-  b.block('forged',leather,.047,2.25,2.81,.067,.304,.023,-.08)
-  b.foliage('brass',gold,0,3.006,2.603,.186,.34,.162)
+  b.block('forged',leather,.023,2.013,2.612,.033,.149,.011,-.08)
+  b.foliage('brass',gold,0,2.383,2.512,.091,.167,.079)
 }
 
 function lamp(b,x,y,z){
@@ -43,35 +50,8 @@ function lamp(b,x,y,z){
   for(const yaw of [0,half])b.panel('aura',0xffdb9a,x,y,z,1.84,1.84,1,0,0,yaw)
 }
 
-function tower(b,s,lights){
+function pier(b,s,lights){
   const x=s*3.55
-  // Two reading bays above the native gate piers. The octagonal drums
-  // and copper courses follow the footprint of the former watch rooms.
-  const course=(mat,c,y,d,h)=>b.tower(mat,c,x,y,0,d,h,d,0,0,pi/8)
-  course('masonry',limestone,3.94,3.68,2.87)
-  for(const [y,d,h,c] of [[2.62,4.03,.23,ivory],[2.79,4.06,.13,slate],[2.92,3.93,.18,bronze],
-    [5.11,3.84,.15,ivory],[5.25,3.99,.19,slate],[5.4,4.14,.11,gold]]){
-    course(c===ivory?'plaster':'brass',c,y,d,h)
-  }
-  for(let i=0;i<8;i++){
-    const a=i*pi/4
-    const bay=(fn,mat,c,h,r,w,len,d)=>fn(mat,c,x+r*Math.sin(a),h,r*Math.cos(a),w,len,d,0,0,a)
-    bay(b.block,'wood',oak,3.95,1.738,.91,1.811,.171)
-    bay(b.block,'glass',0xeac894,3.803,1.841,.668,1.303,.071)
-    bay(b.block,'brass',bronze,3.81,1.901,.051,1.36,.061)
-    bay(b.block,'brass',bronze,4.043,1.898,.673,.059,.062)
-    bay(b.ring,'brass',gold,4.646,1.861,.468,.472,.301)
-    bay(b.foliage,'flame',0xffc476,4.65,1.866,.251,.319,.103)
-    bay(b.block,'plaster',ivory,3.061,1.83,1.097,.121,.376)
-  }
-  b.spire('shake',slate,x,7.126,0,4.382,3.417,4.382,0,0,pi/8)
-  for(let i=0;i<8;i++){
-    const a=(i+.5)*pi/4
-    b.block('brass',bronze,x+1.102*Math.sin(a),7.126,1.102*Math.cos(a),.079,.097,4.129,0,.999,a)
-  }
-  b.tower('brass',bronze,x,8.78,0,.193,1.19,.193)
-  b.ball('brass',gold,x,8.84,0,.363,.375,.363)
-  b.spire('brass',gold,x,9.297,0,.194,.813,.194)
   // Fluted columns and glazed lanterns face the court, outside the lane.
   for(const k of [-1,1]){
     const px=x+k*.893
@@ -80,7 +60,6 @@ function tower(b,s,lights){
       b.tower('brass',y<.3||y>2.3?slate:bronze,px,y,2.18,.488,.169,.488)
     }
   }
-  // Set the light inboard of the adjacent, perpendicular gate's banner.
   const lx=x-s*.371
   b.box('wood',oak,lx,1.391,2.148,.761,2.121,.158)
   b.box('forged',slate,lx,1.391,2.244,.612,1.956,.09)
@@ -89,43 +68,29 @@ function tower(b,s,lights){
   lights.push(b.point(lx,1.56,2.989))
 }
 
-function entrance(b,lights){
-  // Match gateOccluders exactly, including the vault at the inner door.
-  // Lift four is the underside of the deck, not the base of the piers.
-  b.origin(2721.5,2,1559.5,half)
-  gateMasonry(b.box)
-  b.origin(2721.5,0,1559.5,half)
-  b.box('masonry',limestone,0,2.25,0,4,.5,4)
-  b.box('plaster',ivory,0,2.446,0,4.11,.164,4.12)
+function entrance(b,o,lights){
+  const x=o.x-1.5,z=o.y-1.5,yaw=o.frame?half:0
+  b.origin(x,2,z,yaw)
+  gateMasonry(b.box,true)
+  // The adjoining fortress caps project .11 tiles over each end.
+  b.box('masonry',limestone,0,.16,0,4,.32,4)
+  b.box('plaster',0xc4b89e,0,.41,0,3.78,.18,4.22)
+  // Only the west arch leads into the library.
+  if(o.x!==2723)return
+  b.origin(x,0,z,yaw)
   b.box('wood',oak,0,2.021,0,3.997,.069,3.978)
   for(let i=-2;i<=2;i++){
     b.block('brass',bronze,i*.879,1.98,0,.043,.052,3.966)
     b.block('brass',bronze,0,1.978,i*.879,3.964,.053,.042)
   }
   for(const s of sides){
-    tower(b,s,lights)
+    pier(b,s,lights)
     // Wall lamps flank the centre of the vault. Their brackets remain
     // east of the moving door's hinge and clear the full walking route.
     b.box('forged',slate,s*1.949,1.387,0,.181,.94,.388)
     b.block('brass',bronze,s*1.787,1.786,0,.413,.069,.08)
     lamp(b,s*1.754,1.35,0)
     lights.push(b.point(s*1.36,1.349,0))
-    for(const t of sides){
-      b.box('plaster',ivory,s*2.032,3.629,t*1.849,.358,2.32,.359)
-      for(const y of [2.71,4.66])b.box('brass',bronze,s*2.032,y,t*1.849,.444,.157,.476)
-    }
-  }
-  // Tall open loggia across the upper landing. Both native doors can
-  // still swing and the overhead passage has no suspended portcullis.
-  for(let i=-9;i<=9;i++){
-    const angle=i*pi/19
-    const x=Math.sin(angle)*2.055,y=4.636+Math.cos(angle)*2.055
-    b.block('masonry',limestone,x,y,0,.382,.461,3.793,-angle)
-    b.block('shake',slate,x*1.127,4.636+(y-4.636)*1.127,0,.456,.101,4.16,-angle)
-    for(const s of sides){
-      b.box('plaster',i%2?limestone:ivory,x,y,s*1.941,.327,i?.46:.666,.406,-angle)
-      b.block('brass',bronze,x*.904,4.636+(y-4.636)*.904,s*2.151,.311,.067,.076,-angle)
-    }
   }
   for(let i=-7;i<=7;i++){
     const a=i*.19
@@ -232,7 +197,7 @@ function sundial(b){
 }
 
 export function lycaeumProp(b,o,lights){
-  if(o.shape===257&&o.frame===1&&o.x===2723&&o.y===1561&&o.z===4)entrance(b,lights)
+  if(lycaeumGate(o))entrance(b,o,lights)
   else if(o.shape===284&&o.x===2728&&o.y===1560&&o.z===0)sundial(b)
   else if(o.shape===483&&o.frame===1&&o.x===2711&&o.y===1550&&o.z===2&&!o.h){
     // The flat dining rug shares the chair's top lift in the source map.
