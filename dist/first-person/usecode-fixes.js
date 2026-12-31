@@ -129,6 +129,17 @@ function brionViewer(record,code){
   return updatedRecord(record,code,body);
 }
 
+// Only the Deceit quake at (2758,956) has quality 15. Use 06bd's
+// existing party exemption so its six seconds of scripted poses never
+// take over walking. Keep the tremor and nearby NPC reactions.
+function deceitQuake(record,code){
+  const body=Array.from(record.subarray(code));
+  insertBefore(body,0x2e,[
+    0x3e,0x38,0x14,0,1, 0x44,15,0x22,0x0f // in_party flag OR get_item_quality(item) == 15
+  ]);
+  return updatedRecord(record,code,body);
+}
+
 // The plank checks its own solidity (argument 3), so even surf blocks
 // deployment. Test the nearby object (loop local 7). Keep anything resting
 // on the plank at lift 1 or 2 from being stranded when it folds back up.
@@ -171,7 +182,7 @@ const jumps=new Map([
   [0x44a,[[0x0e5,0x0f5],[0x107,0x117]]], // Rudyom
   [0x466,[[0x112,0x122],[0x134,0x144]]]  // Nicodemus
 ]);
-const patchedFunctions=new Set([0x334,0x40a,0x417,0x434,0x4ad,0x4f8,0x622,0x806,0x82c,0x8f2,0x948,...jumps.keys()]);
+const patchedFunctions=new Set([0x334,0x40a,0x417,0x434,0x4ad,0x4f8,0x622,0x6bd,0x806,0x82c,0x8f2,0x948,...jumps.keys()]);
 
 // Only the 3D tab installs this temporary overlay in MEMFS before
 // Exult opens its files. Never write to the installed game or saves.
@@ -199,6 +210,7 @@ export function installUsecodeFixes(fs,scripts){
         id===0x417?earlierMurder(source,code-start):
         id===0x4ad?beverleaSextant(source,code-start):
         id===0x4f8?brionViewer(source,code-start):
+        id===0x6bd?deceitQuake(source,code-start):
         id===0x806?generatorCollapse(source,code-start):
         id===0x82c?gangplank(source,code-start):new Uint8Array(source);
       records.set(id,bytes);

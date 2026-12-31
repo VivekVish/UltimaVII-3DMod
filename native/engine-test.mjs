@@ -26,6 +26,7 @@ import {checkSpellShop,checkReagentShop} from './spell-shop-qa.mjs';
 import {checkCarpet} from './carpet-qa.mjs';
 import {checkChildDefense} from './child-defense-qa.mjs';
 import {checkSleeper} from './sleeper-qa.mjs';
+import {checkDeceitQuake} from './deceit-quake-qa.mjs';
 import {checkGuardian} from './guardian-qa.mjs';
 import {checkRoyalHealing} from './royal-healing-qa.mjs';
 
@@ -55,7 +56,7 @@ async function session(saveDir,mode) {
   assert.equal(game.resume,resume);
   assert.ok(installUsecodeFixes(game.FS,game.FS.readFile('/blackgate/static/usecode')));
   const saves=createSaveStore(game);
-  if(quest||mode==='rings'||mode==='wand'||mode==='spells'||mode==='stones'||mode==='spell-shop'||mode==='reagent-shop'||mode==='carpet'||mode==='child-defense'||mode==='royal-healing'||mode.startsWith('sleeper-')||mode.startsWith('guardian')||mode.startsWith('paws-')||mode.startsWith('generator-')){
+  if(quest||mode==='deceit-quake'||mode==='rings'||mode==='wand'||mode==='spells'||mode==='stones'||mode==='spell-shop'||mode==='reagent-shop'||mode==='carpet'||mode==='child-defense'||mode==='royal-healing'||mode.startsWith('sleeper-')||mode.startsWith('guardian')||mode.startsWith('paws-')||mode.startsWith('generator-')){
     if(mode==='wand')await checkWand(game);
     else if(quest)await quest.checkQuestUses(game);
     else if(mode==='rings')await checkRings(game,saves);
@@ -68,6 +69,7 @@ async function session(saveDir,mode) {
     else if(mode==='child-defense')await checkChildDefense(game,saves);
     else if(mode==='royal-healing')await checkRoyalHealing(game,saves);
     else if(mode.startsWith('sleeper-'))await checkSleeper(game,saves,mode);
+    else if(mode==='deceit-quake')await checkDeceitQuake(game);
     else if(mode.startsWith('guardian'))await checkGuardian(game,!!audio);
     else await checkPawsSale(game,saves,mode);
     await game.close();
@@ -126,6 +128,11 @@ if(process.argv[2]==='--test-session') {
       execFileSync(process.execPath,[import.meta.filename,'--test-session',profile,mode],
         {windowsHide:true,timeout:90000});
     }
+  });
+
+  test('Walking through the Deceit earthquake keeps the party moving toward the generator',t=>{
+    execFileSync(process.execPath,[import.meta.filename,'--test-session',temporary(t),'deceit-quake'],
+      {windowsHide:true,timeout:90000});
   });
 
   for(const mode of ['guardian','guardian-muted']){
