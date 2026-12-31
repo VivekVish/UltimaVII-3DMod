@@ -224,7 +224,7 @@ function whip(r,body,mouse){
 
 export function createRodent(r,obj){
   const model=new T.Group(),root=r.bone(null,0,0,0),body=r.bone(root,0,192,0)
-  const mouse=obj.shape===478,scale=mouse?1.9:1
+  const mouse=obj.shape===478,scale=mouse ? .95 : 1
   model.name=mouse?'Sherry':'Rat'
   r.path(mouse?dove:agouti,[[0,191,-235,26],[0,194,-219,63],[0,197,-188,94],[0,199,-150,111],
     [0,197,-112,117],[0,191,-26,111],[0,183,65,94],[0,178,135,78],[0,192,191,50]],20,1.13)
@@ -305,8 +305,8 @@ export function createRodent(r,obj){
       headPoint.set(0,.036,.157).applyQuaternion(head.quaternion).add(head.position)
         .applyQuaternion(body.quaternion).add(body.position).multiply(root.scale).add(root.position).multiplyScalar(scale)
       model.userData.eyeHeight=headPoint.y
-      // Follow the ears and shoulders above the original low body box.
-      // Leave space over the tail clear for items and other speakers.
+      // Keep a generous talk target around Sherry's head as she moves,
+      // independent of her visual scale.
       target.point.set(headPoint.x*.5,headPoint.y,headPoint.z*.5)
       if(live)target.size.set(1.04,.92,1.04)
       else target.size.set(.4,.22,.4)
