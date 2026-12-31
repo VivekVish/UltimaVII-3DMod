@@ -435,13 +435,22 @@ function spellDetail(ui,x,y,w,h,em,space,narrow,compact){
   if(narrow)fill(g,x,y,w,1,'#b6915357');
   const side=short?.11*H:ui.W<=660?Math.min(.1*H,80):Math.min(.18*H,.43*wide);
   const words=read(query(detail,'.words')),purpose=read(query(detail,'.purpose'));
-  const cost=read(query(detail,'.spell-cost')),error=read(query(detail,'.spell-error'));
+  const cost=read(query(detail,'.spell-cost')),error=query(detail,'.spell-error');
   const items=all(detail,'.ingredient'),quick=query(detail,'.quick-editor');
   const gap=em*(narrow?.37:compact?.4:.62)*.97;
   font(g,em*.97);
   const lines=wrap(g,purpose,Math.min(wide,em*27.16)),row=em*.97*1.33;
   font(g,em*.83,'',system);
-  const errors=wrap(g,error,wide);
+  const errors=wrap(g,read(error),wide);
+  // Keep the reason for a disabled Mark or Recall above the scrolling
+  // illustration and ingredients, even in a short window.
+  if(error.matches('.needs-stone')&&errors.length){
+    const line=em*1.12,banner=errors.length*line+em*.62;
+    fill(g,x,y,w,banner,'#391f1aa6');
+    errors.forEach((s,i)=>label(g,s,mid,y+em*.31+(i+.5)*line,em*.83,'#ffbea2','center',wide,'',system));
+    y+=banner;h-=banner;
+    errors.length=0;
+  }
   const pitch=em*(narrow?2:2.18)*.85,igap=items.length?em*(narrow||compact?.4:.6):0;
   const content=side+em*.35+size*1.12+(words?em*1.68:0)+gap*2+lines.length*row+
     (cost?1.15*em:0)+igap+Math.ceil(items.length/2)*pitch+(errors.length?em*(.5+errors.length*1.08):0)+

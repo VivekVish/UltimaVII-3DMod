@@ -46,7 +46,8 @@ import {reachedNoise,inRetreatCave,inAmbrosia,insideCube} from './cube.js';
 import {watchSpans,bridgeMessage} from './cube-spans.js';
 import {putStake,wagerBalance,wagerPrompt,gamePrompt,settlement,gamingDoor} from './den-games.js';
 import {caveTerrain} from './atlas-caves.js';
-import {incantations,spells,spellNeedsTarget,castBookmark,castShortcut,spellStatus,unlockMagic,unlockPrompt} from './spells.js';
+import {incantations,spells,spellNeedsTarget,castBookmark,castShortcut,spellStatus,unlockMagic,unlockPrompt,stoneSpell,stoneRequirement} from './spells.js';
+import {carriedStones,markedStone,openStoneDialog} from './virtue-stones.js';
 import {createShortcuts,shortcutIndex} from './shortcuts.js';
 import {openInventory,possessions,weight} from './inventory.js';
 import {openPlaque,placeBeside} from './plaque.js';
@@ -238,7 +239,7 @@ const journal=createJournal(engine,{
 const caveDial=createCaveDial($('caveDial'),journal.caves);
 const spans=watchSpans((x,y)=>caveTerrain(journal.caves,x,y)==='trail');
 let spanCue;
-let spellWords,aimedSpell=-1,castId=-1,castAt=-Infinity;
+let spellWords,aimedSpell=-1,castId=-1,castAt=-Infinity,stonePicker;
 const grimoire=createGrimoire({
   shortcuts,
   paper:opening=>sound.paper(opening,Number($('volume').value)),
@@ -1147,7 +1148,14 @@ engine.fpWaiting=(active,conversation,x,y,w,h,selecting=false)=>{
   waiting=active;
   dialogue.active=active&&conversation;
   dialogSerial++;
-  if(direct!=null&&targeting){
+  if(targeting&&stoneSpell(aimedSpell)){
+    // Wait for Exult to suspend the original click request before reading
+    // the inventory. Only the picker may answer this particular request.
+    const serial=dialogSerial;
+    setTimeout(()=>{
+      if(serial===dialogSerial&&targeting)chooseStone(aimedSpell);
+    },0);
+  }else if(direct!=null&&targeting){
     const serial=dialogSerial;
     // Let Exult enter its targeting loop before submitting the same
     // object the player aimed at. Never retarget a later request.
@@ -1307,6 +1315,30 @@ function examineStationery(item,detail){
     });
   }finally{
     if(!deskViewer){returnToWorld();notice(detail);}
+  }
+}
+function chooseStone(spell){
+  pauseForMenu();
+  try{
+    const supplies=JSON.parse(engine.ccall('u7_fp_supplies','string',[],[]));
+    const stones=carriedStones(supplies,spell);
+    if(!stones.length)return notice(stoneRequirement(spell));
+    stonePicker=openStoneDialog({stones,atlas,spell,
+      select:id=>engine._u7_fp_target(id,0,0),
+      onClose(confirmed){
+        if(!confirmed)engine._u7_fp_cancel_target();
+        stonePicker=null;
+        returnToWorld();
+      }
+    });
+  }catch(error){
+    console.error(error);
+    notice('Could not open your Virtue Stones.');
+  }finally{
+    if(!stonePicker){
+      engine._u7_fp_cancel_target();
+      returnToWorld();
+    }
   }
 }
 function showSpells(id) {
@@ -1480,7 +1512,7 @@ function openPack(member=0,initialItem,plaque=null) {
   try {
     if(plaque){
       readingSign=0;
-      inventory=openPlaque({plaque,snapshot:packOf,close:closePack,place(item,commit){
+      inventory=openPlaque({plaque,atlas,snapshot:packOf,close:closePack,place(item,commit){
         if(!placeBeside(plaque,item,lastScene.objects,engine._u7_fp_place,commit))return false;
         if(commit){
           closePack();
@@ -1493,7 +1525,7 @@ function openPack(member=0,initialItem,plaque=null) {
     }
     const open=state.loot&&!targeting?openLoot:openInventory;
     inventory=open({
-      targeting,member,initialItem,signedContract:!!engine._u7_fp_flag(0x12b),companions:state.companions,bearings:canNavigate(state),shortcuts,
+      targeting,member,initialItem,atlas,signedContract:!!engine._u7_fp_flag(0x12b),companions:state.companions,bearings:canNavigate(state),shortcuts,
       advised:!!engine._u7_fp_flag(0x338)&&!engine._u7_fp_flag(0x330),
       partyPanel:()=>{if(!inventoryAction&&canSave()){closePack();openParty();}},
       snapshot:packOf,
@@ -1872,6 +1904,14 @@ function interact(pickup=false,held=false) {
     readingSign=readingSign?0:hover.id;
     return;
   }
+  if(!pickup&&!state.combat&&markedStone(hover)){
+    pauseForMenu();
+    deskViewer=openStoneDialog({stones:[hover],atlas,onClose(){
+      deskViewer=null;
+      returnToWorld();
+    }});
+    return;
+  }
   if(!pickup&&!state.combat&&stationeryDetail(hover))return examineStationery(hover,stationeryDetail(hover));
   if(!pickup&&!state.combat&&(sawmillVictim(hover)||hearthStatus(hover))){
     inspecting=inspecting===hover.id?0:hover.id;
@@ -1902,6 +1942,7 @@ function gameKeyDown(event) {
   if(confirmSpell&&shortcutIndex(event.code)!==confirmSpell.index)confirmSpell=null;
   const code=event.code;
   if(engine.u7Exited||event.metaKey||event.altKey)return;
+  if(stonePicker?.open)return stonePicker.keydown(event);
   if(shopDialog)return shopDialog.key(event);
   if($('displayOptions').open){
     if(code==='Escape'&&event.repeat)event.preventDefault();
@@ -2012,6 +2053,7 @@ function gameKeyDown(event) {
     return;
   }
   if(targeting) {
+    if(stoneSpell(aimedSpell))return;
     if(code==='Escape')engine._u7_fp_cancel_target();
     else if(usingOrb&&/^Digit[1-8]$/.test(code))aimOrb(Number(code.slice(-1))-1);
     else if(usingOrb&&code==='KeyP'){

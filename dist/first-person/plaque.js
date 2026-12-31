@@ -24,7 +24,7 @@ export function packChoices(avatar,snapshot){
   }).sort((a,b)=>a.name.localeCompare(b.name));
 }
 
-export function openPlaque({plaque,snapshot,close,place}){
+export function openPlaque({plaque,atlas,snapshot,close,place}){
   const avatar=snapshot(),rows=packChoices(avatar,snapshot);
   const dialog=el('dialog','inventory plaque-pack');
   dialog.setAttribute('aria-labelledby','plaque-heading');
@@ -46,7 +46,7 @@ export function openPlaque({plaque,snapshot,close,place}){
   const find=selector=>dialog.querySelector(selector);
   find('.plaque-verse').textContent=plaque.sign.text;
   const search=find('input'),grid=find('.inv-grid'),status=find('[role="status"]'),confirm=find('.plaque-place');
-  const tiles=itemTiles(dialog,()=>false);
+  const tiles=itemTiles(dialog,()=>false,atlas);
   let selected,shown;
   function select(row){
     selected?.tile.setAttribute('aria-pressed','false');

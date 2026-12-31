@@ -43,7 +43,7 @@ export function createGrimoire({finish,paper,shortcuts}) {
           <p class="purpose"></p>
           <div class="spell-cost"></div>
           <div class="ingredients"></div>
-          <span class="spell-error"></span>
+          <span class="spell-error" aria-live="polite"></span>
         </section>
       </div>
       <footer>
@@ -99,7 +99,10 @@ export function createGrimoire({finish,paper,shortcuts}) {
       row.append(node('span','',r.name),node('b','',book.unlimited?'∞':r.have));
       tray.append(row);
     }
-    find('.spell-error').textContent=reason;
+    const error=find('.spell-error');
+    error.textContent=reason;
+    error.classList.toggle('needs-stone',!!s?.needsStone);
+    if(s?.needsStone)detail.scrollTop=0;
     cast.title=s?reason||'Cast '+name+' (Enter)':'No spells learned in this circle';
   }
   function chapter(i,focus=false) {

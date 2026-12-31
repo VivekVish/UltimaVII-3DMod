@@ -36,6 +36,7 @@
 #include "ucsched.h"
 #include "usefuns.h"
 #include "vgafile.h"
+#include "virstone.h"
 #include "weaponinf.h"
 #include "Zombie.h"
 
@@ -60,6 +61,22 @@ extern std::string u7_fp_jump_state();
 extern bool u7_fp_is_sailor(const Game_object*);
 extern bool u7_fp_file_tick(Game_window*, bool);
 bool u7_fp_manual_combat(Actor*);
+
+// Match recall_virtue_stone, including preset destinations and marks
+// restored from a save. A destination on either map axis still works.
+static bool has_destination(Virtue_stone_object* stone) {
+    const auto pos = stone->get_target_pos();
+    return pos.tx > 0 || pos.ty > 0;
+}
+
+std::string u7_fp_stone_destination(Game_object* item) {
+    auto* stone = item->as_virtstone();
+    if (!stone || !has_destination(stone)) return {};
+    const auto pos = stone->get_target_pos();
+    return ",\"destination\":{\"x\":" + std::to_string(pos.tx)
+        + ",\"y\":" + std::to_string(pos.ty) + ",\"z\":" + std::to_string(pos.tz)
+        + ",\"map\":" + std::to_string(stone->get_target_map()) + '}';
+}
 
 // A Dead_body keeps its NPC number in the save, even inside a backpack.
 // Keep these appearance fields separate from the container's own identity.
@@ -302,6 +319,7 @@ constexpr int max_spell_range = 31;
 struct TargetReach {
     int range = 10;
     int blackrock = 0;
+    int spell = -1;
 };
 TargetReach target_reach;
 
@@ -824,7 +842,7 @@ void append_object(Game_object* obj, int x, int y, bool aboard, bool bulk = fals
         || shape == 295 || shape == 715 || shape == 798 || shape == 799 || shape == 828
         || shape == 845 || shape == 950 || shape == 515 || shape == 870;
     if (bulk && !actor && !aboard && !movable && !quality && !info.is_door()
-        && !obj->as_container() && shape != 414) {
+        && !obj->as_container() && shape != 414 && shape != 330) {
         const auto& handle = handle_for(obj);
         if (!handle.split_hp) {
             // Keep the field order in sync with scene-snapshot.js.
@@ -847,6 +865,7 @@ void append_object(Game_object* obj, int x, int y, bool aboard, bool bulk = fals
     field("shape", shape);
     field("frame", frame);
     if (quality) field("quality", obj->get_quality());
+    if (shape == 330) state += u7_fp_stone_destination(obj);
     append_name(obj->get_name()); // Respects NPC introductions and body identity.
     field("w", info.get_3d_xtiles(frame));
     field("d", info.get_3d_ytiles(frame));
@@ -1960,6 +1979,30 @@ Game_object* u7_fp_loot() {
     return root->get_chunk() ? item.get() : nullptr;
 }
 
+// The 3D picker offers only Virtue Stones carried by the Avatar. Use
+// the same rule when opening the book, selecting and committing a cast.
+constexpr int mark_spell = 34, recall_spell = 36;
+
+static bool stone_spell(int spell) {
+    return spell == mark_spell || spell == recall_spell;
+}
+
+static bool usable_stone(Actor* avatar, int spell, Game_object* item) {
+    if (!item || item->get_shapenum() != 330 || item->get_outermost() != avatar
+            || item->inside_locked()) return false;
+    auto* stone = item->as_virtstone();
+    return stone && (spell == mark_spell || has_destination(stone));
+}
+
+static bool needs_stone(Actor* avatar, int spell) {
+    if (!stone_spell(spell)) return false;
+    Game_object_vector stones;
+    avatar->get_objects(stones, 330, c_any_qual, c_any_framenum);
+    for (auto* item : stones)
+        if (usable_stone(avatar, spell, item)) return false;
+    return true;
+}
+
 // Black Gate's set_to_attack spells use these weapon shapes. Check the
 // same range as combat before do_spell spends mana and reagents. Spells
 // that act directly on the selection can use the full aiming distance.
@@ -1995,7 +2038,8 @@ bool u7_fp_click_on_item(int function, int& x, int& y) {
     TargetReach reach;
     if (!classic && Game::get_game_type() == BLACK_GATE) {
         if (function >= BaseSpellsUsecode && function < BaseSpellsUsecode + 72) {
-            reach.range = spell_range(function - BaseSpellsUsecode);
+            reach.spell = function - BaseSpellsUsecode;
+            reach.range = spell_range(reach.spell);
         } else if (function == 771) {
             if (const auto* blast = ShapeID::get_info(704).get_weapon_info())
                 reach.blackrock = blast->get_range();
@@ -2611,7 +2655,9 @@ EMSCRIPTEN_KEEPALIVE const char* u7_fp_spell_status(int requested) {
         field("learned", book && (book->has_spell(spell) || cheat.in_wizard_mode()));
         const bool suppressed = magic_suppressed();
         field("suppressed", suppressed);
-        field("ready", !suppressed && book && book->can_do_spell(avatar, spell));
+        const bool missing = needs_stone(avatar, spell);
+        if (missing) field("needsStone", 1);
+        field("ready", !missing && !suppressed && book && book->can_do_spell(avatar, spell));
         field("unlimited", book && (book->has_ring(avatar) || cheat.in_wizard_mode()));
         field("mask", book ? book->fp_reagents(spell) : Spellbook_object::fp_bg_reagents(spell));
         state += ",\"reagents\":[";
@@ -2656,7 +2702,7 @@ static int queue_spell(int spell, bool bookmarked) {
     if (!book || spell < 0 || spell >= 72 || (bookmarked && book->fp_bookmark() != spell)
         || !shortcut_ready(window)) return 0;
     auto* avatar = window->get_main_actor();
-    if (magic_suppressed() || !book->can_do_spell(avatar, spell)
+    if (magic_suppressed() || needs_stone(avatar, spell) || !book->can_do_spell(avatar, spell)
             || !queue_action(identify(book), magic_verb, false, spell)) return 0;
     pending.shortcut = true;
     pending.carrier = book->get_outermost()->weak_from_this();
@@ -2733,7 +2779,9 @@ EMSCRIPTEN_KEEPALIVE const char* u7_fp_grimoire(unsigned id) {
         number(i);
         field("cost", cheat.in_wizard_mode() ? 0 : i / 8);
         field("mask", book->fp_reagents(i));
-        field("ready", !suppressed && book->can_do_spell(actor, i));
+        const bool missing = needs_stone(actor, i);
+        if (missing) field("needsStone", 1);
+        field("ready", !missing && !suppressed && book->can_do_spell(actor, i));
         state += '}';
     }
     state += "]}";
@@ -2748,13 +2796,14 @@ EMSCRIPTEN_KEEPALIVE int u7_fp_finish_book(unsigned id, int mark, int spell) {
         return n == -1 || (n >= 0 && n < 72 && (book->has_spell(n) || cheat.in_wizard_mode()));
     };
     if (!valid(mark) || !valid(spell)) return 0;
-    if (spell >= 0 && (magic_suppressed()
-            || !book->can_do_spell(Game_window::get_instance()->get_main_actor(), spell))) return 0;
+    auto* avatar = Game_window::get_instance()->get_main_actor();
+    if (spell >= 0 && (magic_suppressed() || needs_stone(avatar, spell)
+            || !book->can_do_spell(avatar, spell))) return 0;
     if (spell >= 0 || book->fp_bookmark() != mark) {
         if (!queue_action(id, magic_verb, false, spell)) return 0;
         pending.bookmark = mark;
         pending.carrier = book->get_outermost()->weak_from_this();
-        pending.map = Game_window::get_instance()->get_main_actor()->get_map_num();
+        pending.map = avatar->get_map_num();
     }
     open_book.reset();
     return 1;
@@ -2868,7 +2917,11 @@ EMSCRIPTEN_KEEPALIVE int u7_fp_target(unsigned id, int dx, int dy) {
     auto* avatar = Game_window::get_instance()->get_main_actor();
     if (!avatar || std::abs(dx) > target_reach.range || std::abs(dy) > target_reach.range) return 0;
     selection = {};
-    if (id) {
+    if (stone_spell(target_reach.spell)) {
+        const auto item = resolve(id);
+        if (!usable_stone(avatar, target_reach.spell, item.get())) return 0;
+        selection.object = item;
+    } else if (id) {
         const auto item = resolve(id);
         if (!item || item->inside_locked()) return 0;
         const int range = item->get_shapenum() == 914 && target_reach.blackrock
@@ -3361,16 +3414,17 @@ void u7_fp_tick() {
         }
         if (!action.shortcut) book->fp_bookmark(action.bookmark);
         if (action.slot < 0) return;
-        if (magic_suppressed() || !book->can_do_spell(avatar, action.slot)) {
+        if (magic_suppressed() || needs_stone(avatar, action.slot) || !book->can_do_spell(avatar, action.slot)) {
             EM_ASM({ Module.fpCast(-1); });
             return;
         }
         // do_spell spends mana and can remove the last reagent in a
         // companion's pack. Get the player's decision before that point.
-        if (EM_ASM_INT({ return Module.fpAimSpell($0); }, action.slot)) {
+        if (EM_ASM_INT({ return Module.fpAimSpell($0); }, action.slot) || stone_spell(action.slot)) {
             const int function = BaseSpellsUsecode + action.slot;
             int x = 0, y = 0;
-            if (!u7_fp_click_on_item(function, x, y) || !selection.resolved) {
+            if (!u7_fp_click_on_item(function, x, y) || !selection.resolved
+                    || (stone_spell(action.slot) && !usable_stone(avatar, action.slot, selection.object.lock().get()))) {
                 selection = {};
                 return;
             }

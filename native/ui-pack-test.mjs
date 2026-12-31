@@ -18,6 +18,7 @@ const {openInventory}=await import('../dist/first-person/inventory.js');
 const {createShortcuts}=await import('../dist/first-person/shortcuts.js');
 const {openLoot}=await import('../dist/first-person/loot.js');
 const {openPlaque}=await import('../dist/first-person/plaque.js');
+const {openStoneDialog}=await import('../dist/first-person/virtue-stones.js');
 const find=selector=>modal().querySelector(selector);
 const item=(id,name,slot=-1)=>({id,shape:1,frame:0,name,slot,quantity:id===2?2:1,weight:1,movable:true});
 function pack(count=24){
@@ -273,10 +274,10 @@ function rendered(){
     window.invalidateOverlay();
     hud.draw();
   }
-  function click(el){
+  function click(el,button=0){
     const r=el.nativeRect;
     assert.ok(r?.width>0&&r?.height>0);
-    for(const type of ['mousedown','mouseup'])hud.event({type,x:r.x+r.width/2,y:r.y+r.height/2,button:0});
+    for(const type of ['mousedown','mouseup'])hud.event({type,x:r.x+r.width/2,y:r.y+r.height/2,button});
   }
   return {paint,click,input:hud};
 }
@@ -424,4 +425,81 @@ test('Nested container rails are separate and Tab reveals hidden actions',t=>{
   assert.ok(drop.nativeRect.bottom<=outer.nativeRect.bottom+.01);
   click(drop);
   assert.deepEqual(calls[0].slice(0,2),['drop',1]);
+});
+
+function stoneFixture(){
+  const plate=document.createElement('canvas');
+  const stones=Array.from({length:8},(_,frame)=>({
+    ...item(30+frame,'Virtue Stone'),shape:330,frame,
+    destination:{x:1100+frame*100,y:2200,z:0,map:0}
+  }));
+  return {stones,atlas:{plate:()=>plate}};
+}
+
+test('Native stone picker keeps the selected map and both actions visible while browsing',t=>{
+  const {paint,click,input}=rendered(),{stones,atlas}=stoneFixture(),casts=[];
+  function open(spell){
+    const picker=openStoneDialog({stones,atlas,spell,select:id=>casts.push(id)});
+    modal().addEventListener('keydown',picker.keydown);
+    t.after(()=>picker.close());
+    paint(1280,720);
+    return picker;
+  }
+  const recall=open(36);
+  const cancel=find('[data-action=cancel]'),cast=find('[data-action=cast]'),map=find('.stone-map');
+  const rows=[...modal().querySelectorAll('.stone-row')];
+  assert.ok(rows.every(el=>input.reachable(el)));
+  const before=map.getAttribute('aria-label');
+  click(rows[3]);paint();
+  assert.notEqual(map.getAttribute('aria-label'),before);
+  click(map);paint();
+  assert.ok(recall.open);
+  for(const [width,height] of [[3840,2160],[800,450],[320,480],[640,360]]){
+    paint(width,height);
+    assert.ok([cancel,cast,map,rows[3]].every(el=>input.reachable(el)));
+    assert.equal(map.nativeRect.width,map.nativeRect.height);
+    assert.ok(map.nativeRect.bottom<cast.nativeRect.top&&cast.nativeRect.bottom<innerHeight);
+  }
+  for(let i=4;i<8;i++){
+    input.event({type:'keydown',code:'ArrowDown',key:'ArrowDown'});paint();
+    assert.ok(input.reachable(rows[i])&&rows[i].getAttribute('aria-pressed')==='true');
+  }
+  assert.ok(find('.stone-list').scrollTop>0);
+  assert.deepEqual(casts,[]);
+  click(cast);paint();
+  assert.deepEqual(casts,[stones[7].id]);
+  assert.ok(!recall.open);
+  delete stones[0].destination;
+  const mark=open(34);
+  assert.ok(find('.stone-map').hidden);
+  click(find('.stone-row:last-child'));paint();
+  assert.ok(input.reachable(find('.stone-map')));
+  click(find('[data-action=cancel]'));paint();
+  assert.ok(!mark.open);
+  assert.deepEqual(casts,[stones[7].id]);
+});
+
+test('View map, right-click and F show a marked stone without leaving the pack',t=>{
+  const {paint,click,input}=rendered(),{stones,atlas}=stoneFixture();
+  // Keep the ordinary 3D inspection control present without needing a device.
+  const renderer=Symbol.for('u7.dx12');
+  globalThis[renderer]=canvas=>({domElement:canvas,shadowMap:{},setSize(){},render(){}});
+  t.after(()=>{delete globalThis[renderer];});
+  const state={...pack(),items:[stones[2]]};
+  const inventory=openInventory({snapshot:()=>state,atlas,action(){assert.fail('should not use a stone');},close(){}});
+  t.after(()=>inventory.dismiss());
+  paint(1280,720);
+  const tile=find('.inv-grid button');
+  click(tile);paint();
+  assert.equal(find('[data-action=map]').textContent,'View map');
+  assert.ok(input.reachable(find('[data-action=map]')));
+  for(const inspect of [()=>click(find('[data-action=map]')),()=>click(tile,2),
+    ()=>input.event({type:'keydown',code:'KeyF',key:'f'})]){
+    inspect();paint();
+    assert.equal(modal().dataset.mode,'inspect');
+    assert.ok(input.reachable(find('.stone-map')));
+    assert.ok(find('[data-action=cast]').hidden);
+    click(find('[data-action=cancel]'));paint();
+    assert.ok(modal().matches('.inventory')&&input.reachable(tile));
+  }
 });

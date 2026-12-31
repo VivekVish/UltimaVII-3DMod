@@ -44,9 +44,9 @@ export const spells=[
 
   ['Conjure','Summon animals to your side.'],
   ['Lightning','Call lightning down upon a target.'],
-  ['Mark','Bind a virtue stone to its location.'],
+  ['Mark','Save your current location on a Virtue Stone.'],
   ['Mass Curse','Weaken a group of foes.'],
-  ['Recall','Travel to the place bound to a virtue stone.'],
+  ['Recall','Take your party to the place marked on a Virtue Stone.'],
   ['Reveal','Expose what magic has hidden.'],
   ['Seance','Seek communion with the dead.'],
   ['Unlock Magic','Break a magical lock.'],
@@ -95,6 +95,11 @@ const targeted=new Set([
   40,42,43,44,45,46, 49,50,53,54, 56,57,58,59,60, 65,68,70
 ]);
 export const spellNeedsTarget=id=>targeted.has(id);
+export const markSpell=34,recallSpell=36;
+export const stoneSpell=id=>id===markSpell||id===recallSpell;
+export const stoneRequirement=id=>id===markSpell
+  ?'You need a Virtue Stone from the Royal Museum in Britain.'
+  :'You need a marked Virtue Stone. Cast Mark on a stone first.';
 
 // Read the words from the installed copy, including its exact spelling.
 // Never copy arbitrary script text or execute usecode while browsing.
@@ -125,10 +130,10 @@ export function requirements(book,spell) {
     if(!book.unlimited)count=Math.min(count,have);
   }
   const missing=needs.filter(r=>!r.have&&!book.unlimited);
-  const reason=spell.ready?'':book.suppressed?'Magic suppressed':spell.cost>book.level?'Requires level '+spell.cost:
+  const reason=spell.needsStone?stoneRequirement(spell.id):spell.ready?'':book.suppressed?'Magic suppressed':spell.cost>book.level?'Requires level '+spell.cost:
     spell.cost>book.mana?'Not enough mana':missing.length?'Missing '+missing.map(r=>r.name.toLowerCase()).join(', '):
     'Cannot cast now';
-  return {needs,reason,count:spell.ready?count:0};
+  return {needs,reason,count:reason?0:count};
 }
 
 // Ask about the same book B would open. A negative slot follows its bookmark.

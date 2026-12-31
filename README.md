@@ -85,6 +85,10 @@ Choose **Use** on Rudyom’s Wand in your inventory, aim at blackrock up to **31
 
 The aiming prompt shows each spell’s range. **Explosion** reaches **16 tiles**, **Fire Blast** and **Sleep** reach **24**, and other aimed spells reach **30 or 31**. You can also cast **Heal** or **Cure** from the party panel (**K**) on a companion in clear sight up to **31 tiles** away.
 
+**Mark and Recall** use the colored Virtue Stones in the east room of Britain’s Royal Museum. Runes won’t work. Keep the stones in the Avatar’s pack. Cast either spell to browse the eligible stones using the mouse or arrow keys. The map shows where each marked stone leads, including its original destination. Confirm **Mark** to replace that destination with your current location, or **Recall** to take the party there. Press **Esc** or choose **Cancel** to keep your mana and reagents.
+
+To check a destination without casting, right-click a stone in inventory or select it and press **F** or **View map**. In the world, aim at a marked stone and press **E** to inspect it or **R** to take it.
+
 Each spell seller shows their own stock and prices by circle. Spells already in your spellbook are gray and marked **Owned**. The total and remaining gold update as you select spells. The Avatar pays first. If companions carry gold, the shop also shows the combined party balance. You can browse without a spellbook, but someone in the party must carry one to buy spells.
 
 Reagent sellers show how many of each ingredient the party carries, the price per unit and the cost of each line. You can buy up to 20 of each ingredient in one order. The same gold tally updates as you change quantities. If the party cannot carry the whole order, you keep your gold. When Wis-Sur is willing to bargain, you can pay his asking prices or leave the quantities at zero and choose **Haggle individually**.

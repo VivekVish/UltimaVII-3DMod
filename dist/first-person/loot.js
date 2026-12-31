@@ -19,7 +19,7 @@ function sourceName(source) {
   return label(source);
 }
 
-export function openLoot({snapshot,action,close}) {
+export function openLoot({snapshot,action,close,atlas}) {
   const dialog = el('dialog','inventory loot-window');
   dialog.setAttribute('aria-labelledby','loot-title');
   dialog.innerHTML = `
@@ -62,7 +62,7 @@ export function openLoot({snapshot,action,close}) {
   const source = find('.loot-source'), player = find('.loot-player');
   const toggle = find('.loot-toggle'), takeAll = find('.inv-take-all'), filter = find('input');
   const chosen = new Map();
-  const tiles=itemTiles(dialog,()=>pending);
+  const tiles=itemTiles(dialog,()=>pending,atlas);
   const {makeTile,hide}=tiles;
   let avatar, name, found, carried, pending = false, dragging, lastAction, previousId, recipient;
 

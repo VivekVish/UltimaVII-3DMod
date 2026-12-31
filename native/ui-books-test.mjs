@@ -174,3 +174,24 @@ test('Spellbook scrollbars expose the last spell and full quick-slot row in shor
   click(last);click(find('[data-action=cast]'));
   assert.equal(cast.spell,15);
 });
+
+test('Mark and Recall explain the missing stone before scrolling the spell page',t=>{
+  hud.event({type:'resize',width:800,height:450});
+  const spells=[34,36].map(id=>({id,cost:4,mask:11,ready:false,needsStone:true}));
+  book.show({id:83,level:7,mana:9,maxMana:12,spells,mark:34,reagents:Array(8).fill(4)},[]);
+  const g=paint().getContext('2d'),draw=g.fillText,lines=[];
+  g.fillText=function(text,x,y,...args){
+    if(this.fillStyle==='#ffbea2')lines.push({text,y});
+    draw.call(this,text,x,y,...args);
+  };
+  t.after(()=>{g.fillText=draw;book.dismiss();});
+  for(const id of [34,36]){
+    lines.length=0;
+    click(find('[data-spell="'+id+'"]'));
+    const detail=find('.spell-detail');
+    assert.ok(find('.grimoire [data-action=cast]').disabled);
+    assert.ok(detail.nativeScrollMax>0&&detail.scrollTop===0);
+    assert.match(lines.map(s=>s.text).join(' '),id===34?/Royal Museum/:/marked Virtue Stone/);
+    assert.ok(lines.every(s=>s.y>find('.circle-pages button').nativeRect.bottom&&s.y<detail.nativeRect.top));
+  }
+});

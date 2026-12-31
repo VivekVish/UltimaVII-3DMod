@@ -300,7 +300,7 @@ export function interactionVerb(o,combat,guarded=false,objects) {
   if(destardRemains(o))return 'Search';
   if(touchPanel(o))return 'Push';
   if(gateThrone(o))return 'Sit on';
-  if(!combat&&(sawmillVictim(o)||hearthStatus(o)||stationeryDetail(o)))return 'Inspect';
+  if(!combat&&(sawmillVictim(o)||hearthStatus(o)||stationeryDetail(o)||o.shape===330&&o.destination))return 'Inspect';
   if(!combat&&o.shape===178&&!o.actor)return 'Unfold';
   if(o.shape===431&&!o.actor&&!combat)return 'Pump';
   if(isCurtain(o))return o.frame&1?'Open':'Close';

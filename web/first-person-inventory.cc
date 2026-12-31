@@ -20,6 +20,7 @@
 
 extern unsigned u7_fp_object_handle(Game_object*);
 extern std::string u7_fp_body_appearance(const Game_object*);
+extern std::string u7_fp_stone_destination(Game_object*);
 extern int u7_fp_gear_slot(Game_object*);
 extern std::vector<int> u7_fp_swap_slots(Actor*, Game_object*);
 extern Game_object* u7_fp_loot();
@@ -108,6 +109,7 @@ void contents(std::ostringstream& out, Container_game_object* owner, Actor* wear
         out << "\"id\":" << id << ",\"shape\":" << shape << ",\"frame\":" << item->get_framenum()
             << ",\"quantity\":" << item->get_quantity() << ",\"slot\":" << (slot == ucont ? -1 : slot);
         shortcut_fields(out, item);
+        if (shape == 330) out << u7_fp_stone_destination(item);
         if (shape == 797 || shape == 642 || shape == 295) out << ",\"quality\":" << item->get_quality();
         if (auto* bag = item->as_container()) {
             if (item->get_info().is_container_locked()) {

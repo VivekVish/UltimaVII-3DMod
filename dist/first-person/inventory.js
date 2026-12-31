@@ -1,5 +1,6 @@
 import {thumbnail,modeled} from './inventory-art.js';
 import {inspect} from './inspection.js';
+import {markedStone,openStoneDialog} from './virtue-stones.js';
 import {fitting} from './fitting.js';
 import {relicName,wispWhistle,honorFlag,bettingMarker,goldLocket} from './relics.js';
 import {silverleafContract} from './forest-items.js';
@@ -187,15 +188,16 @@ function itemStats(row) {
 
 // One preview per modal. Keep it outside both scrolling grids, and off the
 // pointer so it can't intercept clicks, drag gestures, or a second hover.
-export function itemTiles(dialog, busy) {
+export function itemTiles(dialog, busy, atlas) {
   const tip = el('div', 'inv-tip');
   tip.id = 'item-preview';
   tip.setAttribute('role', 'tooltip');
   let anchor, viewer;
-  function examine(row) {
-    if (!row || busy() || viewer?.open || !modeled(row.item)) return;
+  function examine(row,model=false) {
+    if (!row || busy() || viewer?.open) return;
     hide();
-    viewer=inspect(dialog,row,itemStats(row));
+    if(!model&&markedStone(row.item))viewer=openStoneDialog({stones:[row.item],atlas});
+    else if(modeled(row.item))viewer=inspect(dialog,row,itemStats(row));
   }
   function art(row,palette,compact=false) {
     const image=sprite(row.item,palette);
@@ -204,9 +206,9 @@ export function itemTiles(dialog, busy) {
     node.append(image);
     if(active) {
       node.setAttribute('aria-label','Inspect in 3D');
-      node.title='Inspect '+row.name+' · F';
+      node.title='Inspect '+row.name+(markedStone(row.item)?' in 3D':' · F');
       node.insertAdjacentHTML('beforeend',icon('M10 3a7 7 0 1 0 0 14a7 7 0 1 0 0-14M15 15l6 6M7 10h6M10 7v6'));
-      node.onclick=()=>examine(row);
+      node.onclick=()=>examine(row,true);
     }
     return node;
   }
@@ -222,7 +224,8 @@ export function itemTiles(dialog, busy) {
     tip.replaceChildren(el('strong', '', name), el('span', 'inv-location', location), ...itemStats(row));
     if (item.keyId || item.shape === 641) tip.append(el('span', 'inv-note', 'Opens matching locks automatically.'));
     if (item.theft) tip.append(el('span', 'inv-warning', 'Taking this counts as theft.'));
-    if (modeled(item))tip.append(el('span','inv-examine','Right-click to inspect'));
+    if (markedStone(item))tip.append(el('span','inv-examine','Right-click to view the Recall map'));
+    else if (modeled(item))tip.append(el('span','inv-examine','Right-click to inspect'));
     dialog.append(tip);
     tile.setAttribute('aria-describedby', tip.id);
     const box = tile.getBoundingClientRect();
@@ -247,7 +250,7 @@ export function itemTiles(dialog, busy) {
     button.setAttribute('aria-label', (item.quantity > 1 ? item.quantity + ' ' : '') + name + ', ' + location);
     button.setAttribute('aria-pressed', 'false');
     button.append(sprite(item, palette));
-    if (modeled(item)) button.oncontextmenu=e=>{
+    if (markedStone(item)||modeled(item)) button.oncontextmenu=e=>{
       e.preventDefault();
       examine(row);
     };
@@ -307,7 +310,7 @@ const markup = `
     <span class="fit-message" role="status" hidden></span>
   </div>`;
 
-export function openInventory({snapshot, action, close, targeting = false, member = 0, initialItem, signedContract=false, companions = [], bearings, shortcuts, partyPanel, advised = false}) {
+export function openInventory({snapshot, action, close, targeting = false, member = 0, initialItem, atlas, signedContract=false, companions = [], bearings, shortcuts, partyPanel, advised = false}) {
   const dialog = el('dialog', 'inventory');
   dialog.setAttribute('aria-labelledby', 'inventory-heading');
   dialog.innerHTML = markup;
@@ -318,7 +321,7 @@ export function openInventory({snapshot, action, close, targeting = false, membe
   const gear = find('.inv-equipment'), pack = find('.inv-pack .inv-grid');
   const details = find('.inv-details');
   const party = find('.inv-party');
-  const tiles=itemTiles(dialog,()=>pending);
+  const tiles=itemTiles(dialog,()=>pending,atlas);
   const wearer=fitting(dialog,gear,find('.fit-open'),()=>pending);
   const {makeTile,hide}=tiles;
   const search = find('input'), sort = find('select');
@@ -547,6 +550,11 @@ export function openInventory({snapshot, action, close, targeting = false, membe
         contents.append(button);
       }
       details.append(contents);
+    } else if (markedStone(item)&&!targeting) {
+      const map=el('button','','View map');
+      map.dataset.action='map';
+      map.onclick=()=>tiles.examine(row);
+      actions.append(map);
     } else if (item.shape === 638 && !targeting && !party.hidden) {
       details.append(el('p', 'inv-note', 'Equip party shares spare helmets nearby.'));
     } else if (item.shape===760&&item.frame===14&&!targeting) {
@@ -585,7 +593,7 @@ export function openInventory({snapshot, action, close, targeting = false, membe
       if (equipped) option('unequip', 'Unequip');
       else if (!preparing && !dispatch && item.equippable && !consumable && !readable && item.shape !== 644) option('equip', 'Equip');
       if (!party.hidden && item.shape === 638) option('fitParty', 'Equip party');
-      if ((!member || wispWhistle(item)) && !readable && item.shape !== 641 && item.shape !== 638 && !item.keyId && !item.contents && item.usable !== false
+      if ((!member || wispWhistle(item)) && !readable && !markedStone(item) && item.shape !== 641 && item.shape !== 638 && !item.keyId && !item.contents && item.usable !== false
         && !honorFlag(item) && !bettingMarker(item) && !goldLocket(item.shape,item.frame)
         && !(bond?.verb==='use'&&bond.item===item)) option('use', item.shape===707?'Speak to Arcadion':
           item.shape===730?'Check on':item.shape===761?'Open spellbook':sealed?'Break seal':item.locked ? 'Open' : 'Use');

@@ -19,6 +19,7 @@ import {createMusic} from '../dist/first-person/music.js';
 import {checkPawsSale} from './paws-qa.mjs';
 import {checkWand} from './wand-qa.mjs';
 import {checkSpellRange} from './spell-range-qa.mjs';
+import {checkStones} from './stone-qa.mjs';
 import {checkSpellShop,checkReagentShop} from './spell-shop-qa.mjs';
 import {checkCarpet} from './carpet-qa.mjs';
 import {checkChildDefense} from './child-defense-qa.mjs';
@@ -49,9 +50,10 @@ async function session(saveDir,mode) {
   assert.equal(game.resume,resume);
   assert.ok(installUsecodeFixes(game.FS,game.FS.readFile('/blackgate/static/usecode')));
   const saves=createSaveStore(game);
-  if(mode==='wand'||mode==='spells'||mode==='spell-shop'||mode==='reagent-shop'||mode==='carpet'||mode==='child-defense'||mode.startsWith('sleeper-')||mode.startsWith('guardian')||mode.startsWith('paws-')){
+  if(mode==='wand'||mode==='spells'||mode==='stones'||mode==='spell-shop'||mode==='reagent-shop'||mode==='carpet'||mode==='child-defense'||mode.startsWith('sleeper-')||mode.startsWith('guardian')||mode.startsWith('paws-')){
     if(mode==='wand')await checkWand(game);
     else if(mode==='spells')await checkSpellRange(game);
+    else if(mode==='stones')await checkStones(game,saves);
     else if(mode==='spell-shop')await checkSpellShop(game,saves);
     else if(mode==='reagent-shop')await checkReagentShop(game,saves);
     else if(mode==='carpet')await checkCarpet(game);
@@ -131,6 +133,11 @@ if(process.argv[2]==='--test-session') {
 
   test('Fire Blast lands at 24 tiles and Ignite lights a candle at 26 tiles',t=>{
     execFileSync(process.execPath,[import.meta.filename,'--test-session',temporary(t),'spells'],
+      {windowsHide:true,timeout:90000});
+  });
+
+  test('Mark and Recall only spend supplies for confirmed Virtue Stones and preserve the mark through reload',t=>{
+    execFileSync(process.execPath,[import.meta.filename,'--test-session',temporary(t),'stones'],
       {windowsHide:true,timeout:90000});
   });
 
