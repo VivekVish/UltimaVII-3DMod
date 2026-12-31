@@ -547,7 +547,12 @@ void Explosion_effect::handle_event(
 			const Game_object_shared obj = it.lock();
 			if (obj) {
 				const Game_object_shared att_obj = attacker.lock();
-				obj->attacked(att_obj.get(), weapon, projectile, true);
+#ifdef U7_FIRST_PERSON
+				if (fp_party_weapon && att_obj && obj->as_actor()) {
+					u7_fp_weapon_hit(att_obj.get(), obj.get(), weapon, projectile, true, true);
+				} else
+#endif
+					obj->attacked(att_obj.get(), weapon, projectile, true);
 			}
 		}
 	}
@@ -885,9 +890,15 @@ void Projectile_effect::handle_event(
 						weapon, att_obj.get(), tgt_obj.get(), pos,
 						pos + offset));
 			} else {
-				eman->add_effect(std::make_unique<Explosion_effect>(
+				auto blast = std::make_unique<Explosion_effect>(
 						pos + offset, nullptr, 0, weapon, projectile_shape,
-						att_obj.get()));
+						att_obj.get());
+#ifdef U7_FIRST_PERSON
+				// An expired source falls back to the Avatar for base game
+				// damage. That fallback must never earn a cinematic kill.
+				blast->fp_party_weapon = fp_party_weapon && att_obj;
+#endif
+				eman->add_effect(std::move(blast));
 			}
 			target = Game_object_weak();    // Takes care of attack.
 		} else {
@@ -924,12 +935,12 @@ void Projectile_effect::handle_event(
 #endif
 					tgt_obj->play_hit_sfx(weapon, true);
 #ifdef U7_FIRST_PERSON
-					extern void u7_fp_weapon_hit(Game_object*, Game_object*, int, int, bool);
-					u7_fp_weapon_hit(att_obj.get(), tgt_obj.get(), weapon, projectile_shape, true);
-#else
-					tgt_obj->attacked(
-							att_obj.get(), weapon, projectile_shape, false);
+					if (fp_party_weapon) {
+						u7_fp_weapon_hit(att_obj.get(), tgt_obj.get(), weapon, projectile_shape, true);
+					} else
 #endif
+						tgt_obj->attacked(
+								att_obj.get(), weapon, projectile_shape, false);
 				}
 			} else {
 				// Hack warning: this exists solely to make Mind Blast (SI)

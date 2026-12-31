@@ -41,9 +41,9 @@ function buckle(rig,model,shot,age,first,stagger,flinch){
   const {skin,root,back,head,limbs}=rig
   const {kind,family}=shot
   const sweep=kind==='sweep',spin=kind==='spin',bash=kind==='bash'
-  const cut=kind==='reap'||kind==='sword'||spin
-  const driven=kind==='impale'||kind==='stab'||bash
-  const crush=kind==='hammer'||kind==='cleave'
+  const cut=kind==='reap'||kind==='sword'||kind==='lash'||spin
+  const driven=kind==='impale'||kind==='stab'||kind==='spike'||bash
+  const crush=kind==='hammer'||kind==='cleave'||kind==='smash'||kind==='sling'
   const lift=kind==='uppercut'||kind==='brand'
   // Sweep time is measured between the two contacts. Catch the chest partway
   // down, then let the return stroke spin the shoulders into the ground.

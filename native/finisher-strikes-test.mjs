@@ -14,11 +14,13 @@ after(()=>ui.happyDOM.close())
 const T=await import('./three.mjs')
 const {createFighter,strikes}=await import('../dist/first-person/finishers/strikes.js')
 const {createReaction}=await import('../dist/first-person/finishers/reactions.js')
+const {effects}=await import('../dist/first-person/finishers/effects.js')
 const {anatomy}=await import('../dist/first-person/finishers/anatomy.js')
 
 const weapons={sword:599,hammer:600,spin:707,bash:599,sweep:707,cleave:601,stab:594,reap:707,
+  lash:549,spike:578,musket:278,blowgun:563,sling:474,
   impale:592,brand:707,uppercut:599,smash:659,storm:629,fire:630,bolt:598,bow:597,throw:593}
-function stage(kind,height,weapon=weapons[kind],female=false){
+function stage(kind,height,weapon=weapons[kind],female=false,explosive=false){
   const hero=Object.freeze({shape:female?989:721,npc:0,id:0,hp:30,frame:8,female})
   const shield=kind==='bash'?543:0
   const outfit=Object.freeze({0:542,3:weapon,4:580,5:575,6:585,8:shield,9:573})
@@ -29,13 +31,13 @@ function stage(kind,height,weapon=weapons[kind],female=false){
   group.rotation.y=-.792
   const {hit,first,release,distance}=strikes[kind]
   const radius=.19
-  const shot={kind,height,weapon,shield,distance:distance+radius,radius}
+  const shot={kind,height,weapon,shield,explosive,...strikes[kind],distance:distance+radius,radius}
   const f=createFighter(group,state,shot)
   function dispose(){
     f.dispose()
     assert.equal(group.children.length,0,kind+' left a mesh in the world')
   }
-  return {...f,dispose,group,hit,first,release,distance,radius}
+  return {...f,dispose,group,hit,first,release,distance,radius,shot}
 }
 function checkContact(p,x,y,tolerance=.08){
   const target=new T.Vector3(x,y,0),edge=new T.Line3(p.hand,p.tip)
@@ -94,6 +96,102 @@ test('the Black Sword and short knives follow both tiny and tall enemies',()=>{
       assert.ok(p.tip.y>=.04)
       f.dispose()
     }
+  }
+})
+
+test('whips, torches and the striking shield reach from ground level to a tall troll',()=>{
+  for(const [kind,weapon] of [['lash',549],['lash',622],['spike',578],['smash',595],['smash',701]]){
+    for(const height of [.15,1.22,1.58]){
+      const f=stage(kind,height,weapon)
+      const p=f.update(f.hit)
+      assert.equal(p.prop.userData.shape,weapon)
+      checkContact(p,f.distance,height)
+      if(kind==='lash'){
+        const {position}=p.prop.geometry.attributes
+        const tip=p.prop.userData.whip.tip
+        const point=()=>f.group.worldToLocal(p.prop.localToWorld(new T.Vector3().fromBufferAttribute(position,tip)))
+        assert.ok(point().distanceTo(p.tip)<.02)
+        f.update(f.hit+.72)
+        assert.ok(point().distanceTo(p.tip)>.45)
+      }
+      f.dispose()
+    }
+  }
+})
+
+test('the musket, blowgun and sling all track a low or airborne enemy',()=>{
+  for(const kind of ['musket','blowgun','sling']){
+    for(const height of [.15,1.58]){
+      const f=stage(kind,height)
+      f.update(0)
+      const p=f.update((f.release+f.hit)*.5)
+      assert.ok(p.flight.x>1&&p.flight.x<f.distance)
+      const target=new T.Vector3(f.distance,height,0)
+      assert.ok(f.update(f.hit).flight.distanceTo(target)<.06)
+      f.dispose()
+    }
+  }
+})
+
+test('a companion keeps articulated sleeves and the same face through recoil',async()=>{
+  const {createPerson}=await import('../dist/first-person/people.js')
+  const group=new T.Group(),weapon=278,kind='musket'
+  const hero={id:50,shape:465,npc:1,hp:30,party:1,frame:0,outfit:{3:weapon}}
+  const state={hero,hp:30,companion:true,outfit:hero.outfit}
+  const shot={kind,weapon,...strikes[kind],height:1.22}
+  const live=createPerson(hero)
+  try{
+    await live.userData.castReady
+    assert.ok(live.getObjectByName('Cast face'))
+    const f=createFighter(group,state,shot)
+    try{
+      f.update(0)
+      const face=f.model.getObjectByName('Cast face')
+      assert.ok(face)
+      for(const t of [shot.release,shot.release+.12,shot.hit]){
+        f.update(t)
+        assert.equal(f.model.getObjectByName('Cast face'),face)
+        assert.equal(f.model.getObjectByName('Cast body'),undefined)
+        assert.ok(f.model.children[0].layers.isEnabled(0))
+      }
+    }finally{f.dispose()}
+    assert.equal(group.children.length,0)
+  }finally{live.userData.dispose()}
+})
+
+test('weapon effects follow the muzzle, lightning lash and burning torch',()=>{
+  const eye=new T.Vector3(-1,1.3,2)
+  for(const [kind,weapon] of [['musket',278],['lash',549],['lash',622],['smash',595],['smash',701]]){
+    const f=stage(kind,1.22,weapon),fx=effects(f.group,f.shot)
+    const t=f.release?f.release+.027:f.hit-.044
+    const pose=f.update(t)
+    const {light,hue,intensity}=fx.update(t,pose,eye)
+    if(weapon===595||weapon===622)assert.equal(intensity,0)
+    else{
+      assert.ok(intensity>0)
+      assert.equal(light,pose.muzzle??pose.tip)
+      assert.equal(hue[2]>hue[0],weapon===549)
+    }
+    fx.dispose()
+    f.dispose()
+  }
+})
+
+test('burst arrows and Starburst explode at the target without leaving an embedded missile',()=>{
+  const eye=new T.Vector3(-1,1.3,2)
+  for(const [kind,weapon] of [['bow',597],['throw',565]]){
+    const f=stage(kind,.61,weapon,false,true),fx=effects(f.group,f.shot)
+    assert.ok(f.update(f.hit-.05).bolt.visible)
+    const foe=new T.Group()
+    const p=f.update(f.hit)
+    f.pin(foe)
+    const {intensity,hue}=fx.update(f.hit,p,eye)
+    assert.ok(intensity>10&&hue[0]>hue[2])
+    assert.equal(p.bolt.visible,false)
+    assert.equal(f.update(f.hit+.3).bolt.visible,false)
+    assert.equal(foe.children.length,0)
+    fx.dispose()
+    f.dispose()
   }
 })
 

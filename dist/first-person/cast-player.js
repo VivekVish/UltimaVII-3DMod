@@ -93,7 +93,11 @@ export function dressCast(actor,obj,portrait){
   wardrobe.name='Fitted wardrobe';
   // Record just the original outfit. Later attachments are readied weapons,
   // armour, work tools and effects, and stay on their original tracks.
-  skin.traverse(m=>{
+  // The private replay rig needs its free sleeves, gloves and mantle.
+  // Replace only the head on that copy, leaving both wrists articulated.
+  const replay=obj.finisher&&!spirit,mask=skin.layers.mask;
+  const replace=replay?bones[2]:skin;
+  replace.traverse(m=>{
     // The recruited ranger trades a welded bow for separate gloves and
     // a sash covering the opening across the middle of the tunic.
     if(id==='npc-010'&&obj.party&&(m.userData.tunic||m.parent===bones[5]||m.parent===bones[10]))return;
@@ -117,8 +121,7 @@ export function dressCast(actor,obj,portrait){
     rig=new T.Skeleton(bones,file.inverse);
     if(id==='npc-142')hammer=fitTrent(rig,wardrobe,skin);
     for(const {geometry,material,slot} of file.parts){
-      // A fallen actor already has fitted free arms and settled clothing.
-      if(obj.fallVariant!=null&&!spirit&&!faceParts.has(slot))continue;
+      if((obj.fallVariant!=null||replay)&&!spirit&&!faceParts.has(slot))continue;
       const surface=spirit?castSpirit(skin.material,slot,material.map):material;
       const mesh=new T.SkinnedMesh(geometry,surface);
       mesh.name='Cast '+slot;
@@ -152,12 +155,15 @@ export function dressCast(actor,obj,portrait){
   function request(){
     if(retired)return Promise.resolve(false);
     if(ready)return ready;
-    const ticket=lease=acquireCast(id);
-    ready=ticket.ready.then(file=>{
+    // Reuse a live party member's portrait from the first frame or keep
+    // the base appearance for the entire replay if it is still loading.
+    const ticket=lease=acquireCast(id,replay);
+    ready=(async()=>{
+      const file=replay?ticket?.model:await ticket.ready;
       if(lease!==ticket||!file)return false;
       fit(file);
       return true;
-    }).catch(err=>{
+    })().catch(err=>{
       // Keep the failed result until the actor leaves range. Retrying a
       // broken fit every frame would keep the camera waiting forever.
       if(lease===ticket)unfit();
@@ -174,9 +180,9 @@ export function dressCast(actor,obj,portrait){
     const cuirass=(o.party||context?.opening)&&supportsWear(o.outfit?.[9],9);
     // The combat and workshop rigs cut away fused props and replace arms
     // as tools are readied. Keep those exact cuts underneath the new face.
-    const special=obj.fallVariant!=null||skin.geometry.drawRange.count!==Infinity||
+    const special=obj.fallVariant!=null||replay||skin.geometry.drawRange.count!==Infinity||
       (id==='npc-010'&&obj.party);
-    skin.layers.mask=special&&!spirit?original[0][1]:0;
+    skin.layers.mask=special&&!spirit?mask:0;
     const sleep=(frame&15)===13&&!walking;
     const cue=context?.delivery;
     if(portrait?.morphTargetInfluences){

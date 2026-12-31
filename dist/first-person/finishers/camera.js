@@ -12,7 +12,20 @@ export function lens(shot,t,flight){
   const edge=distance-radius
   let eye,look,fov,roll=0
   if(release){
-    if(t<release+.065){
+    const sling=kind==='sling',musket=kind==='musket',barrel=musket||kind==='blowgun'
+    if(t<release+.065&&sling){
+      // Leave room above the shoulder for the pouch to circle the hand.
+      eye=v(.75-.94*t,1.34+.23*t,2.3-.15*t)
+      look=v(.21,1.34,.19)
+      fov=49
+      roll=.045*sin(6*t)
+    }else if(t<release+.065&&barrel){
+      const recoil=musket?ease(release,release+.06,t):0
+      eye=v(.79-.7*t,1.32+.24*t,1.76-.27*t)
+      look=v(.35,1.425+.067*recoil,.08)
+      fov=42-6*t+2*recoil
+      roll=-.045*recoil
+    }else if(t<release+.065){
       eye=v(.43-1.38*t,1.26+.32*t,1.65-.62*t)
       look=v(.31,1.37,.14)
       fov=46-10*t
@@ -22,7 +35,7 @@ export function lens(shot,t,flight){
       pos.lerp(v(edge+.34,max(.43,height*.63),0),ease(-.13,.53,age))
       eye=pos.clone().add(v(-.66-.88*u,.156+.22*u+.86*r,.53+.4*u+1.57*r))
       look=pos.clone().add(v(.18+.18*u,.015-.135*r,-.03))
-      fov=40+6*cut+2*r
+      fov=40+6*cut+2*r-((barrel||sling)?8*(1-cut):0)
       roll=-.115+.19*u-.068*r
     }
   }else{

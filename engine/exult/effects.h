@@ -44,6 +44,11 @@ class Text_effect;
 
 using Game_object_weak = std::weak_ptr<Game_object>;
 
+#ifdef U7_FIRST_PERSON
+void u7_fp_weapon_hit(Game_object* from, Game_object* to, int weapon, int ammo,
+					  bool ranged, bool explosive = false);
+#endif
+
 /*
  *  Manage special effects.
  */
@@ -144,6 +149,9 @@ class Explosion_effect : public Sprites_effect {
 	// otherwise, explosion and delayed blast spells
 	// would not trigger a response from target
 public:
+#ifdef U7_FIRST_PERSON
+	bool fp_party_weapon = false;
+#endif
 	Explosion_effect(
 			const Tile_coord& p, Game_object* exp, int delay = 0, int weap = -1,
 			int proj = -1, Game_object* att = nullptr);
@@ -182,6 +190,9 @@ class Projectile_effect : public Special_effect {
 	void init(const Tile_coord& s, const Tile_coord& d);
 
 public:
+#ifdef U7_FIRST_PERSON
+	bool fp_party_weapon = false;
+#endif
 	Projectile_effect(
 			Game_object* att, Game_object* to, int weap, int proj, int spr,
 			int attpts = 60, int spd = -1, bool owner_position = false);

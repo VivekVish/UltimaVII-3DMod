@@ -25,10 +25,16 @@ const poles=[589,592,603,620]
 const hammers=[557,600,623,624]
 const scythes=[548,562,618,625,626]
 const clubs=[590,596,659,885]
-const thrown=[550,552,555,557,561,564,565,592,593,594,605,615,636,782]
+const thrown=[550,552,555,557,561,564,565,592,593,594,605,615,623,636,782]
 
 export function weaponFamily(weapon,ranged){
   if(weapon===707)return 'black'
+  if(weapon===278)return 'musket'
+  if(weapon===474)return 'sling'
+  if(weapon===563)return 'blowgun'
+  if(weapon===549||weapon===622)return 'lash'
+  if(weapon===578)return 'spike'
+  if(weapon===595||weapon===701)return 'torch'
   if(ranged&&thrown.includes(weapon))return 'throw'
   if(blades.includes(weapon))return 'blade'
   if(axes.includes(weapon))return 'axe'
@@ -72,6 +78,8 @@ export function repertoire(type,{family,height,decap},shield){
     case 'hammer': moves.push('hammer');if(!massive)moves.push('smash');break
     case 'blunt': moves.push('smash','hammer');break
     case 'scythe': moves.push('reap','cleave');break
+    case 'torch': moves.push('smash');break
+    case 'lash':case 'spike':case 'musket':case 'sling':case 'blowgun':
     case 'throw':case 'bolt':case 'bow':case 'storm':case 'fire': moves.push(type);break
   }
   if(type==='black'||type==='blade'||type==='axe'){

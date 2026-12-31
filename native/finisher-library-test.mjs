@@ -136,9 +136,25 @@ test('the Black Sword has a varied repertoire across the full Black Gate shape r
   assert.equal(anatomy({shape:478,npc:66}).height,anatomy({shape:523}).height)
 })
 
+test('every Black Gate hand weapon has a strike for every enemy, with or without a shield',()=>{
+  // The 60 one- and two-handed weapon entries, including both torch states.
+  const weapons=[278,474,547,548,549,550,551,552,553,555,557,559,561,562,563,564,565,567,578,
+    589,590,591,592,593,594,595,596,597,598,599,600,601,602,603,604,605,606,608,614,615,
+    618,620,622,623,624,625,626,629,630,635,636,637,647,659,698,701,707,782,792,885]
+  assert.equal(new Set(weapons).size,60)
+  for(const weapon of weapons)for(const ranged of [false,true]){
+    const type=weaponFamily(weapon,ranged)
+    assert.ok(type,'unmapped weapon '+weapon)
+    for(let shape=0;shape<1024;shape++)for(const shield of [0,543]){
+      const moves=repertoire(type,anatomy({shape}),shield)
+      assert.ok(moves.length&&moves.every(kind=>strikes[kind]),weapon+' vs '+shape)
+    }
+  }
+})
+
 test('shield combinations require a shield, throws respect the actual attack mode',()=>{
   const human=anatomy({shape:448})
-  for(const [weapon,family] of [[594,'knife'],[592,'pole'],[593,'axe'],[557,'hammer']]){
+  for(const [weapon,family] of [[594,'knife'],[592,'pole'],[593,'axe'],[557,'hammer'],[623,'hammer']]){
     assert.equal(weaponFamily(weapon,0),family)
     assert.equal(weaponFamily(weapon,1),'throw')
     const choose=sequence(()=>0)
@@ -159,7 +175,8 @@ test('every authored strike is selectable with compatible equipment and enemy an
     [707,'brand'],[707,'spin'],[707,'reap'],[707,'sword',523],[707,'uppercut',337],
     [707,'sweep'],[707,'cleave',504],[707,'impale',381],[547,'bash',448,543],
     [594,'stab'],[590,'smash'],[623,'hammer'],[594,'throw'],
-    [598,'bolt'],[597,'bow'],[629,'storm'],[630,'fire']
+    [598,'bolt'],[597,'bow'],[629,'storm'],[630,'fire'],
+    [549,'lash'],[578,'spike'],[278,'musket'],[474,'sling'],[563,'blowgun']
   ]){
     const rig=anatomy({shape}),cue=strikes[kind],ranged=!!cue.release
     const moves=repertoire(weaponFamily(weapon,ranged),rig,shield)

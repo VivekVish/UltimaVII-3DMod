@@ -355,7 +355,7 @@ struct KillSnapshot {
     KillActor killer, victim;
     Outfit outfit;
     int weapon, shield, map, hp;
-    bool asleep, downed, ranged, victory;
+    bool asleep, downed, ranged, explosive, victory;
 } player_kill;
 
 // A lethal hit may transfer inventory, change shape, or even leave no
@@ -526,7 +526,7 @@ Game_object* manual_target = nullptr;
 struct WeaponHit {
     Game_object* from;
     Game_object* to;
-    bool ranged;
+    bool ranged, explosive;
 } weapon_hit{};
 
 struct Defence {
@@ -818,6 +818,7 @@ void append_kill(int map) {
     field("weapon", k.weapon);
     field("shield", k.shield);
     field("ranged", k.ranged);
+    field("explosive", k.explosive);
     field("body", k.body);
     field("victory", k.victory);
     state += ",\"killer\":{\"actor\":1,\"party\":1";
@@ -1511,13 +1512,14 @@ void u7_fp_kill_body(Actor* actor, Dead_body* body) {
     if (death_link.actor == actor) death_link.body = identify(body);
 }
 
-// Manual swings, companion schedules and projectiles all pass here only
-// after a hit roll succeeds. Match both actors so scripts or retaliation
-// nested inside attacked() cannot borrow the current weapon contact.
-void u7_fp_weapon_hit(Game_object* from, Game_object* to, int weapon, int ammo, bool ranged) {
+// Direct combat hits and their projectile blasts pass here. Match both
+// actors so scripts or retaliation nested inside attacked() cannot borrow
+// the current weapon contact.
+void u7_fp_weapon_hit(Game_object* from, Game_object* to, int weapon, int ammo,
+        bool ranged, bool explosive) {
     const auto previous = weapon_hit;
-    weapon_hit = {from, to, ranged};
-    to->attacked(from, weapon, ammo, false);
+    weapon_hit = {from, to, ranged, explosive};
+    to->attacked(from, weapon, ammo, explosive);
     weapon_hit = previous;
 }
 
@@ -1555,6 +1557,7 @@ int u7_fp_player_damage(Actor* attacker, Actor* actor, int weapon, int strength,
     k.weapon = std::max(0, weapon);
     k.shield = shield(attacker);
     k.ranged = weapon_hit.ranged;
+    k.explosive = weapon_hit.explosive;
     k.map = actor->get_map_num();
     k.hp = actor->get_property(Actor::health) + combat_reserve(actor);
     k.asleep = actor->get_flag(Obj_flags::asleep);
@@ -1566,7 +1569,9 @@ int u7_fp_player_damage(Actor* attacker, Actor* actor, int weapon, int strength,
     k.body = death_link.body;
     k.victory = death_link.victory;
     death_link = previous;
-    if (hits > 0 && actor->is_dead()) {
+    // A blast can kill several actors in one tick. Only publish the one
+    // that triggered victory, even if a fleeing enemy dies after it.
+    if (hits > 0 && actor->is_dead() && (!k.explosive || k.victory)) {
         k.serial = player_kill.serial + 1;
         k.at = Game::get_ticks();
         player_kill = k;

@@ -17,6 +17,16 @@ import {sceneSnapshot} from '../dist/first-person/scene-snapshot.js';
 import {createSaveStore} from '../dist/first-person/save-store.js';
 import {installUsecodeFixes} from '../dist/first-person/usecode-fixes.js';
 
+const loadouts={
+  whip:{weapon:549},
+  musket:{weapon:278,ammo:581,ranged:true},
+  sling:{weapon:474,ranged:true},
+  blowgun:{weapon:563,ranged:true},
+  firedoom:{weapon:553,ranged:true,explosive:true},
+  starburst:{weapon:565,ranged:true,explosive:true},
+  burstArrow:{weapon:597,ammo:554,ranged:true,explosive:true}
+};
+
 function fixture(fs,mode){
   const cfg=root+'/exult.cfg',patch='/blackgate/patch/usecode';
   fs.writeFile(cfg,fs.readFile(cfg,{encoding:'utf8'}).replace('<gameplay>','<gameplay><skip_intro>yes</skip_intro>'));
@@ -24,17 +34,22 @@ function fixture(fs,mode){
   const call=(id,...args)=>[...args.reverse().flatMap(push),0x39,id,0,args.length];
   const set=(key,value,npc=116)=>[...push(value),...push(key),...push(-npc),0x38,0x20,0,2,0x0a,
     ...push(key),...push(-npc),0x39,0x21,0,3];
+  const {weapon=707,ammo,ranged}=loadouts[mode]??{};
+  const give=(shape,count,quality=-359)=>[0x14,0x14,...push(quality),...push(shape),...push(count),0x39,0x2c,0,5];
   const setup=[
     ...stand(54,1064,2214,2),...call(0x49,-54),
-    ...stand(116,['throw','dupre','iolo'].includes(mode)?1074:1078,2214,mode==='neutral'?0:2),
+    ...stand(116,ranged||['throw','dupre','iolo'].includes(mode)?1074:1078,2214,mode==='neutral'?0:2),
     ...set(0,mode==='knockout'?63:mode==='downed'?6:1),...set(3,mode==='downed'?-2:1),
-    0x14,0x14,...push(-359),...push(707),0x13,0x39,0x2c,0,5
+    ...give(weapon,1,weapon===553?12:-359)
   ];
+  if(ammo)setup.push(...give(ammo,10));
   if(mode==='ghost')setup.push(...call(0x0d,-116,337));
   if(mode==='downed')setup.push(...call(0x1d,-116,0),...call(0x6c,-116,45));
   if(mode==='dupre')setup.push(...stand(4,1075,2214,1),...friend(4));
   if(mode==='iolo')setup.push(...stand(1,1078,2214,1),...friend(1));
   if(mode==='group')setup.push(...stand(173,1080,2214,2),...set(0,1,173),...set(3,1,173));
+  // Both hostiles die to a single blast. Only the victory casualty can play.
+  if(mode==='starburst')setup.push(...stand(173,1074,2215,2),...set(0,1,173),...set(3,1,173));
   const body=[0x48,0x13,0x22,0x05,setup.length&255,setup.length>>8,...setup,0x25];
   const size=8+body.length;
   fs.writeFile(patch,new Uint8Array([...fs.readFile(patch),1,4,size&255,size>>8,0,0,1,0,0,0,0,0,...body]));
@@ -101,23 +116,31 @@ async function run(mode,saveDir){
   game.play();
   await waitFor(()=>state().ready&&!state().locked&&actor(1),'Iolo ready');
   assert.equal(game._u7_fp_use(actor(1).id),1);
-  const neutral=mode==='neutral',ranged=mode==='throw';
+  const gear=loadouts[mode];
+  const neutral=mode==='neutral',ranged=mode==='throw'||!!gear?.ranged;
+  const weapon=gear?.weapon??(mode==='throw'?594:707);
   const ally=mode==='dupre'?4:mode==='iolo'?1:0;
   await waitFor(()=>actor(116)?.hostile===+!neutral&&!state().locked,'target in range');
   assert.equal(game._u7_fp_dead(54),1);
   assert.equal(state().killSerial,0,'scripted death ignored');
-  if(!ally&&!ranged&&mode!=='knockout'){
+  if(!ally&&mode!=='throw'&&mode!=='knockout'){
     const flatten=items=>items.flatMap(o=>[o,...flatten(o.contents??[])]);
-    const pack=JSON.parse(game.ccall('u7_fp_pack','string',['number'],[0]));
-    const sword=flatten(pack.items).find(o=>o.shape===707);
-    assert.equal(game._u7_fp_item(4,sword.id,-2),1);
-    await waitFor(()=>state().weapon===707,'Black Sword equipped');
+    const find=shape=>flatten(JSON.parse(game.ccall('u7_fp_pack','string',['number'],[0])).items)
+      .find(o=>o.shape===shape);
+    if(gear?.ammo){
+      const ammo=find(gear.ammo);
+      assert.equal(game._u7_fp_item(4,ammo.id,-2),1);
+      await waitFor(()=>find(gear.ammo)?.slot===ammo.gearSlot,'ammunition readied');
+    }
+    assert.equal(game._u7_fp_item(4,find(weapon).id,-2),1);
+    await waitFor(()=>state().weapon===weapon,'weapon equipped');
   }
   await saves.request(1,false,'Before strike',{});
   for(let attempt=0;attempt<9;attempt++){
     if(attempt)await saves.request(1,true,'',{});
     if(camera)assert.equal(camera.player.observe(state(),true),false);
     const before=actor(116);
+    const adjacent=mode==='starburst'?actor(173):null;
     assert.equal(before.hostile,+!neutral);
     if(mode==='ghost')assert.equal(before.shape,337);
     if(mode==='downed')assert.equal(before.downed,1);
@@ -131,9 +154,12 @@ async function run(mode,saveDir){
       assert.ok(result<0,'Avatar did not land a blow');
       await waitFor(()=>game._u7_fp_dead(116),'companion landed a lethal hit');
     }else if(ranged){
-      assert.equal(result,2,'dagger released');
+      assert.equal(result,2,'projectile released');
       assert.equal(state().killSerial,0,'launch alone is not lethal');
-      await waitFor(()=>state().killSerial||!state().attackMs,'projectile landed');
+      // Firedoom can detonate well after the Avatar has recovered.
+      const deadline=Date.now()+2000;
+      await waitFor(()=>game._u7_fp_dead(116)||(gear?.explosive?Date.now()>deadline:!state().attackMs),
+        'projectile landed');
     }else if(result===-1||result===-8){
       assert.equal(state().killSerial,0,'miss or armour prevented damage');
       continue;
@@ -151,7 +177,9 @@ async function run(mode,saveDir){
     const {kill,killSerial}=state();
     assert.equal(killSerial,1);
     assert.equal(kill.serial,1);
+    assert.equal(!!kill.explosive,!!gear?.explosive);
     assert.equal(!!kill.victory,mode!=='group','only the victory kill qualifies');
+    if(mode==='starburst')assert.equal(game._u7_fp_dead(173),1,'adjacent enemy defeated');
     if(mode==='group'){
       assert.equal(actor(173)?.hostile,1);
       assert.equal(victories.length,0);
@@ -169,7 +197,7 @@ async function run(mode,saveDir){
       await game.close();
       return;
     }
-    assert.equal(kill.weapon,ally===4?599:ally===1?598:ranged?594:707);
+    assert.equal(kill.weapon,ally===4?599:ally===1?598:weapon);
     assert.equal(kill.ranged,+(ranged||ally===1));
     const fighter=ally?actor(ally):state().hero;
     for(const key of ['id','npc','shape','x','y','z','female','facing'])
@@ -183,8 +211,9 @@ async function run(mode,saveDir){
       assert.deepEqual(kill.killer.outfit,fighter.outfit);
       assert.deepEqual(kill.killer.outfitFrames,fighter.outfitFrames);
     }
+    const victim=adjacent&&kill.victim.npc===173?adjacent:before;
     for(const key of ['id','shape','npc','x','y','z','w','d','h','hostile'])
-      assert.equal(kill.victim[key],before[key],key);
+      assert.equal(kill.victim[key],victim[key],key);
     if(mode==='downed')assert.equal(kill.victim.downed,1);
     if(mode==='ghost')assert.equal(kill.body,0);
     else assert.ok(kill.body>0);
@@ -200,7 +229,7 @@ async function run(mode,saveDir){
     if(camera)camera.verify(held);
     else game._u7_web_pause(0);
     assert.ok(state().kill.age-paused.kill.age<60);
-    if(kill.body)await waitFor(()=>sceneSnapshot(game).objects.some(o=>o.id===kill.body&&o.body&&o.liveNpc===116),
+    if(kill.body)await waitFor(()=>sceneSnapshot(game).objects.some(o=>o.id===kill.body&&o.body&&o.liveNpc===victim.npc),
       'exact corpse available');
     assert.equal(state().killSerial,1);
     await waitFor(()=>!state().kill,'event expired');
@@ -218,7 +247,7 @@ if(process.argv[2]==='--session'){
   try{await run(process.argv[3],process.argv[4]);}
   catch(error){console.error(error);process.exit(1);}
   process.exit(0);
-}else for(const mode of ['group','sword','throw','dupre','iolo','knockout','ghost','downed','neutral']){
+}else for(const mode of ['group','sword','throw','dupre','iolo','knockout','ghost','downed','neutral',...Object.keys(loadouts)]){
   test('confirmed party kills and paused presentation / '+mode,t=>{
     const folder=mkdtempSync(join(tmpdir(),'britannia-finishers-'));
     t.after(()=>rmSync(folder,{recursive:true,force:true}));

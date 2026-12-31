@@ -19,7 +19,11 @@ const cases=[
   ['bolt',598,528,0,1,465],['sword',599,448],['bow',597,448,0,3,487],
   ['cleave',601,461],['hammer',600,461],['reap',602,448],
   ['stab',594,448,0,2,489],['sweep',599,461,0,8,459],
-  ['sword',599,448,0,5,469],['bow',597,448,0,10,485]
+  ['sword',599,448,0,5,469],['bow',597,448,0,10,485],
+  ['lash',622,461],['lash',549,528,0,4,488],['spike',578,533],
+  ['smash',595,523],['smash',701,448],['musket',278,533],
+  ['blowgun',563,513],['sling',474,511,0,1,465],['throw',623,528],
+  ['fire',553,501],['throw',565,865],['bow',597,533,0,0,0,554]
 ]
 
 export async function createTest({window,sandbox,saveDir,engine}){
@@ -44,7 +48,7 @@ export async function createTest({window,sandbox,saveDir,engine}){
   return {async step(){
     if(!scene){
       if(index===cases.length)return 'done'
-      const [kind,weapon,shape,shield=0,npc,killerShape]=cases[index]
+      const [kind,weapon,shape,shield=0,npc,killerShape,ammo]=cases[index]
       const cue=strikes[kind]
       name=String(index).padStart(2,'0')+'-'+kind
       const killer=npc?{...actor,id:300+npc,npc,shape:killerShape,x:x+2,y:y+2,weapon,shield,
@@ -53,20 +57,21 @@ export async function createTest({window,sandbox,saveDir,engine}){
         shape,x:(killer?.x??x)+cue.distance+(npc ? .8 : .25),y:killer?.y??y,outfit:[]}
       state={x,y,z,radius,cells,objects:[...grove,victim,...(killer?[killer]:[])],map:0,ready:1,combat:1,hp:30,maxHp:30,
         skipLift:16,day:3,hour:index%3===2?17:14,minute:35,weather:0,inside:0,dungeon:0,mana:19,
-        maxMana:22,stamina:100,outfit:{3:weapon,8:shield},weapon,hero:{...actor}}
+        maxMana:22,stamina:100,outfit:{3:weapon,8:shield,11:ammo},weapon,hero:{...actor}}
       view.rebuild(state,null,12+index)
       view.restorePose({yaw:Math.PI/2,pitch:-.12,thirdPerson:index%2===0},state)
       view.updatePeople(state)
       view.render(state,12+index,.05,{},0)
-      const ranged=!!cue.release
+      const ranged=!!cue.release||kind==='fire'||kind==='storm'
+      const explosive=weapon===553||weapon===565||ammo===554
       feedback=[]
-      scene=view.finisher(state,{victim,killer,weapon,shield,ranged},key=>feedback.push(key),(kill,body)=>{
+      scene=view.finisher(state,{victim,killer,weapon,shield,ranged,explosive},key=>feedback.push(key),(kill,body)=>{
         assert.ok(repertoire(weaponFamily(weapon,ranged),body,kill.shield).includes(kind),kind)
         return kind
       })
       assert.ok(scene,name)
       times=capture?Array.from({length:48},(_,i)=>i/16):
-        [0,cue.first??.53,cue.hit-.07,cue.hit+.055,cue.hit+.38,2.8]
+        [0,cue.first??(cue.release?cue.release+.034:.53),cue.hit-.07,cue.hit+.055,cue.hit+.38,2.8]
       count=0
     }
     if(count===times.length){
@@ -80,6 +85,6 @@ export async function createTest({window,sandbox,saveDir,engine}){
     const t=times[count]
     assert.ok(scene.render(t),name+' '+t)
     const mark=name+'-'+String(count++).padStart(3,'0')
-    if(capture||count===4||count===5||count===2&&['sweep','bolt','bow'].includes(cases[index][0]))return mark
+    if(capture||count===4||count===5||count===2&&['sweep','bolt','bow','musket','blowgun','sling','lash'].includes(cases[index][0]))return mark
   }}
 }

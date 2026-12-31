@@ -149,8 +149,9 @@ function pump(){
     }).finally(()=>{reading--;pump();});
   }
 }
-export function acquireCast(id){
+export function acquireCast(id,cachedOnly=false){
   let entry=cache.get(id);
+  if(cachedOnly&&!entry?.model)return;
   if(!entry){
     entry={id,users:0};
     entry.promise=new Promise(resolve=>{entry.resolve=resolve;});
@@ -160,5 +161,5 @@ export function acquireCast(id){
   cache.delete(id);
   cache.set(id,entry);
   pump();
-  return {ready:entry.promise,release(){entry.users--;trim();}};
+  return {ready:entry.promise,model:entry.model,release(){entry.users--;trim();}};
 }

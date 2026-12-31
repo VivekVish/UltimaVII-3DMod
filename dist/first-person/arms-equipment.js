@@ -177,7 +177,8 @@ export function equipmentArt({paint,walnut,oak,suede,leather,seam,flax,bronze,br
     if(cleaver)for(const f of sides)oval(onyx,-.005,.252,f*.007,.008,.008,.002,9);
   }
 
-  function whip({axisY,sweep,oval},s){
+  function whip(b,s){
+    const {axisY,sweep,oval}=b;
     const magic=s===549,core=[],thread=[];
     axisY(magic?enamel:walnut,[[-.116,.012],[-.105,.021],[-.03,.016],[.102,.018],[.14,.012]]);
     for(let j=0;j<10;j++)binding({axisY},-.085+.022*j,.019,j%3?suede:brass);
@@ -187,10 +188,12 @@ export function equipmentArt({paint,walnut,oak,suede,leather,seam,flax,bronze,br
       core.push([x,y,0,w]);
       thread.push([x-w*cos(a)*sin(36*PI*t),y+w*sin(a)*sin(36*PI*t),w*cos(36*PI*t),w*.33]);
     }
-    sweep(magic?blue:leather,core,10,Z);
-    sweep(magic?aqua:oak,thread,6,Z);
+    // The finisher uncoils this same mesh, including its braid and tip.
+    const cord=sweep(magic?blue:leather,core,10,Z);
+    const braid=sweep(magic?aqua:oak,thread,6,Z);
     const [x,y]=core.at(-1);
-    oval(magic?aqua:brass,x,y,0,.008,.012,.007,8);
+    const tip=oval(magic?aqua:brass,x,y,0,.008,.012,.007,8);
+    b.whip={cord,braid,tip,sections:core.length};
   }
 
   function returning({sweep,oval},s){

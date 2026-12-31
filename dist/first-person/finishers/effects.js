@@ -10,7 +10,9 @@ const ease=(a,b,t)=>T.MathUtils.smoothstep(t,a,b)
 export function effects(stage,shot){
   const {kind,hit,first,black,distance,radius,height}=shot
   const storm=kind==='storm',fire=kind==='fire',magic=storm||fire
-  const hue=black?violet:storm?ice:fire?ember:gold
+  const charged=shot.weapon===549,torch=shot.weapon===701,blast=shot.explosive
+  const musket=kind==='musket',smallShot=musket||kind==='sling'||kind==='blowgun'
+  const hue=black?violet:storm||charged?ice:fire||blast||torch?ember:gold
   const sweep=kind==='sweep'
   const point=v(sweep?distance+.12:distance-radius,kind==='spin'?shot.neck:sweep?.73:height,0)
   const firstPoint=v(distance-radius,sweep?.232:height*.82,.06)
@@ -79,21 +81,24 @@ export function effects(stage,shot){
     }
     flash(hilt,age-.78,.29,ice)
   }
+  function lightning(start,end,age,width,strength){
+    for(let j=0;j<4;j++){
+      let last=start
+      const k=Math.floor(30*age)*2.76+j*18
+      for(let i=1;i<=19;i++){
+        const p=start.clone().lerp(end,i/19),w=width*sin(PI*i/19)
+        p.y+=w*sin(5*i+k);p.z+=w*cos(14*i+k)
+        streak(last,p,.025,ice,strength)
+        last=p
+      }
+    }
+  }
   function spell(tip,age){
     if(age<-.59||age>.5)return
     const u=ease(-.56,0,age)
     const core=tip.clone().lerp(point,u)
     if(storm){
-      for(let j=0;j<4;j++){
-        let last=tip
-        const k=Math.floor(30*age)*2.76+j*18
-        for(let i=1;i<=19;i++){
-          const p=tip.clone().lerp(core,i/19),w=.13*sin(PI*i/19)
-          p.y+=w*sin(5*i+k);p.z+=w*cos(14*i+k)
-          streak(last,p,.025,ice,3.2*(1-ease(.07,.5,age)))
-          last=p
-        }
-      }
+      lightning(tip,core,age,.13,3.2*(1-ease(.07,.5,age)))
     }else for(let i=0;i<56;i++){
       const p=core.clone().add(v(-.22*cos(i*3),.14*sin(i*2.4),.14*cos(i*2.4)))
       streak(p.clone().add(v(-.55,.04+.08*sin(i+age*18),.015)),p,.066,i%2?gold:ember,3*(1-ease(0,.36,age)))
@@ -120,17 +125,46 @@ export function effects(stage,shot){
     blade(pose,t)
     if(black)drain(pose,age)
     if(magic)spell(pose.tip,age)
+    const fired=t-shot.release
+    const powder=musket&&fired>=0&&fired<.2
+    const snap=charged&&age>-.094&&age<.19
+    if(powder){
+      const flame=pose.muzzle.clone().addScaledVector(pose.axis,.25*exp(-8*fired))
+      streak(flame,pose.muzzle,.078,gold,6*exp(-21*fired))
+      flash(pose.muzzle,fired,.48,gold)
+    }
+    if((smallShot||blast)&&pose.flight&&fired>0&&age<0){
+      streak(pose.flight.clone().add(v(blast?-.45:-.24,.02,0)),pose.flight,
+        blast?.045:.018,hue,blast?3:1.32)
+    }
+    if(snap)lightning(pose.hand,pose.tip,age,.059,2.3*(1-ease(.04,.19,age)))
+    if(torch){
+      for(let j=0;j<7;j++){
+        const flame=pose.tip.clone().add(v(.04*cos(j*3),.14+.09*sin(t*27+j),.043*sin(j*4)))
+        streak(flame,pose.tip,.044,j%2?ember:gold,1.3)
+      }
+    }
     if(first)flash(firstPoint,t-first,.57,hue)
     if(trace||sparks.length)slice(trace,t)
-    flash(point,age,magic||kind==='hammer'?1.37:sweep||kind==='uppercut'?.53:black?1:.75,hue)
+    if(blast&&age>=0&&age<.36){
+      const r=.1+1.32*ease(0,.36,age)
+      for(let j=0;j<44;j++){
+        const a=j*2.4
+        const outward=v(cos(a),sin(a),cos(j*7.1)).setLength(r)
+        const p=point.clone().add(outward)
+        streak(p,point.clone().addScaledVector(outward,.65),.11,j%2?gold:ember,3*(1-ease(0,.36,age)))
+      }
+    }
+    flash(point,age,blast?1.58:magic||kind==='hammer'?1.37:sweep||kind==='uppercut'?.53:black?1:.75,hue)
     mesh.visible=n>0
     geometry.setDrawRange(0,n)
     position.needsUpdate=color.needsUpdate=true
     const impact=sweep&&t>=first&&t<first+.21
-    const light=trace??(impact?firstPoint:age<0&&black?pose.tip:point)
+    const light=trace??(impact?firstPoint:powder?pose.muzzle:torch||age<0&&(black||snap)?pose.tip:point)
     const sweepLight=impact?2.8*exp(-18*(t-first)):trace?.73:0
     const intensity=sweepLight+(black?1.3:0)+(magic?3*ease(-.5,0,age)*(1-ease(0,.48,age)):0)+
-      (age>=0?exp(-age*11)*(black||magic?10:3):0)
+      (powder?6*exp(-18*fired):snap?1.8:torch?.64:0)+
+      (age>=0?exp(-age*11)*(blast?15:black||magic||charged?10:3):0)
     return {light,intensity,hue}
   }
   return {update,dispose(){mesh.removeFromParent();geometry.dispose();material.dispose()}}

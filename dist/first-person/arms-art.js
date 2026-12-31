@@ -110,9 +110,10 @@ function sculpt() {
     }
     const end=start+n*(rows.length-1);
     for(let i=1;i<n-1;i++)index.push(start,start+i+1,start+i,end,end+i,end+i+1);
+    return start;
   }
   function oval(tone,x,y,z,w,h,d,n=10) {
-    sweep(tone,[-1.54,-1,-.55,0,.55,1,1.54].map(a=>
+    return sweep(tone,[-1.54,-1,-.55,0,.55,1,1.54].map(a=>
       [x,y+sin(a)*h,z,w*cos(a),d*cos(a),.93+.08*sin(a)]),n);
   }
   function axisY(tone,profile,n) {sweep(tone,profile.map(([y,w,d=w,k])=>[0,y,0,w,d,k]),n);}
@@ -643,6 +644,7 @@ export function heldItem(shape,ranged=false,shield=false,overlay=false,frame=15)
     else relic(b,shape);
   }
   const item=b.mesh(overlay);
+  if(b.whip)item.userData.whip=b.whip;
   item.userData.style=kind;
   return item;
 }

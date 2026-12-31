@@ -1563,6 +1563,11 @@ bool Combat_schedule::attack_target(
 					attacker, tile, weapon, ammo ? ammo->get_shapenum() : proj,
 					proj, attval);
 		}
+#ifdef U7_FIRST_PERSON
+		// Only a party combat attack carries weapon credit through flight.
+		// Spell scripts and missile traps can use the same projectile art.
+		projectile->fp_party_weapon = combat && att_party;
+#endif
 		gwin->get_effects()->add_effect(std::move(projectile));
 		return true;
 	} else if (target) {
@@ -1594,7 +1599,6 @@ bool Combat_schedule::attack_target(
 			const Game_object_weak trg_check = weak_from_obj(trg);
 #ifdef U7_FIRST_PERSON
 			if (combat && att_party) {
-				extern void u7_fp_weapon_hit(Game_object*, Game_object*, int, int, bool);
 				u7_fp_weapon_hit(attacker, target, weapon, ammo ? ammo->get_shapenum() : -1, false);
 			} else
 #endif

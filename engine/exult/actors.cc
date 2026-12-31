@@ -4396,9 +4396,9 @@ int Actor::figure_hit_points(
 			extern int u7_fp_cube_roll(Game_object*, Actor*, int);
 			wpoints = u7_fp_cube_roll(attacker, this, wpoints);
 		}
-		// A projectile keeps the weapon that launched it even if the
-		// attacker has switched equipment by the time it lands.
-		if (!explosion && npc && (npc == gwin->get_main_actor() || npc->is_in_party())) {
+		// The weapon contact identifies the original party attack, even
+		// when a projectile explodes after the attacker changes equipment.
+		if (npc && (npc == gwin->get_main_actor() || npc->is_in_party())) {
 			extern int u7_fp_player_damage(Actor*, Actor*, int, int, int, int, int, int*);
 			hits = u7_fp_player_damage(npc, this, weapon_shape, strength, wpoints, type, bias, &expval);
 		} else

@@ -32,7 +32,7 @@ export function createFinisher(world,state,kill,contact,select=choose){
   const cue=strikes[kind],reach=cue.release?T.MathUtils.clamp(range-body.radius,2.9,10):cue.distance
   const distance=reach+body.radius
   const shot={...body,...cue,kind,approach:kind==='sword'&&range>distance+.24,
-    weapon:kill.weapon,black:kill.weapon===707,shield,enemy:victim.shape,distance}
+    weapon:kill.weapon,explosive:!!kill.explosive,black:kill.weapon===707,shield,enemy:victim.shape,distance}
   const origin=start.clone().addScaledVector(new T.Vector3(Math.cos(aim),0,Math.sin(aim)),(range-distance)*.5)
   const frame=new T.Group(),stage=new T.Group()
   frame.rotation.y=-aim

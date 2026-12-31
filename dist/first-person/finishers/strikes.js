@@ -4,6 +4,7 @@ import {companionFighter} from './companion.js'
 import {arcArt,quiverArt} from '../arms-art.js'
 import {isShield} from '../people-gear.js'
 import {performanceFor} from './performance.js'
+import {uncoil} from './lash.js'
 import {keys,strikes} from './strike-keys.js'
 export {strikes}
 
@@ -89,18 +90,44 @@ function anchor(foe,shot,impact){
   return nearest
 }
 
+const dartSize=.4
+function projectileArt(kind){
+  if(kind==='blowgun'){
+    const dart=quiverArt(723,false)
+    dart.geometry.scale(.84,.84,dartSize)
+    return dart
+  }
+  if(kind==='sling'){
+    // A worn, asymmetric river stone. Its facets catch the light as
+    // it tumbles past the camera.
+    const rock=new T.IcosahedronGeometry(.043,2)
+    const points=rock.attributes.position,p=v()
+    for(let i=0;i<points.count;i++){
+      p.fromBufferAttribute(points,i)
+      p.multiplyScalar(1+.076*sin(112*p.x+67*p.y)*cos(90*p.z))
+      points.setXYZ(i,p.x,.84*p.y,1.12*p.z)
+    }
+    rock.computeVertexNormals()
+    return new T.Mesh(rock,new T.MeshStandardMaterial({color:0x847a68,roughness:.85}))
+  }
+  return new T.Mesh(new T.SphereGeometry(.023,16,12),
+    new T.MeshStandardMaterial({color:0x837f75,roughness:.35,metalness:.71}))
+}
+
 function missile(group,bolt,shot,length,target){
   const {kind,weapon}=shot
   const {release,hit}=strikes[kind]
   const throwing=kind==='throw',wide=kind==='bolt'
   const nose=throwing?up:forward
-  const span=throwing?length:wide?.47:.592
+  const round=kind==='musket'||kind==='sling'
+  const span=throwing?length:wide?.47:round?0:kind==='blowgun'?.47*dartSize:.592
   const shaft=span-Math.min(.075,span*.24)
   const spin=throwing&&![592,594,615,636].includes(weapon)
   let origin
   group.add(bolt)
   bolt.castShadow=true
   function attach(foe){
+    if(shot.explosive)return
     if(bolt.parent!==group)return
     // Both the missile and its recipient are private replay meshes. Fix
     // the shaft relative to the bone itself so even a late reaction frame
@@ -118,7 +145,7 @@ function missile(group,bolt,shot,length,target){
       origin=bolt.position.clone()
     }else if(bolt.parent===group){
       const u=clamp((t-release)/(hit-release),0,1)
-      const arc=throwing?.23:.095
+      const arc=throwing?.23:kind==='sling'?.166:kind==='musket'?.009:kind==='blowgun'?.046:.095
       const tangent=target.clone().sub(origin)
       tangent.y+=4*arc*(1-2*u)
       tangent.normalize()
@@ -128,11 +155,13 @@ function missile(group,bolt,shot,length,target){
       bolt.position.y+=4*arc*u*(1-u)
       bolt.quaternion.setFromUnitVectors(nose,tangent)
       if(spin)bolt.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(vertical,-4*PI*u))
+      else if(kind==='sling')bolt.rotateX(-3*PI*u)
       else bolt.rotateOnAxis(nose,.65*u)
     }
+    if(shot.explosive&&t>=hit)bolt.visible=false
     return group.worldToLocal(bolt.localToWorld(nose.clone().multiplyScalar(shaft)))
   }
-  return {move,attach}
+  return {move,attach,shaft}
 }
 
 // A small step closes the gap for the short axes and knives. Weight
@@ -155,7 +184,7 @@ function reachPlan(kind,edge,height,distance,radius){
   const sweep=kind==='sweep'
   const h=sweep?.73:height
   const x=sweep?distance+.12:distance-radius
-  const full=['hammer','smash','stab','impale','bash'].includes(kind)
+  const full=['hammer','smash','stab','impale','bash','lash','spike'].includes(kind)
   const low=clamp((1.09-h)*1.2,0,1)
   const working=edge*(full?.89:kind==='spin'?.77:.78+.104*low)
   const pitch=sweep?-.42:kind==='brand'?-.92*low:
@@ -181,24 +210,27 @@ export function createFighter(group,state,shot){
   const height=kind==='spin'&&shot.neck?shot.neck:shot.height
   const radius=shot.radius??0,distance=shot.distance??range+radius
   const bow=kind==='bow',crossbow=kind==='bolt',archer=bow||crossbow,throwing=kind==='throw'
+  const musket=kind==='musket',reed=kind==='blowgun',sling=kind==='sling'
+  const barrel=musket||reed
   const magic=kind==='storm'||kind==='fire'
   const twoHands=[548,562,589,600,601,602,603,618,620,625,626].includes(weapon)
   const hero={...state.hero,frame:0,hp:state.hp||30}
-  const shieldId=isShield(shot.shield)&&!archer?shot.shield:0
+  const shieldId=isShield(shot.shield)&&!archer&&!musket?shot.shield:0
   const outfit={...(state.outfit??hero.outfit),3:weapon,8:shieldId}
   const armed={hero,hp:hero.hp,outfit,outfitFrames:state.outfitFrames??hero.outfitFrames,
     combat:1,blocks:0,weapon,shield:shieldId,ranged:+archer}
   const avatar=state.companion?companionFighter(hero,weapon,shieldId,archer):createAvatar(hero,false)
   const model=avatar.model
   group.add(model)
-  const {sides,trunk,head}=model.userData.rig
+  const {sides,trunk,head,body,helmetFit}=model.userData.rig
   const [right,left]=sides
+  const lipDepth=body==='archer'||helmetFit?.child ? .137 : .119
   if(!state.companion){
     avatar.pose(armed,v(),PI/2,.1,.1,()=>null,0)
     avatar.pose(armed,v(),PI/2,.2,.1,()=>null,0)
   }
   // Close the support hand without changing the weapon's art family.
-  if(twoHands){
+  if(twoHands||barrel&&!shieldId){
     const grip=left.fore.children.find(o=>o.userData.atelierSlot==='gloves')
     if(grip)grip.morphTargetInfluences[0]=1
   }
@@ -207,7 +239,7 @@ export function createFighter(group,state,shot){
   const item=archer?arcArt(weapon,false):prop
   const ammunition=shot.ammo??outfit[11]
   const ammo=crossbow?(ammunition===417?417:723):[554,556,558,560,568,722].includes(ammunition)?ammunition:722
-  const bolt=archer?quiverArt(ammo,false):throwing?prop.clone():null
+  const bolt=archer?quiverArt(ammo,false):throwing?prop.clone():barrel||sling?projectileArt(kind):null
   if(archer){
     prop.visible=false
     if(bow){
@@ -220,8 +252,12 @@ export function createFighter(group,state,shot){
     item.castShadow=true
   }
   if(item&&!item.geometry.boundingBox)item.geometry.computeBoundingBox()
-  const edge=item?item.geometry.boundingBox.max.y:.063
+  const spike=kind==='spike'
   const target=v(distance-radius,height,0)
+  const lash=kind==='lash'?uncoil(item,group,target,hit):null
+  // The shield's centre spike points out along -Z. For a whip, aim
+  // the handle using the full reach of the straightened cord.
+  const edge=spike?-item.geometry.boundingBox.min.z:lash?1.51:item?item.geometry.boundingBox.max.y:.063
   const projectile=bolt&&missile(group,bolt,shot,edge,target)
   const performance=performanceFor(shot,strikes[kind])
   const plan=reachPlan(kind,edge,height,distance,radius)
@@ -252,7 +288,7 @@ export function createFighter(group,state,shot){
     const prior=kind==='reap'||kind==='sweep'?pulse(t,first,.15,.15):0
     const low=plan.low*(contact+prior*(kind==='reap'?1:0))
     const crouch=clamp(drop+.214*low,0,.432)
-    const close=kind==='stab'
+    const close=kind==='stab'||spike||kind==='smash'
     const bend=lean+(close?.793:.322)*low
     const balance={stance:1-lift,advance,drop:crouch,twist,shift:.18*advance}
     if(take){
@@ -305,7 +341,16 @@ export function createFighter(group,state,shot){
         weight=prior
       }
     }else if(magic)weight=pulse(t,hit,.167,.421,.341)
-    else weight=pulse(t,release,.383,.216,.062)
+    else if(barrel){
+      // Seat the butt against the right shoulder or the reed against
+      // the lips. Let the firing hand follow the actual character rig.
+      weight=musket?ease(.23,.625,t)*(1-ease(release,release+.08,t)):
+        ease(.19,.578,t)*(1-ease(release+.135,release+.46,t))
+      const rest=reed?toGroup(head,v(0,.101,lipDepth)):
+        toGroup(right.upper).add(v(0,.058,-.043))
+      const sight=target.clone().sub(rest).normalize()
+      goal.lerp(rest.addScaledVector(sight,reed?.154:.264).sub(pos),weight)
+    }else if(!sling)weight=pulse(t,release,.383,.216,.062)
     const active=bow?left:right,other=bow?right:left
     reach(active,world(goal),world(v(.045,.77,bow?-.76:.76)))
     const hand=item?toGroup(item):group.worldToLocal(avatar.palms()[0].clone())
@@ -317,10 +362,10 @@ export function createFighter(group,state,shot){
       axis.setLength(Math.sqrt(1-lowest*lowest))
       axis.y=lowest
     }
-    if(item)orient(item,group,axis,archer,kind==='spin'||kind==='smash'?1.48:kind==='sword'?.25:.07,take)
+    if(item)orient(item,group,axis,archer||spike,kind==='spin'||kind==='smash'?1.48:kind==='sword'?.25:.07,take)
     const {goal:guard,drive}=freeHand(kind,t,first,shield,height,turn,advance,lean)
     if(take?.off&&!shield&&!twoHands)guard.lerp(take.m.off,take.weight*.73)
-    let support
+    let support,muzzle
     if(archer){
       const tension=(bow?ease(.17,.59,t):1)*(1-ease(release,release+.054,t))
       item.morphTargetInfluences[0]=tension
@@ -334,6 +379,15 @@ export function createFighter(group,state,shot){
         support.lerp(world(v(.123,1.507,.196)),ease(release,release+.122,t))
         support.lerp(world(guard),ease(release+.25,release+1.083,t))
       }else support=item.localToWorld(v(0,.03,-.29))
+    }else if(barrel||sling){
+      muzzle=toGroup(item,musket?v(-.023,.613,0):reed?v(0,.561,0):v(0,.317,.034))
+      if(barrel&&!shield)support=item.localToWorld(v(0,musket?.278:.136,0))
+      if(t<=release){
+        bolt.position.copy(muzzle).addScaledVector(axis,-projectile.shaft)
+        bolt.quaternion.setFromUnitVectors(forward,axis)
+      }
+      // A dart stays embedded. Round shot disappears into the impact.
+      bolt.visible=(sling||t>release)&&(reed||t<hit)
     }else if(throwing){
       item.visible=t<=release
       bolt.visible=t>release
@@ -345,18 +399,19 @@ export function createFighter(group,state,shot){
     reach(other,support??world(guard),world(v(.093,.78,bow?.735:-.735)))
     if(shield)orient(shield,group,v(1,.038,-.44*(1-drive)).normalize().applyAxisAngle(up,angle),true)
     const off=shield?toGroup(shield,v(0,0,-.153)):group.worldToLocal(avatar.palms()[1].clone())
-    const tip=item?toGroup(item,archer?(bow?v(.034,.063,0):v(0,.116,-.552)):v(0,edge,0)):hand.clone().addScaledVector(axis,edge)
-    if(melee||throwing&&t<release){
-      trail.push({t,tip,base:hand.clone().lerp(tip,.18)})
+    const tip=lash?lash(t,hand,axis):spike?toGroup(item,v(0,0,-edge)):
+      item?toGroup(item,archer?(bow?v(.034,.063,0):v(0,.116,-.552)):v(0,edge,0)):hand.clone().addScaledVector(axis,edge)
+    if(melee||(throwing||sling)&&t<release){
+      trail.push({t,tip,base:hand.clone().lerp(tip,lash?.87:.18)})
     }
     while(trail.length&&t-trail[0].t>.135)trail.shift()
     const flight=projectile?.move(t)
     if(projectile&&t>=release)released=true
-    return {tip,hand,axis,trail,bolt,prop:item,shield,off,flight}
+    return {tip:muzzle??tip,muzzle,hand,axis,trail,bolt,prop:item,shield,off,flight}
   }
   let released=false
   function dispose(){
-    if(archer)for(const obj of [item,bolt]){
+    if(archer||barrel||sling)for(const obj of archer?[item,bolt]:[bolt]){
       obj.removeFromParent()
       obj.geometry.dispose()
       obj.material.dispose()
