@@ -245,6 +245,7 @@ function wool(b,frame) {
 }
 
 const dyes=[0x293677,0x647445,0x9f2033,0xb62032,0x344689,0x203d9e,0xbd3443,0xb8732f,0x407136,0xcdab2d]
+export const clothDye=frame=>dyes[frame&31]??flax
 // The checks and paired selvedges are part of the fabric, so there is
 // no gap between the hem and its backing even on a tight fold.
 const mirror=xs=>[...xs.slice(1).reverse().map(x=>-x),...xs]
@@ -256,7 +257,7 @@ const pressed=mirror([0,.12,.28,.446,.484,.5])
 const folded=[]
 function fabricPiece(frame){
   const {point,quad,ready}=fabric()
-  const loose=frame>=5,base=dyes[frame]??flax
+  const loose=frame>=5,base=clothDye(frame)
   const plaid=frame===0||frame===4
   const accent=plaid||frame===7?0xecc565:frame===9?0xa64f24:0xf1d9b3
   function layer(xs,zs,level,top){
@@ -296,7 +297,7 @@ function fabricPiece(frame){
 }
 
 function cloth(b,frame) {
-  const tint=dyes[frame]??flax
+  const tint=clothDye(frame)
   b.shade(0,0,0,1.027,1.05)
   const loose=frame>=5,w=loose?.462:.578,d=loose?.529:.803
   if(!b.near) {

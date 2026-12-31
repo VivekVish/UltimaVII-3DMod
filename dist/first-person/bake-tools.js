@@ -69,20 +69,20 @@ export function waterCup(){
 
 export function peel(){
   const board=build(b=>{
-    b.beam('wood',0xc2894c,0,-.021,0,.64,.037,.492);
+    b.beam('wood',0xc2894c,0,-.014,0,.64,.028,.492);
     for(const sign of [-1,1]){
-      b.beam('wood',0xd39a5c,sign*.233,-.02,-.262,.176,.032,.103,0,0,-sign*.07);
-      b.beam('wood',0xae723b,sign*.112,-.025,-.28,.22,.035,.11);
+      b.beam('wood',0xd39a5c,sign*.233,-.014,-.262,.176,.028,.103,0,0,-sign*.07);
+      b.beam('wood',0xae723b,sign*.112,-.014,-.28,.22,.028,.11);
       b.cylinder('iron',0x4a3930,sign*.059,0,-.22,.023,.007,.023);
     }
-    b.beam('wood',0xe6b274,0,-.012,.261,.634,.019,.061,0,-.14);
+    b.beam('wood',0xe6b274,0,-.012,.261,.634,.016,.061,0,-.119);
   });
   const handle=build(b=>{
-    b.cylinder('wood',0x985e30,0,0,-.5,.049,1,.051,0,PI/2);
+    b.cylinder('wood',0x985e30,0,0,-.5,.045,1,.051,0,PI/2);
     b.cylinder('brass',0xdaab63,0,0,-.042,.056,.046,.056,0,PI/2);
   });
   board.add(handle);
-  handle.position.set(0,-.029,-.24);
+  handle.position.set(0,-.005,-.295);
   board.userData.handle=handle;
   return board;
 }

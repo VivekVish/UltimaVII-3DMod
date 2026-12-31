@@ -3,6 +3,7 @@
 // Geometry and textures are shared by encounters, skeletons are per actor.
 import * as T from 'three';
 import {fitSpeech} from './cast-speech.js';
+import {fitMenion} from './cast-menion.js';
 
 function unpack(bytes,offset,count,channels,Type,delta=false){
   const values=new Type(count*channels),out=new Uint8Array(values.buffer);
@@ -86,7 +87,7 @@ async function load(id){
   const file=JSON.parse(new TextDecoder().decode(new Uint8Array(data,4,size)));
   if(file.version!==1||file.id!==id||!file.parts.length)throw Error('Invalid cast file '+id);
   const bytes=new Uint8Array(data,4+size);
-  const {eye,origin,inverse}=file;
+  const {origin,inverse}=file;
   const maps=[],parts=[];
   try{
     // Finish every decoder before releasing resources on a partial failure.
@@ -108,6 +109,7 @@ async function load(id){
         metalness:part.metal,side:T.DoubleSide});
       parts.push({slot:part.slot,geometry:geometry(bytes,part),material});
     }
+    const eye=id==='npc-192'?fitMenion(parts,file.eye):file.eye;
     fitSpeech(parts);
     return {maps,parts,eye,origin,inverse:inverse.map(m=>new T.Matrix4().fromArray(m))};
   }catch(err){

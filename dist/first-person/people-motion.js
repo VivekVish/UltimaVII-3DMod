@@ -124,8 +124,15 @@ export function motion(seed){
       s.lift=easeTo(s.lift,work?(pose===4?1:pose===5?.53:pose===3?.16:0):0,pose===6?26:14);
       s.hit=easeTo(s.hit,+(work&&pose===6),pose===6?27:14);
       s.reach=easeTo(s.reach,+reach,14);
-      s.dip=easeTo(s.dip,+(reach&&station.shape===719&&tool===994&&!!stock),15);
-      s.bend=s.pump*(.23+.55*s.press)+s.work*.16-.23*s.lift+.46*s.hit+.43*s.reach;
+      // Reach over the boards before tipping the hot end. The cooling
+      // frame leaves a short interval to lift clear before releasing the tongs.
+      // The displayed frame can still be settling from the last stride.
+      // Start on the native reaching cue as soon as the feet are planted.
+      const water=station?.shape===719&&tool===994&&!!stock&&
+        (reach||(context.actor.frame&15)===11);
+      if(!s.dip&&water)s.level=station.frame&3;
+      s.dip=water?Math.min(1,Math.max(0,s.dip+dt*(stock>1?2.6:-5.5))):0;
+      s.bend=s.pump*(.23+.55*s.press)+s.work*.16-.23*s.lift+.46*s.hit+.43*Math.max(s.reach,s.dip);
       // Non-smith outfits also follow temporary work assignments.
       p.reach=s.pump*.83+s.work*.48+.36*s.lift+.68*s.reach;
       p.lean=s.bend*.53;

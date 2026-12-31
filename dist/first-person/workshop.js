@@ -18,7 +18,7 @@ const close=(o,state)=>Math.abs(o.x-state.x)<=18&&Math.abs(o.y-state.y)<=18;
 const compression=o=>(o.frame&31)%3*.5;
 const textileCycle=o=>o.shape===651?4:o.shape===261?16:0;
 // A trough spans several tiles. Aim at the water just inside the rim
-// nearest the worker and emit the steam from that same spot.
+// nearest the worker. Also use this point when no worker pose is available.
 export function waterContact(o,actor){
   const inset=(d,n)=>Math.max(.55,Math.min(n-.55,d));
   return {x:o.x+.5-inset(o.x+.5-actor.x,o.w),z:o.y+.5-inset(o.y+.5-actor.y,o.d)};
@@ -184,6 +184,12 @@ export function createWorkshop(scene,compact=false){
   }
   function station(o,objects){
     const item=stationFor(o,objects);
+    if(item?.shape===719&&contact?.type==='steam'&&contact.o.id===item.id&&o.tool===994){
+      // The worker is posed between the water-level change and the burst.
+      // Let the actual steel/water intersection override the tile estimate.
+      const event=contact;
+      return {...item,steamAt(p){event.surface=p.clone();}};
+    }
     if(item?.shape!==431)return item;
     return {...item,compression:live.get(item.id)?.compression??compression(item)};
   }
@@ -249,10 +255,10 @@ export function createWorkshop(scene,compact=false){
       if(level>sound.fire){sound.fire=level;sound.pan=pan(lamp);}
     }
     if(contact){
-      const {o,type,before,point,talking}=contact;
+      const {o,type,before,point,talking,surface}=contact;
       contact=null;
-      const p=point??new T.Vector3(cx(o),o.z*.5,cz(o));
-      if(type==='steam'){
+      const p=point??surface??new T.Vector3(cx(o),o.z*.5,cz(o));
+      if(type==='steam'&&!surface){
         const worker=state.objects.find(a=>a.schedule===13&&stationFor(a,[o])===o);
         if(worker){
           const point=waterContact(o,worker);

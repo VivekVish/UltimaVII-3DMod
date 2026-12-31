@@ -30,6 +30,7 @@ function separate(geometry,zorn){
 
 const {PI,sin,cos}=Math;
 const down=new T.Vector3(0,-1,0);
+const up=new T.Vector3(0,1,0);
 const dark=0x281b18, leather=0x593726, welt=0x815037, stitch=0xb88352;
 const brass=0xb79258, shirt=0x1d1b1a, rolled=0x403835, linen=0xada48f;
 
@@ -189,6 +190,11 @@ export function smithRig(skin,root,trunk,zorn=false){
   }
   const hammer=prop(623,3,.299),tongs=prop(994,3,.279);
   const stock=new T.Group(),hot=new T.MeshBasicMaterial({vertexColors:true});
+  // Keep the tongs and iron rigid across the smiths' different body scales.
+  // The opposing jaws are .38 along the tool, .279 beyond the grip origin.
+  const handle=new T.Group(),size=.895,jaws=.279+.38,blank=jaws+.455;
+  group.add(handle);
+  handle.add(tongs);
   hot.color.setRGB(2.7,2.7,2.7);
   group.add(stock);
   let stockFrame=0;
@@ -249,6 +255,15 @@ export function smithRig(skin,root,trunk,zorn=false){
       sole.z+=skin.position.z;
     }
     const {pump,press,lift,hit,work,reach,bend,dip}=s;
+    const over=T.MathUtils.smoothstep(dip,0,.51),lower=T.MathUtils.smoothstep(dip,.35,1);
+    const bath=dip&&context.station?.shape===719?context.station:null;
+    let extension=0;
+    if(bath){
+      const {x,y,w,d}=bath;
+      const dx=Math.max(0,actor.x-x,x-w+1-actor.x);
+      const dz=Math.max(0,actor.y-y,y-d+1-actor.y);
+      extension=T.MathUtils.clamp(Math.hypot(dx,dz)-.54,.46,.884);
+    }
     trunk.rotation.x+=.85*bend;
     trunk.rotation.y+=-.161*lift+.128*hit;
     trunk.position.y-=.418*bend;
@@ -266,8 +281,12 @@ export function smithRig(skin,root,trunk,zorn=false){
       point.set(.476*k,.765+.032*sway,.102-.205*sway);
       if(right&&(tongs.visible||stock.visible))point.set(-.334,1.072,.253);
       point.x+=reach*(right?.183:-.071);
-      point.y+=reach*(right?.13:.058)-dip*(right?.18:.095);
+      point.y+=reach*(right?.13:.058)-lower*(right?0:.095);
       point.z+=reach*(right?.39:.25);
+      if(right&&tongs.visible&&stock.visible){
+        point.y+=.102;
+        point.lerp(grip.set(-.083,1.575,extension),over);
+      }
       if(work>.001){
         point.x+=(right?-.208+.264*hit-.073*lift-point.x:-.065)*work;
         point.y+=(right?1.05+.64*lift-.331*hit-point.y:.176)*work;
@@ -284,30 +303,65 @@ export function smithRig(skin,root,trunk,zorn=false){
       hand.rotation.set(.31-.56*pump-.54*lift,k*(1-pump)*1.31,0);
       solve(arm);
     }
-    const held=hammer.visible?hammer:tongs;
-    if(held.visible){
-      const angle=hammer.visible?-.52-1.013*lift+.52*hit:.21+.215*reach+.31*dip;
-      held.position.copy(arms[0].hand.position);
-      held.rotation.set(angle,0,0);
-      held.quaternion.multiply(orient);
-      held.scale.setScalar(hammer.visible?.69:.79);
-      arms[0].hand.rotation.set(angle,-PI/2,0);
+    const hand=arms[0].hand;
+    if(hammer.visible){
+      const angle=-.52-1.013*lift+.52*hit;
+      hammer.position.copy(hand.position);
+      hammer.rotation.set(angle,0,0);
+      hammer.quaternion.multiply(orient);
+      hammer.scale.setScalar(.69);
+      hand.rotation.set(angle,-PI/2,0);
+    }else if(tongs.visible){
+      let angle=stock.visible?.035:.21+.215*reach,yaw=0;
+      if(bath){
+        // Use the real bath footprint, including diagonal approaches.
+        // Aim through a point inside both wooden rails. Hold the iron
+        // above the rim until the hand has cleared the near corner.
+        const {x,y,z,w,d}=bath;
+        const inset=(p,n,v)=>T.MathUtils.clamp(v,p-n+1.38,p-.38);
+        point.set(inset(x,w,actor.x),z*.5+Math.max(.39,.2*s.level),inset(y,d,actor.y));
+        skin.parent.worldToLocal(point);
+        grip.copy(hand.position).multiply(skin.scale).add(skin.position);
+        point.sub(grip);
+        yaw=over*Math.atan2(point.x,point.z);
+        const slope=Math.asin(T.MathUtils.clamp(-point.y/((blank+.715)*size),0,.84));
+        angle+=(slope-angle)*lower;
+      }
+      handle.position.copy(hand.position);
+      handle.scale.setScalar(size).divide(skin.scale);
+      tongs.rotation.set(angle,yaw,0,'YXZ');
+      tongs.quaternion.multiply(orient);
+      hand.rotation.set(angle,0,0);
+      hand.rotateY(-PI/2);
+      hand.rotateOnWorldAxis(up,yaw);
     }
     if(stock.visible){
-      stock.scale.setScalar(.79);
-      stock.position.copy(arms[0].hand.position);
       if(tongs.visible){
+        if(stock.parent!==handle)handle.add(stock);
+        stock.scale.setScalar(1);
+        stock.position.set(0,0,0);
         stock.quaternion.copy(tongs.quaternion);
-        stock.translateX(.607);
+        stock.translateX(blank);
+        stock.translateY(-.034);
+        if(bath?.steamAt){
+          const surface=bath.z*.5+.22+.2*s.level;
+          stock.localToWorld(point.set(.715,.034,0));
+          hand.getWorldPosition(grip);
+          if(point.y<surface&&grip.y>surface)
+            bath.steamAt(point.lerp(grip,(surface-point.y)/(grip.y-point.y)));
+        }
       }else{
+        if(stock.parent!==group)group.add(stock);
+        stock.scale.setScalar(.79);
+        stock.position.copy(hand.position);
         stock.rotation.set(.128,-.74,0);
         stock.translateX(.213);
+        stock.translateY(-.027);
       }
-      stock.translateY(-.027);
     }
   }
   return {pose,dispose(){
-    for(const mesh of [bib,lining,...group.children,...stock.children])mesh.geometry?.dispose();
+    for(const mesh of [bib,lining,tongs,...group.children,...stock.children])mesh.geometry?.dispose();
     group.removeFromParent();bib.removeFromParent();lining.removeFromParent();
     cloth.dispose();hot.dispose();
   }};

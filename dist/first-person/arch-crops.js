@@ -46,10 +46,10 @@ function shape(){
     g.computeVertexNormals()
     return g
   }
-  return {point,quad,blade,finish}
+  return {point,quad,blade,finish,get count(){return p.length/3}}
 }
 
-function grain(stage,close){
+function grain(stage,close,stems){
   const g=shape(),rnd=randomAt(429,81),stubble=stage==='stubble'
   const straw=new T.Color(stage==='green'?0x88a03d:0xe0ac49)
   const seed=new T.Color(stage==='green'?0xdab956:0xffda76)
@@ -63,8 +63,17 @@ function grain(stage,close){
     const tip=[x+dx*lean,h,z+dz*lean]
     const stalk=t=>[x+dx*lean*t*t,h*t,z+dz*lean*t*t]
     const width=stubble?.018:close?.012:.019
+    // Only the handful of wheat plants actually being reaped need a
+    // seam in each stalk. Leave the rest of the field instanced.
+    const root=[x,-.012,z,width,.26]
+    let base=root
+    if(stems){
+      base=[...stalk(.136/h),width*.96,.38]
+      for(const b of [angle,angle+PI*.5])g.blade(b,[root,base],straw)
+      stems.push({start:g.count})
+    }
     for(const b of [angle,angle+PI*.5]){
-      g.blade(b,[[x,-.012,z,width,.26],[...stalk(.55),width*.84,k*.71],[...tip,width*.63,k]],straw)
+      g.blade(b,[base,[...stalk(.55),width*.84,k*.71],[...tip,width*.63,k]],straw)
     }
     if(stubble)continue
     for(let j=0;j<(close?3:2);j++){
@@ -91,8 +100,14 @@ function grain(stage,close){
         g.blade(b,[[u,v,w,.004,k],[u+dx*.066+s*cos(b)*.049,v+.112,w+dz*.066+s*sin(b)*.049,.0005,k]],seed)
       }
     }
+    if(stems)stems.at(-1).end=g.count
   }
   return g.finish()
+}
+
+export function reapingGrain(stage){
+  const stems=[]
+  return {geometry:grain(stage,true,stems),stems}
 }
 
 function pumpkin(){
@@ -150,6 +165,10 @@ export function addCrops(group,plants){
     const squash=stage==='pumpkin'
     if(!models.has(key))models.set(key,squash?pumpkin():grain(stage,close))
     const mesh=new T.InstancedMesh(models.get(key),squash?fruit:crop,items.length)
+    if(!squash){
+      group.userData.hasGrain=true
+      mesh.userData.grain=stage
+    }
     mesh.name='Field '+key
     mesh.receiveShadow=true
     mesh.castShadow=close||squash

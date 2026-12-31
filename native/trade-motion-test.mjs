@@ -1,11 +1,27 @@
-import test from 'node:test';
+import test,{after} from 'node:test';
+import {mkdtempDisposableSync,readFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {setupDom} from './dom.mjs';
 import assert from 'node:assert/strict';
 import {resolve} from 'node:path';
 import {registerModules} from './modules.mjs';
 
-registerModules(resolve(import.meta.dirname,'../dist'));
+const dist=resolve(import.meta.dirname,'../dist');
+registerModules(dist);
+const profile=mkdtempDisposableSync(resolve(tmpdir(),'u7-trades-'));
+const ui=setupDom({dist,saveDir:profile.path,width:256,height:144});
+after(async()=>{
+  await ui.happyDOM.close();
+  profile.remove();
+});
+globalThis.fetch=async url=>new Response(readFileSync(new URL(url.url??url)));
 const T=await import('./three.mjs');
+const {workshopHands}=await import('../dist/first-person/workshop-hands.js');
 const {tradeMotion}=await import('../dist/first-person/trade-motion.js');
+const {construction}=await import('../dist/first-person/arch-geometry.js');
+const {clothDye}=await import('../dist/first-person/arch-textiles.js');
+const {studyProp}=await import('../dist/first-person/arch-study.js');
+const {clothProp}=await import('../dist/first-person/portable-cloth.js');
 const vec=(...p)=>new T.Vector3(...p);
 const point=({x,y,z,w=1,d=1})=>vec(x-(w-1)/2,z/2,y-(d-1)/2);
 const touch=(a,b)=>assert.ok(a.distanceTo(b)<.001);
@@ -14,13 +30,21 @@ const touch=(a,b)=>assert.ok(a.distanceTo(b)<.001);
 // as the game. Use the real moving parts without starting the renderer.
 function station(schedule,x,y,seat=false){
   const o={x,y,z:0,schedule},state={objects:[]};
-  const model=new T.Group(),mem={},parts={},hidden=new Set();
+  const model=new T.Group(),mem={},parts={},hidden=new Set(),floor=new Map();
   const hide=item=>{if(item?.id!=null)hidden.add(item.id);};
   function prop(key,item){
     const group=parts[key]??=typeof item==='function'?item():new T.Group();
     group.visible=true;
+    group.userData.item=item;
     hide(item);
     return group;
+  }
+  function settle(item,group){
+    assert.ok(!item.held&&!floor.has(item.id));
+    floor.set(item.id,group);
+    hidden.delete(item.id);
+    for(const name of Object.keys(parts))if(parts[name]===group)delete parts[name];
+    return true;
   }
   function stand(p,distance,{yaw=Math.atan2(p.x-x,p.z-y),shift=0,seated=false}={}){
     model.rotation.y=yaw;
@@ -33,9 +57,9 @@ function station(schedule,x,y,seat=false){
     for(const part of Object.values(parts))part.visible=false;
     model.position.copy(point(o));
     o.work=work;
-    return tradeMotion({model,mem,o,point,seat,state,time,stand,prop,hide});
+    return tradeMotion({model,mem,o,point,seat,state,time,stand,prop,hide,settle});
   }
-  return {model,state,hidden,frame,parts};
+  return {model,state,hidden,frame,parts,floor};
 }
 
 test('lifting wool follows the transfer back down and leaves a tuft in hand',()=>{
@@ -97,8 +121,26 @@ test('a rotated loom pulls the near hand with its travelling beater',()=>{
   assert.ok(model.worldToLocal(vec().copy(pose.right)).z<.45);
 });
 
+test('the palm centres leave room for fingers outside either end of the loom',()=>{
+  for(const side of [-1,1]){
+    const {frame}=station(19,1,side===1?3:-2);
+    const loom={id:41,x:1,y:2,z:0,w:3,d:4,frame:0};
+    const sample=t=>frame(t,{phase:'weave',loom});
+    sample(0);
+    for(let n=0;n<16;n++){
+      loom.frame=n;
+      const pose=sample(1+n*.2);
+      const reach=hand=>side*(hand.z-point(loom).z);
+      const wheel=reach(side>0?pose.right:pose.left)-1.8995;
+      const beater=reach(side>0?pose.left:pose.right)-1.5385;
+      assert.ok(wheel>.067&&wheel<.078);
+      assert.ok(beater>.058&&beater<.073);
+    }
+  }
+});
+
 test('the shears close on the fold while the opposite palm holds it down',()=>{
-  const {frame,parts,hidden}=station(19,2,0);
+  const {frame,parts,hidden,floor}=station(19,2,0);
   const table={x:1,y:2,z:0,w:3,d:5,h:2};
   const work={phase:'sew',table,cuts:1,cloth:{shape:851,id:33},shears:{shape:698,id:34,held:1}};
   frame(0,work);
@@ -115,8 +157,102 @@ test('the shears close on the fold while the opposite palm holds it down',()=>{
   frame(.7,take);
   take.shears={shape:698,id:34,x:0,y:0,z:2};
   const carry=frame(2.3,take);
-  assert.ok(parts.shears.position.distanceTo(carry.left)>.1);
+  assert.ok(floor.get(34).position.distanceTo(carry.left)>.1);
   assert.ok(parts.cloth.position.distanceTo(carry.right)<.25);
+});
+
+test('the tailor leaves the closed shears exactly where the fingers open',()=>{
+  const {frame,parts,floor,hidden}=station(19,2,0);
+  const table={x:1,y:2,z:0,w:3,d:5,h:2},cloth={id:33,shape:738,held:1};
+  const work={phase:'takeClothes',table,cloth,shears:{shape:698,id:34,held:1}};
+  frame(0,work);
+  const scissors=parts.shears;
+  let last=scissors.position.clone();
+  for(let i=1;i<=55;i++){
+    if(i===36)work.shears={shape:698,id:34,x:0,y:0,z:2};
+    if(i===51)delete work.shears;
+    const pose=frame(i/30,work);
+    const p=scissors.position;
+    if(i<=29)assert.ok(p.distanceTo(pose.left)<.041);
+    if(i<=38)assert.equal(parts.cloth.position.y,1);
+    if(i>=40){
+      assert.ok(parts.cloth.position.distanceTo(pose.left)<.25);
+      assert.ok(parts.cloth.position.distanceTo(pose.right)<.25);
+    }
+    assert.ok(p.distanceTo(last)<.056);
+    if(i>=36){
+      assert.equal(floor.get(34),scissors);
+      assert.ok(scissors.visible&&!hidden.has(34)&&!parts.shears);
+      touch(last,p);
+    }
+    last=p.clone();
+  }
+  assert.ok(Math.abs(new T.Box3().setFromObject(scissors).min.y-1)<.004);
+  assert.ok(scissors.children.every(blade=>Math.abs(blade.rotation.x)<1e-5));
+});
+
+test('a released tool keeps its visible location and pick box until the real item moves',t=>{
+  const stage=new T.Scene(),hands=workshopHands(stage),model=new T.Group();
+  t.after(hands.reset);
+  const table={x:1,y:2,z:0,w:3,d:5,h:2},cloth={id:33,shape:738,frame:1,held:1};
+  const shears={shape:698,frame:0,id:34,x:0,y:0,z:2,w:1,d:1,h:1};
+  const work={phase:'takeClothes',table,cloth,shears};
+  const o={actor:1,id:1,x:2,y:0,z:0,schedule:19,hp:10,work};
+  const state={x:2,y:0,map:0,skipLift:5,revision:1,workItems:1,objects:[o,table,shears]};
+  hands.survey(state);
+  const targets=[];
+  hands.targets(targets,()=>new T.Box3());
+  function frame(time){
+    hands.sample(state);
+    hands.begin(time);
+    model.position.copy(point(o));
+    hands.perform({o,model},{move:{},distance:1},state,time,1/30,false);
+    hands.end(state);
+  }
+  frame(0);
+  const tool=stage.children.find(g=>g.userData.stockId==='shears');
+  frame(1);
+  const anchor=tool.position.clone();
+  assert.ok(anchor.distanceTo(point(shears))>.5);
+  assert.ok(targets[0].box.containsPoint(anchor));
+  o.work={phase:'search'};
+  frame(2);
+  touch(tool.position,anchor);
+  assert.ok(tool.visible&&tool.parent===stage);
+  state.objects=[o,table,{...shears,x:-1}];
+  frame(3);
+  assert.equal(tool.parent,null);
+  touch(stage.children.find(g=>g.visible).position,vec(-1,1,0));
+});
+
+test('the same dye survives tailoring, pickup and display in both garment models',()=>{
+  for(const shape of [249,738]){
+    const {frame,parts,floor}=station(19,2,0);
+    const table={x:1,y:2,z:0,w:3,d:5,h:2},cloth={id:33,shape:851,frame:0};
+    const sample=(t,cuts,item)=>frame(t,{phase:'sew',table,cuts,cloth:item,shears:{id:34,held:1}});
+    sample(0,0,cloth);
+    sample(.75,2,{...cloth,frame:3});
+    assert.equal(parts.cloth.userData.item.frame,0);
+    const finished={...cloth,shape,frame:1,x:0,y:0,z:2};
+    sample(3,5,finished);
+    const dye=clothDye(cloth.frame);
+    assert.equal(parts.cloth.userData.item.dye,dye);
+    frame(4,{phase:'takeClothes',cloth:{...finished,held:1},table});
+    assert.equal(parts.cloth.userData.item.dye,dye);
+    const display={phase:'display',cloth:finished,transfer:{step:2,pickup:0},counter:table};
+    frame(5,display);
+    frame(5.5,display);
+    const stock=floor.get(cloth.id),item=stock.userData.item;
+    frame(5.6,display);
+    frame(6,{phase:'search'});
+    assert.ok(stock.visible&&!parts.cloth);
+    assert.equal(item.dye,dye);
+    const b=construction();
+    (shape===249?studyProp:clothProp)(b,item);
+    const fabric=b.finish().find(batch=>batch.finish==='linen');
+    const expected=new T.Color(dye),actual=new T.Color().fromArray(fabric.vertexData,8);
+    assert.ok(actual.toArray().every((v,i)=>Math.abs(expected.toArray()[i]-v)<1e-5));
+  }
 });
 
 test('the scythe passes through the crop with both hands on its shaft',()=>{
@@ -157,15 +293,25 @@ test('a bottle arrives at its engine tile and lifts again after removal',()=>{
   frame(0,approach);
   state.objects=[bottle];
   frame(.5,transfer);
-  const midway=frame(.7,transfer);
+  function upright(start){
+    for(let i=0;i<=24;i++){
+      const pose=frame(start+i/60,transfer);
+      const flask=parts.bottle;
+      const foot=flask.localToWorld(vec(0,0,0));
+      assert.ok(foot.y>=1);
+      touch(flask.localToWorld(vec(0,.311,0)),pose.right);
+      assert.ok(Math.abs(flask.rotation.x)+Math.abs(flask.rotation.z)<1e-6);
+    }
+  }
+  upright(.5);
   assert.ok(hidden.has(52));
-  touch(parts.bottle.localToWorld(vec(0,.311,0)),midway.right);
   frame(.91,transfer);
   touch(parts.bottle.position,point(spot));
   frame(2,approach);
   state.objects=[];
   frame(2.5,transfer);
   touch(parts.bottle.position,point(spot));
+  upright(2.5);
   frame(2.91,transfer);
   assert.ok(parts.bottle.position.distanceTo(point(spot))>.3);
   assert.equal(hidden.size,0);

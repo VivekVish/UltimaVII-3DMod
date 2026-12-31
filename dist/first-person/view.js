@@ -1156,7 +1156,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       weather.deck.move(vessel);
     }
     for(const {entry} of fallen.values())entry.model.userData.falling?.(reduceMotion.matches?1:dt);
-    hands.begin();
+    hands.begin(time);
     for(const entry of people.values()) {
       const {model,o,destination,pose,advance,prints,contact,anchor,seatOffset}=entry;
       const aboard=hull&&o.aboard;

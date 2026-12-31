@@ -98,7 +98,7 @@ function sleeve(bones,k,pattern){
       this.hand=hand;
       this.weight=hand?weight*(hand.weight??1):0;
     },
-    solve(trunk){
+    solve(trunk,brace){
       const w=this.weight;
       if(!w)return;
       const axis=trunk.worldToLocal(this.goal.copy(this.hand)).sub(shoulder);
@@ -109,7 +109,9 @@ function sleeve(bones,k,pattern){
       const slide=clamp(reach-a-b+.026,0,.085);
       upper.position.addScaledVector(axis,slide*w);
       const d=clamp(reach-slide,Math.abs(a-b)+.001,a+b-.001);
-      const pole=vec(k*.89,-1,-.48);
+      // A cook working over a solid surface flares the elbows to
+      // keep the sleeve clear while the heel of the hand presses down.
+      const pole=vec(k*.89,-1+brace*.95,-.48);
       const elbow=pole.addScaledVector(axis,-pole.dot(axis)).normalize();
       const span=(a*a-b*b+d*d)/(2*d);
       elbow.multiplyScalar(Math.sqrt(Math.max(0,a*a-span*span))).addScaledVector(axis,span);
@@ -205,7 +207,7 @@ function worker(model,pattern){
       head.rotation.y=lerp(head.rotation.y,clamp(.61*yaw,-.68,.68),weight);
     }
     data.eyeHeight-=skin.scale.y*(dip+head.position.y*(1-Math.cos(trunk.rotation.x)));
-    for(const arm of arms)arm.solve(trunk);
+    for(const arm of arms)arm.solve(trunk,p.brace??0);
   }
   function reset(next){
     if(!next&&hands){hands.dispose();hands=null;}

@@ -19,8 +19,8 @@ function sew(b,tint,sample){
   b.primitive(fold(sample,b.near?16:6,b.near?16:6))('linen',tint,0,0,0,1,1)
 }
 
-function pants(b,f){
-  const dye=[0x416c58,0x416c58,0x546581,0x974632,0x546581,0x974632][f]
+function pants(b,f,tint){
+  const dye=tint??[0x416c58,0x416c58,0x546581,0x974632,0x546581,0x974632][f]
   const long=f>=1&&f<=3
   function hip(u,v,inside){
     return cloth(u*(.254+.033*sin(v*PI)),.111+.014*cos(11*u+v*3),
@@ -201,6 +201,6 @@ export function clothModel({shape,frame=0}){
 }
 export function clothProp(b,o){
   if(!clothModel(o))return false
-  patterns.get(o.shape)[1](b,o.frame&31)
+  patterns.get(o.shape)[1](b,o.frame&31,o.dye)
   return true
 }

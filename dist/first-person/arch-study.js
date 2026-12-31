@@ -179,8 +179,8 @@ function clothPanel(from,to,rows) {
 const skirt=clothPanel(0,1,28),hem=clothPanel(.912,.956,2),belt=clothPanel(.195,.259,2)
 const straps=sides.map(s=>tube([[.133*s,.072,-.39],[.208*s,.068,-.58],[.29*s,.038,-.625],
   [.274*s,.051,-.53],[.254*s,.055,-.383]],.033,12))
-function gown(b,f) {
-  const top=f===0,tint=[0x45602d,0xab521b,0x183983][f]||0x974420,yaw=top?.14:-.382
+function gown(b,f,dye) {
+  const top=f===0,tint=dye??[0x45602d,0xab521b,0x183983][f]??0x974420,yaw=top?.14:-.382
   const d=top?.63:1
   b.shade(0,0,0,1.7,1.89)
   if(!b.near) {
@@ -425,7 +425,7 @@ export function studyProp(b,o) {
     case 546:if(f<2)dish(b,f);else fragments(b,f);break
     case 648:powder(b,f);break
     case 658:dough(b,o,f);break
-    case 249:gown(b,f);break
+    case 249:gown(b,f,o.dye);break
     case 415:refuse(b,f);break
     case 890:
       if(o.frame!==1||o.z!==0||!(o.x===2725&&o.y===1379||

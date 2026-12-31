@@ -6,6 +6,7 @@ import {tableSetting} from './provisions.js';
 import {doughMesh} from './bake-tools.js';
 import {bakeMotion} from './bake-motion.js';
 import {tradeMotion} from './trade-motion.js';
+import {harvestField} from './harvest-motion.js';
 import {workPose} from './work-pose.js';
 
 const {sin,cos,atan2,hypot,min,max,exp}=Math;
@@ -93,6 +94,7 @@ function stance(worker,model,o,move,dt){
 }
 
 export function workshopHands(scene){
+  const field=harvestField(scene);
   const floor=new Map(),workers=new Map(),hidden=new Set();
   let mask=0,revision,map,objects=[];
   const managed=o=>!!(mask&category(o));
@@ -103,6 +105,7 @@ export function workshopHands(scene){
     workers.delete(actor);
   }
   function reset(){
+    field.reset();
     for(const actor of workers.keys())drop(actor);
     for(const {group} of floor.values())discard(group);
     floor.clear();hidden.clear();mask=0;objects=[];
@@ -115,7 +118,12 @@ export function workshopHands(scene){
       seen.add(item.id);
       let entry=floor.get(item.id);
       const before=entry?.item;
-      if(!before||before.shape!==item.shape||before.frame!==item.frame){
+      if(entry?.rest&&before.shape===item.shape&&before.frame===item.frame&&
+        before.x===item.x&&before.y===item.y&&before.z===item.z){
+        entry.item=item;
+        continue;
+      }
+      if(!before||entry.rest||before.shape!==item.shape||before.frame!==item.frame){
         if(entry)discard(entry.group);
         const group=stock(item,true);
         scene.add(group);
@@ -139,7 +147,11 @@ export function workshopHands(scene){
     }
     objects=state.objects;
     const next=mode(state),changed=next!==mask;
-    if(changed&&!next)reset();
+    if(changed&&!next){
+      for(const {group} of floor.values())discard(group);
+      floor.clear();
+    }
+    field.survey(state);
     mask=next;
     sync(state,true);
     return changed;
@@ -147,7 +159,8 @@ export function workshopHands(scene){
   function sample(state){
     if(state.workItems)sync(state,false);
   }
-  function begin(){
+  function begin(time){
+    field.step(time);
     hidden.clear();
     for(const worker of workers.values()){
       worker.seen=false;
@@ -168,7 +181,8 @@ export function workshopHands(scene){
     const hide=item=>{if(item?.id!=null)hidden.add(item.id);};
     function prop(key,source){
       const custom=typeof source==='function';
-      const signature=custom?key:source.shape*256+source.frame;
+      const signature=custom?key:source.dye==null?source.shape*256+source.frame:
+        `${source.shape}/${source.frame}/${source.dye}`;
       let group=worker.props.get(key);
       if(group&&group.userData.stockId!==signature){discard(group);group=null;}
       if(!group){
@@ -181,8 +195,27 @@ export function workshopHands(scene){
       if(!custom)hide(source);
       return group;
     }
+    // Keep a tool where the fingers let go. Its Exult ID remains the
+    // interaction target until a move, a new frame, or a world reset.
+    function settle(item,group){
+      const entry=floor.get(item.id);
+      if(!entry||item.held)return false;
+      for(const [key,held] of worker.props){
+        if(held!==group)continue;
+        worker.props.delete(key);
+        discard(entry.group);
+        entry.group=group;
+        group.updateWorldMatrix(true,true);
+        entry.rest=new T.Box3().setFromObject(group);
+        entry.rest.expandByScalar(.024);
+        if(entry.target)entry.target.copy(entry.rest);
+        hidden.delete(item.id);
+        return true;
+      }
+      return false;
+    }
     const {stand,finish}=stance(worker,model,o,move,dt);
-    const ctx={o,model,walking,seat,state,objects,time,dt,mem:worker.mem,point,stand,prop,hide};
+    const ctx={o,model,walking,seat,state,objects,time,dt,mem:worker.mem,point,stand,prop,hide,settle,field};
     context.work=o.schedule===18?bakeMotion(ctx):tradeMotion(ctx);
     finish();
   }
@@ -198,8 +231,11 @@ export function workshopHands(scene){
     pose(model,context){if(context.work)workPose(model,context.work);},
     changed:state=>mode(state)!==mask,
     targets(solids,box){
-      for(const {item:o} of floor.values())
-        solids.push({o,active:true,box:box(o,objects),workItem:true});
+      for(const entry of floor.values()){
+        const o=entry.item;
+        entry.target=entry.rest??box(o,objects);
+        solids.push({o,active:true,box:entry.target,workItem:true});
+      }
     }
   };
 }

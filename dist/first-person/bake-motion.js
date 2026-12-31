@@ -68,8 +68,8 @@ function mixDough(ctx,w,dough,age){
   const base=offset(site,yaw,0,.003,-.138*(1-finish));
   const near=ease(2.09-gap(o,site),0,.83);
   if(!near&&!dough.held)return;
-  const k=stand(base,.617,{yaw,weight:near});
-  const home=local(ctx,-.226,1.057+bob(ctx),.329);
+  const k=stand(site,.852,{yaw,weight:near});
+  const home=local(ctx,-.226,1.196+bob(ctx),.329);
   hide(dough);
   // Begin on the ownership change, not on arrival at a guessed tile.
   // If entering mid-batch, join the work already in progress.
@@ -96,8 +96,11 @@ function mixDough(ctx,w,dough,age){
     landing.y+=.43*h;
   }
 
-  const pose={look:landing,walking:ctx.walking&&k<.5,lean:k*(.054+.148*pressure),twist:.06*sin(beat)};
-  const pocket=local(ctx,-.247,.981,.16);
+  const pose={look:landing,brace:1,walking:ctx.walking&&k<.5,lean:k*(.054+.148*pressure),twist:.06*sin(beat)};
+  // The apron side of the edge is the safe staging area for both
+  // transfers. Bring the hand up before extending over the worktop.
+  const pocket=local(ctx,-.247,1.159,.178);
+  if(t<=.345)pose.left=palm(local(ctx,.273,1.154,.173),.2,0,ease(3.6-gap(o,site),0,1.53));
   if(t<.807){
     const reach=k*(dough.held?(w.transfer?.step===1?.5+.5*ease(age,0,.245):.5):1);
     const tilt=ease(t,-.024,.237)*(1-ease(t,.401,.673));
@@ -114,7 +117,8 @@ function mixDough(ctx,w,dough,age){
     const tilt=ease(t,.827,1.162)*(1-ease(t,1.36,1.637));
     const lift=ease(t,.366,.883)*(1-ease(t,1.458,1.80));
     const grip=offset(base,yaw,.169,.346+.136*tilt,-.165+.051*tilt);
-    const hand=local(ctx,.24,.935,.176).lerp(grip,lift);
+    const hand=local(ctx,.273,1.154,.173).lerp(grip,lift);
+    hand.y+=.076*sin(PI*lift);
     hand.x+=.072*sin(PI*lift)*cos(yaw);
     hand.z-=.072*sin(PI*lift)*sin(yaw);
     const cup=prop('cup',waterCup);
@@ -123,7 +127,7 @@ function mixDough(ctx,w,dough,age){
     cup.rotation.set(tilt*1.244,yaw-.841,0,'YXZ');
     cup.userData.fill(cup.rotation.x,wet);
     pour(ctx,cup,false,landing,t,.971,1.449);
-    pose.left={...palm(hand,.95,0,ease(t,.34,.498)),pitch:cup.rotation.x,yaw:-.841};
+    pose.left={...palm(hand,.95),pitch:cup.rotation.x,yaw:-.841};
   }
 
   // Gather the wet flour with one hand. Both heels drive forward together,
@@ -132,22 +136,23 @@ function mixDough(ctx,w,dough,age){
     const side=sign>0?'left':'right';
     if(pose[side]||t<0)continue;
     const gather=1-ease(t,1.315,1.80);
-    const lift=ease(t,3.64,3.869);
+    const lift=ease(t,3.53,3.79);
     const wide=.085+.043*flat+.073*gather+.075*lift;
-    const high=.172-.056*pressure+.047*fold-.115*flat-.079*gather+.119*lift;
+    const high=.174-.053*pressure+.047*fold-.082*flat-.058*gather+.087*lift;
     const hand=offset(base,yaw,wide*sign,high+.025,shift+.025*sign*sin(beat)+.067*gather);
-    const from=local(ctx,sign*.247,.976,.165);
+    const from=local(ctx,sign*.247,1.155,.17);
     const enter=sign<0?ease(t,.801,1.175):ease(t,1.80,2.07);
     from.lerp(hand,enter);
     from.y+=.145*sin(PI*enter);
-    pose[side]=palm(from,.64*fold+.36*gather,enter,1-lift);
+    from.lerp(local(ctx,sign*.262,1.19,.288),lift);
+    pose[side]=palm(from,.54*fold+.27*gather,enter*(1-.53*lift));
   }
   return pose;
 }
 
 function carryDough(ctx,item,place=0,from,sag=1){
   const {model,prop}=ctx,yaw=model.rotation.y;
-  const base=local(ctx,0,1.133+bob(ctx),.541);
+  const base=local(ctx,0,1.22+bob(ctx),.541);
   if(from){
     base.lerp(from,place);
     base.y+=.103*sin(PI*place);
@@ -160,8 +165,8 @@ function carryDough(ctx,item,place=0,from,sag=1){
     dough.userData.flex=flex;
   }
   dough.rotation.set(0,yaw,0);
-  const hold=sign=>palm(offset(base,yaw,sign*.26,.031,-.053),.54);
-  return {left:hold(1),right:hold(-1),look:base,walking:ctx.walking};
+  const hold=sign=>({...palm(offset(base,yaw,sign*.258,.094,-.044),.49,.79),pitch:-.11});
+  return {left:hold(1),right:hold(-1),look:base,brace:1,walking:ctx.walking};
 }
 
 // Take the soft dough by the edges. Wait for the actual inventory handoff
@@ -172,21 +177,22 @@ function liftDough(ctx,w,item,age){
   const p=mem.dest??(w.transfer?.to&&point(w.transfer.to));
   if(!p)return item.held?carryDough(ctx,item):undefined;
   const yaw=face(ctx,w.table,p);
-  const k=stand(p,.689,{yaw,weight:ease(2.45-gap(o,p),0,.96)});
+  const k=stand(p,.852,{yaw,weight:ease(2.45-gap(o,p),0,.96)});
   const close=item.held?1:w.transfer?.step===1?ease(age,0,.248):0;
-  if(!close)return;
+  if(!close)return {look:p,brace:1,weight:k,left:palm(local(ctx,.262,1.19,.288),0,.47),
+    right:palm(local(ctx,-.262,1.19,.288),0,.47)};
   if(item.held)mem.moved??=time;
   const lift=item.held?ease(time-mem.moved,0,.43):0;
   const pose=carryDough(ctx,item,1-lift,p);
   if(!item.held){
     for(const sign of [-1,1]){
       const hand=sign>0?pose.left:pose.right;
-      const approach=local(ctx,sign*.281,1.093,.189).lerp(hand,close);
+      const approach=local(ctx,sign*.262,1.19,.288).lerp(hand,close);
       approach.y+=.124*sin(PI*close);
       Object.assign(hand,approach);
     }
   }
-  pose.weight=k*ease(close,0,.464);
+  pose.weight=k;
   pose.lean=.105*(1-lift);
   // Turn an oblong sheet as it leaves the surface, never on the table.
   prop('pastry',item).rotation.y=orient(0,yaw,lift);
@@ -210,76 +216,118 @@ function paddle(ctx,w,item,age){
   const station=oven?w.oven:w.counter;
   const yaw=oven&&station?.shape===831?PI:face(ctx,station,dest);
   const near=action?.step||settled?1:ease(3.38-gap(o,dest),0,1.82);
-  const k=stand(dest,oven?1.59:1.179,{yaw,weight:near});
+  // Keep the blade parallel to its landing surface. The handle has a
+  // raised neck, so both gloves clear the counter and the oven sill.
+  const k=stand(dest,1.68,{yaw,weight:near});
   if(fetch&&!k&&!settled)return;
-  // Arrive exactly even at a diagonal path end. Lead with the edge
-  // of the board, lift to clear the counter, then draw it back.
-  const reach=(1-ease(after,.051,.509))*mix(.21*k,1,start);
   const mounting=w.phase==='load'&&!settled;
   if(mounting&&gap(o,dest)<4.65)mem.mount??=time;
   const mount=mounting?max(start,mem.mount==null?0:ease(time-mem.mount,.03,.633)):1;
   if(!mount)return carryDough(ctx,item);
-  const draw=mounting?ease(mount,0,.439):fetch?max(k,start):1-ease(after,.283,.51);
+  const draw=mounting?ease(mount,0,.439):fetch?max(k,start):1-ease(after,.322,.505);
   if(draw<=0)return;
-  const lift=local(ctx,0,1.133+bob(ctx)-.174*(1-mount),.923);
-  const tip=lift.lerp(dest,reach);
+  const approach=aim(model.position,dest);
+  const travel=local(ctx,0,1.266+bob(ctx)-.16*(1-mount),.977);
+  const dock=dest.clone();
+  dock.y+=.034;
+  // For insertion and withdrawal, slide the board entirely clear of
+  // the food before it changes height. Even a long loaf spans .61 m.
+  const edge=offset(dock,approach,0,0,-.676);
+  const empty=fetch?!settled:settled;
+  if(empty){
+    // At a short or diagonal stop the baker may still be stepping back.
+    // Keep the unloaded peel on the baker's side of the landing zone.
+    const reach=hypot(dest.x-model.position.x,dest.z-model.position.z)-.676;
+    travel.x=model.position.x+min(.977,reach)*sin(approach);
+    travel.z=model.position.z+min(.977,reach)*cos(approach);
+  }
+  const slide=fetch?ease(start,.21,1):ease(after,.012,.31);
+  const reach=mix(.22*k,1,start);
+  let tip;
+  if(fetch&&!settled){
+    const lower=ease(start,-.19,.193);
+    tip=travel.lerp(edge,mix(.36*k,1,lower)).lerp(dock,slide);
+  }else if(!fetch&&settled){
+    tip=dock.clone().lerp(edge,slide).lerp(travel,ease(after,.316,.493));
+  }else{
+    const amount=fetch?1-ease(after,.032,.496):reach;
+    tip=travel.lerp(dock,amount);
+    tip.y+=.048*sin(PI*amount);
+  }
   const turn=aim(model.position,tip);
-  tip.y+=.046*reach+.048*sin(PI*reach);
   const distance=hypot(tip.x-model.position.x,tip.z-model.position.z);
-  const pitch=atan2(model.position.y+1.083-tip.y,max(.6,distance-.33))*(oven?.69:.23);
   const board=prop('paddle',peel);
   board.position.copy(tip);
-  board.rotation.set(pitch,turn,0,'YXZ');
-  board.userData.handle.scale.z=max(.58,distance/cos(pitch)-.334);
+  board.rotation.set(0,turn,0);
   board.scale.setScalar(draw);
-  if(draw<1){
-    const pivot=local(ctx,0,1.057,.392);
-    board.position.lerp(pivot,1-draw);
-  }
-  const carrying=item.held;
-  if(carrying||!fetch&&after>=0&&after<.16||fetch&&start>.58){
+  if(draw<1)board.position.lerp(local(ctx,0,1.179,.398),1-draw);
+  const handle=board.userData.handle;
+  const pitch=atan2(model.position.y+1.263-tip.y+.005,max(.24,distance-.295-.42));
+  handle.rotation.x=pitch;
+  handle.scale.z=max(.448,(distance-.549)/cos(pitch));
+
+  if(item.held||fetch&&start>0||!fetch&&settled&&after<.41){
     const load=prop('pastry',item);
     if(mount===1&&load.userData.flex){
       load.userData.shape(1,1,1,1,0,0,0);
       load.userData.flex=0;
     }
-    const set=fetch?0:ease(after,0,.16);
-    load.position.copy(carrying?tip:dest);
-    load.position.y+=carrying?.003:.048*(fetch?ease(start,.58,1):1-set);
-    const angle=orient(turn,0,set);
-    load.rotation.set(carrying?pitch:0,angle,0,'YXZ');
+    if(item.held){
+      load.position.copy(tip);
+      load.position.y+=.004;
+      // Match the orientation on the shelf before letting go.
+      const amount=fetch?ease(after,0,.485):1-start;
+      load.rotation.set(0,orient(0,turn,amount),0);
+    }else{
+      load.position.copy(dest);
+      const lifted=fetch?ease(start,0,.21):1-ease(after,.31,.405);
+      load.position.y+=.038*lifted;
+      load.rotation.set(0,0,0);
+    }
   }
   const grip=(sign,z)=>{
-    const hand=offset(tip,turn,.024*sign,-.025+(distance-z)*Math.tan(pitch),z-distance);
+    const hand=offset(tip,turn,.024*sign,-.005+(distance-.295-z)*Math.tan(pitch),z-distance);
+    if(draw<1)hand.lerp(local(ctx,.193*sign,1.17,.285),1-draw);
     return {...palm(hand,.96),pitch,yaw:orient(model.rotation.y,turn,1)-model.rotation.y};
   };
-  const left=grip(1,.594),right=grip(-1,.397);
+  const left=grip(1,.576),right=grip(-1,.385);
   if(mount<1){
     const hand=carryDough(ctx,item,0,null,1-mount),load=prop('pastry',item);
     const forward=ease(mount,.14,.865);
     load.position.lerp(tip,forward);
-    load.position.y+=.074*sin(PI*forward);
+    load.position.y+=.004*forward+.119*sin(PI*forward);
+    load.position.y=max(load.position.y,tip.y+.004+.085*(1-mount));
     const guide=(sign,grip)=>{
-      const edge=offset(load.position,turn,sign*.26,.031,-.053);
-      return palm(edge.lerp(grip,ease(mount,sign>0?.565:.19,1)),.69);
+      const edge=offset(load.position,turn,sign*.258,.09,-.044);
+      return palm(edge.lerp(grip,ease(mount,sign>0?.565:.19,1)),.69,.68*(1-mount));
     };
     hand.left=guide(1,left);
     hand.right=guide(-1,right);
     return hand;
   }
-  return {look:tip,weight:draw,walking:ctx.walking&&k<.5,lean:.12*reach,left,right};
+  return {look:tip,brace:1,walking:ctx.walking&&k<.5,lean:.077*reach,left,right};
 }
 
 export function bakeMotion(ctx){
   const {mem,o,time}=ctx,w=o.work;
   const phase=w.phase,step=w.transfer?.step;
   if(mem.phase!==phase){
+    mem.was=mem.phase;
     mem.phase=phase;
     mem.moved=mem.dest=mem.mount=undefined;
     mem.since=time;
   }
   if(mem.step!==step){mem.since=time;mem.step=step;}
   const age=time-mem.since;
+  // The queue pauses briefly between kneading and collecting the
+  // dough. Keep both arms ready instead of swinging through the table.
+  if(phase==='search'&&w.dough?.frame===2&&!w.dough.held&&mem.batch===w.dough.id&&
+    time-mem.laid<5.2&&gap(o,ctx.point(w.dough))<1.6)return liftDough(ctx,w,w.dough,0);
+  if(phase==='search'&&mem.was==='display'&&age<.448){
+    ctx.stand(ctx.point(o),0,{weight:0});
+    return {brace:1,left:palm(local(ctx,.207,1.258,.289),.34),right:palm(local(ctx,-.207,1.258,.289),.36),
+      weight:1-ease(age,.21,.448)};
+  }
   if((phase==='scoop'||phase==='toFlour')&&w.bag)return collect(ctx,w,age);
   if((phase==='toTable'||phase==='knead')&&w.dough)return mixDough(ctx,w,w.dough,age);
   if(['pickup','load','unload','display'].includes(phase)){
