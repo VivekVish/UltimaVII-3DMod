@@ -81,13 +81,39 @@ function smithy(t){
     assert.ok(actor,name)
     return {gate,actor,id,page:{active:true,face:npc,line:'Greetings.',lineId:npc}}
   }
-  return {state,draw,place}
+  return {state,draw,place,view}
 }
 
 function fitted(frames,...ids){
   assert.equal(frames.length,1,'a world frame must resume')
   for(const id of ids)assert.deepEqual(frames[0][id],new Set(['Cast body','Cast face']),id)
 }
+
+test('aiming at Sherry’s ears selects her as she crosses the reticle and stops to talk',t=>{
+  const {state,view}=smithy(t)
+  const sherry={id:566,npc:66,shape:478,x:state.x,y:state.y-4,z:0,
+    actor:1,human:1,hp:10,frame:0,facing:2,w:1,d:1,h:1}
+  state.objects=[sherry]
+  view.updatePeople(state)
+  view.restorePose({yaw:0,pitch:Math.atan2(.95-1.72,4)},state)
+  let time=1.1
+  const render=(page={})=>view.render(state,time+=1/60,1/60,page,false)
+  assert.equal(render(),sherry,'above the original half-tile target')
+  const mouse=world.getObjectByName('Sherry')
+  assert.ok(mouse.userData.eyeHeight>.4)
+  state.objects=[{...sherry,x:sherry.x+1}]
+  view.updatePeople(state)
+  assert.equal(render(),state.objects[0],'follow the rendered step during the crossing')
+  for(let i=0;i<40;i++)render()
+  assert.equal(render(),null,'the old position is clear again')
+  state.hero={shape:721,npc:0,id:0,frame:0,hp:30,female:false}
+  view.restorePose({yaw:0,pitch:Math.atan2(.8-1.9,4),thirdPerson:true},state)
+  assert.equal(render(),state.objects[0],'aim over the right shoulder')
+  const page={active:true,face:66,line:'Hello!',lineId:1}
+  for(let i=0;i<30;i++)render(page)
+  assert.ok(mouse.visible&&mouse.userData.eyeHeight>.65,'Sherry sits up to speak')
+  assert.equal(mouse.userData.soles.filter(p=>p.y>.2).length,2,'only the forepaws lift')
+})
 
 test('the first dialogue frame shows the fitted speaker, including both spirits in a reunion',async t=>{
   const {state,draw,place}=smithy(t)

@@ -1357,6 +1357,16 @@ void Actor::start(
 ) {
 	dormant    = false;    // 14-jan-2001 - JSF.
 	frame_time = speed;
+#ifdef U7_FIRST_PERSON
+	// Give the player time to catch Sherry, including when she chases
+	// the children. Leave schedule start delays and combat alone.
+	extern bool u7_fp_classic_mode();
+	if (npc_num == 66 && get_shapenum() == 478 && !u7_fp_classic_mode()
+		&& (schedule_type == Schedule::tend_shop || schedule_type == Schedule::wander
+			|| schedule_type == Schedule::kid_games || schedule_type == Schedule::walk_to_schedule)) {
+		frame_time += speed / 4;
+	}
+#endif
 	if (!in_queue() || delay) {    // Not already in queue?
 		if (delay) {
 			gwin->get_tqueue()->remove(this);

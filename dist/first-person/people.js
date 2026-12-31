@@ -32,7 +32,7 @@ import {createGuardian} from './people-guardian.js';
 import {createEtherealMonster} from './people-ethereal.js';
 import {createDragon} from './people-dragon.js';
 import {createHydra} from './people-hydra.js';
-import {createRat} from './people-rat.js';
+import {createRodent} from './people-rat.js';
 import {createGremlin} from './people-gremlin.js';
 import {fitMonster} from './people-monsters.js';
 
@@ -638,8 +638,7 @@ function quadruped(rig, obj) {
   const {shape:s,id,remains}=obj;
   const fall=collapse(obj);
   const {bone, path, oval} = rig;
-  const [naturalSize, coat, light] = quadrupeds.get(s);
-  const size=s===478&&obj.npc===66?.327:naturalSize;
+  const [size, coat, light] = quadrupeds.get(s);
   const frank=s===477&&obj.npc===165&&!remains;
   let rise=frank?1:0,last;
   const rodent = [478,521].includes(s), cat = s===495, rabbit = s===811;
@@ -997,7 +996,7 @@ export function createPerson(obj) {
   if(obj.shape===230)return createEtherealMonster(makeRig(),obj);
   if(obj.shape===504)return createDragon(makeRig(),obj);
   if(obj.shape===381)return createHydra(makeRig(),obj);
-  if(obj.shape===523)return createRat(makeRig(),obj);
+  if(obj.shape===523||obj.shape===478&&obj.npc===66)return createRodent(makeRig(),obj);
   if(obj.shape===513)return createGremlin(makeRig(),obj);
   if(obj.shape===533||obj.shape===528||obj.shape===952)return fitMonster(createDepthsFoe(makeRig(),obj),obj);
   if(obj.shape===511)return createGazer(makeRig(),obj);
