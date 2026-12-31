@@ -1194,6 +1194,9 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       else if(cage)desired=cage.yaw;
       else if(walking&&listening!==o)desired=move.heading;
       else if(framed&&!seat&&!bench)desired=seatShot?.facing??atan2(dx,dz)+(model.userData.headPoint?(conceding?.15:.61):0);
+      // Turn the model after its last stride. Exult still needs the
+      // original facing to decide which way to pace on the next step.
+      else if(o.talkPause&&!walking&&!seat&&!bench)desired=atan2(dx,dz);
       else if(station?.shape===719&&o.tool===994&&o.stock){
         const water=waterContact(station,o);
         desired=atan2(water.x-o.x,water.z-o.y);

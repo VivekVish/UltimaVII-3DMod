@@ -75,7 +75,7 @@ function smithy(t){
     pending.set(id+'.bin',gate)
     t.after(()=>{pending.delete(id+'.bin');gate.resolve(true)})
     state.objects.push({npc,id:npc+500,shape,name,x:233+state.objects.length,y:1588,z:0,
-      actor:1,human:monster?0:1,frame:0,hp:30,w:1,d:1,h:3})
+      actor:1,human:monster?0:1,frame:0,facing:0,hp:30,w:1,d:1,h:3})
     view.updatePeople(state)
     const actor=world.children.find(m=>(m.userData.castId??m.userData.monsterId)===id)
     assert.ok(actor,name)
@@ -88,6 +88,30 @@ function fitted(frames,...ids){
   assert.equal(frames.length,1,'a world frame must resume')
   for(const id of ids)assert.deepEqual(frames[0][id],new Set(['Cast body','Cast face']),id)
 }
+
+test('a paused walker turns toward the Avatar after the last stride and faces down the street again on departure',t=>{
+  const {state,draw,place,view}=smithy(t)
+  const {actor}=place(173,'Beverlea',454)
+  const east=Math.PI/2
+  function step(x,talkPause){
+    state.objects=[{...state.objects[0],x,frame:48,facing:2,talkPause}]
+    view.updatePeople(state)
+  }
+  step(state.x+1,1)
+  for(let i=0;i<15;i++)draw()
+  assert.ok(Math.abs(actor.rotation.y-east)<.05,'finish walking east before turning')
+  for(let i=0;i<45;i++)draw()
+  const toward=()=>Math.atan2(state.x-actor.position.x,state.y-actor.position.z)
+  assert.ok(Math.abs(actor.rotation.y-toward())<.01,'face the Avatar diagonally')
+  state.x+=2
+  draw()
+  assert.ok(actor.rotation.y<0,'ease into the turn')
+  for(let i=0;i<30;i++)draw()
+  assert.ok(Math.abs(actor.rotation.y-toward())<.01,'follow the Avatar during the pause')
+  step(state.x,0)
+  for(let i=0;i<45;i++)draw()
+  assert.ok(Math.abs(actor.rotation.y-east)<.01,'resume the original heading')
+})
 
 test('Sherry stays easy to target at half size as she crosses the reticle and stops to talk',t=>{
   const {state,view}=smithy(t)

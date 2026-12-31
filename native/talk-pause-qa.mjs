@@ -42,13 +42,17 @@ export async function checkTalkPause(game){
       await tick();
       assert.equal(x(173),860,'Beverlea should pause for at least two seconds');
     }
-    assert.equal(actor(173).frame&15,0,'stand between steps');
+    const paused=actor(173);
+    assert.equal(paused.frame&15,0,'stand between steps');
+    assert.equal(paused.talkPause,1,'turn toward the Avatar');
+    assert.equal(paused.facing,2,'preserve the eastbound pacing direction');
     assert.ok(x(178)>=866,'the nearby hostile walker should keep pacing');
     assert.ok(x(54)>=866,'the distant walker should keep pacing');
 
     const resume=now;
     while(x(173)<863&&now<resume+2500)await tick();
     assert.equal(x(173),863,'Beverlea should resume her walk');
+    assert.ok(!actor(173).talkPause,'face along the path again');
     for(let i=0;i<4;i++)await tick();
     const second=x(173);
     assert.ok(second===863||second===864,'pause again after a few steps');
@@ -57,6 +61,7 @@ export async function checkTalkPause(game){
       assert.equal(x(173),second,'hold the second pause');
     }
     assert.equal(actor(173).schedule,1,'keep the original pacing schedule');
+    assert.equal(actor(173).talkPause,1,'turn again at the next pause');
 
     let speaker;
     game.fpLine=npc=>{speaker=npc;};

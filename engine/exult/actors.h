@@ -921,6 +921,12 @@ public:
 		return nearby;
 	}
 
+#ifdef U7_FIRST_PERSON
+	bool is_paused_for_talk() const {
+		return talk_pause_start != 0;
+	}
+#endif
+
 	// Set schedule list.
 	void set_schedules(Schedule_change* list, int cnt) override;
 	void set_schedule_time_type(int time, int type) override;

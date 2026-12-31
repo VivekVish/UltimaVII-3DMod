@@ -925,6 +925,8 @@ void append_object(Game_object* obj, int x, int y, bool aboard, bool bulk = fals
     field("actor", actor != nullptr);
     if (actor) {
         field("schedule", actor->get_schedule_type());
+        if (auto* npc = actor->as_npc(); npc && npc->is_paused_for_talk() && !eye.active && npc->can_act())
+            field("talkPause", 1);
         // The two guardians share a monster shape and have no NPC
         // numbers. Use their original identity papers for the speaker
         // camera, including when both brothers are alive again.

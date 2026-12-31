@@ -81,7 +81,7 @@ Choose **Display options** on the title screen or press **Esc** or **H** during 
 | Quicksave, load menu | F5, F9 |
 | Toggle fullscreen | F11 or Alt + Enter |
 
-When you get within five tiles of someone walking about town, they pause for about 2½ seconds so you can aim and press **E** to talk. If you stay close, they pause again every few steps.
+When you get within five tiles of someone walking about town, they pause for about 2½ seconds and turn to face the Avatar. Aim and press **E** to talk. If you stay close, they pause again every few steps.
 
 Third person keeps a fixed distance by default. Walls, trees and other scenery fade where they block your view of the Avatar. For a camera that moves in near walls, press **H** and choose **Settings → Third person → Move closer**.
 
