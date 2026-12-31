@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {elements} from './elements.js'
+import {beheads,crushes,shocks} from './anatomy.js'
 
 const {sin,cos,PI,exp,min,max}=Math
 const v=(...a)=>new T.Vector3(...a)
@@ -7,18 +9,20 @@ const ease=(a,b,t)=>T.MathUtils.smoothstep(t,a,b)
 
 // One streaming mesh per shot. Streaks face the travelling camera and taper
 // at their tails, so a glancing view doesn't turn a slash into a solid disc.
-export function effects(stage,shot){
+export function effects(stage,shot,foe){
   const {kind,hit,first,black,distance,radius,height}=shot
   const storm=kind==='storm',fire=kind==='fire',magic=storm||fire
   const charged=shot.weapon===549,torch=shot.weapon===701,blast=shot.explosive
   const musket=kind==='musket',smallShot=musket||kind==='sling'||kind==='blowgun'
   const hue=black?violet:storm||charged?ice:fire||blast||torch?ember:gold
   const sweep=kind==='sweep'
-  const point=v(sweep?distance+.12:distance-radius,kind==='spin'?shot.neck:sweep?.73:height,0)
+  const point=v(sweep?distance+.12:distance-radius,beheads(shot)?shot.neck:sweep?.73:height,0)
+  const physical=beheads(shot)||kind==='spike'||musket||crushes(shot)
+  const elemental=elements(stage,shot,foe,vertex,streak)
   const firstPoint=v(distance-radius,sweep?.232:height*.82,.06)
   const geometry=new T.BufferGeometry()
   for(const k of ['position','color'])
-    geometry.setAttribute(k,new T.BufferAttribute(new Float32Array(4096*3),3).setUsage(T.DynamicDrawUsage))
+    geometry.setAttribute(k,new T.BufferAttribute(new Float32Array((shocks(shot)?12288:4096)*3),3).setUsage(T.DynamicDrawUsage))
   const {position,color}=geometry.attributes
   const material=new T.MeshBasicMaterial({blending:T.AdditiveBlending,vertexColors:true,depthWrite:false,
     transparent:true,side:T.DoubleSide,toneMapped:false})
@@ -94,14 +98,22 @@ export function effects(stage,shot){
     }
   }
   function spell(tip,age){
-    if(age<-.59||age>.5)return
+    if(age<-.59||age>(storm?.32:.1))return
     const u=ease(-.56,0,age)
     const core=tip.clone().lerp(point,u)
     if(storm){
-      lightning(tip,core,age,.13,3.2*(1-ease(.07,.5,age)))
-    }else for(let i=0;i<56;i++){
-      const p=core.clone().add(v(-.22*cos(i*3),.14*sin(i*2.4),.14*cos(i*2.4)))
-      streak(p.clone().add(v(-.55,.04+.08*sin(i+age*18),.015)),p,.066,i%2?gold:ember,3*(1-ease(0,.36,age)))
+      lightning(tip,core,age,.1,2.2*(1-ease(.04,.31,age)))
+      elemental?.arc(tip,core,age,eye)
+    }else{
+      const power=ease(-.59,-.43,age)*(1-ease(0,.098,age))
+      const axis=tip.clone().sub(point).normalize()
+      for(let i=0;i<82;i++){
+        const a=2.4*i-7*age,r=.143*sin(i*3.77)
+        const p=core.clone().add(v(.134*cos(i*3.77),r*sin(a),r*cos(a)))
+        const tail=p.clone().addScaledVector(axis,.09+u*(.18+.23*cos(14*age+i)))
+        tail.y+=.046*sin(i+14*age)
+        streak(tail,p,.043,i%4?ember:gold,2.7*power)
+      }
     }
   }
   // Carry a narrow shower along the cut instead of obscuring the body's
@@ -122,6 +134,7 @@ export function effects(stage,shot){
     eye=localEye
     n=0
     const age=t-hit
+    const reaction=elemental?.update(age,eye)
     blade(pose,t)
     if(black)drain(pose,age)
     if(magic)spell(pose.tip,age)
@@ -150,12 +163,16 @@ export function effects(stage,shot){
       const r=.1+1.32*ease(0,.36,age)
       for(let j=0;j<44;j++){
         const a=j*2.4
-        const outward=v(cos(a),sin(a),cos(j*7.1)).setLength(r)
+        const outward=v(cos(a),sin(a),cos(j*7.1)).setLength(r*(.78+.29*sin(j*6.7)))
         const p=point.clone().add(outward)
-        streak(p,point.clone().addScaledVector(outward,.65),.11,j%2?gold:ember,3*(1-ease(0,.36,age)))
+        streak(p,point.clone().addScaledVector(outward,.61),.037,j%2?gold:ember,2.6*(1-ease(0,.31,age)))
       }
     }
-    flash(point,age,blast?1.58:magic||kind==='hammer'?1.37:sweep||kind==='uppercut'?.53:black?1:.75,hue)
+    if(!physical)flash(point,age,magic||charged?.57:blast||kind==='hammer'?1.37:sweep||kind==='uppercut'?.53:black?1:.75,hue)
+    else if(musket&&age>=0&&age<.21){
+      const p=point.clone().add(v(age*10,0,0))
+      streak(p.clone().add(v(-.36,0,0)),p,.017,gold,2.8)
+    }
     mesh.visible=n>0
     geometry.setDrawRange(0,n)
     position.needsUpdate=color.needsUpdate=true
@@ -165,7 +182,8 @@ export function effects(stage,shot){
     const intensity=sweepLight+(black?1.3:0)+(magic?3*ease(-.5,0,age)*(1-ease(0,.48,age)):0)+
       (powder?6*exp(-18*fired):snap?1.8:torch?.64:0)+
       (age>=0?exp(-age*11)*(blast?15:black||magic||charged?10:3):0)
-    return {light,intensity,hue}
+    if(reaction)return {light:reaction.light,intensity:reaction.intensity+intensity*.36,hue}
+    return {light,intensity:physical?intensity*.47:intensity,hue}
   }
-  return {update,dispose(){mesh.removeFromParent();geometry.dispose();material.dispose()}}
+  return {update,dispose(){elemental?.dispose();mesh.removeFromParent();geometry.dispose();material.dispose()}}
 }

@@ -1033,9 +1033,16 @@ void append_object(Game_object* obj, int x, int y, bool aboard, bool bulk = fals
         if (!classic && actor->get_schedule_type() == Schedule::combat) {
             if (const auto* combat = dynamic_cast<const Combat_schedule*>(actor->get_schedule())) {
                 if (const int phase = combat->fp_attack_phase()) field("attackPhase", phase);
-                if (actor->get_target() == avatar) {
+                auto* target = actor->get_target();
+                if (target == avatar && !actor->is_in_party()) {
                     const int delay = combat->fp_melee_delay();
                     if (delay >= 0) field("incomingMs", delay);
+                } else if (actor != avatar && actor->is_in_party() && target && target != avatar && target->as_actor()) {
+                    const int delay = combat->fp_melee_delay();
+                    if (delay >= 0) {
+                        field("meleeTarget", identify(target));
+                        field("meleeMs", delay);
+                    }
                 }
             }
         }

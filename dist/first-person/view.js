@@ -60,7 +60,7 @@ import {matchesAvatar,poseCaptain} from './avatar-travel.js';
 import {createArms} from './arms.js';
 import {aimHeight,closeOpponent,focusOpponent,pickOpponent,strikeX,strikeY} from './fight.js';
 import {isProne,keepFallenPoses} from './people-stance.js';
-import {battlePose} from './people-combat.js';
+import {battlePose,meleeStep} from './people-combat.js';
 import {findSeat,idleAngle,playerSeat,trackSteps,playerStride,strideRemaining,advanceTravel} from './people-gait.js';
 import {isBed,bedSleeper,turnedDown} from './arch-bed.js';
 import {stairSurfaces} from './stairs.js';
@@ -1143,6 +1143,8 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       const joining=state.quake?.opening&&o.npc===1;
       const move=advance(destination,model.rotation.y,time,dt,joining,o.party);
       const holding=reunion&&(o===reunion.trent||o===reunion.rowena);
+      move.bearing=0;
+      const press=meleeStep(entry,people,solids,move,dt);
       if(holding)move.travel=0;
       const walking=move.travel>0;
       entry.walking=walking;
@@ -1164,7 +1166,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       else if(entry.cage)seatOffset.multiplyScalar(move.warp||!entry.cage.near||listening===o?0:Math.exp(-dt*6));
       else if(seat)seatOffset.lerp(candidate.set((seat.x-o.x)*.86,0,(seat.y-o.y)*.86),track);
       else seatOffset.multiplyScalar(move.warp?0:1-track);
-      model.position.copy(anchor).add(seatOffset);
+      model.position.copy(press?.position??anchor).add(seatOffset);
       if(acting?.pace&&speaker===o&&!pair){
         model.position.x+=.38*acting.pace*cos(model.rotation.y);
         model.position.z-=.38*acting.pace*sin(model.rotation.y);
@@ -1191,6 +1193,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       const station=o.schedule===13?workshop.station(o,state.objects):undefined;
       let desired=idleAngle(o,seat);
       if(o.incomingMs>=0&&!seat)desired=atan2(dx,dz);
+      else if(press)desired=press.yaw;
       else if(cage)desired=cage.yaw;
       else if(walking&&listening!==o)desired=move.heading;
       else if(framed&&!seat&&!bench)desired=seatShot?.facing??atan2(dx,dz)+(model.userData.headPoint?(conceding?.15:.61):0);
@@ -1208,7 +1211,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
         continue;
       }
       move.yaw=model.rotation.y;
-      move.surfaces=treads(anchor);
+      move.surfaces=treads(press?.position??anchor);
       if(contact)contact.visible=model.visible&&(!prints||!move.surfaces);
       const headTurn=atan2(dx,dz)-model.rotation.y;
       const context={actor:o,hour:state.hour,distance:hypot(dx,dz),watch:atan2(sin(headTurn),cos(headTurn)),move,greeting:0};

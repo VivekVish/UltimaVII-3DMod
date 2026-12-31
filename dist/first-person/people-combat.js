@@ -1,4 +1,5 @@
-import {MathUtils} from 'three';
+import {Box3,MathUtils,Ray,Vector3} from 'three';
+import {anatomy} from './finishers/anatomy.js';
 import {isProne} from './people-stance.js';
 
 const {damp,smoothstep}=MathUtils;
@@ -56,4 +57,85 @@ export function battlePose(entry,state,dt){
     return;
   }
   return p;
+}
+
+const lane=new Ray(),obstacle=new Box3(),contact=new Vector3();
+
+// Exult measures reach to the nearest occupied tile in either axis. A
+// three-tile sword can therefore land from nearly five tiles away across
+// a troll's diagonal. Walk the visible fighter in during the native windup.
+// Its navigation anchor, attack clock and hit roll remain Exult's.
+export function meleeStep(entry,people,solids,move,dt){
+  const {o,model,anchor}=entry;
+  if(!o.meleeTarget&&!entry.press)return;
+  if(move.warp||!o.party||o.aboard||o.hop||o.incapacitated||isProne(o)){
+    entry.press=undefined;
+    return;
+  }
+  const striking=o.meleeTarget&&o.meleeMs>=0&&o.weapon&&!o.ranged;
+  const foe=people.get(striking?o.meleeTarget:entry.press?.id);
+  const target=foe?.model.position;
+  const inReach=target&&Math.abs(target.y-anchor.y)<.65;
+  if(!entry.press){
+    if(!striking||!inReach)return;
+    entry.press={position:model.position.clone(),speed:0,yaw:model.rotation.y};
+  }
+  const step=entry.press,p=step.position;
+  const closing=striking&&inReach;
+  if(closing){
+    if(step.weapon!==o.weapon){
+      const item=model.getObjectByName('Readied item');
+      if(item&&!item.geometry.boundingBox)item.geometry.computeBoundingBox();
+      const length=item?.geometry.boundingBox.max.y??.42;
+      step.reach=MathUtils.clamp(.45+.84*length,.68,1.56);
+      step.weapon=o.weapon;
+    }
+    step.id=o.meleeTarget;
+    step.rest=0;
+  }else step.rest+=dt;
+
+  // Stand ground between strokes. Retrace the approach only when the
+  // opponent disengages or the party moves on, never on every swing.
+  const holding=!closing&&inReach&&step.rest<1.75&&!move.travel&&o.weapon===step.weapon&&!o.ranged&&
+    Math.hypot(target.x-p.x,target.z-p.z)<step.reach+anatomy(foe.o).radius+.55;
+  if(!closing&&(holding||step.rest<.27)){
+    move.travel=0;
+    step.speed=0;
+    return step;
+  }
+  let x=anchor.x,z=anchor.z;
+  if(closing){
+    const dx=target.x-x,dz=target.z-z;
+    const range=Math.hypot(dx,dz);
+    const stop=step.reach+anatomy(foe.o).radius;
+    let travel=Math.max(0,range-stop);
+    if(travel>.01){
+      lane.origin.set(x,anchor.y+.81,z);
+      lane.direction.set(dx/range,0,dz/range);
+      for(const {o:wall,box} of solids){
+        if(!wall.solid||box.max.y<=lane.origin.y||box.min.y>lane.origin.y)continue;
+        obstacle.copy(box).expandByScalar(.21);
+        if(obstacle.containsPoint(lane.origin)){travel=0;break;}
+        if(lane.intersectBox(obstacle,contact))
+          travel=Math.min(travel,contact.distanceTo(lane.origin));
+      }
+      x+=lane.direction.x*travel;
+      z+=lane.direction.z*travel;
+    }
+    step.yaw=Math.atan2(target.x-p.x,target.z-p.z);
+  }
+
+  const dx=x-p.x,dz=z-p.z,distance=Math.hypot(dx,dz);
+  const pace=closing?MathUtils.clamp(distance/Math.max(.1,o.meleeMs*.001-.32),2.6,9):4.1;
+  step.speed=Math.min(step.speed+27*dt,pace,Math.sqrt(52*distance));
+  move.travel=Math.min(distance,step.speed*dt);
+  if(move.travel>0){
+    move.heading=Math.atan2(dx,dz);
+    move.bearing=move.heading-step.yaw;
+    p.x+=dx*(move.travel/distance);
+    p.z+=dz*(move.travel/distance);
+  }
+  p.y=anchor.y;
+  if(!closing&&distance<=move.travel+.001)entry.press=undefined;
+  return step;
 }

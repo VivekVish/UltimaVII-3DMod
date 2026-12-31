@@ -2,7 +2,7 @@
 // only play for the confirmed events supplied by the combat HUD.
 const rate=24000, tau=2*Math.PI;
 
-function renderContact(ctx,kind,room,alternate,random) {
+function weaponContact(kind,alternate,random) {
   const rush=kind==='rush', heavy=kind==='heavy', parry=kind==='parry';
   const shield=kind==='shield', guard=kind==='block'||shield;
   const duration=parry?.43:heavy?.34:.26;
@@ -44,6 +44,58 @@ function renderContact(ctx,kind,room,alternate,random) {
     }
     dry[i]=tail*(Math.min(1,590*t)*(knock+ring)+.22*low*pulse+snap*attack+follow+slide);
   }
+  return dry;
+}
+
+// On the two-second replay clock, the discharge stops just before the
+// body settles. The fire is still shedding sparks as it reaches the floor.
+function elementalContact(electric,random) {
+  const {min,exp,sin,tanh}=Math;
+  const dry=new Float32Array(rate*(electric?.88:1.07));
+  let bass=0,low=0,mid=0,hiss=0,air=0,crackle=0;
+  // Match the three spasms in the victim rig (1.5 animation seconds per second).
+  const pulses=[0,.09,.32,.56].map(t=>Math.round(rate*t/1.5));
+  let pulse=0,burst=0,decay=0,charge=0;
+  for(let i=0;i<dry.length;i++){
+    const t=i/rate,n=2*random()-1;
+    bass+=.019*(n-bass);
+    low+=.071*(n-low);
+    mid+=.32*(n-mid);
+    hiss+=.78*(n-hiss);
+    air+=.0009*(n-air);
+    // Brief high-frequency pops over slowly changing air pressure.
+    crackle*=electric?.979:.993;
+    if(random()*rate<(electric?76:39))crackle=.015+.088*random()**2;
+    const fizz=(hiss-mid)*crackle;
+    const fade=min(1,(dry.length-i-1)/(.13*rate));
+    let value;
+    if(electric){
+      // A hard initial snap with progressively shorter return strokes.
+      if(i===pulses[pulse]){
+        burst=1-.15*pulse++;
+        decay=exp(-(41+random()*28)/rate);
+      }
+      // Irregular gaps between shorting arcs produce a raspy buzz.
+      charge+=Math.max(60,264+random()*196+air*3200+burst*442)/rate;
+      charge%=1;
+      const arc=burst*(.20*(mid-low)+.14*(hiss-mid));
+      const buzz=(1-charge)**5*(.087*(mid-low)+.045*(hiss-mid)+.026)-.026/6;
+      burst*=decay;
+      const thunder=.27*low*exp(-22*t)+.28*bass*exp(-8*t);
+      value=thunder+(arc+fizz+buzz)*exp(-1.8*t);
+    }else{
+      const boom=(.088*sin(tau*(58*t+.83*(1-exp(-74*t))))+.66*bass+.12*mid)*exp(-17*t);
+      const flame=(.31*bass+.035*low)*(.75+19*air);
+      value=boom+(flame+fizz)*exp(-1.46*t);
+    }
+    dry[i]=fade*min(1,t*(electric?3300:620))*.225*tanh(4.5*value);
+  }
+  return dry;
+}
+
+function renderContact(ctx,kind,room,alternate,random) {
+  const dry=kind==='ignite'||kind==='shock'?elementalContact(kind==='shock',random):
+    weaponContact(kind,alternate,random);
   if(!room){
     const sample=ctx.createBuffer(1,dry.length,rate);
     sample.getChannelData(0).set(dry);

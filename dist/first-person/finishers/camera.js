@@ -1,4 +1,5 @@
 import {Vector3,MathUtils} from 'three'
+import {beheads,crushes,shocks} from './anatomy.js'
 
 const {sin,cos,exp,max,min}=Math
 const v=(...a)=>new Vector3(...a)
@@ -48,13 +49,41 @@ export function lens(shot,t,flight){
     const y=sweep?.76+1.92*ease(.8,2.66,t):heavy?.64+.7*p+.95*fall:
       spin?1.22-.42*sin(3.14*p)+1.07*fall:1.18+.32*cos(4*p)+1.02*fall
     eye=v(pivot+orbit*sin(a),y,orbit*cos(a))
-    const close=sweep?.48:spin?shot.neck:height
+    const close=sweep?.48:beheads(shot)?shot.neck:height
     const down=kind==='bash'?ease(.25,.68,t)-ease(.88,1.36,t):0
     const aim=1.12+.14*down+(max(.62,close)-1.12)*.74*cut
     look=v(pivot+.16*cut+.42*fall,aim+(max(.55,height*.52)-aim)*fall,0)
     fov=(magic?38:43)-(spin?6:9)*cut+9*fall+min(7,radius*2)
     roll=(heavy?.04:-.04)*(1-2*cut+fall)
     if(kind==='bash')roll+=.037*down
+  }
+  // Settle on the victim as the weapon clears. Stay on one side of
+  // the line so the puncture, exit or break remains readable on withdrawal.
+  const magic=kind==='fire'||shocks(shot)
+  const crush=crushes(shot),pierce=kind==='spike',shotThrough=kind==='musket'
+  const sever=beheads(shot)
+  if(magic||crush||pierce||shotThrough||sever){
+    const settle=ease(pierce||crush?-.31:-.08,shotThrough?.27:.43,age)
+    const fall=ease(magic?.54:.19,magic?1.31:1.02,age)
+    const shift=crush?-.36:sever?.29:.47*fall
+    const x=distance+shift
+    const y=crush?.37:sever?shot.neck+.085:height
+    const targetY=y+(max(.25,y*.31)-y)*fall
+    const span=min(1.6,max(0,radius-.3))
+    const aim=v(x,targetY,0)
+    const eyeX=crush?-1.9:pierce?-1.93:shotThrough?-2.49:sever?-.76:-1.8
+    const eyeY=crush?1.68:pierce||shotThrough?height+.24+.84*fall:sever?1.57+.58*fall:height+.42+.83*fall
+    const eyeZ=crush?1.53:pierce||shotThrough?1.37:sever?3.31:2.77
+    eye.lerp(v(x+eyeX-span,eyeY,eyeZ+span),settle)
+    look.lerp(aim,settle)
+    fov+=((crush?29:pierce||shotThrough?30:sever?37:42)+4*fall-fov)*settle
+  }
+  if(shot.explosive&&shot.weapon===565){
+    const pull=ease(-.1,.48,age)
+    const center=v(distance+.2,max(.38,height-.54*fall),0)
+    eye.lerp(center.clone().add(v(-2.24,1.06+fall,3.74)),pull)
+    look.lerp(center,pull)
+    fov+=6*pull
   }
   const kick=age>0?exp(-age*11)*(kind==='hammer'?.072:.032):0
   eye.x+=kick*sin(age*79)

@@ -4,6 +4,7 @@ import {companionFighter} from './companion.js'
 import {arcArt,quiverArt} from '../arms-art.js'
 import {isShield} from '../people-gear.js'
 import {performanceFor} from './performance.js'
+import {beheads,crushes} from './anatomy.js'
 import {uncoil} from './lash.js'
 import {keys,strikes} from './strike-keys.js'
 export {strikes}
@@ -127,7 +128,7 @@ function missile(group,bolt,shot,length,target){
   group.add(bolt)
   bolt.castShadow=true
   function attach(foe){
-    if(shot.explosive)return
+    if(shot.explosive||round)return
     if(bolt.parent!==group)return
     // Both the missile and its recipient are private replay meshes. Fix
     // the shaft relative to the bone itself so even a late reaction frame
@@ -157,6 +158,11 @@ function missile(group,bolt,shot,length,target){
       if(spin)bolt.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(vertical,-4*PI*u))
       else if(kind==='sling')bolt.rotateX(-3*PI*u)
       else bolt.rotateOnAxis(nose,.65*u)
+    }
+    if(kind==='musket'&&t>hit){
+      // Track the body with the lens while the lead ball keeps going.
+      bolt.position.addScaledVector(target.clone().sub(origin).normalize(),10*(t-hit))
+      return target.clone()
     }
     if(shot.explosive&&t>=hit)bolt.visible=false
     return group.worldToLocal(bolt.localToWorld(nose.clone().multiplyScalar(shaft)))
@@ -207,7 +213,8 @@ function freeHand(kind,t,first,shield,height,turn,advance,lean){
 export function createFighter(group,state,shot){
   const {kind,weapon}=shot
   const {hit,first,release,distance:range}=strikes[kind]
-  const height=kind==='spin'&&shot.neck?shot.neck:shot.height
+  const height=beheads(shot)?shot.neck:shot.height
+  const crush=crushes(shot)
   const radius=shot.radius??0,distance=shot.distance??range+radius
   const bow=kind==='bow',crossbow=kind==='bolt',archer=bow||crossbow,throwing=kind==='throw'
   const musket=kind==='musket',reed=kind==='blowgun',sling=kind==='sling'
@@ -284,11 +291,12 @@ export function createFighter(group,state,shot){
     const world=p=>group.localToWorld(place(p))
     const rise=kind==='uppercut'&&height>.86
     const contact=rise?ease(hit-.29,hit-.11,t)*(1-ease(hit+.06,hit+.27,t)):
-      melee?pulse(t,hit,.155,.156,kind==='stab'||kind==='bash'?.174:0):0
+      melee?pulse(t,hit,crush?.214:.155,crush?.303:.156,spike?.13:crush?.24:kind==='stab'||kind==='bash'?.174:0):0
     const prior=kind==='reap'||kind==='sweep'?pulse(t,first,.15,.15):0
-    const low=plan.low*(contact+prior*(kind==='reap'?1:0))
+    const flatten=crush?smoothstep(t-hit,0,.144):0
+    const low=clamp(plan.low*(contact+prior*(kind==='reap'?1:0))+.53*flatten*contact,0,1)
     const crouch=clamp(drop+.214*low,0,.432)
-    const close=kind==='stab'||spike||kind==='smash'
+    const close=kind==='stab'||spike||kind==='smash'||crush
     const bend=lean+(close?.793:.322)*low
     const balance={stance:1-lift,advance,drop:crouch,twist,shift:.18*advance}
     if(take){
@@ -326,8 +334,9 @@ export function createFighter(group,state,shot){
     let focus=target,weight=contact
     if(melee){
       if(contact){
-        const {x,pitch,working}=plan
-        const h=rise?height+lerp(-.32,.13,clamp((t-hit+.11)/.17,0,1)):plan.h
+        const {pitch,working}=plan
+        const x=plan.x+(spike?.077*smoothstep(t-hit,-.045,.042):crush?.073:0)
+        const h=rise?height+lerp(-.32,.13,clamp((t-hit+.11)/.17,0,1)):crush?.654-.488*flatten:plan.h
         // Let a cutting edge travel through the mark. A pinned target
         // would stop it in mid-swing before the return across the chest.
         const lateral=kind==='sweep'||kind==='reap'?3.7*(t-hit):kind==='sword'?(shot.approach?3:-3)*(t-hit):0
@@ -387,7 +396,7 @@ export function createFighter(group,state,shot){
         bolt.quaternion.setFromUnitVectors(forward,axis)
       }
       // A dart stays embedded. Round shot disappears into the impact.
-      bolt.visible=(sling||t>release)&&(reed||t<hit)
+      bolt.visible=(sling||t>release)&&(reed||t<hit+(musket?.29:0))
     }else if(throwing){
       item.visible=t<=release
       bolt.visible=t>release

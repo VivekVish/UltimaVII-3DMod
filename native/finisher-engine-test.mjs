@@ -152,7 +152,18 @@ async function run(mode,saveDir){
       // Combat starts, but the Avatar's dagger cannot reach. Let Exult's
       // companion schedule roll its own attacks with the real equipment.
       assert.ok(result<0,'Avatar did not land a blow');
-      await waitFor(()=>game._u7_fp_dead(116),'companion landed a lethal hit');
+      let approached=false;
+      await waitFor(()=>{
+        const attacker=actor(ally);
+        if(attacker?.meleeTarget){
+          assert.equal(attacker.meleeTarget,before.id);
+          assert.ok(attacker.meleeMs>=0);
+          assert.equal(attacker.incomingMs,undefined);
+          approached=true;
+        }
+        return game._u7_fp_dead(116);
+      },'companion landed a lethal hit');
+      assert.equal(approached,ally===4,'Dupre closes on his opponent, Iolo fires from range');
     }else if(ranged){
       assert.equal(result,2,'projectile released');
       assert.equal(state().killSerial,0,'launch alone is not lethal');

@@ -64,3 +64,9 @@ export function anatomy(victim){
   if(shape===478&&victim.npc===66)return {family:'beast',height:.23,radius:.31,neck:0,decap:false}
   return forms.get(shape)??{family:'human',height:1.29,radius:.18,neck:1.58,decap:true}
 }
+
+// The travelling slash and the spin both cross the neck on continuous rigs.
+export const beheads=shot=>shot.decap&&(shot.kind==='spin'||shot.kind==='sword')
+export const crushes=shot=>shot.enemy===865&&(shot.kind==='smash'||shot.kind==='hammer')
+export const burns=shot=>shot.kind==='fire'||shot.weapon===701||shot.explosive&&shot.weapon!==565
+export const shocks=shot=>shot.kind==='storm'||shot.weapon===549

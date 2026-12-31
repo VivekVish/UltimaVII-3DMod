@@ -2,10 +2,11 @@ import * as T from 'three'
 import {clearView} from '../cinematics/controller.js'
 import {isShield} from '../people-gear.js'
 import {sequence} from './library.js'
-import {anatomy} from './anatomy.js'
+import {anatomy,burns,shocks} from './anatomy.js'
 import {createFighter,strikes} from './strikes.js'
 import {createReaction} from './reactions.js'
 import {effects} from './effects.js'
+import {impacts} from './impacts.js'
 import {lens} from './camera.js'
 
 const choose=sequence()
@@ -40,13 +41,28 @@ export function createFinisher(world,state,kill,contact,select=choose){
   frame.updateMatrixWorld(true)
   const position=p=>p.clone().applyMatrix4(frame.matrixWorld)
   const space={state,solids}
-  function cameraPath(t,side,flight){
+  function cameraPath(t,side,flight,channel){
     const {eye,look,fov,roll}=lens(shot,t,flight)
     // For tight rooms move closer on the same sightline and widen the
     // field of view to preserve framing. Use one lens for the whole shot.
     const scale=Math.abs(side)
     eye.lerp(look,1-scale)
     eye.z*=Math.sign(side)
+    if(channel){
+      // Let the departing shot reveal daylight through the rotating
+      // torso, then pull away from the falling body.
+      const age=t-cue.hit
+      const align=T.MathUtils.smoothstep(age,0,.19)*(1-T.MathUtils.smoothstep(age,.45,.95))
+      const {entry,exit}=channel
+      const along=entry.clone().sub(exit).setLength(2.05)
+      const aim=entry.clone().lerp(exit,.45)
+      const position=aim.clone().add(along)
+      position.z+=.22*Math.sign(side)*Math.cos(9*age)
+      if(position.y>.18){
+        eye.lerp(position,align)
+        look.lerp(aim,align)
+      }
+    }
     const wide=2*Math.atan(Math.tan(fov*Math.PI/360)/scale)*180/Math.PI
     return {eye:position(eye),target:position(look),local:eye,
       fov:Math.min(90,wide*Math.max(1,1.33/camera.aspect)),roll:roll*Math.sign(side)}
@@ -60,19 +76,20 @@ export function createFinisher(world,state,kill,contact,select=choose){
     .every(t=>clear(cameraPath(t,s))))
   if(!side)return null
 
-  let fighter,foe,fx
+  let fighter,foe,fx,impact
   function dispose(){
     stage.removeFromParent()
     frame.removeFromParent()
     try{fighter?.dispose()}finally{
-      try{foe?.dispose()}finally{fx?.dispose()}
+      try{impact?.dispose()}finally{try{foe?.dispose()}finally{fx?.dispose()}}
     }
   }
   try{
     fighter=createFighter(stage,companion?{hero:killer,hp:killer.hp,outfit:killer.outfit,
       outfitFrames:killer.outfitFrames,companion:true}:state,shot)
     foe=createReaction(stage,victim,shot)
-    fx=effects(stage,shot)
+    fx=effects(stage,shot,foe)
+    impact=impacts(stage,foe,shot)
     for(const x of [0,distance]){
       if(x&&['gazer','ghost','flying'].includes(body.family))continue
       const patch=shadow()
@@ -105,11 +122,13 @@ export function createFinisher(world,state,kill,contact,select=choose){
       if(cue.release&&previous<cue.hit&&u>=cue.hit){
         foe.update(cue.hit)
         fighter.pin(foe.model)
+        impact?.(0)
       }
       previous=u
     }
     const contactPoint=foe.update(t)
-    const path=cameraPath(t,side,pose.flight)
+    const channel=impact?.(t-cue.hit)
+    const path=cameraPath(t,side,pose.flight,channel)
     if(!clear(path))return false
     const {light,intensity,hue}=fx.update(t,pose,path.local,contactPoint)
     const hidden=hide.filter(o=>o?.visible)
@@ -152,7 +171,7 @@ export function createFinisher(world,state,kill,contact,select=choose){
     const crossed=time=>last<time&&t>=time
     if(crossed(cue.first))contact?.(kind==='bash'?'block':'hit',false)
     if(crossed(cue.release??cue.hit-.24))contact?.('rush',false)
-    if(crossed(cue.hit))contact?.('hit',true)
+    if(crossed(cue.hit))contact?.(shocks(shot)?'shock':burns(shot)||shot.explosive?'ignite':'hit',true)
     last=t
     return true
   }

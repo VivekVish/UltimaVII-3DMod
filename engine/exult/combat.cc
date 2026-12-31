@@ -1280,6 +1280,12 @@ void Combat_schedule::start_strike() {
 		// Slimes have no attack frames, so give them a real wind-up too.
 		if (cnt) frame_delay = std::max(frame_delay, (520 + cnt) / (cnt + 1));
 		else lead = 520;
+	} else if (state == strike && cnt && npc->is_in_party()
+			   && npc != gwin->get_main_actor() && opponent != gwin->get_main_actor()
+			   && npc->get_schedule_type() == Schedule::combat) {
+		// Let the 3D companion close to the actual target during this
+		// animation. Do not extend the native action or add a guard cue.
+		fp_melee_frames = cnt;
 	}
 #endif
 	if (cnt) {
@@ -1894,7 +1900,7 @@ void Combat_schedule::now_what() {
 					frames.data(), frames.size(), delay));
 		}
 #ifdef U7_FIRST_PERSON
-		if (fp_melee_frames >= 0 && opponent == gwin->get_main_actor()) {
+		if (fp_melee_frames >= 0 && !npc->is_in_party() && opponent == gwin->get_main_actor()) {
 			fp_melee_frames = -1;
 			const auto* info = weapon_shape < 0 ? nullptr : ShapeID::get_info(weapon_shape).get_weapon_info();
 			const int reach = info ? info->get_range() : npc->get_info().get_monster_info_safe()->get_reach();

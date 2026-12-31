@@ -9,7 +9,7 @@ const colors=[0x340908,0x9d241b,0x520609,0x160109,0x5e0607,0xcf3f24,0x410808].ma
 // Fit a seam to the *outer* torso, in spine coordinates. A flat decal at
 // a fixed depth disappears inside armour or hovers over a slighter build.
 // Only the small ribbon changes; the wardrobe can be shared by other NPCs.
-function fit(model,back,line){
+export function fit(model,back,line){
   const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3()
   model.traverseVisible(mesh=>{
     if(!mesh.isSkinnedMesh||!mesh.layers.mask)return

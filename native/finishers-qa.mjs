@@ -5,6 +5,7 @@ import {resolve} from 'node:path'
 import {createView} from '../dist/first-person/view.js'
 import {architectureReady} from '../dist/first-person/arch-materials.js'
 import {strikes} from '../dist/first-person/finishers/strikes.js'
+import {burns,shocks} from '../dist/first-person/finishers/anatomy.js'
 import {repertoire,weaponFamily} from '../dist/first-person/finishers/library.js'
 
 const cases=[
@@ -23,7 +24,9 @@ const cases=[
   ['lash',622,461],['lash',549,528,0,4,488],['spike',578,533],
   ['smash',595,523],['smash',701,448],['musket',278,533],
   ['blowgun',563,513],['sling',474,511,0,1,465],['throw',623,528],
-  ['fire',553,501],['throw',565,865],['bow',597,533,0,0,0,554]
+  ['fire',553,501],['throw',565,865],['bow',597,533,0,0,0,554],
+  ['fire',553,461],['storm',629,511],['sword',599,461,0,3,487],['spike',578,461],
+  ['smash',596,865],['storm',629,461],['throw',565,533],['musket',278,461]
 ]
 
 export async function createTest({window,sandbox,saveDir,engine}){
@@ -43,7 +46,7 @@ export async function createTest({window,sandbox,saveDir,engine}){
   })
   const actor={npc:0,id:1,shape:721,x,y,z,frame:0,actor:1,human:1,
     party:1,facing:0,w:1,h:3,d:1,maxHp:30,hp:30}
-  let index=0,count=0,scene,state,times,name,feedback
+  let index=0,count=0,scene,state,times,name,feedback,impact
   const capture=process.env.U7_FINISHER_REEL==='1'
   return {async step(){
     if(!scene){
@@ -64,6 +67,8 @@ export async function createTest({window,sandbox,saveDir,engine}){
       view.render(state,12+index,.05,{},0)
       const ranged=!!cue.release||kind==='fire'||kind==='storm'
       const explosive=weapon===553||weapon===565||ammo===554
+      const shot={kind,weapon,explosive}
+      impact=shocks(shot)?'shock':burns(shot)||explosive?'ignite':'hit'
       feedback=[]
       scene=view.finisher(state,{victim,killer,weapon,shield,ranged,explosive},key=>feedback.push(key),(kill,body)=>{
         assert.ok(repertoire(weaponFamily(weapon,ranged),body,kill.shield).includes(kind),kind)
@@ -76,7 +81,7 @@ export async function createTest({window,sandbox,saveDir,engine}){
     }
     if(count===times.length){
       scene.dispose()
-      assert.equal(feedback.at(-1),'hit')
+      assert.equal(feedback.at(-1),impact)
       view.render(state,12.1+index,.05,{},0)
       scene=null
       index++

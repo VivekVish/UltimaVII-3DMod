@@ -5,7 +5,7 @@ import {registerModules} from './modules.mjs'
 
 registerModules(resolve(import.meta.dirname,'../dist'))
 const T=await import('./three.mjs')
-const {battlePose}=await import('../dist/first-person/people-combat.js')
+const {battlePose,meleeStep}=await import('../dist/first-person/people-combat.js')
 const {companionGear}=await import('../dist/first-person/people-gear.js')
 
 test('melee waits for the native cue, drives through contact and settles',()=>{
@@ -115,4 +115,79 @@ test('the sword passes across and down while both hands track their grips',t=>{
   const raised=sample(4,12),extended=sample(6,7),swept=sample(3,6)
   assert.ok(extended.z>raised.z+.6)
   assert.ok(swept.x>extended.x+.2&&swept.y<extended.y-.2)
+})
+
+function duel(fps){
+  const anchor=new T.Vector3(1076,0,2217)
+  const model=new T.Group()
+  model.position.copy(anchor)
+  model.rotation.y=-Math.PI/2
+  const sword=new T.Mesh(new T.BoxGeometry(.02,.85,.04).translate(0,.275,0))
+  sword.name='Readied item'
+  model.add(sword)
+  const o={id:1,party:true,hp:28,weapon:599,meleeTarget:2,meleeMs:1000}
+  const entry={anchor,model,o}
+  const troll={o:{shape:533},model:new T.Group()}
+  troll.model.position.set(1072.5,0,2213.5)
+  const people=new Map([[2,troll]]),solids=[]
+  function step(flags={}){
+    const move={travel:0,...flags}
+    const press=meleeStep(entry,people,solids,move,1/fps)
+    if(press){
+      assert.ok(Math.abs(press.position.distanceTo(model.position)-move.travel)<1e-6)
+      assert.ok(move.travel<=9/fps+1e-6)
+      model.position.copy(press.position)
+      model.rotation.y=press.yaw
+    }
+    o.meleeMs=Math.max(0,o.meleeMs-1000/fps)
+    return press
+  }
+  return {entry,model,anchor,troll,o,people,solids,step}
+}
+
+test('Dupre runs into sword reach on the diagonal of a two-tile troll, plants and recovers',()=>{
+  for(const fps of [24,60,120]){
+    const {entry,model,anchor,troll,o,people,step}=duel(fps)
+    const tile=anchor.clone(),center=troll.model.position
+    assert.ok(tile.distanceTo(center)>4.9)
+    for(let i=0;i<fps;i++)step()
+    assert.deepEqual(anchor,tile)
+    const planted=model.position.clone()
+    assert.ok(planted.distanceTo(center)>1.25)
+    const edge=model.localToWorld(new T.Vector3(.13,1.15,1.19))
+    assert.ok(edge.setY(0).distanceTo(center)<.32,'blade inside the torso on contact')
+    delete o.meleeTarget
+    for(let i=0;i<fps;i++)step()
+    assert.deepEqual(model.position,planted,'hold ground between consecutive swings')
+    o.meleeTarget=2
+    step()
+    delete o.meleeTarget
+    people.delete(2)
+    for(let i=0;i<fps*.2;i++)step()
+    assert.deepEqual(model.position,planted,'no snap back on a lethal hit')
+    for(let i=0;i<2*fps;i++)step()
+    assert.equal(entry.press,undefined)
+    assert.ok(model.position.distanceTo(tile)<.002)
+  }
+})
+
+test('party steps stop at solid scenery and never follow a ranged, absent or upstairs target',()=>{
+  const {entry,model,anchor,troll,o,people,solids,step}=duel(60)
+  o.ranged=true
+  assert.equal(step(),undefined)
+  o.ranged=false
+  o.meleeTarget=3
+  assert.equal(step(),undefined)
+  o.meleeTarget=2
+  troll.model.position.y=1
+  assert.equal(step(),undefined)
+  troll.model.position.y=0
+  assert.deepEqual(model.position,anchor)
+  const box=new T.Box3(new T.Vector3(1074,-1,2210),new T.Vector3(1074.5,2,2220))
+  solids.push({o:{solid:true},box})
+  for(let i=0;i<60;i++)step()
+  assert.ok(model.position.x>box.max.x+.2&&model.position.x<anchor.x)
+  assert.equal(box.max.x,1074.5)
+  assert.equal(step({warp:true}),undefined)
+  assert.equal(entry.press,undefined)
 })

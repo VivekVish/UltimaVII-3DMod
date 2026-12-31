@@ -205,6 +205,11 @@ function motion(body,abdomen,legs,mouth,obj){
     if(move?.warp){phase=.265;pace=0;}
     const fallen=isProne(context?.actor??obj);
     down=damp(down,fallen?1:0,fallen?9:15,dt);
+    // A mace arrests the lunge at the face. Drive the front shell
+    // into the floor, then fold the feet in from front to back.
+    const impact=context?.battle?.crush;
+    const crush=impact==null?0:T.MathUtils.smoothstep(impact,0,.145);
+    if(impact!=null)down=T.MathUtils.smoothstep(impact,.086,.58);
     const alive=1-down;
     const {wind=0,thrust=0,flinch=0}=context?.battle??{};
     const brace=wind*alive,bite=thrust*alive,recoil=flinch*alive;
@@ -217,7 +222,18 @@ function motion(body,abdomen,legs,mouth,obj){
       look*.52*alive+.037*roll+.17*recoil,.047*roll+.31*recoil+.19*down);
     abdomen.rotation.set(.39*brace-.11*bite+.042*breath-.078*recoil+.018*down,
       -.09*roll-.46*look*alive,-body.rotation.z*.68);
-    abdomen.scale.y=1+.037*breath-.14*down;
+    abdomen.scale.set(1,1+.037*breath-.14*down,1);
+    if(impact!=null){
+      const contact=T.MathUtils.smoothstep(impact,-.23,0);
+      body.position.z=lerp(body.position.z,.251,contact);
+      body.position.y=lerp(body.position.y,.457-.369*crush,contact);
+      body.rotation.set(.07*crush,0,.066*crush);
+      body.scale.set(1+.18*crush,1-.79*crush,1+.09*crush);
+      // The abdomen is behind the impact. Counter-scale at its socket.
+      abdomen.scale.divide(body.scale);
+      abdomen.position.y=.021+.235*crush;
+      abdomen.rotation.x+=.268*sin(PI*T.MathUtils.smoothstep(impact,0,.55));
+    }
     for(const {s,jaw,palp} of mouth){
       jaw.rotation.set(-.12*brace+.37*bite-.69*down,
         s*(.42*brace-.19*bite+.015*breath),s*.052*breath);
@@ -256,7 +272,13 @@ function motion(body,abdomen,legs,mouth,obj){
       }
       toe.x*=1-.71*down;toe.z*=1-.69*down;
       toe.y+=down*(.165+.07*cos(i*3+side));
-      hip.copy(leg.hip).applyQuaternion(body.quaternion).add(body.position);
+      if(crush){
+        const recoil=sin(PI*T.MathUtils.smoothstep(impact,i*.024,.39+.07*i));
+        toe.y+=recoil*(.28+.13*cos(i*4+side));
+        toe.x+=side*.21*recoil;
+        toe.z-=recoil*.17;
+      }
+      hip.copy(leg.hip).multiply(body.scale).applyQuaternion(body.quaternion).add(body.position);
       ankle.lerpVectors(toe,hip,.107);
       ankle.x+=side*.16*down;
       ankle.y=toe.y+.283+.086*arc-.052*down;

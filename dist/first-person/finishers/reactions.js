@@ -1,9 +1,9 @@
 import * as T from 'three'
 import {createPerson} from '../people.js'
-import {anatomy} from './anatomy.js'
+import {anatomy,beheads,burns,shocks,crushes} from './anatomy.js'
 import {fracture} from './fracture.js'
 import {sever,scatterShins} from './sever.js'
-import {slash} from './slash.js'
+import {slash,fit} from './slash.js'
 
 const {PI,sin,cos}=Math
 const {smoothstep,clamp,lerp}=T.MathUtils
@@ -37,7 +37,79 @@ function biped(skin,{shape},family){
   return {skin,root,back,head,limbs,tailored,reset}
 }
 
-function buckle(rig,model,shot,age,first,stagger,flinch){
+// The centre spike seats against the outside of the actual tunic or
+// breastplate. Keep that same point fixed as the face recoils above it.
+function catchSpike(rig,model,shot,age){
+  const hold=smoothstep(age,-.18,0)*(1-smoothstep(age,.13,.39))
+  if(!hold)return
+  const {back,head,root,skin}=rig
+  if(!rig.chest){
+    const h=(shot.height-skin.position.y)/skin.scale.y-root.position.y-back.position.y
+    const y=clamp(h,.27*head.position.y,.74*head.position.y)
+    const line=[0,-1,1,-2,2].map(u=>({x:0,y:y+.021*u,z:0,u}))
+    const depth=fit(model,back,line)?line[0].z:shot.radius/skin.scale.z
+    rig.chest=new T.Vector3(0,y,depth)
+  }
+  back.rotation.x=lerp(back.rotation.x,.095+.10*pulse(age,0,.13,.31),hold)
+  back.rotation.y*=1-hold
+  const at=model.parent.worldToLocal(back.localToWorld(rig.chest.clone()))
+  const goal=new T.Vector3(shot.distance-shot.radius,shot.height,0)
+  model.position.addScaledVector(goal.sub(at),hold)
+}
+
+// Three staggered contractions on the animation clock. Their offsets are
+// carried down the limbs so the last discharge runs out through the hands.
+const jolt=t=>pulse(t,0,.09,.21)+.86*pulse(t,.245,.32,.42)+.71*pulse(t,.474,.56,.70)
+
+function ignite({back,head,limbs,root},model,age,blast){
+  // Throw the arms up, sweep one hand back across the burning tunic and
+  // twist away. A detonating missile knocks the feet out much sooner.
+  const t=blast?age*1.57:age
+  const flare=pulse(t,0,.17,.41),clutch=arc(t,.155,.805),release=arc(t,.45,.96)
+  model.position.x+=(blast?.36:.19)*(1-(1-clamp(age/(blast?.3:.47),0,1))**2)
+  model.position.y+=(blast?.165:.052)*arc(age,0,blast?.49:.37)
+  model.rotation.y+=.41*clutch-.27*release
+  root.position.y-=.125*clutch
+  back.rotation.x+=-.27*flare+.49*clutch-.32*release
+  back.rotation.z+=.22*clutch-.14*release
+  head.rotation.x+=-.23*flare+.31*clutch-.41*release
+  head.rotation.y+=.38*clutch+.47*release
+  for(const {side,arm,elbow,hip,knee} of limbs){
+    const shield=side<0?flare:arc(t,0,.35)
+    const flail=side<0?release:arc(t,.24,.875)
+    arm.rotation.x=lerp(arm.rotation.x,-1.87,shield)-.68*flail
+    arm.rotation.z=lerp(arm.rotation.z,side*.78,shield)+side*1.24*flail
+    elbow.rotation.x=lerp(elbow.rotation.x,-.95,shield)-.48*flail
+    hip.rotation.x-=.34*clutch
+    knee.rotation.x+=.657*clutch
+    if(side<0){
+      arm.rotation.set(lerp(arm.rotation.x,-.37,clutch),lerp(arm.rotation.y,.97,clutch),
+        lerp(arm.rotation.z,-.05,clutch))
+      elbow.rotation.x=lerp(elbow.rotation.x,-1.96,clutch)
+    }
+  }
+}
+
+function seize({back,head,limbs,root},model,age){
+  const tense=smoothstep(age,0,.093)*(1-smoothstep(age,.54,.743))
+  const kick=jolt(age)
+  model.position.x+=.125*smoothstep(age,0,.31)
+  model.position.y+=.054*kick
+  root.rotation.z+=.084*tense*sin(age*19)
+  back.rotation.x=lerp(back.rotation.x,-.225,tense)-.217*kick
+  head.rotation.x=lerp(head.rotation.x,-.16,tense)-.33*kick
+  head.rotation.y+=.34*tense*sin(29*age)
+  for(const {side,arm,elbow,hip,knee} of limbs){
+    const snap=jolt(age-(side<0?.021:.049))
+    arm.rotation.x=lerp(arm.rotation.x,-.72,tense)-.44*snap
+    arm.rotation.z=lerp(arm.rotation.z,side*(1.07+.19*side),tense)+side*.36*snap
+    elbow.rotation.x=lerp(elbow.rotation.x,-.16,tense)-1.17*snap
+    hip.rotation.x=lerp(hip.rotation.x,-.095,tense)
+    knee.rotation.x=lerp(knee.rotation.x,.16,tense)
+  }
+}
+
+function buckle(rig,model,shot,age,first,stagger,flinch,element){
   const {skin,root,back,head,limbs}=rig
   const {kind,family}=shot
   const sweep=kind==='sweep',spin=kind==='spin',bash=kind==='bash'
@@ -47,13 +119,15 @@ function buckle(rig,model,shot,age,first,stagger,flinch){
   const lift=kind==='uppercut'||kind==='brand'
   // Sweep time is measured between the two contacts. Catch the chest partway
   // down, then let the return stroke spin the shoulders into the ground.
-  const fall=sweep?first/(shot.hit-shot.first)+Math.max(0,age)*1.85:age-(driven?.225:spin?.195:crush?.048:.105)
+  const delay=element==='fire'?.62:element==='blast'?.335:element==='storm'?.575:
+    driven?.225:spin?.195:crush?.048:.105
+  const fall=sweep?first/(shot.hit-shot.first)+Math.max(0,age)*1.85:age-delay
   const drop=smoothstep(fall,.035,sweep?1.79:.78)
   const bend=arc(fall,0,sweep?1.48:.642)
   const land=arc(fall,sweep?1.79:.78,sweep?2.33:.97)
   const jab=sweep?pulse(age,0,.084,.32):0
   const opened=kind==='uppercut'?pulse(age,-.104,.066,.52):0
-  const recoil=sweep?0:flinch
+  const recoil=sweep?0:element ? .46*flinch : flinch
   const hit=stagger*(bash?1:.68)+recoil
   const pitch=PI*.5*drop
   const floor=family==='troll'?.252:family==='skeleton'?.17:.188
@@ -103,13 +177,17 @@ function buckle(rig,model,shot,age,first,stagger,flinch){
   model.position.y+=(lift?.37:driven?.105:0)*arc(fall,-.07,.625)+.087*stagger
   const yaw=spin?-.78:cut?.72:driven?-.232:sweep?.074:.32
   model.rotation.y+=yaw*drop+.12*stagger+(sweep?.59*smoothstep(age,0,.35):0)
+  if(kind==='spike')catchSpike(rig,model,shot,age)
+  else if(element==='storm')seize(rig,model,age)
+  else if(element)ignite(rig,model,age,element==='blast')
 }
 
-function creature(model,actor,shot,age,stagger,thrust){
+function creature(model,actor,shot,age,stagger,thrust,element){
   const {family,kind}=shot
   const skin=model.children[0]
   const root=skin.skeleton?.bones[0]
   const lift=kind==='uppercut'||kind==='brand'
+  const electric=element==='storm'
   const shock=arc(age,0,.55),down=smoothstep(age,.15,.83)
   const drive=1-(1-smoothstep(age,.01,.76))**2
   const mass=['dragon','hydra','serpent'].includes(family)
@@ -141,6 +219,23 @@ function creature(model,actor,shot,age,stagger,thrust){
       if(eye){
         root.rotation.x-=.54*arc(age,0,.763)
         root.rotation.z+=.32*arc(age,.06,.73)+.082*down
+        if(electric){
+          // Charge runs through the central eye, then out along each
+          // stalk. Release the creature's own folded death pose last.
+          const kick=jolt(age)
+          model.position.y+=.16*kick+.23*(down-smoothstep(age,.65,1.01))
+          root.rotation.z+=.31*kick*sin(15*age)
+          const {bones}=skin.skeleton
+          for(let j=0;j<5;j++){
+            const a=PI+2*PI*j/5,i=4+j*5
+            const snap=jolt(age-.028-j*.011)
+            bones[i].rotation.x-=.31*snap*cos(a)
+            bones[i].rotation.z+=.31*snap*sin(a)
+            bones[i+1].rotation.x-=.34*snap*cos(a)
+            bones[i+1].rotation.z+=.34*snap*sin(a)
+            bones[i+3].rotation.z+=.65*jolt(age-.11)*sin(a)
+          }
+        }
       }else model.rotation.z=.69*arc(age,.01,.69)
       break
     }
@@ -180,6 +275,7 @@ export function createReaction(stage,victim,shot){
     asleep:false,body:false,downed:false,remains:false,fallVariant:undefined}
   shot={...anatomy(victim),...shot}
   const {kind,family,hit,distance}=shot
+  const element=shocks(shot)?'storm':shot.explosive&&kind!=='fire'?'blast':burns(shot)?'fire':null
   const model=createPerson(actor)
   let rig,split,cut,shins,wound,disposed=false
   function dispose(){
@@ -192,7 +288,7 @@ export function createReaction(stage,victim,shot){
     stage.add(model)
     rig=biped(model.children[0],actor,family)
     if(family==='golem')split=fracture(stage,model)
-    else if(kind==='spin'&&rig&&shot.decap)cut=sever(stage,model,rig.head,rig.tailored)
+    else if(rig&&beheads(shot))cut=sever(stage,model,rig.head,rig.tailored)
     else if(kind==='sweep'&&rig&&actor.shape===528)shins=scatterShins(stage,rig.limbs)
     if(rig&&(kind==='sweep'||kind==='uppercut')&&shot.height>=1.15&&
       (family==='human'||family==='troll'))wound=slash(stage,model,rig,shot)
@@ -200,7 +296,7 @@ export function createReaction(stage,victim,shot){
     dispose()
     throw error
   }
-  const delay=family==='ghost'?.484:family==='gazer'?.31:
+  const delay=family==='ghost'?.484:family==='gazer'?(element==='storm'?.661:.31):
     kind==='impale'||kind==='stab'||kind==='bash'?.244:.17
   const ctx={actor,battle:{},distance:split?30:2,watch:0}
   function update(t){
@@ -219,16 +315,28 @@ export function createReaction(stage,victim,shot){
     model.position.set(distance,0,0)
     model.rotation.set(0,-PI/2,0,'YXZ')
     rig?.reset()
+    ctx.battle.crush=crushes(shot)?age:undefined
     model.userData.animate(.68+t*.79,false,0,actor.frame,false,ctx)
     if(split){
       model.position.x+=.087*stagger
       split(age)
     }else if(rig){
-      buckle(rig,model,shot,age,first,stagger,flinch)
+      buckle(rig,model,shot,age,first,stagger,flinch,element)
       cut?.(age)
       if(shins&&first>=0)shins(first)
       return wound?.(age)
-    }else creature(model,actor,shot,age,stagger,thrust)
+    }else if(ctx.battle.crush==null){
+      creature(model,actor,shot,age,stagger,thrust,element)
+      if(family!=='gazer'&&family!=='ghost'){
+        if(element==='storm'){
+          model.rotation.z+=.112*jolt(age)
+          model.rotation.y+=.16*jolt(age+.019)*sin(age*16)
+        }else if(element){
+          model.rotation.x-=.18*pulse(age,0,.109,.46)
+          model.position.x+=(element==='blast'?.24:.09)*smoothstep(age,0,.34)
+        }
+      }
+    }
   }
-  return {model,update,dispose}
+  return {model,rig,update,dispose}
 }
