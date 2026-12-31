@@ -22,8 +22,8 @@ function fixture(fs,mode){
   fs.writeFile(cfg,fs.readFile(cfg,{encoding:'utf8'}).replace('<gameplay>','<gameplay><skip_intro>yes</skip_intro>'));
   const push=n=>[0x1f,n&255,(n>>8)&255];
   const call=(id,...args)=>[...args.reverse().flatMap(push),0x39,id,0,args.length];
-  const set=(key,value)=>[...push(value),...push(key),...push(-116),0x38,0x20,0,2,0x0a,
-    ...push(key),...push(-116),0x39,0x21,0,3];
+  const set=(key,value,npc=116)=>[...push(value),...push(key),...push(-npc),0x38,0x20,0,2,0x0a,
+    ...push(key),...push(-npc),0x39,0x21,0,3];
   const setup=[
     ...stand(54,1064,2214,2),...call(0x49,-54),
     ...stand(116,['throw','dupre','iolo'].includes(mode)?1074:1078,2214,mode==='neutral'?0:2),
@@ -34,8 +34,10 @@ function fixture(fs,mode){
   if(mode==='downed')setup.push(...call(0x1d,-116,0),...call(0x6c,-116,45));
   if(mode==='dupre')setup.push(...stand(4,1075,2214,1),...friend(4));
   if(mode==='iolo')setup.push(...stand(1,1078,2214,1),...friend(1));
-  const body=[0x48,0x13,0x22,0x05,setup.length,0,...setup,0x25];
-  fs.writeFile(patch,new Uint8Array([...fs.readFile(patch),1,4,8+body.length,0,0,0,1,0,0,0,0,0,...body]));
+  if(mode==='group')setup.push(...stand(173,1080,2214,2),...set(0,1,173),...set(3,1,173));
+  const body=[0x48,0x13,0x22,0x05,setup.length&255,setup.length>>8,...setup,0x25];
+  const size=8+body.length;
+  fs.writeFile(patch,new Uint8Array([...fs.readFile(patch),1,4,size&255,size>>8,0,0,1,0,0,0,0,0,...body]));
 }
 
 // Exercise the real event with the staging camera, skinned companion,
@@ -48,7 +50,7 @@ async function partyShot(options,game){
   const {scene,camera,backdrop}={scene:new T.Scene(),camera:new T.PerspectiveCamera(60,16/9),
     backdrop:new T.Group()};
   let draws=0,contacts=0;
-  const player=playback({random:()=>0,save(){},pause:on=>game._u7_web_pause(+on),
+  const player=playback({random:()=>0,pause:on=>game._u7_web_pause(+on),
     stage(s,k){
       const foot=new T.Vector3(s.x,0,s.y);
       return createFinisher({scene,camera,backdrop,people:new Map(),foot,solids:[],
@@ -58,7 +60,6 @@ async function partyShot(options,game){
           draws++;
         }},s,k,(_key,heavy)=>{if(heavy)contacts++;});
     }});
-  player.restore(1); // The next companion kill is due for a close-up.
   return {player,verify(held){
     for(let i=0;i<19;i++)assert.equal(player.advance(.1),undefined);
     assert.equal(player.advance(.11),held);
@@ -71,10 +72,19 @@ async function partyShot(options,game){
 
 async function run(mode,saveDir){
   const options={saveDir,dist:resolve(import.meta.dirname,'../dist'),gameDir:process.env.U7_TEST_GAME_DIR,
-    width:1280,height:720,audio:false};
+    width:1280,height:720,audio:mode==='group'?'silent':false};
   setupDom(options);
   globalThis.requestAnimationFrame=callback=>setTimeout(()=>callback(performance.now()),16);
   const game=await loadEngine(options);
+  // Listen for the engine's choice of cue without playing the score.
+  const victories=[];
+  if(mode==='group')game.fpMusic={
+    play(_bytes,_repeat,_volume,name){
+      if(/^(09|15)bg\.ogg$/.test(name))victories.push(name);
+      return true;
+    },
+    playing:()=>true,position:()=>0,length:()=>60000,volume(){},repeat(){},stop(){}
+  };
   const camera=['iolo','dupre'].includes(mode)?await partyShot(options,game):null;
   const state=()=>JSON.parse(game.ccall('u7_fp_state','string',['number'],[0]));
   const actor=npc=>state().objects?.find(o=>o.npc===npc);
@@ -141,6 +151,24 @@ async function run(mode,saveDir){
     const {kill,killSerial}=state();
     assert.equal(killSerial,1);
     assert.equal(kill.serial,1);
+    assert.equal(!!kill.victory,mode!=='group','only the victory kill qualifies');
+    if(mode==='group'){
+      assert.equal(actor(173)?.hostile,1);
+      assert.equal(victories.length,0);
+      for(let swing=0;swing<9&&!game._u7_fp_dead(173);swing++){
+        await waitFor(()=>!state().attackMs,'swing recovered');
+        assert.equal(game._u7_fp_attack(actor(173).id,0,0,0,-1),1);
+        await waitFor(()=>state().attackMs||game._u7_fp_dead(173),'next swing started');
+        await waitFor(()=>!state().attackMs||game._u7_fp_dead(173),'next swing resolved');
+      }
+      const last=state().kill;
+      assert.equal(last?.serial,2);
+      assert.equal(last.victim.npc,173);
+      assert.equal(last.victory,1);
+      assert.equal(victories.length,1);
+      await game.close();
+      return;
+    }
     assert.equal(kill.weapon,ally===4?599:ally===1?598:ranged?594:707);
     assert.equal(kill.ranged,+(ranged||ally===1));
     const fighter=ally?actor(ally):state().hero;
@@ -190,7 +218,7 @@ if(process.argv[2]==='--session'){
   try{await run(process.argv[3],process.argv[4]);}
   catch(error){console.error(error);process.exit(1);}
   process.exit(0);
-}else for(const mode of ['sword','throw','dupre','iolo','knockout','ghost','downed','neutral']){
+}else for(const mode of ['group','sword','throw','dupre','iolo','knockout','ghost','downed','neutral']){
   test('confirmed party kills and paused presentation / '+mode,t=>{
     const folder=mkdtempSync(join(tmpdir(),'britannia-finishers-'));
     t.after(()=>rmSync(folder,{recursive:true,force:true}));

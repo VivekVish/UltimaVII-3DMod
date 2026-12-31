@@ -401,31 +401,36 @@ export async function createTest({engine,hud,window}){
   function* skipFinisher(){
     const ccall=engine.ccall;
     const active=()=>$('hud').classList.contains('finishing');
-    const start=performance.now();
     const ally=read().objects.find(o=>o.npc===1);
     assert.ok(ally?.party,'Iolo already in party');
-    const countdown=()=>JSON.parse(window.localStorage.getItem('u7.3d.controls')).partyKillsUntilShot;
-    let serial=countdown(),killer;
-    assert.ok(serial>=10&&serial<=20);
+    let serial=read().killSerial,killer;
+    function* victory(){
+      const start=performance.now(),random=Math.random;
+      // Keep the simulated victory on the winning side of the roll.
+      // Restore normal randomness as soon as the close-up starts.
+      serial++;
+      try{
+        Math.random=()=>random()*.5;
+        while(!active()){
+          assert.ok(performance.now()-start<3000,'Missing victory close-up');
+          yield;
+        }
+      }finally{Math.random=random;}
+    }
     try{
       engine.ccall=(name,...args)=>{
         const result=ccall(name,...args);
         if(name!=='u7_fp_state')return result;
         const s=JSON.parse(result);
         s.killSerial=serial;
-        s.kill={serial,killer,weapon:killer?598:707,ranged:+!!killer,age:0,
+        s.kill={serial,killer,victory:1,weapon:killer?598:707,ranged:+!!killer,age:0,
           victim:{id:-42,npc:-1,actor:1,hostile:1,shape:528,
             x:killer?killer.x-3:s.x-1,y:killer?.y??s.y,z:s.z,w:1,d:1,h:3}};
         return JSON.stringify(s);
       };
-      while(!active()){
-        assert.ok(performance.now()-start<2000,'Missing combat close-up');
-        yield;
-      }
+      yield* victory();
       yield 'finisher';
       assert.ok(active());
-      const remaining=countdown();
-      assert.ok(remaining>=10&&remaining<=20);
       for(let click=0;click<4;click++){
         hud.event({type:'mousedown',x:630,y:380,button:0,buttons:1});
         hud.event({type:'mouseup',x:630,y:380,button:0,buttons:0});
@@ -435,15 +440,9 @@ export async function createTest({engine,hud,window}){
       press('F8');
       yield;
       assert.ok(!active(),'F8 should skip the finisher');
-      // Now spend exactly the saved interval on a companion attack.
-      // Hold the same serial throughout and let this shot run to completion.
+      // Hold the companion victory serial throughout the whole shot.
       killer=ally;
-      serial+=remaining;
-      const next=performance.now();
-      while(!active()){
-        assert.ok(performance.now()-next<3000,'Missing party close-up');
-        yield;
-      }
+      yield* victory();
       yield 'party-finisher';
       const began=performance.now();
       while(active()){

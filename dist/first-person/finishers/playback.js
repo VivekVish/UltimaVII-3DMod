@@ -1,9 +1,9 @@
-import {cadence} from './library.js'
+import {victoryRoll} from './library.js'
 
 // The engine has already awarded the kill. Hold that exact sample while the
 // old world is on screen, then consume it normally, including on a skip.
-export function playback({stage,pause,save,random}){
-  const timer=cadence(random)
+export function playback({stage,pause,random}){
+  const select=victoryRoll()
   let shot,held,time,skip
   function finish(){
     const state=held
@@ -15,17 +15,11 @@ export function playback({stage,pause,save,random}){
     return state
   }
   return {
-    get remaining(){return timer.remaining},
-    restore:timer.restore,
     get active(){return !!shot},
     skip(){skip=true},
     observe(light,enabled){
-      const before=timer.remaining
-      const kill=timer.observe(light,enabled)
-      if(!kill){
-        if(before!==timer.remaining)save()
-        return false
-      }
+      const kill=select(light,enabled,random)
+      if(!kill)return false
       try{
         shot=stage(light,kill)
         if(shot){
@@ -33,32 +27,21 @@ export function playback({stage,pause,save,random}){
           skip=false
           held=light
           pause(true)
-          if(shot.render(0)){
-            timer.played()
-            return true
-          }
+          if(shot.render(0))return true
           finish()
         }
       }catch(error){
         console.warn('Skipping finisher',error)
         if(shot)finish()
-      }finally{
-        save()
       }
       return false
     },
     advance(dt){
       time+=dt*1.5
       try{
-        if(!skip&&time<3){
-          if(shot.render(time))return
-          timer.interrupted()
-          save()
-        }
+        if(!skip&&time<3&&shot.render(time))return
       }catch(error){
         console.warn('Ending finisher',error)
-        timer.interrupted()
-        save()
       }
       return finish()
     }

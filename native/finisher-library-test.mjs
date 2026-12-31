@@ -1,100 +1,84 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {anatomy} from '../dist/first-person/finishers/anatomy.js'
-import {cadence,repertoire,sequence,weaponFamily} from '../dist/first-person/finishers/library.js'
+import {victoryRoll,repertoire,sequence,weaponFamily} from '../dist/first-person/finishers/library.js'
 import {playback,skipInput} from '../dist/first-person/finishers/playback.js'
 import {strikes} from '../dist/first-person/finishers/strike-keys.js'
 
 function sample(serial,revision=1){
   return {ready:1,revision,killSerial:serial,
-    kill:{serial,age:0,weapon:707,victim:{hostile:1,shape:448}}}
+    kill:{serial,age:0,victory:1,weapon:707,victim:{hostile:1,shape:448}}}
 }
 
-test('first and later close-ups require 10–20 hostile kills shared by the party',()=>{
-  for(let n=10;n<=20;n++){
-    const clock=cadence(()=>(n-10+.5)/11)
-    clock.observe(sample(0),true)
-    for(const start of [0,n]){
-      assert.equal(clock.remaining,n)
-      assert.equal(clock.observe(sample(start+n-2),true),undefined)
-      assert.equal(clock.remaining,2)
-      // Two party kills in one update can finish the countdown.
-      const last=sample(start+n)
-      last.kill.killer={npc:4,party:1}
-      assert.equal(clock.observe(last,true),last.kill)
-      clock.played()
-      assert.equal(clock.observe(last,true),undefined)
-      assert.equal(clock.remaining,n)
-    }
-  }
+test('only the victory kill rolls once, even when several party kills arrive together',()=>{
+  const select=victoryRoll()
+  const rolls=[.5,.499999,.99,0]
+  const observe=state=>select(state,true,()=>rolls.shift())
+  observe(sample(0))
+  const mid=sample(1)
+  mid.kill.victory=0
+  assert.equal(observe(mid),undefined)
+  assert.equal(rolls.length,4)
+  const lost=sample(2)
+  assert.equal(observe(lost),undefined)
+  assert.equal(observe(lost),undefined)
+  const ally=sample(5)
+  ally.kill.killer={npc:4,party:1}
+  assert.equal(observe(ally),ally.kill)
+  assert.equal(observe(ally),undefined)
+  assert.equal(observe(sample(6)),undefined)
+  const avatar=sample(7)
+  assert.equal(observe(avatar),avatar.kill)
+  assert.equal(rolls.length,0)
 })
 
-test('restoring a partial countdown preserves progress until a successful shot rerolls it',()=>{
-  const rolls=[0,1-Number.EPSILON]
-  const clock=cadence(()=>rolls.shift())
-  assert.equal(clock.remaining,10)
-  for(const n of [20,19,6,1,0]){
-    clock.restore(n)
-    assert.equal(clock.remaining,n)
-  }
-  clock.observe(sample(0),true)
-  const next=sample(1)
-  assert.equal(clock.observe(next,true),next.kill)
-  clock.played()
-  assert.equal(clock.remaining,20)
-})
-
-test('disabled kills and reloads leave the preference intact, stale or ineligible shots never replay',()=>{
-  const clock=cadence(()=>0)
-  clock.restore(2)
-  for(const invalid of [-1,2.5,21,'10',null])clock.restore(invalid)
-  clock.observe(sample(5),true)
-  clock.observe(sample(20),false)
-  clock.observe(sample(20),true)
-  assert.equal(clock.remaining,2)
-  clock.observe(sample(21),true)
-  clock.observe({ready:0},true)
-  clock.observe(sample(0,2),true)
-  assert.equal(clock.remaining,1)
-  let serial=0
-  for(const invalid of [{age:900},{victim:{hostile:0}},{victim:{hostile:1,party:1}},{serial:0}]){
+test('disabled, stale and ineligible kills and restored snapshots consume no rolls',()=>{
+  const select=victoryRoll()
+  const observe=(state,enabled=true)=>select(state,enabled,()=>assert.fail('unexpected roll'))
+  observe(sample(5))
+  observe(sample(20),false)
+  observe(sample(20))
+  observe({ready:0})
+  observe(sample(2,2))
+  observe(sample(1,2))
+  let serial=1
+  for(const invalid of [{victory:undefined},{age:900},{victim:{hostile:0}},{victim:{hostile:1,party:1}},{serial:0}]){
     const state=sample(++serial,2)
     Object.assign(state.kill,invalid)
-    assert.equal(clock.observe(state,true),undefined)
-    assert.equal(clock.observe(sample(serial,2),true),undefined)
+    observe(state)
+    observe(sample(serial,2))
   }
-  assert.equal(clock.remaining,0)
   const next=sample(++serial,2)
-  assert.equal(clock.observe(next,true),next.kill)
+  assert.equal(select(next,true,()=>0),next.kill)
 })
 
-function session(render=()=>true){
-  const pauses=[],saves=[]
+function session(render=()=>true,random=()=>0){
+  const pauses=[]
   let disposed=0
-  const player=playback({random:()=>0,pause:b=>pauses.push(b),save:()=>saves.push(player.remaining),
+  const player=playback({random,pause:b=>pauses.push(b),
     stage:()=>({render,dispose(){disposed++}})})
-  player.restore(2)
   player.observe(sample(0),true)
-  return {player,pauses,saves,get disposed(){return disposed}}
+  return {player,pauses,get disposed(){return disposed}}
 }
 
 test('failed first frame releases the game, the next valid movie runs once and returns the held sample',()=>{
   let ready=false
-  const game=session(()=>ready)
-  const {player,pauses,saves}=game
+  const rolls=[0,.8,.2]
+  const game=session(()=>ready,()=>rolls.shift())
+  const {player,pauses}=game
   assert.equal(player.observe(sample(1),true),false)
-  assert.equal(player.observe(sample(10),true),false)
   assert.equal(player.active,false)
   ready=true
-  assert.equal(player.observe(sample(10),true),false)
-  const held=sample(11)
+  assert.equal(player.observe(sample(1),true),false)
+  assert.equal(player.observe(sample(2),true),false)
+  const held=sample(3)
   assert.equal(player.observe(held,true),true)
   assert.equal(player.advance(1),undefined)
   assert.equal(player.advance(1),held)
   assert.equal(player.active,false)
   assert.equal(game.disposed,2)
   assert.deepEqual(pauses,[true,false,true,false])
-  assert.deepEqual(saves,[1,0,10])
+  assert.equal(rolls.length,0)
 })
 
 test('attack spam cannot dismiss or queue attacks during the entire shot',()=>{
@@ -116,7 +100,7 @@ test('attack spam cannot dismiss or queue attacks during the entire shot',()=>{
   for(const type of ['pointerdown','mousedown','pointerup','mouseup','click'])assert.equal(send(type),true)
 })
 
-test('explicit skip and focus loss return the held sample, an obstructed shot rearms',()=>{
+test('skip, focus loss and obstruction all release the world without retrying the kill',()=>{
   for(const how of ['key','blur','obstruction']){
     const {player,pauses}=session(t=>how!=='obstruction'||!t)
     const target=new EventTarget()
@@ -128,7 +112,6 @@ test('explicit skip and focus loss return the held sample, an obstructed shot re
     assert.equal(player.advance(1/60),held)
     assert.deepEqual(pauses,[true,false])
     assert.equal(player.observe(held,true),false)
-    assert.equal(player.remaining,how==='obstruction'?0:10)
   }
 })
 

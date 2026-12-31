@@ -323,7 +323,6 @@ if(player){
 const preferences='u7.3d.controls';
 let showCaveMap=true;
 const finishers=playback({
-  save:savePreferences,
   stage(light,kill){
     if(!state||state.revision!==light.revision||state.map!==light.map||!canFight(light)||
         cinematics.active||document.hidden||classic||numbers.open||intro||quake?.opening||
@@ -348,12 +347,11 @@ function applyPreferences() {
 }
 function savePreferences(){
   const values=Object.fromEntries(settings.map(id=>[id,$(id).type==='checkbox'?$(id).checked:$(id).value]));
-  try {localStorage.setItem(preferences,JSON.stringify({...values,showCaveMap,partyKillsUntilShot:finishers.remaining}));}catch{}
+  try {localStorage.setItem(preferences,JSON.stringify({...values,showCaveMap}));}catch{}
 }
 try {
   const saved=JSON.parse(localStorage.getItem(preferences));
   showCaveMap=saved?.showCaveMap!==false;
-  finishers.restore(saved?.partyKillsUntilShot??saved?.killsUntilShot);
   for(const id of settings)if(saved?.[id]!=null) {
     if($(id).type==='checkbox')$(id).checked=saved[id]===true;
     else if(!$(id).options||Array.from($(id).options).some(o=>o.value===saved[id]))$(id).value=saved[id];

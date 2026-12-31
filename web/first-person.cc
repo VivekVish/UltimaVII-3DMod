@@ -340,8 +340,8 @@ unsigned next_id = 0, generation = 0;
 unsigned last_fallen_body = 0;
 
 // Only the last confirmed party kill can be shown. Keep the serial
-// after its short presentation window so slow readers can still count
-// simultaneous impacts. This state never belongs in an adventure save.
+// after its short presentation window so a kill is never rolled twice.
+// This state never belongs in an adventure save.
 struct KillActor {
     unsigned id;
     int x, y, z, shape, frame, w, d, h, npc, facing;
@@ -355,7 +355,7 @@ struct KillSnapshot {
     KillActor killer, victim;
     Outfit outfit;
     int weapon, shield, map, hp;
-    bool asleep, downed, ranged;
+    bool asleep, downed, ranged, victory;
 } player_kill;
 
 // A lethal hit may transfer inventory, change shape, or even leave no
@@ -363,6 +363,7 @@ struct KillSnapshot {
 struct DeathLink {
     Actor* actor = nullptr;
     unsigned body = 0;
+    bool victory = false;
 } death_link;
 
 Handle& handle_for(Game_object* obj) {
@@ -818,6 +819,7 @@ void append_kill(int map) {
     field("shield", k.shield);
     field("ranged", k.ranged);
     field("body", k.body);
+    field("victory", k.victory);
     state += ",\"killer\":{\"actor\":1,\"party\":1";
     append_kill_actor(k.killer);
     field("weapon", k.weapon);
@@ -1501,6 +1503,10 @@ bool u7_fp_monster_fade(Actor* creature) {
         && enemy(creature, window->get_main_actor());
 }
 
+void u7_fp_kill_victory(Actor* actor) {
+    if (death_link.actor == actor) death_link.victory = true;
+}
+
 void u7_fp_kill_body(Actor* actor, Dead_body* body) {
     if (death_link.actor == actor) death_link.body = identify(body);
 }
@@ -1558,6 +1564,7 @@ int u7_fp_player_damage(Actor* attacker, Actor* actor, int weapon, int strength,
     const int hits = damage();
     if (!ready || revision != world_revision) return hits;
     k.body = death_link.body;
+    k.victory = death_link.victory;
     death_link = previous;
     if (hits > 0 && actor->is_dead()) {
         k.serial = player_kill.serial + 1;

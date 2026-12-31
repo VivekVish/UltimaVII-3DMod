@@ -4883,7 +4883,7 @@ void Actor::die(Game_object* attacker) {
 		// Is this a bad guy?
 		// Party defeated an evil monster?
 		if (npc->is_in_party() && !is_in_party() && alignment >= evil) {
-			Combat_schedule::monster_died();
+			Combat_schedule::monster_died(this);
 		}
 	}
 	// TODO: De-hard-code this.

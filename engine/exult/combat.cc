@@ -138,7 +138,7 @@ void Combat_schedule::start_battle() {
  *  'victory' music.
  */
 
-void Combat_schedule::monster_died() {
+void Combat_schedule::monster_died([[maybe_unused]] Actor* victim) {
 	if (battle_end_time >= battle_time) {    // Battle raging?
 		return;                              // No, it's over.
 	}
@@ -151,6 +151,12 @@ void Combat_schedule::monster_died() {
 		}
 	}
 	battle_end_time = Game::get_ticks();
+#ifdef U7_FIRST_PERSON
+	// Tie the close-up to this victory, before music settings or the
+	// choice of victory track can affect presentation.
+	extern void u7_fp_kill_victory(Actor*);
+	u7_fp_kill_victory(victim);
+#endif
 	// Figure #seconds battle lasted.
 	const unsigned long len  = (battle_end_time - battle_time) / 1000;
 	const bool          hard = len > 15u && (rand() % 60u < len);

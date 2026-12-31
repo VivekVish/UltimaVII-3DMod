@@ -104,7 +104,7 @@ public:
 	int fp_melee_delay() const;
 	int fp_attack_phase() const;
 #endif
-	static void monster_died();    // Checks for victory.
+	static void monster_died(Actor* victim);    // Checks for victory.
 	static void stop_attacking_npc(Game_object* npc);
 	static void stop_attacking_invisible(Game_object* npc);
 	void        now_what() override;    // Npc calls this when it's done

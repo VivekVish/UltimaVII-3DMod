@@ -1,30 +1,20 @@
-// The Avatar and companions share a serial for confirmed hostile kills.
-// Keep the countdown across sessions in the shared controls preference.
-// A missed shot can only be replaced by a new kill, never retried on a frame.
-export function cadence(random=Math.random){
-  const interval=()=>10+Math.floor(random()*11)
-  let remaining=interval(),revision,serial=0
-  return {
-    get remaining(){return remaining},
-    restore(n){if(Number.isInteger(n)&&n>=0&&n<=20)remaining=n},
-    observe(state,enabled){
-      if(!state.ready)return
-      const current=state.killSerial??0
-      if(state.revision!==revision||current<serial){
-        revision=state.revision
-        serial=current
-        return
-      }
-      if(current===serial)return
-      const count=current-serial
+// Exult marks the exact death that earned the victory cue. Consume every
+// serial once, even if the shot is disabled, obstructed or loses the roll.
+export function victoryRoll(){
+  let revision,serial=0
+  return (state,enabled,random=Math.random)=>{
+    if(!state.ready)return
+    const current=state.killSerial??0
+    if(state.revision!==revision||current<serial){
+      revision=state.revision
       serial=current
-      if(!enabled)return
-      remaining=Math.max(0,remaining-count)
-      const k=state.kill
-      if(!remaining&&k?.serial===current&&k.age<=650&&k.victim?.hostile&&!k.victim.party)return k
-    },
-    played(){remaining=interval()},
-    interrupted(){remaining=0}
+      return
+    }
+    if(current===serial)return
+    serial=current
+    const k=state.kill
+    if(enabled&&k?.serial===current&&k.victory&&k.age<=650&&
+        k.victim?.hostile&&!k.victim.party&&random()<.5)return k
   }
 }
 
