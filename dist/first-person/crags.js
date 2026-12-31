@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {backCrags,hasImpact} from './arch-ambrosia-crater.js';
 import {seed,texture,terrainNoise} from './terrain.js';
+import {tileKey} from './roadbed.js';
 import {onSpine,despise,spineRelief,spineMaterial,shadowMouth} from './serpent-spine.js';
 import {onIsle,westPortal,isleShore,isleStone} from './isle-shore.js';
 
@@ -33,26 +34,40 @@ function wallBounds(o,walls){
   return {west,east,north,south};
 }
 
-// Start at the solid footprint and let the outcrops overlap dry neighbours.
-// Grow a rectangle one strip at a time so even the triangles between two
-// dry vertices stay clear of water at a diagonal corner.
-function shoreBounds(o,bounds,water){
+// An outdoor cliff may overlap the next rock, but a dry tile alongside
+// it can be a walking lane. Keep the foot of a cliff out of roofed
+// passages too. Only peaks can overlap neighbouring mountain caps.
+function ridgeTiles(rocks,water){
+  const tiles=new Map();
+  for(const o of rocks){
+    if(lintel(o))continue;
+    for(let y=o.y-o.d+1;y<=o.y;y++)for(let x=o.x-o.w+1;x<=o.x;x++){
+      if(!water?.(x,y))tiles.set(tileKey(x,y),o.z);
+    }
+  }
+  return tiles;
+}
+
+// Grow by complete strips. Even the triangles spanning two neighbouring
+// rocks must stay out of a walkable notch at their diagonal corner.
+function ridgeBounds(o,bounds,tiles){
   let left=o.x-o.w+1,right=o.x,top=o.y-o.d+1,bottom=o.y;
-  function dryColumn(x){
-    for(let y=top;y<=bottom;y++)if(water(x,y))return false;
+  const covered=(x,y)=>(tiles.get(tileKey(x,y))??Infinity)<=o.z;
+  function column(x){
+    for(let y=top;y<=bottom;y++)if(!covered(x,y))return false;
     return true;
   }
-  function dryRow(y){
-    for(let x=left;x<=right;x++)if(water(x,y))return false;
+  function row(y){
+    for(let x=left;x<=right;x++)if(!covered(x,y))return false;
     return true;
   }
   // Include the furthest leaning crest or loose boulder and the taper.
   const reach=o.z>=5?8:5;
   for(let i=0;i<reach;i++){
-    if(dryColumn(left-1))left--;
-    if(dryColumn(right+1))right++;
-    if(dryRow(top-1))top--;
-    if(dryRow(bottom+1))bottom++;
+    if(column(left-1))left--;
+    if(column(right+1))right++;
+    if(row(top-1))top--;
+    if(row(bottom+1))bottom++;
   }
   bounds.west=Math.max(bounds.west,left-.5);
   bounds.east=Math.min(bounds.east,right+.5);
@@ -93,9 +108,10 @@ function clearance(o,bounds,openings){
 
 // Stone outcrops follow the original impassable footprints. Their large
 // upper shapes share one ridge line. Smaller broken strata hide the seams.
-function cragBuffers(rocks,compact,structures,state,water){
+function cragBuffers(rocks,compact,structures,state,water,neighbours=rocks){
   const basin=hasImpact(structures);
-  const coast=water&&!state?.map&&!state?.dungeon;
+  const exterior=!state?.map&&!state?.dungeon;
+  const tiles=exterior&&ridgeTiles(neighbours,water);
   const walls=structures.filter(o=>o.name==='wall'&&o.h>=3);
   const openings=rocks.filter(lintel).map(entrance);
   const isle=state?.map===0&&(openings.some(westPortal)||!state.dungeon&&rocks.some(onIsle));
@@ -107,9 +123,9 @@ function cragBuffers(rocks,compact,structures,state,water){
   for(const {east,x,z} of openings){
     const random=seed(x*2,z*2);
     const vestibule=isle&&westPortal({east,x,z});
-    // At a flooded entrance the sea starts just beyond the four-tile
-    // jambs. Pull the projecting lip back without narrowing the tunnel.
-    const flooded=coast&&[-1.5,-.5,.5,1.5].some(i=>east?water(x+4,z+i):water(x+i,z+4));
+    // The lane in front of the four-tile jambs is open to walkers or
+    // ships. Only extend the back of the tunnel under a mountain roof.
+    const roof=exterior&&tiles.get(tileKey(x+(east?-1:.5),z+(east?.5:-1)))===5;
     const profile=[[-2.1,-.4],[-2.22,.6],[-2.09,1.6],[-1.94,2.28],[-1.41,2.7],
       [-.78,2.91],[.12,2.97],[.92,2.78],[1.66,2.59],[2.03,2.04],[2.21,1.22],[2.07,.35],[2.18,-.4]];
     const rings=[[-4.65,1.1,.13],[-4,0,.13],[-2,0,.16],[0,0,.23],[1.1,0,.28],[2.2,0,.34],
@@ -121,7 +137,7 @@ function cragBuffers(rocks,compact,structures,state,water){
         const [a,b]=profile[i],r=flare+random()*.26;
         const splay=vestibule?Math.min(1,Math.max(0,-depth-.58)):0;
         const across=a*(1+r*.43+splay*1.12),h=b*(1+r*.36),lip=depth+(random()-.5)*(.45+flare*.35);
-        const forward=flooded?taper(lip,-Infinity,3.5):lip;
+        const forward=exterior?taper(lip,roof?-Infinity:-.5,3.5):lip;
         const k=verts.length/3;
         verts.push(x+(east?forward:across),h,z+(east?across:forward));
         if(i)u+=Math.hypot(a-profile[i-1][0],b-profile[i-1][1]);
@@ -190,7 +206,7 @@ function cragBuffers(rocks,compact,structures,state,water){
     const h=high?(11+ridge*1.3+random()*7)*(volcanic?.84:1):4.2+ridge*.7+random()*3.8;
     const r=high?.86:.65;
     const bounds=wallBounds(o,walls);
-    if(coast)shoreBounds(o,bounds,water);
+    if(exterior)ridgeBounds(o,bounds,tiles);
     const gallery=high&&o.z===5&&o.h===1&&o.w===8&&o.d===8&&
       (o.y===2775||o.y===2783)&&(o.x===2599&&o.shape===182||
         (o.x===2583||o.x===2591)&&o.shape===969);
@@ -211,7 +227,7 @@ function cragBuffers(rocks,compact,structures,state,water){
   }
   const spine=rocks.some(onSpine);
   if(isle)isleShore(rocks,compact,seed,{verts,uv,color,triangles},state);
-  if(spine)spineRelief(rocks,compact,seed,{verts,uv,color,triangles});
+  if(spine)spineRelief(rocks,compact,seed,{verts,uv,color,triangles},exterior?taper:null);
   if(openings.some(p=>p.x===2807.5&&p.z===192&&!p.east))ambrosiaFace(verts,color);
   return {verts,uv,color,triangles,isle,spine};
 }
@@ -219,8 +235,8 @@ function cragBuffers(rocks,compact,structures,state,water){
 // Both views use the same footprints, seeded summit heights and lean,
 // including the split summits on the Isle and the ribs of the Spine.
 // Reuse the compact mesh in the sky pass, without close-up shore debris.
-export function distantCrags(rocks,water){
-  const {verts,uv,color,triangles}=cragBuffers(rocks,true,[],{map:0,x:0,y:0},water);
+export function distantCrags(rocks,water,neighbours){
+  const {verts,uv,color,triangles}=cragBuffers(rocks,true,[],{map:0,x:0,y:0},water,neighbours);
   return rockGeometry(verts,uv,color,triangles);
 }
 

@@ -10,7 +10,7 @@ export const despise=o=>o.shape===931&&o.z===5&&o.x===634&&o.y===1040;
 // Feed the extra faces into the existing shadow caster. A flake has
 // a recessed foot, a stepped fracture and a tilted crown. A long edge
 // running with the strata alternates with a short, jagged one.
-export function spineRelief(rocks,compact,seed,{verts,uv,color,triangles}){
+export function spineRelief(rocks,compact,seed,{verts,uv,color,triangles},taper){
   const {cos,sin}=Math;
   function flake(rnd,x,z,base,w,d,h,yaw,lean,tilt,shade,small=false,peak=false){
     const u=cos(yaw),v=sin(yaw),n=small||compact?6:9;
@@ -48,6 +48,7 @@ export function spineRelief(rocks,compact,seed,{verts,uv,color,triangles}){
   // comes below the ceiling, and the jambs leave the four lanes open.
   function mouth(){
     const rnd=seed(634,1040);
+    const start=verts.length;
     for(const args of [
       [630.8,1042.6,3.76,4.6,2.09,2.23,-.04,.14,-.28,.91],
       [633.7,1042.5,3.6,2.55,1.99,1.25,.28,.22,-.37,.84],
@@ -59,6 +60,8 @@ export function spineRelief(rocks,compact,seed,{verts,uv,color,triangles}){
       [627.16,1043.09,-.7,1.64,1.21,3.24,.39,-.12,.18,.84],
       [636.52,1042.3,-.71,1.23,1.54,4.09,.06,-.11,-.13,.65]
     ])flake(rnd,...args);
+    // Both jambs end at tile 1043. The next row crosses the entrance.
+    if(taper)for(let i=start+2;i<verts.length;i+=3)verts[i]=taper(verts[i],-Infinity,1043.5);
     for(const side of [-1,1]){
       // Chips under the arch, diminishing to flat shards on the shore.
       for(let i=0;i<(compact?48:130);i++){
@@ -92,13 +95,18 @@ export function spineRelief(rocks,compact,seed,{verts,uv,color,triangles}){
           .22+.54*rnd(),.032+.037*rnd(),.71+.28*rnd(),false,true);
       }
     }else if(!o.z&&o.w===4){
-      // Offset the two sides of each vertical fault. Keep the footing
-      // on the blocked tile and fan the upper ends into the cliff.
+      // The tilted slabs are separate from the main cliff mesh. Fit
+      // their projecting edges to the same four blocked tiles across.
+      const start=verts.length;
       for(let j=0;j<(compact?2:4);j++){
         const a=j*1.56+turn;
         const w=.78+.48*rnd(),h=3.78+4.05*rnd();
         flake(rnd,x+1.07*cos(a),z+1.07*sin(a),-.7,w,.84+.41*rnd(),h,
           turn+rnd()*.34,.12+.51*rnd(),.08+.127*rnd(),.59+.29*rnd());
+      }
+      if(taper)for(let i=start;i<verts.length;i+=3){
+        verts[i]=taper(verts[i],x-2,x+2);
+        verts[i+2]=taper(verts[i+2],z-2,z+2);
       }
     }
   }

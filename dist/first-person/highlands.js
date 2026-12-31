@@ -158,10 +158,12 @@ export function addHighlands(group,params,survey,water){
   mountains.name='Mapped mountains';
   group.add(mountains);
   function build(x,y){
-    const rocks=survey(x+size/2,y+size/2,size/2)
-      .filter(o=>o.x>=x&&o.x<x+size&&o.y>=y&&o.y<y+size);
+    // A peak can extend eight tiles beyond its eight-tile footprint.
+    // Include its neighbours for shaping the ridge across block seams.
+    const neighbours=survey(x+size/2,y+size/2,size/2+15);
+    const rocks=neighbours.filter(o=>o.x>=x&&o.x<x+size&&o.y>=y&&o.y<y+size);
     if(!rocks.length)return null;
-    const mesh=new T.Mesh(distantCrags(rocks,water),material);
+    const mesh=new T.Mesh(distantCrags(rocks,water,neighbours),material);
     mesh.name='Distant crags';
     mesh.frustumCulled=false;
     mesh.renderOrder=2;

@@ -963,9 +963,9 @@ export function* groundSections(state,compact,readTerrain) {
   const out=new T.Group(), groups=new Map(), tiles=new Map();
   const blades=[],patches=new Map(),sites=[],litter=[],beds=[];
   for(const t of state.terrain)if(t.shape<=150)tiles.set(key(t.x,t.y),surface(t));
-  // When a cliff recedes to its hitbox, the blank map squares under its
-  // irregular foot can show through. Extend the water surface one tile
-  // under the rock without changing the survey or flooding the next row.
+  // A fitted cliff exposes some blank squares under its irregular foot.
+  // Dress them with bare rock inland. Extend water only one tile into
+  // the cliff by applying the shoreline after all neighbours are read.
   if(!state.map&&!state.dungeon){
     const shallows=[];
     for(const o of state.objects||[])if(o.name==='mountain'&&!o.z&&o.solid){
@@ -974,6 +974,7 @@ export function* groundSections(state,compact,readTerrain) {
         if(tiles.get(k)!=='void'&&tiles.has(k))continue;
         if(tiles.get(key(x-1,y))==='water'||tiles.get(key(x+1,y))==='water'||
            tiles.get(key(x,y-1))==='water'||tiles.get(key(x,y+1))==='water')shallows.push(k);
+        else tiles.set(k,'rock');
       }
     }
     for(const k of shallows)tiles.set(k,'water');
