@@ -103,6 +103,8 @@ To spin wool into thread, aim at a spinning wheel and press **U**, or choose **U
 
 Press **M** for the world atlas and **J** for nearby streets or explored cave passages. Press the current map key again to close it. You can always place pins. Choose **Use** on the cloth map in inventory to unfold it.
 
+Green arches mark discovered cave exits on the map and the round minimap. On **J**, click an **Exit** label or choose **Mark nearest exit** to plot a route. If the nearest connected exit is off the map, a green arrow points toward it. Press **P** to follow the route.
+
 On the surface, anyone in the party can carry a **sextant** to reveal your position, compass bearings, distances and routes. Gargan sells them for 80 gold at the Trinsic shipyard. Beverlea sells one for 20 gold at the House of Items in Paws. If you paid her in an older version and still need to collect it, aim at the sextant between the mirror and the bell on the north table and press **R**. You don’t need to pay again. Cave navigation works without one.
 
 In a cave, face down a passage and press **P** to follow it around bends. A marker you place on **J** takes priority. At a fork, **P** follows any available directions from your tracked quest. If you're exploring without directions, face the passage you want and press **P** again.

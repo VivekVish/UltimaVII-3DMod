@@ -483,20 +483,21 @@ function mapLayers(ui,field,x,y,size,cloth){
     const [a,b]=position(el),west=el.classList.contains('west'),selected=active(el);
     g.save();
     if(el.classList.contains('board')){
-      const span=el.querySelector('span'),street=el.classList.contains('street');
+      const span=el.querySelector('span'),street=el.classList.contains('street'),exit=el.classList.contains('exit');
       if(street)disc(g,a,b,4.5,'#422d1c','#f5e3b1',2);
-      else {
+      else if(!exit){
         diamond(g,a,b,13,'#ffe9af');
         diamond(g,a,b,10,'#ffd17d','#422d1c',2);
       }
-      target(el,a-7,b-7,14,14);
+      const radius=exit?12:7;
+      target(el,a-radius,b-radius,2*radius,2*radius);
       if(span){
         const left=a+parseFloat(span.style.left),top=b+parseFloat(span.style.top);
         const style=street?'italic':'bold',width=measure(g,read(span),13,style)+18;
         const on=selected||input.isOver(span);
         g.shadowColor='#10090866';g.shadowBlur=3;g.shadowOffsetY=1;
-        fill(g,left,top,width,22,on?'#141512':street?'#28261eca':'#1d211dcf');
-        label(g,read(span),left+width/2,top+11,13,on?'#ffde82':'#fff0c8',style);
+        fill(g,left,top,width,22,on?'#141512':exit?'#103c2d':street?'#28261eca':'#1d211dcf',exit?'#82efab':null);
+        label(g,read(span),left+width/2,top+11,13,on?'#ffde82':exit?'#bcffd3':'#fff0c8',style);
         target(span,left,top,width,22);
       }
     }else if(cloth){

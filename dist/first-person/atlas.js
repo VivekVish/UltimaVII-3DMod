@@ -250,7 +250,7 @@ export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute
   $('clearPin').before(retrieve);
   let entrance;
   const exit=document.createElement('button');
-  exit.type='button';exit.id='caveExit';exit.textContent='Mark cave mouth';
+  exit.type='button';exit.id='caveExit';exit.textContent='Mark nearest exit';
   $('clearPin').before(exit);
   exit.onclick=()=>{
     if(!entrance||!cavePage())return;
@@ -359,22 +359,21 @@ export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute
     map.append(button);
     return button;
   });
-  function drawStreets() {
+  function drawStreets(selected) {
     const span=size/zoom,cx=(.5-left)*span,cy=(.5-top)*span;
     const width=map.clientWidth,unit=width/span;
     const distance=span>120?25:span>55?10:5;
     scale.style.width=unit*distance+'px';
     scale.textContent=distance+' tiles';
-    if(cavePage()){
-      boards.replaceChildren();
-      drawCave(local,caves,{cx,cy,span});
-      return;
-    }
-    const {signs:names,poisonous}=drawLocal(local,read,details,{cx,cy,span});
+    const below=cavePage();
+    const {signs:names,poisonous}=below?
+      drawCave(local,caves,{cx,cy,span,selected,entrance:exit.hidden?undefined:entrance}):
+      drawLocal(local,read,details,{cx,cy,span});
     const occupied=[[width*.865,0,width,width*.14],[0,width-43,unit*distance+width*.05,width]];
     const seen=new Set(),nodes=[];
     const project=o=>[(o.x-cx)*unit+width/2,(o.y-cy)*unit+width/2];
-    for(const o of [located()&&state,target(),...parked])if(o) {
+    const markers=below?[state,selected]:[located()&&state,selected,...parked];
+    for(const o of markers)if(o) {
       const [x,y]=project(o);
       occupied.push([x-20,y-20,x+20,y+20]);
     }
@@ -387,14 +386,15 @@ export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute
     for(const o of names) {
       const [x,y]=project(o);
       if(x<6||y<6||x>width-6||y>width-6||o.street&&seen.has(o.name))continue;
-      const w=ctx.measureText(o.name).width+25;
-      const selected=target()?.x===o.x&&target()?.y===o.y;
-      const gap=selected?21:9;
+      const w=ctx.measureText(o.name).width+(below?18:25);
+      const gap=selected?.x===o.x&&selected?.y===o.y?21:below?17:9;
       const sides=[[gap,0],[-w-gap,0]],ends=[[-w/2,-gap-12],[-w/2,gap+12]];
+      if(below)ends.reverse();
       const offsets=o.vertical?[...sides,...ends]:[...ends,...sides];
       const btn=document.createElement('button');
-      btn.onclick=()=>mark(o);btn.title=o.name;
-      btn.className='board'+(o.street?' street':'');
+      btn.onclick=o.offscreen?exit.onclick:()=>mark(o.point??o);
+      btn.title=o.offscreen?exit.textContent:below?'Mark exit':o.name;
+      btn.className='board'+(below?' exit':o.street?' street':'');
       btn.style.left=x+'px';btn.style.top=y+'px';
       for(const [dx,dy] of offsets) {
         const l=x+dx,t=y+dy-12,r=l+w,b=t+24;
@@ -438,7 +438,8 @@ export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute
     }
     local.hidden=boards.hidden=scale.hidden=!isLocal;
     canvas.hidden=isLocal;
-    poisonKey.hidden=!isLocal||!drawStreets();
+    exit.hidden=!below||!entrance||selected?.x===entrance.x&&selected.y===entrance.y;
+    poisonKey.hidden=!isLocal||!drawStreets(selected);
     if(!isLocal){position(canvas,0,0);canvas.style.width=zoom*100+'%';}
     drawPath();
     labels.forEach((el,i)=>{
@@ -448,7 +449,6 @@ export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute
     });
     const landing=located()&&!state.dungeon&&carpet?.location;
     const returning=!!landing&&!!carpet.detour;
-    exit.hidden=!below||!entrance||selected?.x===entrance.x&&selected.y===entrance.y;
     retrieve.hidden=!landing||returning;
     if(landing)retrieve.title='Last landing · '+localPlace(landing);
     $('clearPin').textContent=returning?(marks.selected?'Resume route':'Stop tracking carpet'):'Clear marker';
@@ -457,9 +457,9 @@ export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute
     toggle.textContent=isLocal?'World map':underground()?'Cave map':'Local map';
     dialog.querySelector('h2').textContent=below?'Underground':'Britannia';
     dialog.setAttribute('aria-label',below?'Cave map':isLocal?'Local map':'World atlas');
-    local.setAttribute('aria-label',below?'Explored passages and footsteps':'Nearby buildings, streets and entrances');
+    local.setAttribute('aria-label',below?'Explored passages, exits and footsteps':'Nearby buildings, streets and entrances');
     hint.textContent=below&&insideCube(state)?'Blue bridges can vanish. Red marks fire grates. Dots show your steps. Click a path and press P to follow it.':
-      below?'Gold marks doors, blue marks gates and red marks hazards. Click an explored passage and press P to follow it.':
+      below?'Exits are green, doors gold, gates blue and hazards red. Click a passage and press P to follow it.':
       isLocal?'Gold bars mark doorways. Choose a sign or click the map to set a waypoint.':intro;
     cursor.hidden=!located();
     if(!cursor.hidden)position(cursor,state.x,state.y);

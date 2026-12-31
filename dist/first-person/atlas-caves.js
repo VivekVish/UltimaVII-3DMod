@@ -305,11 +305,38 @@ export function createCaveMap(){
     get revision(){return revision;}};
 }
 
-export function drawCave(canvas,map,{cx,cy,span,snap=false}){
+// Keep the arch legible even at the widest zoom. Both charts use the
+// same sign, with just the icon on the small round dial.
+function exitIcon(ctx,x,y,size,vertical,bearing){
+  ctx.save();
+  ctx.translate(x,y);ctx.scale(size/24,size/24);
+  ctx.lineJoin='round';ctx.strokeStyle='#09291e';ctx.fillStyle='#176444';
+  ctx.beginPath();
+  if(bearing===undefined){
+    ctx.arc(0,-1,9,Math.PI,2*Math.PI);
+    ctx.lineTo(9,10);ctx.lineTo(-9,10);
+  }else{
+    ctx.rotate(bearing);
+    ctx.moveTo(0,-10);ctx.lineTo(9,9);ctx.lineTo(0,5);ctx.lineTo(-9,9);
+  }
+  ctx.closePath();
+  ctx.lineWidth=5;ctx.stroke();ctx.fill();
+  ctx.lineWidth=2;ctx.strokeStyle='#90ffb7';ctx.stroke();
+  if(bearing===undefined&&vertical!==undefined){
+    // A single charted tile doesn't yet reveal which way the arch faces.
+    if(!vertical)ctx.rotate(Math.PI/2);
+    ctx.strokeStyle='#fff6d1';ctx.lineWidth=2.5;
+    ctx.beginPath();ctx.moveTo(-6,1);ctx.lineTo(5,1);
+    ctx.moveTo(0,-4);ctx.lineTo(5,1);ctx.lineTo(0,6);ctx.stroke();
+  }
+  ctx.restore();
+}
+
+export function drawCave(canvas,map,{cx,cy,span,snap=false,entrance,selected}){
   const size=canvas.clientWidth*Math.min(window.devicePixelRatio,2);
   const w=snap?Math.ceil(size/span)*span:Math.round(size);
   if(canvas.width!==w)canvas.width=canvas.height=w;
-  if(!w)return;
+  if(!w)return {signs:[]};
   const ctx=canvas.getContext('2d'),unit=w/span;
   const paper=ctx.createRadialGradient(w/2,w/2,0,w/2,w/2,w*.72);
   paper.addColorStop(0,'#263038');paper.addColorStop(1,'#101317');
@@ -321,8 +348,8 @@ export function drawCave(canvas,map,{cx,cy,span,snap=false}){
   for(let x=Math.ceil(left/8)*8;x<=left+span;x+=8){ctx.moveTo(x,top);ctx.lineTo(x,top+span);}
   for(let y=Math.ceil(top/8)*8;y<=top+span;y+=8){ctx.moveTo(left,y);ctx.lineTo(left+span,y);}
   ctx.strokeStyle='#c9ab7a1c';ctx.lineWidth=1/unit;ctx.stroke();
-  const colors=['','#c9b28a','#5b5145','#467a89','#ffd46d','#64efea','#eee2cf','#faf3b8','#c9b28a','#b5452c','#101524'];
-  const symbols=[];
+  const colors=['','#c9b28a','#5b5145','#467a89','#ffd46d','#64efea','#eee2cf','#82efab','#c9b28a','#b5452c','#101524'];
+  const symbols=[],exits=[];
   const edges=new Path2D(),hatch=new Path2D();
   const passage=v=>v&&v!==ROCK&&v!==VOID;
   for(let y=Math.floor(top);y<=top+span+1;y++)for(let x=Math.floor(left);x<=left+span+1;x++){
@@ -369,6 +396,17 @@ export function drawCave(canvas,map,{cx,cy,span,snap=false}){
   for(const [x,y,kind] of symbols){
     if(kind===TRAIL){
       ctx.fillStyle='#6a381b';ctx.beginPath();ctx.arc(x,y,.2,0,2*Math.PI);ctx.fill();
+    }else if(kind===EXIT){
+      // Group the charted part of each four-tile lintel, even when
+      // the viewport cuts through it. Never consult live scenery here.
+      if(exits.some(e=>e.contains({x,y})))continue;
+      let l=x,r=x,t=y,b=y;
+      while(l>x-3&&map.tile(l-1,y)===EXIT)l--;
+      while(r<x+3&&map.tile(r+1,y)===EXIT)r++;
+      while(t>y-3&&map.tile(x,t-1)===EXIT)t--;
+      while(b<y+3&&map.tile(x,b+1)===EXIT)b++;
+      exits.push({x:(l+r)/2,y:(t+b)/2,vertical:l===r&&t===b?undefined:b>t,
+        contains:p=>p&&p.x>=l&&p.x<=r&&p.y>=t&&p.y<=b});
     }else if(kind===FIELD){
       ctx.strokeStyle='#ffd59d';ctx.lineWidth=.135;ctx.beginPath();
       ctx.moveTo(x-.28,y-.28);ctx.lineTo(x+.28,y+.28);
@@ -383,4 +421,30 @@ export function drawCave(canvas,map,{cx,cy,span,snap=false}){
     }
   }
   ctx.restore();
+  const signs=[],pixel=w/canvas.clientWidth,margin=snap?0:12*pixel/unit;
+  let distant=entrance;
+  for(const e of exits){
+    // The gold pin takes the arch's place when this exit is selected.
+    const pinned=e.contains(selected),nearest=e.contains(entrance);
+    const {x,y}=pinned?selected:e;
+    if(Math.max(Math.abs(x-cx),Math.abs(y-cy))>span/2-margin)continue;
+    if(nearest)distant=undefined;
+    if(!pinned)exitIcon(ctx,(x-left)*unit,(y-top)*unit,(snap?15:24)*pixel,e.vertical);
+    if(!snap){
+      const point=pinned?selected:nearest?entrance:{x:Math.round(x),y:Math.round(y)};
+      signs.push({x,y,point,name:'Exit',vertical:e.vertical});
+    }
+  }
+  // A bearing to the nearest connected exit doesn't replace the player's pin.
+  if(distant&&map.tile(distant.x,distant.y)===EXIT){
+    const dx=distant.x-cx,dy=distant.y-cy,d=Math.max(Math.abs(dx),Math.abs(dy));
+    // Leave the compass rose and distance scale clear in the corners.
+    const inset=dx>.68*d&&dy<-.68*d?w*.14+12*pixel:
+      dx<-.62*d&&dy>.8*d?56*pixel:18*pixel;
+    const scale=(w/2-inset)/(d*unit);
+    const x=cx+dx*scale,y=cy+dy*scale,vertical=Math.abs(dx)>Math.abs(dy);
+    exitIcon(ctx,(x-left)*unit,(y-top)*unit,24*pixel,vertical,Math.atan2(dx,-dy));
+    signs.push({x,y,name:'Exit',offscreen:true,vertical});
+  }
+  return {signs};
 }

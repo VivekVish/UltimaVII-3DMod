@@ -8,13 +8,17 @@ import {join,resolve} from 'node:path';
 import {setupDom} from './dom.mjs';
 import {createHud} from './hud.mjs';
 import {createAtlas} from '../dist/first-person/atlas.js';
+import {createCaveMap} from '../dist/first-person/atlas-caves.js';
 
 const here={x:1076,y:2214,z:0,dungeon:0,map:0,sextant:1};
 const entrance={x:here.x+7,y:here.y,dungeon:true,name:'Cave mouth'};
-const cave={
-  tile:()=>1,entrance:()=>entrance,survey(){},
-  mark(x,y){this.waypoint=x==null?null:{...entrance,x,y};}
-};
+const cave=createCaveMap();
+const underground={...here,dungeon:1,radius:16,objects:[
+  {shape:959,x:entrance.x,y:here.y+2,z:5,w:1,d:4,h:1},
+  {shape:931,x:here.x+3,y:here.y+9,z:5,w:4,d:1,h:1},
+  {shape:776,x:here.x-5,y:here.y,z:0,w:1,d:1,h:1},
+  {shape:931,x:here.x+3,y:here.y+15,z:5,w:4,d:1,h:1}
+]};
 const carpet={location:{x:here.x-9,y:here.y,name:'Flying carpet'},select(yes){
   this.detour=yes?this.location:null;
 }};
@@ -118,7 +122,47 @@ test('local floor selection, carpet detour, original route and walking handoff',
   assert.equal($('atlas').open,false);
   assert.equal(routes,n+1);
 });
+test('the cave map labels each discovered exit once and keeps the nearest one in reach',async t=>{
+  t.after(()=>{$('atlas').close();cave.load(null);});
+  hud.event({type:'resize',width:1280,height:720});
+  map.survey(underground);
+  cave.load(cave.save());
+  const labels=()=>[...$('chart').querySelectorAll('.exit span')];
+  map.open(underground,0,true);
+  await paint();
+  // The gate and the third arch outside sight range get no label.
+  assert.deepEqual(labels().map(el=>el.textContent),['Exit','Exit']);
+  assert.equal(cave.waypoint,undefined);
+  const south=labels().find(el=>bounds(el).top>bounds($('you')).bottom);
+  await click(south);
+  assert.equal(cave.waypoint.name,'Cave mouth');
+  assert.equal(cave.waypoint.y,here.y+9);
+  assert.equal(labels().length,2);
+  await click($('clearPin'));
+  await click(labels().find(el=>bounds(el).left>bounds($('you')).right));
+  assert.deepEqual(cave.waypoint,entrance);
+  assert.ok($('caveExit').hidden);
+  $('atlas').close();
+
+  const deep={...underground,x:here.x-36};
+  for(let x=here.x-1;x>=deep.x;x--)cave.survey({...underground,x});
+  cave.mark(deep.x+1,deep.y);
+  const pin=cave.waypoint;
+  map.open(deep,0,true);
+  await paint();
+  assert.equal(cave.waypoint,pin);
+  assert.equal(labels().length,1);
+  const edge=labels()[0].parentElement;
+  assert.ok(bounds(edge).left>bounds($('you')).right);
+  await click(edge);
+  assert.deepEqual(cave.waypoint,cave.entrance(deep));
+  assert.ok(!$('pin').classList.contains('offscreen'));
+  assert.ok(!$('followRoute').hidden);
+  await click($('localMap'));
+  assert.ok(labels().every(el=>el.closest('[hidden]')));
+});
 test('cave exit, flight and sailing use visible controls and distinct paths',async()=>{
+  map.survey(underground);
   for(const [state,button,label] of [
     [{dungeon:1},'caveExit','Route through explored passages'],
     [{ship:{carpet:true}},'chart','Flight path'],

@@ -9,6 +9,7 @@ import {setupDom} from './dom.mjs';
 import {inputBridge} from './ui-input.mjs';
 import {caveSize,navigationSnapshot,paintNavigation} from './ui-navigation.mjs';
 import {createCaveDial} from '../dist/first-person/cave-dial.js';
+import {createCaveMap} from '../dist/first-person/atlas-caves.js';
 import {createOrbCompass} from '../dist/first-person/orb-compass.js';
 import {orbPrompt,orbStops} from '../dist/first-person/orb.js';
 
@@ -83,6 +84,24 @@ test('Cave dial rotates independently from explored terrain and follows the orig
   dial({...pose,vision:true},0,true);
   assert.equal(get('caveDial').hidden,true);
   assert.equal(pixel(paint(),x,y)[3],0);
+});
+
+test('the dial shows a discovered arch even before its facing is known',()=>{
+  const map=createCaveMap(),element=get('caveDial'),canvas=element.querySelector('canvas');
+  const update=createCaveDial(element,map);
+  const scene={...pose,z:0,radius:16,objects:[{shape:959,x:512,y:502,z:5,w:1,d:4,h:1}]};
+  map.survey(scene);
+  update(scene,0,true);
+  // At the sight limit only the middle tile of the east arch is known.
+  const g=canvas.getContext('2d'),unit=canvas.width/37;
+  const [r,green,b]=pixel(g,canvas.width/2+12*unit,canvas.height/2);
+  assert.ok(green>r&&green>b,'green doorway without a directional arrow');
+  const closer={...scene,x:501};
+  map.walk(closer);
+  update(closer,0,true);
+  const arrow=pixel(g,canvas.width/2+11*unit,canvas.height/2+unit/2);
+  assert.ok(arrow[0]>200&&arrow[1]>200,'light arrow after the rest of the opening comes into view');
+  update(closer,0,false);
 });
 
 test('Orb rose, route, aim and reticle update even when the destination list is unchanged',()=>{

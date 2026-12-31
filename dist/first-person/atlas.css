@@ -91,6 +91,9 @@ button.vehicle:is(:hover,:focus-visible,[aria-pressed=true]) svg{filter:brightne
 #chart button.street:before{border-radius:50%;background:#f5e3b1;width:5px;height:5px}
 #chart button.board span{position:absolute;margin:7px;background:#1d211dcf;padding:0 9px;box-shadow:0 1px 3px #10090866;border-radius:2px}
 #chart button.street span{font-style:italic;font-weight:normal;background:#28261eca;color:#fff4d5}
+#chart button.exit{width:24px;height:24px;transform:translate(-12px,-12px)}
+#chart button.exit:before{content:none}
+#chart button.exit span{margin:12px;color:#bcffd3;background:#103c2d;box-shadow:inset 0 0 0 1px #82efab}
 #chart button.board:hover span,#chart button.board:focus-visible span{background:#141512;color:#ffde82}
 .atlas-scale{position:absolute;bottom:3%;left:4%;text-align:center;color:#fff6dd;white-space:nowrap;font:13px/1 Georgia;text-shadow:0 1px 2px #0e1817;filter:drop-shadow(0 1px 2px #08160f);pointer-events:none}
 .atlas-scale:after{content:"";display:block;height:5px;border:solid currentColor;border-width:0 1px 2px}
