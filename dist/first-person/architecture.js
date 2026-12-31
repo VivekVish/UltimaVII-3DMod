@@ -95,11 +95,11 @@ function paintLetters(text,aspect) {
 
 function addLetters(group,signs) {
   const used=new Set()
-  for(const {text,cx,cy,cz,vertical,back,width,height} of signs) {
+  for(const {text,cx,cy,cz,vertical,back,face=1,width,height} of signs) {
     const w=width-.395,h=height-.104,key=[text,w,h].join(':')
     used.add(key)
     if(!lettering.has(key))lettering.set(key,paintLetters(text,w/h))
-    for(const side of back?[1,-1]:[1]) {
+    for(const side of back?[1,-1]:[face]) {
       const plane=new THREE.Mesh(new THREE.PlaneGeometry(w,h),lettering.get(key))
       plane.name=text
       plane.rotation.y=vertical?side*Math.PI/2:side>0?0:Math.PI

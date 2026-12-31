@@ -137,6 +137,26 @@ test('Royal Museum harpsichord plaques share the wall and have separate reading 
   assert.equal(fossil.sign.cz,fossil.y,'the next exhibit keeps its own position');
 });
 
+test('Royal Museum rune plaques face the aisle from the stone bays beside the windows',()=>{
+  const west={shape:820,frame:3,quality:44,x:885,y:1334,z:0,w:1,d:1};
+  const east={...west,x:905};
+  const other={...west,quality:37,x:920,y:1318};
+  const text='The Runes of the Virtues';
+  prepareSigns([west,east,other],new Map([['820:44',text]]));
+  for(const [o,wall,face] of [[west,880,1],[east,911,-1]]){
+    const sign=o.sign;
+    assert.equal(sign.text,text);
+    assert.ok(sign.plaque&&sign.vertical&&!sign.back);
+    assert.equal(sign.face,face);
+    assert.equal(sign.cx,wall+face*.5);
+    assert.ok(sign.cz-sign.width/2>1329.5&&sign.cz+sign.width/2<1333.5,'inside the stone bay');
+    assert.ok(sign.cy-sign.height/2>1.5&&sign.cy+sign.height/2<2.072,'above the runes and below the trim');
+    assert.ok(Math.hypot(sign.cx+face*.131-o.x,sign.cz-o.y)<6,'readable at the railing opening');
+  }
+  assert.equal(other.sign.cx,other.x);
+  assert.ok(!other.sign.vertical&&other.sign.back);
+});
+
 test('Skara Brae shows initials on the pedestal and the full dedication when read',()=>{
   const plaque={shape:820,frame:2,quality:53,x:279,y:1670,z:2,w:1,d:1};
   const nearby={...plaque,quality:52,x:294,z:3};

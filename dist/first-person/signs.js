@@ -137,6 +137,14 @@ export function prepareSigns(objects,words) {
     const stable=shape===361&&frame===7&&x===1067&&y===2211;
     const plaque=shape===820;
     const text=hanging?trades[frame]:words?.get(shape+':'+o.quality);
+    // The rune plaques occupy the openings in the Royal Museum railings.
+    // Mount them on the stone just north of each gallery window, facing in.
+    if(plaque&&frame===3&&o.quality===44&&y===1334&&z===0&&(x===885||x===905)) {
+      const west=x===885;
+      o.sign={text,kind:'Plaque',plaque,vertical:true,back:false,face:west?1:-1,
+        cx:west?880.5:910.5,cy:1.77,cz:1331.5,width:3.48,height:.5};
+      continue;
+    }
     // The Royal Museum splits the harpsichord caption across two sprites.
     // The title sits one tile out in the aisle. Stack both on the same
     // four-tile wall, keeping each plaque's own script and reading target.
