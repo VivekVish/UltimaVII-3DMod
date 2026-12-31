@@ -135,6 +135,16 @@ function step(text,done,place,contact) {
   return result;
 }
 
+// Usecode 0334, event 3 checks item shapes by plaque quality. Both
+// colours of the ordinary ring (640) work, even though the clue says gold.
+const penumbraOfferings={
+  7:'a hammer (ordinary, two-handed or juggernaut)',
+  8:'a lockpick',
+  9:'a plain ring (gold or silver)',
+  10:'a spindle of thread',
+  11:'a gold coin, gold nugget or gold bar'
+};
+
 // The loaded scene can contain the bed and key while the party is still
 // outside. Keep the compass on the approach until the threshold is crossed.
 const inPenumbraRoom=({x,y})=>x>=2720&&x<=2750&&y>=1377&&y<=1390;
@@ -148,11 +158,12 @@ function penumbraArrival(step,{x,y,objects=[]}){
   }
   if(Math.abs(x-2728)>6||y<1391||y>1401)return;
   const door=objects.find(o=>o.door&&o.x===2729&&o.y===1391&&o.z===0);
+  const plaque=objects.find(penumbraPlaque);
   if(door?.shape===270&&(!door.locked||door.matchingKey))
     step.approach={...step.point,z:0,range:0,focus:{id:door.id,x:2727.5,y:1391,height:1.4}};
   if(door&&!door.locked)step.localHint=door.shape===376?'Enter Penumbra’s house.':'Open the door with E.';
   else if(step.key)step.localHint='Use E on the door. Your party has the key.';
-  else if(objects.some(penumbraPlaque))step.localHint='Read the plaque with E. Press R to choose an item from the party’s packs, or use Place in inventory (I).';
+  else if(plaque)step.localHint=`Place ${penumbraOfferings[plaque.quality]} beside the plaque. Press R to choose from the party’s packs, or use Place in inventory (I).`;
   else if(objects.some(o=>o.shape===641&&o.frame===0&&o.x===2728&&o.y===1393&&o.z===0))
     step.localHint='Take the key with E where the plaque stood.';
 }
