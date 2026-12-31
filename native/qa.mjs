@@ -380,15 +380,39 @@ export async function createTest({engine,hud,window}){
     yield;
     engine.fpBark('@Avatar?!@',1,465);
     assert.equal($('bark').textContent,'I am leaving!');
-    for(const text of ['Hello.','Still here.']){
-      engine.fpLine(1,text);
+    const {day,hour,minute,x,y,map,dungeon}=read();
+    const decision=['Yes','No'],topics=['name','job','bye'];
+    // Menu waits have no new line. A guest can interrupt a question,
+    // ask his own, then leave the topic list to the original speaker.
+    for(const [face,name,text,answers] of [
+      [1,'Iolo','Hello.'],[1,'Iolo','Shall we go?'],[11,'Petre','One moment!'],
+      [1,'Iolo','Shall we go?',decision],
+      [1,'Iolo','Very well.'],[11,'Petre','May I come?'],
+      [11,'Petre','May I come?',decision],
+      [1,'Iolo','Very well.',topics]
+    ]){
+      if(answers)engine.fpAnswers=answers;
+      else{
+        engine.fpQuestion=text;
+        engine.fpStatement(face,name,text,day,hour,minute,x,y,map,dungeon);
+        engine.fpLine(face,text);
+      }
       engine.fpWaiting(true,true);
       yield;
       assert.equal(mode(),'close');
+      assert.equal($('speaker').textContent,name);
+      assert.equal($('line').textContent,text);
+      assert.equal($('answers').children.length,answers?.length??1);
+      if(answers===topics)yield 'conversation-return';
       engine.fpWaiting(false,false);
+      if(answers){
+        engine.fpAnswers=[];
+        engine.fpReplyAccepted(answers===topics?'bye':'Yes');
+      }
       yield;
       assert.equal(mode(),'close','Shoulder camera flashed between dialogue pages');
     }
+    engine.fpConversationEnded();
     const end=performance.now();
     while(mode()!=='third'){
       assert.ok(performance.now()-end<2000,'Shoulder camera did not return');

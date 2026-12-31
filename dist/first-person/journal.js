@@ -587,6 +587,7 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
     caves:history.caves,carpet:history.carpet,vehicles:history.vehicles,observeTravel:history.observeTravel,
     openedDocument:history.openedDocument,
     get speaking(){return history.speaking;},
+    choiceSpeaker:history.choiceSpeaker,
     get talks(){return history.talks;},
     inquiry,
     completedTopic:(face,answers)=>completedTopic(face,answers,history.talks),

@@ -1066,16 +1066,19 @@ async function showBark(text,npc,shape,defense){
     silentDefense.done=new Promise(resolve=>silentDefense.release=resolve);
   }
 }
+function showSpeaker(face,name,frame){
+  dialogue.speaker=name;
+  dialogue.face=face;
+  dialogue.portraitFrame=frame;
+  dialogue.freed=face===284&&!!engine._u7_fp_flag(4);
+  dialogue.concession=face===293&&!!engine._u7_fp_flag(0x311)&&!engine._u7_fp_flag(0x2ef);
+}
 engine.fpLine=(face,str)=>{
   openingLines.clear();
   dialogue.shopResult=null;
   const speaking=journal.speaking?.raw===face?journal.speaking:undefined;
   dialogue.multiple=speaking?.multiple;
-  dialogue.speaker=speaking?.name;
-  dialogue.face=speaking?.face??face;
-  dialogue.portraitFrame=engine.fpPortraitFrame;
-  dialogue.freed=face===284&&!!engine._u7_fp_flag(4);
-  dialogue.concession=face===293&&!!engine._u7_fp_flag(0x311)&&!engine._u7_fp_flag(0x2ef);
+  showSpeaker(speaking?.face??face,speaking?.name,engine.fpPortraitFrame);
   dialogue.lineId++;
   const line=terfinStatement(face,clean(str),engine);
   const exchange=dialogue.multiple&&swordExchange(face,line,clean(engine.fpQuestion),dialogue.line);
@@ -1190,8 +1193,16 @@ engine.fpWaiting=(active,conversation,x,y,w,h,selecting=false)=>{
       }});
       return;
     }
+    // Exult can open the topic list after an aside without another line.
+    // Return the camera and caption together, without replaying the page.
+    const partner=journal.choiceSpeaker(engine.fpAnswers);
+    if(partner){
+      showSpeaker(partner.face,partner.speaker,partner.portraitFrame);
+      dialogue.line=partner.text;
+      dialogue.voice?.stop();
+    }
     showChoices();
-    playPage();
+    if(!partner)playPage();
     if(skipping) {
       const serial=dialogSerial;
       setTimeout(()=>{if(skipping&&dialogSerial===serial)continuePage();},0);
@@ -1235,7 +1246,8 @@ function showChoices() {
   $('speech').hidden=false;
   const question=journal.decisionPrompt(dialogue.face,engine.fpAnswers,dialogue.line);
   $('speech').classList.toggle('question',!!question);
-  $('line').textContent=dialogue.shopResult||correctSpelling(question||addressPage(dialogue.line,dialogue.face,clean(engine.fpQuestion)));
+  const full=statement?.face===dialogue.face?statement.text:dialogue.line;
+  $('line').textContent=dialogue.shopResult||correctSpelling(question||addressPage(dialogue.line,dialogue.face,full));
   $('line').scrollTop=0;
   dialogue.foodOffer=foodSale(engine,dialogue,question||dialogue.line);
   const spell=journal.spellQuote(dialogue.face,engine.fpAnswers);

@@ -159,7 +159,7 @@ function returningSpeaker(lines,face,index){
 
 export function createChronicle(engine,clean){
   const caves=createCaveMap(),carpet=carpetMarker(engine),vehicles=vehicleMarkers(engine);
-  let record=empty(),active=null,speaking,restored=true;
+  let record=empty(),active=null,speaking,partner,restored=true;
   // The engine calls this only after a successful drop, placement or
   // transfer into a world container. Keep coordinates, never object IDs.
   engine.fpLeftItem=(shape,x,y,z,map,dungeon,stored,quality,frame)=>{
@@ -229,7 +229,7 @@ export function createChronicle(engine,clean){
     const text=terfinStatement(raw,clean(words),engine);
     if(!text)return;
     if(!active){
-      speaking=undefined;
+      speaking=partner=undefined;
       active={day,hour,minute,x,y,map,dungeon,lines:[]};
       record.talks.push(active);
     }
@@ -241,6 +241,10 @@ export function createChronicle(engine,clean){
     const multiple=!!speaking&&(speaking.multiple||speaking.face!==face);
     speaking={raw,face,name:speaker,multiple};
     const line={face,speaker,text};
+    // Keep the original contact's latest words and introduction through
+    // other speakers' pages. Portrait frames are only needed for this visit.
+    if(face>0&&face!==5000&&(!partner||partner.face===face))
+      partner={...line,portraitFrame:engine.fpPortraitFrame};
     active.lines.push(line);
     if(royalGrant(line))engine.fpRoyalGift=true;
   };
@@ -270,6 +274,17 @@ export function createChronicle(engine,clean){
     // The engine records a whole statement before showing its wrapped
     // pages. Keep its identity through page waits and accepted replies.
     get speaking(){return active?speaking:undefined;},
+    choiceSpeaker(answers){
+      if(!active||!partner||speaking.face===partner.face||!answers.length)return;
+      // Keep scripted tests and a companion's own questions with them.
+      // An aside can also fall between our contact's question and Yes/No.
+      if(answers.some(a=>/^[ab]:/i.test(a)))return;
+      if(answers.includes('Yes')&&answers.includes('No')){
+        const question=active.lines.findLast(l=>l.reply||l.text.includes('?'));
+        if(question?.face!==partner.face)return;
+      }
+      return partner;
+    },
     nextTopic(answers,omitted){
       const topic=text=>clean(text).toLowerCase();
       const topics=answers.map((text,i)=>i===omitted?'':topic(text));
