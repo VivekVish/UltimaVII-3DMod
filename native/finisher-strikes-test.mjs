@@ -17,6 +17,8 @@ const {createReaction}=await import('../dist/first-person/finishers/reactions.js
 const {effects}=await import('../dist/first-person/finishers/effects.js')
 const {anatomy}=await import('../dist/first-person/finishers/anatomy.js')
 
+const {comboCue,motionTime}=await import('../dist/first-person/finishers/combos.js')
+
 const weapons={sword:599,hammer:600,spin:707,bash:599,sweep:707,cleave:601,stab:594,reap:707,
   lash:549,spike:578,musket:278,blowgun:563,sling:474,
   impale:592,brand:707,uppercut:599,smash:659,storm:629,fire:630,bolt:598,bow:597,throw:593}
@@ -60,6 +62,40 @@ test('every strike uses the fitted rig, stays finite through recovery and cleans
       assert.ok(p.trail.every(sample=>t-sample.t<=.135))
     }
     f.dispose()
+  }
+})
+
+test('captured footwork stays grounded at different sampling rates and settles after the cut',()=>{
+  for(const [combo,kind,enemy,npc] of [
+    ['inferno','cleave',461,4],['thunder','sword',533,0],['kneel','sword',461,4],
+    [null,'sword',461,0]
+  ]){
+    const body=anatomy({shape:enemy}),weapon=599
+    const hero={shape:npc?488:721,npc,id:1,hp:30,party:1,frame:0,outfit:{3:weapon}}
+    const state={hero,hp:30,companion:!!npc,outfit:hero.outfit}
+    const shot={...body,...strikes[kind],...comboCue(combo,body),kind,weapon,
+      distance:strikes[kind].distance+body.radius}
+    function feet(rate){
+      const f=createFighter(new T.Group(),state,shot)
+      const {rig,soles}=f.model.userData
+      const ankles=[],point=new T.Vector3()
+      try{
+        for(let i=0;i<=3*rate;i++){
+          const t=i/rate
+          f.update(motionTime(shot,t))
+          const mark=(combo??kind)+' at '+t
+          assert.ok(Math.min(...soles.map(s=>s.y))<.02,mark+' lost support')
+          assert.ok(soles.every(s=>s.y<.1),mark+' folded a leg')
+          if(i%(rate/12)===0)for(const side of rig.sides){
+            ankles.push(side.foot.getWorldPosition(point).y)
+          }
+        }
+        assert.ok(soles.every(s=>s.y===0),'boots did not settle after '+kind)
+        return ankles
+      }finally{f.dispose()}
+    }
+    // The scene also samples between displayed frames to draw sword trails.
+    assert.deepEqual(feet(120),feet(24))
   }
 })
 

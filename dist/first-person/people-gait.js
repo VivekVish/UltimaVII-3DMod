@@ -366,12 +366,14 @@ export function gait(seed,scale,thigh,shin,boot={center:.055,length:.17,narrow:.
         const mix=balance.mix;
         leg.forward+=mix*(plant.forward-leg.forward);
         leg.side+=mix*k*plant.width;
-        leg.y+=mix*plant.lift;
       }
       leg.relative=leg.forward-pose.advance+k*pivot;
       // Toe-off and heel strike rotate opposite ends of the sole down.
       leg.y=max(leg.y,(boot.length+Math.sign(leg.roll)*boot.center)*abs(sin(leg.roll)));
+      // Only stride lift carries into the next idle frame. Captured
+      // boot height is an offset for this pose, even on repeated samples.
       leg.lift=leg.y;
+      if(plant)leg.y+=balance.mix*plant.lift;
       leg.y+=.144*split*(1-ready);
       leg.ground=0;
       if(move?.surfaces)tread(leg,i*2-1,move,scale,boot);
