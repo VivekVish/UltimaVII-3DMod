@@ -223,6 +223,75 @@ static int barge_clearance(const Barge_object* barge) {
 	return 4;
 }
 
+#ifdef U7_FIRST_PERSON
+// The 3D carpet cruises at 24 world units, well above Castle Britannia's
+// battlements. Keep the script and saved riders at their native lifts.
+static const TileRect castle(880, 1120, 112, 112);
+static constexpr int carpet_lift = 10;
+extern bool u7_fp_classic_mode();
+
+static bool castle_flight(const Barge_object* barge, const TileRect& area) {
+	if (barge->get_lift() != carpet_lift || !castle.intersects(area)
+		|| barge->get_map_num() || Game::get_game_type() != BLACK_GATE) {
+		return false;
+	}
+	const auto* controls = barge->fp_controls();
+	return controls && controls->get_shapenum() == 840;
+}
+
+// The gate crossbeam and both states of the sconces are separate objects.
+static bool castle_fixture(Game_object* obj) {
+	const auto pos = obj->get_tile();
+	const int shape = obj->get_shapenum();
+	return castle.has_point(pos.tx, pos.ty) && !obj->as_actor() && !obj->is_dragable()
+		   && (obj->get_info().get_shape_class() == Shape_info::building
+			   || shape == 277 || shape == 435 || shape == 481);
+}
+
+// Inspect the actual objects so a guard or another solid sharing a tile
+// with a roof still blocks motion. Anchors can lie up to seven tiles
+// southeast of the part that intersects the rug.
+template <class Visit>
+static void castle_obstacles(Game_map* map, const TileRect& area, Visit visit) {
+	Chunk_intersect_iterator chunks(TileRect(area.x, area.y, area.w + 7, area.h + 7));
+	TileRect tiles;
+	int cx, cy;
+	while (chunks.get_next(tiles, cx, cy)) {
+		if (!map->is_chunk_read(cx, cy)) continue;
+		auto* chunk = map->get_chunk_unsafe(cx, cy);
+		if (!chunk) continue;
+		Object_iterator next(chunk->get_objects());
+		while (auto* obj = next.get_next()) {
+			const auto& info = obj->get_info();
+			const int z = obj->get_lift();
+			if (!info.is_solid() || !info.get_3d_height() || z >= carpet_lift + 4
+				|| z + info.get_3d_height() <= carpet_lift) continue;
+			const auto foot = obj->get_footprint();
+			if (area.intersects(foot)) visit(obj, area.intersect(foot));
+		}
+	}
+}
+
+static bool clear_over_castle(Barge_object* barge, const TileRect& area) {
+	const auto old = barge->get_tile_footprint();
+	bool clear = true;
+	castle_obstacles(barge->get_map(), area, [&](Game_object* obj, const TileRect& overlap) {
+		if (old.intersect(overlap) != overlap && !castle_fixture(obj)) clear = false;
+	});
+	return clear;
+}
+
+std::vector<TileRect> Barge_object::fp_castle_roofs(const TileRect& area) const {
+	std::vector<TileRect> roofs;
+	if (castle_flight(this, area)) {
+		castle_obstacles(get_map(), area, [&](Game_object* obj, const TileRect& overlap) {
+			if (castle_fixture(obj)) roofs.push_back(overlap);
+		});
+	}
+	return roofs;
+}
+#endif
+
 // The carved prow and rudder project one tile beyond the hull. Keep
 // them clear of bridge timbers, allowing an older save to back out
 // through tiles already covered by the ship.
@@ -262,6 +331,11 @@ int Barge_object::okay_to_rotate(
 	const int      yts  = get_ytiles();
 	// Get where new footprint will be.
 	const TileRect newfoot(pos.tx - yts + 1, pos.ty - xts + 1, yts, xts);
+#ifdef U7_FIRST_PERSON
+	if (castle_flight(this, newfoot) && !u7_fp_classic_mode()) {
+		return clear_over_castle(this, newfoot);
+	}
+#endif
 	if (height == ship_height && hits_bridge(foot, newfoot)) {
 		return 0;
 	}
@@ -353,10 +427,11 @@ void Barge_object::gather() {
 				continue;
 			}
 #ifdef U7_FIRST_PERSON
-			// Older saves can have a hull under a bridge. Leave fixed
-			// scenery in the world when gathering the crew and cargo.
-			if (!lift && Game::get_game_type() == BLACK_GATE
-				&& dynamic_cast<Ifix_game_object*>(obj)) {
+			// Leave bridges and castle fixtures in place. Gathering also
+			// runs on restore, before fp_controls() is known.
+			if (Game::get_game_type() == BLACK_GATE
+				&& ((!lift && dynamic_cast<Ifix_game_object*>(obj))
+					|| (lift == carpet_lift && !get_map_num() && castle_fixture(obj)))) {
 				continue;
 			}
 #endif
@@ -645,6 +720,10 @@ int Barge_object::okay_to_land() {
 			}
 		}
 	}
+#ifdef U7_FIRST_PERSON
+	// Also applies after switching to the classic view above a roof.
+	if (!fp_castle_roofs(foot).empty()) return 0;
+#endif
 	return 1;
 }
 
@@ -985,9 +1064,14 @@ bool Barge_object::step(
 	// No rising/dropping.
 	const int height = barge_clearance(this);
 	const TileRect newfoot(t.tx - xtiles + 1, t.ty - ytiles + 1, xtiles, ytiles);
-	if (Map_chunk::is_blocked(
-				get_xtiles(), get_ytiles(), height, cur, t, move_type, 0, 0)
-		|| (height == ship_height && hits_bridge(get_tile_footprint(), newfoot))) {
+	bool blocked = Map_chunk::is_blocked(
+			get_xtiles(), get_ytiles(), height, cur, t, move_type, 0, 0);
+#ifdef U7_FIRST_PERSON
+	if (blocked && castle_flight(this, newfoot) && !u7_fp_classic_mode()) {
+		blocked = !clear_over_castle(this, newfoot);
+	}
+#endif
+	if (blocked || (height == ship_height && hits_bridge(get_tile_footprint(), newfoot))) {
 #ifdef U7_WEB_QA
 		u7_qa_presentation("barge-step",0,t.tx,t.ty,t.tz,move_type);
 #endif

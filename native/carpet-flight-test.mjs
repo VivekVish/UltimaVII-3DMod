@@ -1,10 +1,25 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {carpetHelm} from '../dist/first-person/carpet-route.js';
+import {carpetHelm,carpetRoute} from '../dist/first-person/carpet-route.js';
 import {hullCenter,onDeck,shipMotion} from '../dist/first-person/voyage.js';
 
 const rad=Math.PI/180;
 const rug=()=>({carpet:true,dir:0,w:6,d:12,x:100,y:100,z:10});
+
+test('Waypoint flight clears castle fixtures but respects other obstacles and buildings elsewhere',()=>{
+  const east=(x,y,prop)=>{
+    const ship={...rug(),id:1,dir:1,w:12,d:6,x,y};
+    const state={x,y,ship};
+    const route=carpetRoute(state,{x:x+70,y},()=>-1,0);
+    return route.update(state,0,[{solid:1,x:x+1,y,z:10,w:1,d:1,h:1,...prop}]).dx;
+  };
+  const wall={building:1,shape:871,z:6,h:5};
+  assert.equal(east(922,1140,wall),1);
+  assert.notEqual(east(2716,2823,wall),1);
+  assert.equal(east(932,1230,{shape:277,x:938,w:6}),1);
+  for(const shape of [435,481])assert.equal(east(939,1200,{shape,z:9,h:2}),1);
+  assert.notEqual(east(939,1200,{shape:819,movable:1}),1);
+});
 
 test('Manual flight holds arbitrary courses across repeated reads and slow frames',()=>{
   for(const degrees of [2,20,44,67,111,146,207,269,303,345]){

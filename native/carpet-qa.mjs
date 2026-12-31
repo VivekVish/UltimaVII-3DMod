@@ -20,18 +20,74 @@ function checkMountains(game){
   assert.deepEqual(survey.map(describe).sort(),live.map(describe).sort());
 }
 
-export async function checkCarpet(game){
+async function checkCastleFlight(game,start,tick){
+  let state=start;
+  async function fly(x,y){
+    while(state.x!==x||state.y!==y){
+      const dx=Math.sign(x-state.x),dy=Math.sign(y-state.y);
+      game._u7_fp_move(dx,dy,1,1);
+      const next=await tick(105);
+      assert.ok(next.ship?.carpet&&!next.ship.blocked);
+      assert.deepEqual([next.x,next.y],[state.x+dx,state.y+dy]);
+      state=next;
+    }
+  }
+  const scene=()=>sceneSnapshot(game).objects;
+  const routeTo=(x,y)=>carpetRoute(state,{x,y},game._u7_fp_landing,0).update(state,0,scene());
+  const tower=()=>scene().filter(o=>o.shape===1014&&o.z===10&&o.x>=880&&o.x<=895&&o.y>=1120&&o.y<=1135)
+    .map(o=>[o.id,o.x,o.y,!!o.aboard]).sort();
+  const roof=tower();
+  assert.equal(roof.length,16);
+  await fly(879,1128);
+  assert.equal(routeTo(935,1128).dx,1);
+  await fly(891,1128);
+  assert.deepEqual(tower(),roof);
+  // A solid barrel on the same roof must still block a sideways step.
+  assert.ok(scene().some(o=>o.shape===819&&o.x===891&&o.y===1130&&o.z===11));
+  game._u7_fp_move(0,1,1,1);
+  state=await tick(105);
+  assert.ok(state.ship.blocked);
+  assert.deepEqual([state.x,state.y],[891,1128]);
+  await fly(910,1128);
+  assert.deepEqual(tower(),roof);
+
+  // Nothing below lift ten stops a landing here. All 72 tiles are
+  // covered by the keep's upper floor at eleven.
+  await fly(935,1148);
+  assert.equal(state.ship.ground,'2'.repeat(72));
+  assert.ok(!state.ship.landable);
+  const site=game._u7_fp_landing(state.x,state.y);
+  assert.ok(site>=0&&site!==state.x+4096*state.y);
+  const turn=routeTo(935,1210);
+  assert.equal(turn.maneuver,false);
+  game._u7_fp_move(turn.dx,turn.dy,1,0);
+  state=await tick(105);
+  assert.equal(state.ship.dir,2);
+  assert.ok(!state.ship.blocked);
+
+  // Cross the gatehouse, including the sconces and the separate beam.
+  await fly(936,1190);
+  await fly(936,1232);
+  await fly(936,1244);
+  assert.ok(scene().some(o=>o.shape===277&&o.x===938&&o.y===1230&&o.z===10&&!o.aboard));
+}
+
+export async function checkCarpet(game,castle=false){
   // Replace Iolo's double-click in memory to visit the original carpet.
   // Boarding, flight and the landing probe all run in the shipped engine.
   const fs=game.FS,cfg=root+'/exult.cfg',patch='/blackgate/patch/usecode';
   fs.writeFile(cfg,fs.readFile(cfg,{encoding:'utf8'}).replace('<gameplay>','<gameplay><skip_intro>yes</skip_intro>'));
   const push=n=>[0x1f,n&255,(n>>8)&255];
-  // Create real, stationary dogs. One covers a seat, one straddles the
-  // eastern edge with its anchor off the carpet, and one is clear of it.
-  const createDog=(x,y,z)=>[...push(496),0x39,0x24,0,1,
+  const create=(shape,x,y,z)=>[...push(shape),0x39,0x24,0,1,
     ...push(z),...push(y),...push(x),0x1e,3,0,0x39,0x26,0,1];
-  const move=[0x14,...push(1049),...push(624),0x1e,3,0,...push(-357),0x39,0x3e,0,2,
-    ...createDog(628,1051,1),...createDog(631,1051,1),...createDog(624,1055,0)];
+  const travel=(x,y)=>[0x14,...push(y),...push(x),0x1e,3,0,...push(-357),0x39,0x3e,0,2];
+  const move=travel(624,1049);
+  // Move the original barge to the clearing west of Castle Britannia
+  // before boarding, so the test can start at the moat.
+  if(castle)move.push(0x14,...push(1129),...push(868),0x1e,3,0,...push(-356),0x38,0x58,0,1,
+    0x39,0x3e,0,2,...travel(862,1126),...create(819,891,1130,11));
+  // Stationary dogs cover a seat, straddle the eastern edge and stand clear.
+  else move.push(...create(496,628,1051,1),...create(496,631,1051,1),...create(496,624,1055,0));
   const body=[0x48,0x13,0x22,0x05,move.length,0,...move,0x25];
   fs.writeFile(patch,new Uint8Array([...fs.readFile(patch),1,4,8+body.length,0,0,0,1,0,0,0,0,0,...body]));
   const world=()=>JSON.parse(game.ccall('u7_fp_state','string',['number'],[0]));
@@ -41,13 +97,15 @@ export async function checkCarpet(game){
   use(o=>o.npc===1);
   const dogs=()=>sceneSnapshot(game).objects.filter(o=>o.actor&&o.shape===496);
   const setupDeadline=Date.now()+10000;
-  while(world().x!==624||world().locked||dogs().length<3){
-    assert.ok(Date.now()<setupDeadline,'Dogs did not appear at the carpet');
+  while(world().x!==(castle?862:624)||world().locked||!castle&&dogs().length<3){
+    assert.ok(Date.now()<setupDeadline,'Carpet setup timed out');
     await delay(20);
   }
-  const initialDogs=dogs().sort((a,b)=>a.x-b.x);
-  assert.deepEqual(initialDogs.map(o=>[o.x,o.y,o.z]),[[624,1055,0],[628,1051,1],[631,1051,1]]);
-  checkMountains(game);
+  const initialDogs=castle?[]:dogs().sort((a,b)=>a.x-b.x);
+  if(!castle){
+    assert.deepEqual(initialDogs.map(o=>[o.x,o.y,o.z]),[[624,1055,0],[628,1051,1],[631,1051,1]]);
+    checkMountains(game);
+  }
 
   // SDL reads Date.now. Advance it between engine polls so host load
   // cannot change boarding, flight or landing times.
@@ -85,13 +143,15 @@ export async function checkCarpet(game){
     assert.fail(landing?'Landing took over a second':'Takeoff took over a second');
   }
   try{
-    use(o=>o.shape===840&&o.x===624&&o.y===1049);
+    const board=world();
+    use(o=>o.shape===840&&o.x===board.x&&o.y===board.y);
     const deadline=now+1200;
     let seated;
     do{seated=await tick(20);}while(!seated.ship&&now<deadline);
     assert.ok(seated.ship?.carpet&&seated.boarding&&seated.ship.z===0);
     home=await changeHeight(seated,false);
     assert.equal(home.ship.z,10);
+    if(castle)return await checkCastleFlight(game,home,tick);
     const grounded=dogs(),{x,y,w,d}=home.ship;
     for(const original of initialDogs){
       const dog=grounded.find(o=>o.id===original.id);

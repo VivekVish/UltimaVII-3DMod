@@ -2388,6 +2388,25 @@ static char landing_tile(Game_map* map, int x, int y, int lift) {
     return flat.is_poisonous() ? '3' : '0';
 }
 
+// The normal probe stops below the deck so it won't hit the carpet
+// itself. Include the roofs it can now fly over in both landing views.
+static std::string landing_area(Game_map* map, Barge_object* ship, const TileRect& area, bool wrap) {
+    std::string ground(area.w * area.h, '2');
+    const int lift = ship->get_lift();
+    for (int j = 0; j < area.h; ++j) {
+        for (int i = 0; i < area.w; ++i) {
+            const int x = area.x + i, y = area.y + j;
+            ground[j * area.w + i] = landing_tile(map, wrap ? x % c_num_tiles : x,
+                                                  wrap ? y % c_num_tiles : y, lift);
+        }
+    }
+    for (const auto& roof : ship->fp_castle_roofs(area)) {
+        for (int j = roof.y; j < roof.y + roof.h; ++j)
+            std::fill_n(ground.begin() + (j - area.y) * area.w + (roof.x - area.x), roof.w, '2');
+    }
+    return ground;
+}
+
 // Score possible stops for the flying carpet. Read only the local surface.
 // x,y are the desired coordinates of the Avatar's seat. The carpet's
 // southeast corner is offset from that seat and moves whenever it turns.
@@ -2411,12 +2430,12 @@ EMSCRIPTEN_KEEPALIVE int u7_fp_landing(int x, int y) {
     auto* map = avatar->get_map();
     constexpr int width = 2 * radius + 1, stride = width + 1;
     const int left = pos.tx - radius, top = pos.ty - radius;
+    const auto ground = landing_area(map, ship, TileRect(left, top, width, width), false);
     std::vector<int> table(stride * stride);
     for (int j = 0; j < width; ++j) {
         int row = 0;
         for (int i = 0; i < width; ++i) {
-            const int a = left + i, b = top + j;
-            row += landing_tile(map, a, b, anchor.tz) != '0';
+            row += ground[j * width + i] != '0';
             const int k = (j + 1) * stride + i + 1;
             table[k] = table[k - stride] + row;
         }
@@ -2591,11 +2610,8 @@ static const char* read_state(int detailed, bool bulk) {
             field("descending", window->get_moving_barge() != ship);
             field("landable", !boarding && ship->okay_to_land());
             if (!boarding && flying) {
-                const auto foot = ship->get_tile_footprint();
                 state += ",\"ground\":\"";
-                for (int j = 0; j < foot.h; ++j)
-                    for (int i = 0; i < foot.w; ++i)
-                        state += landing_tile(map, (foot.x + i) % c_num_tiles, (foot.y + j) % c_num_tiles, anchor.tz);
+                state += landing_area(map, ship, ship->get_tile_footprint(), true);
                 state += '"';
             }
         }

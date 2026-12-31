@@ -91,6 +91,8 @@ public:
 
 #ifdef U7_FIRST_PERSON
 	int fp_heading() const { return dir; }
+	// Solid roofs above the native landing probe, clipped to the survey.
+	std::vector<TileRect> fp_castle_roofs(const TileRect& area) const;
 
 	// Return a real part that the player can activate to stop travelling.
 	// Scripted ferries and wagons also set moving_barge.

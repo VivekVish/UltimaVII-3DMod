@@ -67,6 +67,14 @@ export function carpetWarning({ship,objects},hover) {
   return warning;
 }
 
+// Match the native helm over Castle Britannia. Its upper storeys,
+// gate beam and sconces are below the 3D carpet at cruising height.
+function blocksFlight(ship,o){
+  if(!o.solid||o.aboard||o.z>=ship.z+4||o.z+o.h<=ship.z)return false;
+  return !(ship.z===10&&!o.actor&&!o.movable&&o.x>=880&&o.x<=991&&o.y>=1120&&o.y<=1231&&
+    (o.building||o.shape===277||o.shape===435||o.shape===481));
+}
+
 // The flying carpet is a 12 by 6 barge. Even when the rider's flight
 // line is clear, a wing of the rug can catch a tree top. Inflate each
 // obstacle by the footprint so we can steer the southeast anchor as a
@@ -75,7 +83,7 @@ function airspace(ship,objects){
   if(!objects||!ship.w||!ship.d)return [];
   const walls=[];
   for(const o of objects){
-    if(!o.solid||o.actor||o.aboard||o.shape===840||o.z>=ship.z+4||o.z+o.h<=ship.z)continue;
+    if(o.actor||o.shape===840||!blocksFlight(ship,o))continue;
     walls.push({l:o.x-o.w+1,r:o.x+ship.w-1,t:o.y-o.d+1,b:o.y+ship.d-1});
   }
   return walls;
@@ -206,8 +214,8 @@ export function carpetRoute(start, destination, findLanding, time) {
       const hull=state.ship;
       // A quarter turn swings the long side three tiles out. Ease away
       // sideways first when taking off under the eaves of a tall building.
-      const turn=hull.dir!==(course+4)%4&&!objects?.some(o=>o.solid&&!o.aboard&&
-        o.z<hull.z+4&&o.z+o.h>hull.z&&o.x>hull.x-hull.w-4&&o.x-o.w<hull.x+4&&
+      const turn=hull.dir!==(course+4)%4&&!objects?.some(o=>blocksFlight(hull,o)&&
+        o.x>hull.x-hull.w-4&&o.x-o.w<hull.x+4&&
         o.y>hull.y-hull.d-4&&o.y-o.d<hull.y+4);
       const heading=bearing(state,goal);
       const [dx,dy]=turn?[Math.round(Math.sin(course*Math.PI/2)),-Math.round(Math.cos(course*Math.PI/2))]:
