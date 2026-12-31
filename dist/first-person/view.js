@@ -10,6 +10,7 @@ import {drawbridges,bridgePart} from './drawbridge.js';
 import {shrineFigure,shrineView,truthShutter,dragonSpeaker,castleMirror,mirrorView,castleMage,isContact,
   forgeStandIn,forgeCaster,exchangeFloor,exchangeRug,exchangeCrystal} from './fire-isle.js';
 import {lifeTree,lifeBase,ritualStone,stoneHeart,heartRest} from './castambre.js';
+import {workshopHands} from './workshop-hands.js';
 import {createWorkshop,workshopPart,waterContact} from './workshop.js';
 import {cageStation,hammerStroke} from './trent.js';
 import {hearthFire} from './arch-hearth.js';
@@ -437,6 +438,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
   const mountains=compact&&fs?mountainSurvey(fs,readTerrain,flags):towns?.mountains;
   const weather=atmosphere(scene,compact,readTerrain,towns,mountains,waterAt);
   const workshop=createWorkshop(scene,compact);
+  const hands=workshopHands(scene);
   const magic=magicEffects(scene,camera,renderer,compact);
   const detonating=new Map();
   let blastChanged=false;
@@ -625,7 +627,8 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     games.survey(state);
     // The engine supplies fresh objects for every snapshot. Compare them
     // directly instead of formatting thousands of fields into one string.
-    const props=stationary.filter(o=>o.shape!==668&&(!o.door||!leaves.has(o.id))&&
+    const newWork=hands.survey(state);
+    const props=stationary.filter(o=>!hands.managed(o)&&o.shape!==668&&(!o.door||!leaves.has(o.id))&&
       (!separatePanels||!mechanism(o)));
     workshop.survey(state,stationary);
     still.survey(state,stationary);
@@ -638,7 +641,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       groundCenter={x:state.x,y:state.y,carpet,bridges:spans};
       streaming.build(groundSections(state,compact,readTerrain),replaceGround,immediate);
     }
-    const rebuildScene=immediate||ferryChanged||frames!==previous?.frames||!sameScenery(previous.props,props);
+    const rebuildScene=immediate||newWork||ferryChanged||frames!==previous?.frames||!sameScenery(previous.props,props);
     if(rebuildScene) {
       const structures=stationary.filter(o=>!vegetation(o)).map(o=>o.door&&leaves.get(o.id)?.frame||o);
       gates.survey(structures);
@@ -667,7 +670,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       const cliffs=state.dungeon?rocks.filter(o=>o.z===0||lintel(o)):rocks;
       if(cliffs.length)trees.add(buildCrags(cliffs,compact,structures,state,waterAt));
       const replaced=new Set(cliffs);
-      const buildings=structures.filter(o=>!workshopPart(o)&&!bridgePart(o)&&(state.map||!gamePiece(o)&&!wagerGold(o))&&!isMoongate(o)&&!fieldKind(o)&&!replaced.has(o)&&!hollow?.replaced.has(o)&&
+      const buildings=structures.filter(o=>!hands.managed(o)&&!workshopPart(o)&&!bridgePart(o)&&(state.map||!gamePiece(o)&&!wagerGold(o))&&!isMoongate(o)&&!fieldKind(o)&&!replaced.has(o)&&!hollow?.replaced.has(o)&&
         (!separatePanels||!mechanism(o)));
       replaceBuildings(towns?towns.extendRoofs(buildings,state):buildings,state,immediate);
       streaming.build(treeSections(stationary.filter(vegetation),state,compact,trees),replaceTrees,immediate);
@@ -676,7 +679,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     if(rebuildScene||changedDoors||changedPanels){
       const structures=stationary.filter(o=>!vegetation(o));
       if(!rebuildScene)prepareSigns(structures,inscriptions);
-      solids=targets(structures.filter(o=>o.shape!==668),fallen);
+      solids=targets(structures.filter(o=>o.shape!==668&&!hands.managed(o)),fallen);
       if(ferry)solids.push(...ferry.boxes);
       chase.rebuild(stationary,solids);
       placement?.rebuild(stationary);
@@ -684,6 +687,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     fixed=state;
   }
   function removePerson(entry) {
+    hands.drop(entry.model);
     if(entry.captain)return entry.captain.dispose();
     scene.remove(entry.model);
     if(entry.preparing)entry.preparing.then(()=>entry.model.userData.dispose());
@@ -691,9 +695,11 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
   }
   function updatePeople(state) {
     workshop.sample(state);
+    hands.sample(state);
     // A workpiece can enter or leave the smith's hands between surveys.
     // Its visible mesh and its interaction box should move together.
-    while(solids.at(-1)?.o.shape===668)solids.pop();
+    while(solids.at(-1)?.o.shape===668||solids.at(-1)?.workItem)solids.pop();
+    hands.targets(solids,targetBox);
     for(const o of state.objects)if(o.shape===668)
       solids.push({o,active:true,box:targetBox(o,state.objects)});
     // Death scripts can leave the old standing actor in the fast poll
@@ -1150,6 +1156,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       weather.deck.move(vessel);
     }
     for(const {entry} of fallen.values())entry.model.userData.falling?.(reduceMotion.matches?1:dt);
+    hands.begin();
     for(const entry of people.values()) {
       const {model,o,destination,pose,advance,prints,contact,anchor,seatOffset}=entry;
       const aboard=hull&&o.aboard;
@@ -1266,7 +1273,9 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
         context.hydra={face,line:dialogue.line,id:dialogue.lineId};
       if(framed&&model.userData.talkingPortrait)context.viewer=seatShot?.eye??eye;
       if(framed&&seatShot)context.seatTurn=seatShot.turn;
-      model.userData.animate(time+(o.id%11),walking,speaker===o?speech:0,frame,framed,context);
+      hands.perform(entry,context,state,time,dt,framed||listening===o||sleeping||holding||aboard||context.casting);
+      model.userData.animate(time+(o.id%11),move.travel>0,speaker===o?speech:0,frame,framed,context);
+      hands.pose(model,context);
       if(model.userData.castId||model.userData.monsterId){
         // A distant speaker can have a line without a camera close-up.
         // Watch the same fit that the creature requested during animate.
@@ -1293,6 +1302,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
         }
       }
     }
+    hands.end(state);
     const eyeChanged=!!state.wizardEye!==!!returnView;
     if(eyeChanged) {
       if(state.wizardEye) {
@@ -1834,7 +1844,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       if(entry&&entry.o.shape===o.shape)entry.greeted??=time;
     },
     rebuild,updatePeople,render,contactPosition,canApproach,clearTo,previewGate,
-    mechanismsChanged:objects=>blastChanged||doors.changed(objects)||bridges.changed(objects),
+    mechanismsChanged:(objects,state)=>blastChanged||doors.changed(objects)||bridges.changed(objects)||!!state&&hands.changed(state),
     cast:magic.cast,bless:magic.bless,flights:magic.flights,
     spark(id,x,y,z,start){
       if(id!==4)return magic.spark(id,x,y,z,start);
@@ -1863,6 +1873,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       remains.restore();
       combos.restore();
       keepFallenPoses([],people,fallen,removePerson);
+      hands.reset();
       updatePeople({objects:[]});
       doors.clear();
       store.clear();

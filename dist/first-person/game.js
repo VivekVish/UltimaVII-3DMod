@@ -3396,7 +3396,15 @@ function sample(now,light) {
   // The normal world poll can miss every intermediate fill level.
   if(!changed&&Math.abs(light.x-296)<16&&Math.abs(light.y-1480)<16&&now-lastWorld>130&&
       engine._u7_fp_flag(0x1d0)&&mixingFormula(lastScene.objects))refresh=1;
-  if(changed||placed||view.mechanismsChanged(light.objects)||refresh&&now>=refresh||(!light.locked&&now-lastWorld>2400)){
+  // The crop and the book are part of the room geometry. Refresh at
+  // the end of a cut and on the page turn that the reader just made.
+  if(light.objects.some(o=>{
+    if(!o.work||o.schedule!==6&&o.schedule!==21)return false;
+    const old=state?.objects.find(p=>p.id===o.id)?.work;
+    return o.schedule===6?old?.phase==='cut'&&!!old.crop&&!o.work.crop:
+      old?.book?.frame!==o.work.book?.frame;
+  }))refresh=1;
+  if(changed||placed||view.mechanismsChanged(light.objects,light)||refresh&&now>=refresh||(!light.locked&&now-lastWorld>2400)){
     lastScene=sceneSnapshot(engine);
     lastScene.cells=engine.fpGround;
     lastScene.spikes=lastScene.objects.filter(o=>o.shape===756&&!o.actor);

@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {mergeGeometries} from './lib/utils/BufferGeometryUtils.js';
 import {wardrobe,outfitFor} from './people-wardrobe.js';
+import {freeSleeves} from './people-sleeves.js';
 import {physique,fitPhysique} from './people-physique.js';
 import {childPanel,fitChildTunic} from './people-child-clothes.js';
 import {fittedMantle,panelDetail,mageHeaddress,sultanHeaddress} from './people-tailoring.js';
@@ -1289,7 +1290,8 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
   const depth=portrait?portrait.position.z+head.pivot.z:undefined;
   const helmetFit={body,eyes:eyes-rise,depth,child:type==='child'};
   if(playerStyle||obj.finisher)actor.userData.rig={body,trunk,sides,root,head,portrait,helmetFit};
-  let worn,workwear,neckLift=0,lastPose;
+  if(!playerStyle&&!fallen)actor.userData.workBody=body;
+  let worn,workwear,workSleeves,neckLift=0,lastPose;
   const phase=(id*5.72)%4.6;
   const seed=id>0?id:obj.id||1;
   const drive=motion(seed);
@@ -1311,6 +1313,10 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
   const defend=gear&&!fallen&&!flight&&!playerStyle?guardMotion():null;
   const brace={};
   actor.userData.animate=(seconds,walking,speaking=0,pose=frame,framed=false,context)=>{
+    actor.userData.worker?.reset(context?.work);
+    if(context?.work&&body==='warrior'&&!playerStyle&&!gear&&!fallen)
+      workSleeves??=freeSleeves(trunk,sides,body);
+    workSleeves?.pose(context?.work);
     const m=drive(seconds,walking,speaking,pose,framed,context);
     // The fitted boots start closer together than the scout's. Leave
     // room for the trailing boot to pass the planted ankle.
@@ -1574,6 +1580,8 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
     hook?.userData.dispose();
     if(gear)gear.dispose();
     workwear?.dispose();
+    workSleeves?.dispose();
+    actor.userData.worker?.dispose();
     if(flight)flight.dispose();
     worn?.dispose();
     geometry.dispose();
