@@ -115,7 +115,8 @@ function cavePath(caves,from,to,avoid,advance=false){
   const base={x:from.x,y:from.y,z:from.z};
   const terrain=(x,y)=>caveTerrain(caves,x,y);
   const destination=terrain(to.x,to.y);
-  if((!advance&&!destination)||(!terrain(base.x,base.y)&&!caves.underLeaf(from)))return null;
+  // A manual step may have put us in a firing lane. Allow walking out.
+  if((!advance&&!destination)||(!caveTerrain(caves,base.x,base.y,true)&&!caves.underLeaf(from)))return null;
   function floor(x,y,z){
     const tile=terrain(x,y);
     if(!tile||tile==='threshold')return -1;

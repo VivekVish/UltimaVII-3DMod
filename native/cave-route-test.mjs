@@ -6,6 +6,8 @@ import {caveDestination} from '../dist/first-person/atlas.js';
 import {honeyArrival} from '../dist/first-person/bee-cave.js';
 import {hermitArrival} from '../dist/first-person/journal-yew.js';
 import {destardArrival} from '../dist/first-person/journal-destard.js';
+import {guideToContact} from '../dist/first-person/journal-quests.js';
+import {despiseLeg} from '../dist/first-person/despise-trail.js';
 import {fireArrival} from '../dist/first-person/journal-fire.js';
 import {sistersTrail} from '../dist/first-person/journal-sisters.js';
 
@@ -190,6 +192,88 @@ test('Deceit routes retain their temporary marker on refresh and stop inside the
     assert.ok(run.map.mark(x,y-8));
     assert.equal(quest({...run.at,y:y-20}),undefined);
   }
+});
+
+function sphere(at,enchanted=false){
+  const step={point:{name:'Serpent’s Spine'},enchanted};
+  guideToContact({id:'generators',steps:[step]},()=>-1,at,'generators');
+  return step.caveTurn;
+}
+
+test('The first Sphere search turns away from the key door and reaches the west edge of the crossing',()=>{
+  const floor=(x,y)=>x>=580&&x<=587&&y>=911&&y<=999||x>=572&&x<=619&&y>=964&&y<=971;
+  const door={id:7,door:true,locked:true,shape:270,frame:14,x:585,y:911,z:0,w:4,d:1,h:5};
+  const run=cave(582,916,floor,[door]);
+  const stop=run.follow(0,sphere);
+  assert.deepEqual([run.at.x,run.at.y,stop.face],[606,967,Math.PI/2]);
+  assert.match(stop.pause,/east through the hidden crossing/);
+  assert.notEqual(caveTerrain(run.map,583,967,true),'trail','avoid the poison trigger');
+  assert.equal(despiseLeg(run.map,run.at),undefined);
+  run.map.survey({...run.at,x:647,y:967,radius:0,cells:[1]});
+  assert.equal(despiseLeg(run.map,run.at).turn,Math.PI/2);
+  assert.equal(sphere({...run.at,caveMarker:{x:583,y:940}}),undefined);
+  assert.equal(sphere({...run.at,vision:true}),undefined);
+});
+
+test('The main entrance avoids the fire bend and the pillar branch, then takes the east passage after teleporting',()=>{
+  const mouth=cave(631,1038,(x,y)=>x>=628&&x<=635&&y>=1012&&y<=1040||
+    x>=614&&x<=635&&y>=1012&&y<=1019||x>=612&&x<=619&&y>=970&&y<=1019||
+    x>=580&&x<=619&&y>=996&&y<=1003);
+  assert.equal(mouth.follow(Math.PI,sphere).face,0);
+  assert.deepEqual([mouth.at.x,mouth.at.y],[616,976]);
+  assert.equal(mouth.map.tile(582,999),0);
+  const upper=cave(647,967,(x,y)=>x>=620&&x<=683&&y>=964&&y<=971||
+    x>=676&&x<=683&&y>=964&&y<=1003||x>=676&&x<=699&&y>=980&&y<=987||
+    x>=692&&x<=699&&y>=980&&y<=1019);
+  assert.equal(upper.follow(-Math.PI/2,sphere).face,Math.PI);
+  assert.deepEqual([upper.at.x,upper.at.y],[695,1006]);
+});
+
+test('On either side of the firing pillar the party can rejoin the route above the blast',()=>{
+  const floor=(x,y)=>x>=580&&x<=587&&y>=964&&y<=998||x>=580&&x<=606&&y>=964&&y<=971||
+    x>=566&&x<=571&&y>=980&&y<=998||x>=566&&x<=587&&y>=980&&y<=987||
+    x>=566&&x<=619&&y>=996&&y<=1003;
+  for(const x of [581,585]){
+    const run=cave(x,996,floor);
+    assert.equal(run.follow(Math.PI,sphere).face,Math.PI/2);
+    assert.deepEqual([run.at.x,run.at.y],[606,967]);
+    for(let y=996;y<=1003;y++)assert.notEqual(caveTerrain(run.map,592,y,true),'trail',
+      'turn north before the party reaches the east impact site');
+  }
+});
+
+test('Despise routes exclude every fireball lane even before a projectile appears',async()=>{
+  for(const [dx,dy] of [[1,0],[0,-1],[-1,0],[0,1]]){
+    const x=582+12*dx,y=999+12*dy;
+    const run=cave(x+3*dy,y-3*dx,()=>true);
+    assert.ok(run.map.mark(x-3*dy,y+3*dx));
+    const path=await run.walker.plan(run.at,run.map.waypoint);
+    const along=p=>(p.x-582)*dx+(p.y-999)*dy;
+    const across=p=>Math.abs((p.x-x)*dy-(p.y-y)*dx);
+    assert.ok(path.some(p=>along(p)>16),'go around the explosion at the end of the shot');
+    assert.ok(path.every(p=>along(p)>16||across(p)>2));
+  }
+  const lane=cave(592,999,(x,y)=>x>=585&&x<=619&&y>=996&&y<=1003||
+    x>=612&&x<=619&&y>=976&&y<=1003);
+  assert.equal(lane.follow(-Math.PI/2,sphere).face,0,'can step out of the line of fire');
+  const corridor=cave(601,999,(x,y)=>x>=585&&x<=601&&y===999);
+  corridor.follow(-Math.PI/2);
+  assert.equal(corridor.at.x,599,'unmarked P stops short of the last exposed tile');
+});
+
+test('The Sphere route turns before the magic lock, stops for the jump and skirts the fire to reach the gate',()=>{
+  const south=cave(695,1031,(x,y)=>y>=1027&&y<=1211&&x>=580&&x<=731,[
+    {door:true,magicLock:true,shape:270,frame:15,x:729,y:1116,z:0,w:4,d:1,h:5},
+    {shape:756,x:582,y:1211,z:0,w:2,d:8,h:1}]);
+  assert.match(south.follow(0,sphere).pause,/Jump west/);
+  assert.deepEqual([south.at.x,south.at.y],[583,1207]);
+  const hall=cave(580,1207,(x,y)=>x>=532&&x<=580&&y>=1126&&y<=1211,[
+    {shape:895,x:539,y:1187,z:0,w:8,d:11,h:1},
+    {shape:776,x:537,y:1126,z:0,w:4,d:1,h:1}]);
+  assert.match(hall.follow(Math.PI,sphere).pause,/red moongate/);
+  assert.deepEqual([hall.at.x,hall.at.y],[536,1127]);
+  assert.match(sphere(hall.at,true).pause,/hourglass/);
+  assert.equal(sphere({...hall.at,y:1124},true),undefined);
 });
 
 test('Destard and Love round an occupied turn without relaxing the final approach',()=>{

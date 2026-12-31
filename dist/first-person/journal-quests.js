@@ -6,6 +6,7 @@ import {errandFlags,errandQuests} from './journal-errands.js';
 import {courtFlags,courtQuests} from './journal-court.js';
 import {jobFlags,jobQuests} from './journal-jobs.js';
 import {destard,destardArrival} from './journal-destard.js';
+import {spherePassage} from './despise-trail.js';
 import {westonQuests,westonArrival,royalArrival} from './journal-weston.js';
 import {britainQuests,pattersonArrival} from './journal-britain.js';
 import {theatreQuest} from './journal-theatre.js';
@@ -286,6 +287,8 @@ function sphereArrival(step,at){
     return;
   }
   delete step.point;
+  const passage=spherePassage(at,step.enchanted);
+  if(passage)return Object.assign(step,passage);
   if(!step.enchanted){
     step.localHint='Find the Sphere in Dungeon Despise. P follows the passage ahead. J shows the passages you’ve explored.';
     return;

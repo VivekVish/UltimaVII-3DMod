@@ -17,7 +17,20 @@ const blocked=kind=>kind===ROCK||kind===FIELD||kind===VOID;
 export const hallPlank=o=>o.shape===984&&o.frame===4&&o.z===0&&o.x===2597&&o.y===2777&&
   o.w===4&&o.d===1&&o.h===1&&o.solid&&!o.hidden&&!o.invisible&&!o.aboard;
 const crossing=index(2595,2777);
-export const caveHazard=(map,x,y)=>valid(x)&&valid(y)&&map.tile(x,y)===FIELD;
+// Despise's pillar fires twelve tiles from each face (two tiles from
+// its centre). Each fireball explodes within two tiles of its endpoint.
+// These shots never become floor objects. Keep them out of walking
+// routes without revealing a trap or overwriting saved footprints.
+function despiseTrap(x,y){
+  if(x<566||x>629||y<965||y>1016)return false;
+  const dx=Math.abs(x-582),dy=Math.abs(y-999);
+  if(dx===0&&dy<=14||dy===0&&dx<=14)return true;
+  if(dx<=2&&Math.abs(dy-14)<=2||dy<=2&&Math.abs(dx-14)<=2)return true;
+  // Temporary fire and poison fields materialise only on approach.
+  return x>=582&&x<=583&&y>=982&&y<=983||
+    x>=628&&x<=629&&y>=1015&&y<=1016||x>=581&&x<=583&&y>=965&&y<=967;
+}
+export const caveHazard=(map,x,y)=>valid(x)&&valid(y)&&(map.tile(x,y)===FIELD||despiseTrap(x,y));
 export const caveWall=(map,x,y)=>valid(x)&&valid(y)&&map.tile(x,y)===ROCK;
 
 // The return crossing in Despise looks like continuous floor. After
@@ -31,11 +44,12 @@ function returnCrossing(tile,x,y){
 
 // Route planning is limited to what this adventure has charted. Gates
 // and cave mouths are useful destinations, never intermediate steps.
-export function caveTerrain(map,x,y){
+export function caveTerrain(map,x,y,origin=false){
   if(!valid(x)||!valid(y))return;
   const kind=map.tile(x,y);
   switch(kind){
     case FLOOR: case TRAIL:
+      if(!origin&&despiseTrap(x,y))return;
       return returnCrossing(map.tile,x,y)?'threshold':kind===TRAIL?'trail':'floor';
     case STAIRS:return 'floor';
     case DOOR:return 'door';
@@ -115,7 +129,7 @@ export function createCaveMap(){
     const queue=[index(x,y)],visited=new Set(queue);
     for(let i=0;i<queue.length;i++){
       const key=queue[i],kind=tile(key&4095,key>>12);
-      if(returnCrossing(tile,key&4095,key>>12))continue;
+      if(returnCrossing(tile,key&4095,key>>12)||i!==0&&despiseTrap(key&4095,key>>12))continue;
       const result=match(key&4095,key>>12,kind);
       if(result)return result;
       if(kind!==FLOOR&&kind!==TRAIL&&kind!==DOOR&&kind!==STAIRS&&(i!==0||!underLeaf(from)))continue;

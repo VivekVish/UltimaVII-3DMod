@@ -1,5 +1,93 @@
 import {caveHazard,caveTerrain} from './atlas-caves.js';
 
+// P follows one bend at a time on surveyed floor. Work backwards so
+// someone rounding a corner (or resuming after combat) picks up the
+// outgoing passage. The regular walker still checks each step.
+const via=(x,y,localHint,range=1)=>({localHint,caveTurn:{x,y,range}});
+const stop=(face,localHint)=>({localHint,caveTurn:{face,pause:localHint}});
+function corridor(x,y,bends){
+  for(let i=bends.length-1;i>0;i--){
+    const [a,b]=bends[i-1],[u,v]=bends[i];
+    if(x<Math.min(a,u)-4||x>Math.max(a,u)+4||y<Math.min(b,v)-4||y>Math.max(b,v)+4)continue;
+    const direction=a===u?(v>b?'south':'north'):(u>a?'east':'west');
+    return via(u,v,'Follow the passage '+direction+' toward the Sphere.',i===bends.length-1?0:1);
+  }
+}
+
+// The first landing and the upper loop both lead east. Turn before
+// the western return crossing and the sleep trap at the south end.
+const upper=[[631,935],[647,935],[647,967],[679,967],[679,983],[695,983],[695,1006]];
+// Turn west just short of the magical doors. The south passage doubles
+// back around the hall before reaching the caltrops.
+const descent=[
+  [696,1031],[696,1064],[728,1064],[728,1112],[712,1112],[712,1127],
+  [696,1127],[696,1144],[680,1144],[680,1175],[648,1175],[648,1192],
+  [664,1192],[664,1207],[583,1207]
+];
+// Skirt the fire on the east. There is a clear strip between the
+// poison and sleep fields in the last north passage.
+const hall=[[580,1207],[536,1207],[536,1191],[544,1191],[544,1174],[536,1174],[536,1127]];
+
+export function spherePassage({x,y,z,ship,caveMarker},enchanted){
+  if(z!==0||ship||caveMarker)return;
+  // The key door is at the end of a blind side passage. Come back
+  // south and enter the first crossing from the west, well north of
+  // the fireball pillar. Don't cut over the poison trigger at 583,967.
+  if(x>=580&&x<=587&&y<964)
+    return via(586,965,'Skip the locked door. Go south to the first junction, then east.');
+  if(x>=572&&x<=606&&y>=964&&y<=971){
+    if(x===606)return stop(Math.PI/2,'Walk east through the hidden crossing, then press P.');
+    return via(606,967,'Go east toward the hidden crossing. Stay north of the fire pillar.',0);
+  }
+  // West of the north shot, the blast spans the entire narrow lane.
+  // Take the parallel passage and come back above the impact site.
+  if(x>=580&&x<582&&y>=988&&y<996)
+    return via(580,996,'Go south along the west wall, then turn west.',0);
+  if(x>=573&&x<582&&y>=996&&y<=999)
+    return via(569,996,'Stay north of the flames and turn west.');
+  if(x>=565&&x<573&&y>=986&&y<=996)
+    return via(569,983,'Go north, then turn east above the fire.');
+  if(x>=565&&x<580&&y>=980&&y<=985)
+    return via(581,981,'Keep north of the fire and head east.');
+  // Take the north branch before the eastern blast. Companions can
+  // otherwise cut across the impact site while following the Avatar.
+  if(x>=580&&x<=587&&y>=972&&y<=999)
+    return via(x<582?580:586,969,'Head north away from the fire pillar, then turn east.');
+  if(x>=588&&x<=593&&y>=996&&y<999)
+    return via(586,996,'Head west along the north wall, then turn north before the pillar.');
+  if(x>=588&&x<=611&&y>=980&&y<=987)
+    return via(616,984,'Head east away from the fire, then turn north.');
+  if(x>=582&&x<=611&&y>=996&&y<=1003)
+    return via(616,y<999?996:1002,'Keep clear of the flames. Follow the east passage, then turn north.');
+  if(x>=582&&x<=587&&y>=1004&&y<=1019)
+    return via(586,1002,'Keep to the east wall and turn east before the pillar.');
+  if(x>=628&&x<=635&&y>=1015&&y<=1040)
+    return via(632,1013,'Keep right of the fire, then turn west.');
+  if(x>=621&&x<=635&&y>=1012&&y<=1019)
+    return via(616,1013,'Pass north of the fire and turn north at the bend.');
+  if(x>=612&&x<=620&&y>=976&&y<=1019){
+    if(y===976)return stop(0,'Walk north through the hidden crossing, then press P.');
+    return via(616,976,'Follow the north passage to the hidden crossing.',0);
+  }
+  if(x>=612&&x<620&&y>=916&&y<=958){
+    if(y===958)return stop(Math.PI,'Walk south through the hidden crossing, then press P.');
+    return via(616,958,'Follow the south passage to the hidden crossing.',0);
+  }
+  if(x>=644&&x<=651&&y>=972&&y<=990)
+    return via(647,967,'Go north to the east passage.');
+  if(x>=656&&x<=675&&y>=996&&y<=1003)
+    return via(680,999,'Go east, then take the north passage.');
+  if(x>=676&&x<=683&&y>=988&&y<=1003)
+    return via(679,983,'Go north to the east passage, then turn south.');
+  if(x>=687&&x<=703&&y===1006)return stop(Math.PI,'Walk south through the hidden crossing, then press P.');
+  if(x===583&&y>=1205&&y<=1210)return stop(-Math.PI/2,'Jump west over the caltrops. Hold Shift + W and tap Space, then press P.');
+  if(x>=534&&x<=537&&y===1127)return stop(0,enchanted?
+    'Walk north through the red moongate. The hourglass works from your pack.':
+    'Walk north through the red moongate to investigate the Sphere.');
+  if(x<=580)return y>=1127?corridor(x,y,hall):undefined;
+  return corridor(x,y,upper)??corridor(x,y,descent);
+}
+
 // The three passages are one-way. Use the saved footprints on BOTH
 // sides of the jump, including notebooks made before route guidance.
 // Only the last square on the near side is a walking destination.
@@ -24,6 +112,9 @@ export function despiseLeg(chart,at,returning=false){
       add(695,1031,'Last crossing',-Math.PI/2,'The crossing was one-way. Explore the passage west.');
   }else{
     crossing(607,976,647,967,false);
+    crossing(607,958,647,967,true);
+    if(walked(647,967))for(let y=964;y<=971;y++)if(walked(606,y))
+      add(606,y,'Hidden crossing',Math.PI/2,'Walk east through the crossing, then press P.');
     crossing(687,1006,695,1031,true);
     for(let x=534;x<=537;x++)if(walked(x,1127)&&caveTerrain(chart,x,1126)==='threshold')
       add(x,1127,'Sphere gate',0,'Walk north through the red moongate. The hourglass works from your pack.');
