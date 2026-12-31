@@ -141,6 +141,22 @@ function gangplank(record,code){
   return updatedRecord(record,code,body);
 }
 
+// All three generators run 0806 once for the four quarters of the shell.
+// At five ticks per second, hold the first four cracking frames for three
+// ticks each, then let the final three frames burst at full speed. The
+// rubble lands on tick 15. Keep the original 03c8 callback after it.
+function generatorCollapse(record,code){
+  const body=Array.from(record.subarray(code));
+  const next=0x4e,delay=0x27,repeat=0x0b;
+  const sequence=[next,delay,2,repeat,-3,3,next,next,next];
+  // The callback is already on the stack. ARRC pops the first item first.
+  body.splice(0x7f,3,...jump(0x7f,body.length));
+  for(const op of sequence.reverse())body.push(0x1f,op&255,(op>>8)&255);
+  body[0x8a]=sequence.length+2;
+  body.push(...jump(body.length,0x89));
+  return updatedRecord(record,code,body);
+}
+
 // Offsets are relative to each function's first instruction.
 const jumps=new Map([
   // Only skip the printed-reference checks. Finnigan still evaluates the
@@ -155,7 +171,7 @@ const jumps=new Map([
   [0x44a,[[0x0e5,0x0f5],[0x107,0x117]]], // Rudyom
   [0x466,[[0x112,0x122],[0x134,0x144]]]  // Nicodemus
 ]);
-const patchedFunctions=new Set([0x334,0x40a,0x417,0x434,0x4ad,0x4f8,0x622,0x82c,0x8f2,0x948,...jumps.keys()]);
+const patchedFunctions=new Set([0x334,0x40a,0x417,0x434,0x4ad,0x4f8,0x622,0x806,0x82c,0x8f2,0x948,...jumps.keys()]);
 
 // Only the 3D tab installs this temporary overlay in MEMFS before
 // Exult opens its files. Never write to the installed game or saves.
@@ -183,6 +199,7 @@ export function installUsecodeFixes(fs,scripts){
         id===0x417?earlierMurder(source,code-start):
         id===0x4ad?beverleaSextant(source,code-start):
         id===0x4f8?brionViewer(source,code-start):
+        id===0x806?generatorCollapse(source,code-start):
         id===0x82c?gangplank(source,code-start):new Uint8Array(source);
       records.set(id,bytes);
       for(const [from,to] of jumps.get(id)??[]){

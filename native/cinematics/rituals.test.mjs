@@ -1,5 +1,5 @@
 import {test} from 'node:test'
-import {rituals,needsSurvey} from '../../dist/first-person/cinematics/rituals.js'
+import {rituals,needsSurvey,generatorQuake} from '../../dist/first-person/cinematics/rituals.js'
 import {moveAt} from '../../dist/first-person/cinematics/forsythe.js'
 import assert from 'node:assert/strict'
 import {cases,machine,machines,hall,gate,well,object,forsytheFrame,smithy} from './rituals-fixtures.mjs'
@@ -94,6 +94,21 @@ test('Cube burst follows the visible mesh through streaming and never repeats on
   assert.equal(d.shot({...f.live(2),cubeShell},e,2),null)
 })
 
+test('only the live generator quake gets the collapse sound, even without a cinematic',()=>{
+  for(const id of Object.keys(machines)){
+    const {state,objects,flag}=machine(id).live(1.6)
+    const match=(s,items=objects)=>generatorQuake(7,s,items,flag)
+    assert.ok(match(state))
+    assert.ok(match({...state,combat:1,locked:1},[objects[0]]),'the prism can already be in the pack')
+    assert.ok(!match(state,[]))
+    assert.ok(!match(state,machine(id).live(5).objects),'ordinary quake at a ruin')
+    assert.ok(!generatorQuake(2,state,objects,flag))
+    assert.ok(!generatorQuake(7,state,objects,()=>false))
+    for(const change of [{map:1},{vision:1},{wizardEye:1},{x:800,y:800}])
+      assert.ok(!match({...state,...change}))
+  }
+})
+
 test('generators wait for a real loose prism after transfer and reject wrong prizes',()=>{
   for(const id of Object.keys(machines)){
     const {before,trigger,live}=machine(id), lens=rituals()
@@ -106,11 +121,12 @@ test('generators wait for a real loose prism after transfer and reject wrong pri
     const e=lens.observe(trigger)
     assert.equal(e.id,id)
     assert.equal(lens.shot(trigger,e,1.3).subject,shell.id)
-    lens.shot(live(2),e,2)
-    const end=live(4.35)
-    assert.equal(lens.shot(end,e,4.35).subject,p.id)
-    assert.equal(lens.shot({...end,objects:[end.objects[0]]},e,4.36).subject,shell.id)
-    assert.equal(lens.shot({...end,flag:()=>false},e,4.36),null)
+    assert.equal(lens.shot(live(4),e,4).subject,shell.id)
+    lens.shot(live(4.5),e,4.5)
+    const end=live(6.9)
+    assert.equal(lens.shot(end,e,6.9).subject,p.id)
+    assert.equal(lens.shot({...end,objects:[end.objects[0]]},e,6.91).subject,shell.id)
+    assert.equal(lens.shot({...end,flag:()=>false},e,6.91),null)
     const fresh=rituals()
     fresh.observe(before[0])
     assert.equal(fresh.observe({...trigger,flag:()=>false}),null)
@@ -349,6 +365,7 @@ test('an interrupted release, replacement well or different switch cannot resume
 test('detailed survey is scoped to locations and outstanding changes',()=>{
   const poll=c=>needsSurvey(c.state,c.objects,c.flag)
   for(const c of [well(0,true,1,0),hall(2,5,0),gate(5,true,0),machine('tetra').trigger])assert.equal(poll(c),true)
-  for(const c of [well(1,true,0,0),hall(3,0,1),gate(7,false,1),machine('sphere').live(3)])assert.equal(poll(c),false)
+  assert.equal(poll(machine('sphere').live(3)),true,'keep sampling during the longer collapse')
+  for(const c of [well(1,true,0,0),hall(3,0,1),gate(7,false,1),machine('sphere').live(5)])assert.equal(poll(c),false)
   assert.equal(needsSurvey({map:0,x:714,y:120,z:0},null,()=>assert.fail()),false)
 })

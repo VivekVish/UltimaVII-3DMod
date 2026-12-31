@@ -85,7 +85,7 @@ function render(ctx,seconds,random){
 // The page volume control is applied at the destination by boot.js.
 export function earthquakeSound(ctx,random=Math.random){
   let active;
-  return seconds=>{
+  return (seconds,clip)=>{
     if(active){
       active.gain.gain.setTargetAtTime(0,ctx.currentTime,.008);
       active.source.stop(ctx.currentTime+.045);
@@ -93,10 +93,11 @@ export function earthquakeSound(ctx,random=Math.random){
     }
     if(!(seconds>0)||!Number.isFinite(seconds))return;
     const source=ctx.createBufferSource(),gain=ctx.createGain();
-    source.buffer=render(ctx,min(12,seconds),random);
+    source.buffer=clip??render(ctx,min(12,seconds),random);
     source.connect(gain).connect(ctx.destination);
     active={source,gain};
     source.onended=()=>{if(active?.source===source)active=null;};
     source.start();
+    return source.buffer.duration;
   };
 }

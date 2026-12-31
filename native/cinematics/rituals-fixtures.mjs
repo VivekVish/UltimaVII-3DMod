@@ -54,7 +54,8 @@ function machine(id) {
   const [flag,shape,x,anchor,drop,frame,insideX,insideY]=machines[id]
   const before=context(insideX,insideY+1,0,[object(968,frame,insideX,insideY,0,24)])
   function live(t) {
-    const stage=Math.min(7,Math.max(0,Math.floor((t-.68)*6)))
+    // 0803/05/07 wait eight 200 ms ticks, then 0806 advances all quarters.
+    const stage=[1,4,7,10,13,14,15].filter(tick=>t>=(8+tick)/5).length
     const size=shape===240?6:8
     return context(x,drop+2,.48+t,[
       object(shape,stage,x,anchor,0,71,size,size,5),

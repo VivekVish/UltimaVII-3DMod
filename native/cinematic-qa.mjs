@@ -176,7 +176,7 @@ export async function createTest(options){
     }
     assert.equal(d.frames,count)
     count++
-    if(count===5||count===24||id==='cube'&&[13,16,20,30].includes(count)||
+    if(count===5||count===24||['tetra','sphere','cube'].includes(id)&&[32,36,38,41,55].includes(count)||
       id==='well'&&[11,94,99,103,110].includes(count)||
       id==='reunion'&&[1,15,40].includes(count)||
       id==='soulcage'&&[3,6,7,28,46].includes(count))return id+'-'+count

@@ -1,5 +1,18 @@
 import * as T from './lib/three.module.min.js'
 
+// Each of the first four fracture frames now lasts 600 ms. Let the
+// fissures widen and brighten between steps, but leave the flash and
+// the switch to rubble entirely to the installed mesh.
+export function fractureStage(shell,frame) {
+  const stage=shell.uniforms.stage
+  if(frame<1 || frame>4)return ()=>{stage.value=frame}
+  const start=performance.now()
+  return ()=>{
+    const u=Math.min(1,(performance.now()-start)/600)
+    stage.value=frame-(frame===1?.45:1)*(1-u)
+  }
+}
+
 // Shared materials live as long as the architecture cache. Only the
 // geometries belong to a streamed room. There is no animation timer to
 // remove when the player leaves or the generator changes shape.

@@ -18,6 +18,7 @@ import {createSaveStore} from '../dist/first-person/save-store.js';
 import {createMusic} from '../dist/first-person/music.js';
 import {checkPawsSale} from './paws-qa.mjs';
 import {checkRings} from './penumbra-ring-qa.mjs';
+import {checkGenerator} from './generator-qa.mjs';
 import {checkWand} from './wand-qa.mjs';
 import {checkSpellRange} from './spell-range-qa.mjs';
 import {checkStones} from './stone-qa.mjs';
@@ -54,10 +55,11 @@ async function session(saveDir,mode) {
   assert.equal(game.resume,resume);
   assert.ok(installUsecodeFixes(game.FS,game.FS.readFile('/blackgate/static/usecode')));
   const saves=createSaveStore(game);
-  if(quest||mode==='rings'||mode==='wand'||mode==='spells'||mode==='stones'||mode==='spell-shop'||mode==='reagent-shop'||mode==='carpet'||mode==='child-defense'||mode==='royal-healing'||mode.startsWith('sleeper-')||mode.startsWith('guardian')||mode.startsWith('paws-')){
+  if(quest||mode==='rings'||mode==='wand'||mode==='spells'||mode==='stones'||mode==='spell-shop'||mode==='reagent-shop'||mode==='carpet'||mode==='child-defense'||mode==='royal-healing'||mode.startsWith('sleeper-')||mode.startsWith('guardian')||mode.startsWith('paws-')||mode.startsWith('generator-')){
     if(mode==='wand')await checkWand(game);
     else if(quest)await quest.checkQuestUses(game);
     else if(mode==='rings')await checkRings(game,saves);
+    else if(mode.startsWith('generator-'))await checkGenerator(game,mode.slice('generator-'.length));
     else if(mode==='spells')await checkSpellRange(game);
     else if(mode==='stones')await checkStones(game,saves);
     else if(mode==='spell-shop')await checkSpellShop(game,saves);
@@ -137,6 +139,13 @@ if(process.argv[2]==='--test-session') {
     execFileSync(process.execPath,[import.meta.filename,'--test-session',temporary(t),'rings'],
       {windowsHide:true,timeout:90000});
   });
+
+  for(const [id,name] of [['tetra','Tetrahedron'],['sphere','Sphere'],['cube','Cube']]){
+    test(name+' generator collapses over three seconds and leaves the original prism',t=>{
+      execFileSync(process.execPath,[import.meta.filename,'--test-session',temporary(t),'generator-'+id],
+        {windowsHide:true,timeout:90000});
+    });
+  }
 
   test('Quest commands survive a change of state in the Avatar’s pack',t=>{
     execFileSync(process.execPath,[import.meta.filename,'--test-session',temporary(t),'quest-use'],

@@ -287,16 +287,16 @@ function soundscape(ctx,fs) {
   }
   // Use the existing context and page volume control. Reading has its own
   // effects level, independent of the outdoor ambience slider.
-  const pages={};
-  for(const key of ['open','turn']) {
+  const clips={};
+  for(const key of ['open','turn','collapse']) {
     fetch(new URL('./sounds/'+key+'.wav',import.meta.url))
       .then(response=>response.arrayBuffer()).then(bytes=>ctx.decodeAudioData(bytes))
-      .then(buffer=>pages[key]=buffer).catch(silent);
+      .then(buffer=>clips[key]=buffer).catch(silent);
   }
   let paperUntil=0;
   function paper(opening,level) {
     if(!focused||document.hidden||!(level>0)||ctx.state!=='running'||ctx.currentTime<paperUntil)return;
-    const buffer=opening?pages.open:pages.turn;
+    const buffer=opening?clips.open:clips.turn;
     if(!buffer)return;
     const source=ctx.createBufferSource(),volume=ctx.createGain();
     source.buffer=buffer;
@@ -314,9 +314,10 @@ function soundscape(ctx,fs) {
     if(!focused||document.hidden||!(level>0)||ctx.state!=='running')return;
     swing(event);
   }
-  function quake(seconds,level){
+  function quake(seconds,level,generator){
     // This is an effect. The outdoor ambience slider only controls the weather bed.
-    rumble(focused&&!document.hidden&&level>0&&ctx.state==='running'?seconds:0);
+    return rumble(focused&&!document.hidden&&level>0&&ctx.state==='running'?seconds:0,
+      generator?clips.collapse:null);
   }
   return {update,paper,contact:combatContact,door,quake,voice};
 }

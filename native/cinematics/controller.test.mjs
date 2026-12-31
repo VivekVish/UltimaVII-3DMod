@@ -25,7 +25,7 @@ test('Cube cannot claim credit on a late arrival, stuck shell or lost geometry',
     if(mode==='late')assert.equal(first,null)
     else{
       assert.ok(first)
-      for(let i=1;i<=50 && d.active;i++){
+      for(let i=1;i<=75 && d.active;i++){
         const t=i*.1
         const lens=draw(d,{...f.live(t),dt:.1,cubeShell:mode==='missing'?()=>null:cubeShell})
         if(lens)assert.equal(lens.pose,undefined)

@@ -3,6 +3,7 @@ import {renderFrames} from './render-frames.js';
 import {installDisplayOptions} from './display-options.js';
 import {playback,skipInput} from './finishers/playback.js';
 import {createDirector} from './cinematics/controller.js';
+import {generatorQuake} from './cinematics/rituals.js';
 import {installMovies} from './intro-player.js';
 import {sceneSnapshot} from './scene-snapshot.js';
 import {questAppearances} from './people-descriptions.js';
@@ -1431,9 +1432,11 @@ engine.fpQuake=ticks=>{
   if(skipping||travel.opening||document.hidden)return 1;
   // In the opening the earth settles before Iolo speaks again. Carry
   // a quieter aftershock through the remaining scripted pause.
-  const seconds=opening?3.85:Math.max(1,ticks)*.1;
-  quake={opening,start:elapsed,seconds,age:0};
-  sound.quake(seconds,Number($('volume').value));
+  const generator=!opening&&generatorQuake(ticks,state,lastScene?.objects,engine._u7_fp_flag);
+  const seconds=opening?3.85:generator?3:Math.max(1,ticks)*.1;
+  const duration=sound.quake(seconds,Number($('volume').value),generator);
+  // Let the rubble ring out after the camera stops shaking.
+  quake={opening,generator,start:elapsed,seconds,end:Math.max(seconds,duration??0),age:0};
   return 1;
 };
 engine.fpSpark=(id,x,y,z,delay)=>{
@@ -3611,7 +3614,7 @@ function frame(now,prepared) {
   try {
     // The journal keeps the speaker between pages. In the opening, hold
     // the quieter mix from the first timed line through the mayor's arrival.
-    if(dialogue.active||journal.speaking||guardianLine||dialogue.bark&&(opening||dialogue.barkSpeaker))engine.fpMusic.duck(true);
+    if(quake?.generator||dialogue.active||journal.speaking||guardianLine||dialogue.bark&&(opening||dialogue.barkSpeaker))engine.fpMusic.duck(true);
     else if(!opening)engine.fpMusic.duck(false);
     const dt=Math.max(0,Math.min(.15,(now-lastTick)*.001));
     lastTick=now;
@@ -3663,7 +3666,7 @@ function frame(now,prepared) {
         if(quake){
           quake.age=elapsed-quake.start;
           // Hold the wide shot until the script resumes, even at low FPS.
-          if(quake.age>=quake.seconds&&(!quake.opening||!opening||quake.age>8))quake=null;
+          if(quake.age>=quake.end&&(!quake.opening||!opening||quake.age>8))quake=null;
         }
         state.quake=quake;
         state.opening=opening;

@@ -1,5 +1,5 @@
 import * as T from './lib/three.module.min.js'
-import {field,turbulence} from './arch-generator-fields.js'
+import {field,turbulence,fractureStage} from './arch-generator-fields.js'
 import {tetraVault} from './arch-tetrahedron.js'
 import {cubeVault} from './arch-cube.js'
 import {escutcheon,gunwale,inlays,spindle,regulator} from './arch-sphere-ornament.js'
@@ -545,7 +545,7 @@ export function addSphereFields(group,o) {
     const orb=new T.Mesh(new T.SphereGeometry(7.98,112,40,0,turn,0,1.728),shell)
     orb.name='Sphere Generator'
     orb.position.set(X,Y,Z)
-    orb.onBeforeRender=()=>{shell.uniforms.stage.value=o.frame}
+    orb.onBeforeRender=fractureStage(shell,o.frame)
     const gate=new T.Mesh(new T.CircleGeometry(1.138,72),iris)
     gate.name='Sphere entrance'
     gate.position.set(535,Y,1119.49)

@@ -1,5 +1,5 @@
 import * as T from './lib/three.module.min.js'
-import {field,turbulence} from './arch-generator-fields.js'
+import {field,turbulence,fractureStage} from './arch-generator-fields.js'
 import {prism,prismLine} from './arch-prisms.js'
 
 // Shapes 242–245 share a 16 by 15 collision footprint. Use the south-west
@@ -405,7 +405,7 @@ export function addTetraFields(group,o) {
     }
     const faces=base.map((v,i)=>[v,base[(i+1)%3],top])
     const skin=add('Tetrahedron Generator',facets(faces),shell,X,0,Z)
-    skin.onBeforeRender=()=>{shell.uniforms.stage.value=o.frame}
+    skin.onBeforeRender=fractureStage(shell,o.frame)
     add('Tetrahedron entrance',facets([gate(2.1,.096)]),portal,X,0,Z)
     add('Blue reflections',new T.PlaneGeometry(32,32,12,12),spill,X,.014,Z).rotation.x=-half
   } else if(o.shape===244&&o.frame===6) {

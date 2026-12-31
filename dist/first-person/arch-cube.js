@@ -1,5 +1,5 @@
 import * as T from './lib/three.module.min.js'
-import {field,turbulence} from './arch-generator-fields.js'
+import {field,turbulence,fractureStage} from './arch-generator-fields.js'
 import {cubeResonators,resonance} from './arch-cube-resonators.js'
 import {wallFragment,abyssFragment,supportVault,suspendPrism} from './arch-cube-vault.js'
 import {prismLine} from './arch-prisms.js'
@@ -396,7 +396,7 @@ export function addCubeFields(group,o) {
     }
     const body=add('Cube Generator',new T.BoxGeometry(H*2,H*2,H*2,30,24,30),shell,X,H,Z)
     body.userData.cinematicFrame=o.frame
-    body.onBeforeRender=()=>{shell.uniforms.stage.value=o.frame}
+    body.onBeforeRender=fractureStage(shell,o.frame)
     if(o.frame>=5) {
       // Let the cracked metal subside unevenly, exposing the broken
       // plates in the middle and retaining a black shell at the sides.

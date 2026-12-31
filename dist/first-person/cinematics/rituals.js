@@ -43,6 +43,13 @@ const canWatch = c => canFrame(c) && !c.dialogue?.active
 const maxDelay = 1.5
 const findShell = (objects,d) => objects.find(o=>o.shape===d.shell && here(o,d.x,d.y,0))
 const prize = (objects,d) => objects.find(o=>o.shape===981 && o.frame===d.prism && here(o,d.x,d.drop,0))
+// 0806 sends a single seven-tick quake when it starts the shell scripts.
+// Sound follows that cue even when combat or reduced motion blocks the shot.
+export function generatorQuake(ticks,state,objects,flag) {
+  if(ticks!==7 || !inWorld(state) || !objects)return false
+  const d=generators.find(g=>atGenerator(state,g))
+  return !!d && !!flag(d.flag) && findShell(objects,d)?.frame<7
+}
 const mix = (a,b,u) => a+(b-a)*u
 const lerp = (a,b,u) => a.map((n,i)=>mix(n,b[i],u))
 function ease(t,a,b) {
@@ -196,11 +203,11 @@ function shellView(ctx,d,shell,t,progress) {
   const stage=cube && ctx.cubeShell ? body?.userData?.cinematicFrame : shell.frame
   if(cube && (!Number.isInteger(stage) || stage<0 || stage>7 ||
       ctx.cubeShell && !body.visible ||
-      t===0 && stage>=5 || t>=4.5 && stage!==7))return null
+      t===0 && stage>=5 || t>=5.8 && stage!==7))return null
   if(stage>=(cube?5:6))progress.brokenAt??=t
   else if(progress.brokenAt!=null)return null
   const floor=prize(ctx.objects,d)
-  const pan=ease(t,0,3.24)
+  const pan=ease(t,0,4.5)
   // Wait for the large fragments to clear the lens before moving in.
   const lower=progress.brokenAt==null?0:cube?
     ease(t-progress.brokenAt,.26,2.5):ease(t,progress.brokenAt,progress.brokenAt+1.78)
@@ -297,7 +304,9 @@ export function rituals() {
       else if(findShell(objects,d) && prize(objects,d) &&
           (d.id!=='cube' || !ctx.cubeShell || ctx.cubeShell()?.visible)) {
         pending=null
-        return {id:d.id,duration:4.68,allowLocked:true}
+        // Eight ticks before 0806, three seconds to break apart, then
+        // follow the falling pieces down to the loose prism.
+        return {id:d.id,duration:7,allowLocked:true}
       }
     }
     // game.js defers the release until the actual conversation has ended.
