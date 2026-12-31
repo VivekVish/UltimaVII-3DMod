@@ -6,7 +6,7 @@ import {createDirector} from './cinematics/controller.js';
 import {installMovies} from './intro-player.js';
 import {sceneSnapshot} from './scene-snapshot.js';
 import {questAppearances} from './people-descriptions.js';
-import {isCurtain} from './curtain.js';
+import {readObjectUses} from './object-use.js';
 import {lifeTree,ritualStone,ritualAction} from './castambre.js';
 import {castleStation,forgeAction,swordExchange} from './forge-trial.js';
 import {exhibitFocus,coreOffering} from './infinity.js';
@@ -123,7 +123,7 @@ function stateFromEngine(detail){
 }
 const key=(code,ctrl=false)=>engine._u7_fp_key(code,Number(ctrl));
 let view,playing=false,paused=false,classic=false,native=false,waiting=false;
-let state,lastScene,hover,take,refresh=0,barkTimer,noticeTimer,ready=false;
+let state,lastScene,hover,take,canUse,refresh=0,barkTimer,noticeTimer,ready=false;
 let selection=0,spaceChoice=-1,dialogSerial=0,firstTime=0,intro=false,lastTick=0,lastRead=0,lastWorld=0;
 let opening=false,skipping=false,advanceTimer,submitted=-1,unlockedAt=0;
 let quake;
@@ -1563,6 +1563,7 @@ function openPack(member=0,initialItem,plaque=null) {
     const open=state.loot&&!targeting?openLoot:openInventory;
     inventory=open({
       targeting,member,initialItem,atlas,signedContract:!!engine._u7_fp_flag(0x12b),companions:state.companions,bearings:canNavigate(state),shortcuts,
+      canUse:(item,parent)=>canUse(item,state,{carried:true,nested:!!parent}),
       advised:!!engine._u7_fp_flag(0x338)&&!engine._u7_fp_flag(0x330),
       partyPanel:()=>{if(!inventoryAction&&canSave()){closePack();openParty();}},
       snapshot:packOf,
@@ -1662,13 +1663,7 @@ function textilePickup(on){
   // A spindle from an earlier visit can still be lying at the wheel.
   if(on.shape===651)return textileOutput(on,lastScene.objects);
 }
-function riteAtTarget(fresh=false){
-  const reward=!state.map&&!state.combat&&courageReward(hover,lastScene.objects);
-  if(reward)return {verb:'take',on:reward,label:'Take Talisman of Courage'};
-  const mirror=!state.map&&castleMirror(hover);
-  const forge=!state.map&&castleStation(hover)&&engine._u7_fp_flag(0x312);
-  const recipe=!state.ship&&(textileRecipe(hover)||bakingRecipe(hover));
-  if(state.combat||(!forge&&!mirror&&!recipe&&!lifeTree(hover)&&!ritualStone(hover)))return;
+function craftSupplies(fresh=false){
   // Keep the HUD off the inventory bridge between world surveys. Pressing
   // E always reads fresh handles, even if the backpack changed this tick.
   if(fresh||riteSurvey!==lastWorld||!riteSupplies){
@@ -1682,14 +1677,24 @@ function riteAtTarget(fresh=false){
     visit(JSON.parse(engine.ccall('u7_fp_supplies','string',[],[])));
     riteSurvey=lastWorld;
   }
+  return riteSupplies;
+}
+function riteAtTarget(fresh=false){
+  const reward=!state.map&&!state.combat&&courageReward(hover,lastScene.objects);
+  if(reward)return {verb:'take',on:reward,label:'Take Talisman of Courage'};
+  const mirror=!state.map&&castleMirror(hover);
+  const forge=!state.map&&castleStation(hover)&&engine._u7_fp_flag(0x312);
+  const recipe=!state.ship&&(textileRecipe(hover)||bakingRecipe(hover));
+  if(state.combat||(!forge&&!mirror&&!recipe&&!lifeTree(hover)&&!ritualStone(hover)))return;
+  const supplies=craftSupplies(fresh);
   if(recipe){
-    const prompt=craftPrompt(recipe,riteSupplies);
+    const prompt=craftPrompt(recipe,supplies);
     if(prompt)prompt.result=textilePickup(hover);
     return prompt;
   }
-  if(forge)return forgeAction(hover,state.objects,riteSupplies,engine._u7_fp_flag(0x337));
-  if(mirror)return mirrorAction(hover,riteSupplies,engine._u7_fp_flag(0x333));
-  return ritualAction(hover,lastScene.objects,riteSupplies,engine._u7_fp_flag(0x321),state.objects);
+  if(forge)return forgeAction(hover,state.objects,supplies,engine._u7_fp_flag(0x337));
+  if(mirror)return mirrorAction(hover,supplies,engine._u7_fp_flag(0x333));
+  return ritualAction(hover,lastScene.objects,supplies,engine._u7_fp_flag(0x321),state.objects);
 }
 function performRite({verb,item,label,on=hover},held){
   if(!verb)return notice(label);
@@ -2786,7 +2791,8 @@ function hud() {
     }
   }else boardingHint='';
   const spirit=hover?.name==='ghost'&&isContact(hover,who)&&dest?.name;
-  const label=[post?.speaker?.id,post?.speaker?.name,cell?.speaker.id,cell?.speaker.name,cell?.gate.id,cell?.gate.matchingKey,hover?.id,hover?.name,spirit,winch,(hover?.door||isCurtain(hover)||courageLever(hover))&&hover.frame,hover?.quality,hover?.schedule,hover?.asleep,hover?.z,hover?.theft,hover?.locked,hover?.magicLock,keyReady,hover?.pickable,hover?.party,hover?.hostile,state.combat,targeting,readingSign,view.focused,view.screened,hover?.obstructed,tooFar,
+  const usable=!!hover&&!placing&&!targeting&&!state.combat&&!hover.actor&&canUse(hover,state);
+  const label=[post?.speaker?.id,post?.speaker?.name,cell?.speaker.id,cell?.speaker.name,cell?.gate.id,cell?.gate.matchingKey,hover?.id,hover?.name,spirit,winch,usable,hover?.shape,!hover?.actor&&hover?.frame,hover?.quality,hover?.schedule,hover?.asleep,hover?.z,hover?.theft,hover?.locked,hover?.magicLock,keyReady,hover?.pickable,hover?.party,hover?.hostile,state.combat,targeting,readingSign,view.focused,view.screened,hover?.obstructed,tooFar,
     inspection,deck,hop,animalInReach,socket?.filled,socket?.occupied?.id,socket?.hint,carried,gateway,hasWand,usingWand,lab?.count,lab?.wrong,rite?.label,rite?.hint,audience,listening?.id,hive,hover?.fleeing,hover?.downed,hover?.incapacitated,placing?.item.id,hover?.result,view.support?.id,view.blocker?.id,hover?.x,hover?.y,boardingHint,lockPrompt?.hint,
     spikes,pouring,awaken,rite?.result?.id,tower?.label,tower?.hint,state.ship?.id,state.ship?.blocked,state.ship?.landable,state.boarding,carpetDanger,view.deckView,autoWalk,!!vehicleRoute,vehicleRoute?.local,!!dest,state.wizardEye,aimedSpell,state.targetRange,view.gateAhead,orb,gate?.bearing,gateRoute?.index,orb&&state.hp<=3,greeting?.follow].join();
   const prompt=label+ground+(play?.label||'')+landing+!!vehicleRoute?.docking+!!blastRisk;
@@ -3093,7 +3099,7 @@ function hud() {
     box.textContent='No guard is at the gate.';
     return;
   }
-  const action=interactionVerb(hover,state.combat,!!post,lastScene?.objects);
+  const action=interactionVerb(hover,state.combat,!!post,lastScene?.objects,usable);
   if(action==='Greet'&&!animalInReach){
     box.textContent=relicName(hover)+' · Move closer';
     return;
@@ -3184,6 +3190,7 @@ function hud() {
     spirit||golemName(hover.golemFace,engine)||relicName(hover)||'object';
   if(inspection)box.append(targetName+' · '+inspection,document.createElement('br'),badge,' Close');
   else if(!state.combat&&hover.shape===798&&hover.quality===1)box.append(badge,' Break seal on Batlin’s package');
+  else if(!action)box.append(targetName);
   else box.append(badge,' '+action+' '+targetName+(hover.magicLock?' · Magically locked':keyReady?' · Key in pack':hover.locked&&!/locked/i.test(hover.name)?' · Locked':'')+
     (action==='Take'&&hover.theft?' · theft risk':''));
   smokeHint();
@@ -3741,6 +3748,7 @@ $('start').onclick=()=>{
   try {
     const scripts=engine.FS.readFile('/blackgate/static/usecode');
     installUsecodeFixes(engine.FS,scripts);
+    canUse=readObjectUses(scripts,engine._u7_fp_flag,craftSupplies);
     const signs=readInscriptions(scripts);
     spellWords=incantations(scripts);
     const surface=terrainReader(engine.FS);

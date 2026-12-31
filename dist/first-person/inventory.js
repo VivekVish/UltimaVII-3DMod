@@ -310,7 +310,7 @@ const markup = `
     <span class="fit-message" role="status" hidden></span>
   </div>`;
 
-export function openInventory({snapshot, action, close, targeting = false, member = 0, initialItem, atlas, signedContract=false, companions = [], bearings, shortcuts, partyPanel, advised = false}) {
+export function openInventory({snapshot, action, close, targeting = false, member = 0, initialItem, atlas, signedContract=false, companions = [], bearings, shortcuts, partyPanel, advised = false, canUse = item=>item.usable===true}) {
   const dialog = el('dialog', 'inventory');
   dialog.setAttribute('aria-labelledby', 'inventory-heading');
   dialog.innerHTML = markup;
@@ -484,7 +484,8 @@ export function openInventory({snapshot, action, close, targeting = false, membe
     for (const cell of gear.querySelectorAll('.inv-replaced')) cell.classList.remove('inv-replaced');
     details.scrollTop = 0;
     message();
-    if (quick) quick.select(shortcuts.itemShortcut(row?.item), avatar, !!member);
+    const usable = row && canUse(row.item, row.parent);
+    if (quick) quick.select(shortcuts.itemShortcut(row?.item, usable), avatar, !!member);
     if (selected) tabStop(selected.tile.parentElement, selected.tile);
     if (multiple) {
       const moving = transferRows(items);
@@ -593,7 +594,7 @@ export function openInventory({snapshot, action, close, targeting = false, membe
       if (equipped) option('unequip', 'Unequip');
       else if (!preparing && !dispatch && item.equippable && !consumable && !readable && item.shape !== 644) option('equip', 'Equip');
       if (!party.hidden && item.shape === 638) option('fitParty', 'Equip party');
-      if ((!member || wispWhistle(item)) && !readable && !markedStone(item) && item.shape !== 641 && item.shape !== 638 && !item.keyId && !item.contents && item.usable !== false
+      if ((!member || wispWhistle(item)) && !readable && !markedStone(item) && item.shape !== 641 && item.shape !== 638 && !item.keyId && !item.contents && usable
         && !honorFlag(item) && !bettingMarker(item) && !goldLocket(item.shape,item.frame)
         && !(bond?.verb==='use'&&bond.item===item)) option('use', item.shape===707?'Speak to Arcadion':
           item.shape===730?'Check on':item.shape===761?'Open spellbook':sealed?'Break seal':item.locked ? 'Open' : 'Use');

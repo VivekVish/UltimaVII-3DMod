@@ -23,6 +23,7 @@ const find=selector=>modal().querySelector(selector);
 const item=(id,name,slot=-1)=>({id,shape:1,frame:0,name,slot,quantity:id===2?2:1,weight:1,movable:true});
 function pack(count=24){
   const items=Array.from({length:count},(_,i)=>item(i+1,['Cloth map','Lockpicks','Torch','Cup','Bottle'][i]||'Coin'));
+  if(count)items[0].usable=true;
   items.push(item(200,'Dagger',3));
   const party=['Avatar','Iolo','Spark','Shamino','Jaana'].map((name,id)=>({id,name,weight:120,capacity:36}));
   return {name:'Avatar',id:0,shape:721,armour:3,health:12,maxHealth:18,mana:11,maxMana:10,level:5,weight:120,capacity:36,
@@ -109,6 +110,30 @@ test('Desktop inventory matches fitting.css, including range selection, quick sl
   click(find('.inv-close'));paint();
   assert.ok(modal().matches('.inventory'));
   assert.equal(find('.inv-details h3').textContent,'5 selected');
+});
+
+test('Inert items have no Use button or Use shortcut, while gear can still be worn',t=>{
+  const state=pack(3),snapshot=()=>state;
+  Object.assign(state.items[1],{name:'Ring',gearSlot:4,equippable:true});
+  state.items[2].name='Letter opener';
+  const shortcuts=createShortcuts({},document.getElementById('hud'),snapshot);
+  const inventory=openInventory({snapshot,shortcuts,canUse:o=>o.id===1,action(){},close(){}});
+  t.after(()=>inventory.dismiss());
+  const {paint,click}=harness();
+  paint();
+  const use=()=>find('.inv-actions [data-action=use]');
+  const quick=find('.quick-editor [data-quick="1"]');
+  assert.equal(use().textContent,'Use');
+  assert.equal(quick.disabled,false);
+  click(find('.inv-grid [data-id="3"]'));paint();
+  assert.equal(use(),null);
+  assert.equal(quick.disabled,true);
+  assert.ok(find('.inv-actions [data-action=place]'));
+  click(find('.inv-grid [data-id="2"]'));paint();
+  assert.equal(use(),null);
+  assert.ok(find('.inv-actions [data-action=equip]'));
+  click(quick);
+  assert.equal(shortcuts.get(0).kind,'gear');
 });
 
 test('Compact layout wraps party tabs, has no hidden 3D hit target and scrolls to focused cells',t=>{

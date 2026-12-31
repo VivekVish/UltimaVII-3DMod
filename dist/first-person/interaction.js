@@ -2,6 +2,7 @@ import {Box3,MathUtils,Matrix4,Vector3} from 'three';
 import {gateMasonry} from './arch-details.js';
 import {lycaeumGate} from './arch-lycaeum.js';
 import {sawmillVictim} from './sawmill.js';
+import {isChristopher} from './stable-layout.js';
 import {paintingPlacement} from './arch-layout.js';
 import {gateThrone} from './arch-thrones.js';
 import {partitionSwitch,partitionHeight,mountainSwitch} from './arch-shutters.js';
@@ -294,7 +295,7 @@ export function textileOutput(station,objects,existing){
 // 062d walks to the east end of the wheel, even in a shop with no chair.
 export const atWheel=(on,state)=>on.shape===651&&!on.actor&&state.x===on.x+1&&state.y===on.y&&state.z===on.z;
 
-export function interactionVerb(o,combat,guarded=false,objects) {
+export function interactionVerb(o,combat,guarded=false,objects,usable=o.usable) {
   if(o.shape===730&&!o.actor)return 'Check on';
   if(combat&&o.party)return 'Inventory ·';
   if(!combat&&takeOnUse(o))return 'Take';
@@ -308,6 +309,12 @@ export function interactionVerb(o,combat,guarded=false,objects) {
   if(!combat&&o.shape===178&&!o.actor)return 'Unfold';
   if(o.shape===431&&!o.actor&&!combat)return 'Pump';
   if(isCurtain(o))return o.frame&1?'Open':'Close';
-  return o.actor||guarded?'Talk to':o.body?'Search':o.container?'Open':
-    o.door?(doorOpen(o,objects)?'Close':'Open'):o.shape===761?'Open':[642,715,797].includes(o.shape)?'Read':'Use';
+  if(o.actor||guarded)return 'Talk to';
+  if(o.body)return 'Search';
+  if(o.container||o.shape===761)return 'Open';
+  if(o.door)return doorOpen(o,objects)?'Close':'Open';
+  if([642,715,797].includes(o.shape))return 'Read';
+  // Christopher's discovery uses a scene trigger in the Trinsic stables.
+  if(isChristopher(o)&&o.z===0)return 'Use';
+  return usable?'Use':null;
 }

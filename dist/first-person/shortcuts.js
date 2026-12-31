@@ -11,10 +11,11 @@ export const healsWounds=slot=>slot?.kind==='spell'?[25,44,63].includes(slot.spe
 
 // Only descriptions travel between worlds. The engine gives every
 // instance a new handle on load, and a stack can split or disappear.
-export function itemShortcut(item){
+export function itemShortcut(item,usable=item?.usable){
   if(!item||item.keyId||item.contents||item.container||item.locked||item.body||
-      item.usable===false||[641,644].includes(item.shape))return null;
+      [641,644].includes(item.shape))return null;
   const kind=foodValue(item)?'eat':item.gearSlot!=null?'gear':'use';
+  if(kind==='use'&&!usable)return null;
   return {kind,name:label(item),shape:item.shape,frame:item.stackFrames?-1:item.frame&31,
     variant:item.quality??item.variant??null};
 }
