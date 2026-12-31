@@ -109,7 +109,7 @@ On the surface, anyone in the party can carry a **sextant** to reveal your posit
 
 In a cave, face down a passage and press **P** to follow it around bends. A marker you place on **J** takes priority. At a fork, **P** follows any available directions from your tracked quest. If you're exploring without directions, face the passage you want and press **P** again.
 
-In Bee Cave, tracking the honey or hermit quest guides you through the forks. In Dungeon Despise, the Sphere route stops at two hidden crossings. Walk through each one, then press **P** on the other side to continue.
+In Bee Cave, tracking the honey or hermit quest guides you through the forks. In Dungeon Despise, the Sphere route takes both hidden teleporters automatically and continues on the other side. You still jump the caltrops and enter the red moongate yourself.
 
 On foot, press **P** once to follow consecutive directions for a tracked quest. The party opens hinged doors along the way if they’re unlocked or anyone carries the matching key. Other locks stop the walk. You decide when to use lockpicks, cast spells or operate switches.
 

@@ -35,8 +35,9 @@ function cave(x,y,floor,objects=[],blocked=()=>false){
   }
   function follow(yaw,quest){
     for(let i=0;i<500;i++){
+      let turn;
       if(!walker.running){
-        const turn=quest?.(state);
+        turn=quest?.(state);
         if(turn?.pause)return turn;
         assert.ok(walker.explore(state,yaw,time,turn),'start at '+[state.x,state.y]);
       }
@@ -45,6 +46,10 @@ function cave(x,y,floor,objects=[],blocked=()=>false){
       if(step.message)return step;
       const {dx,dy}=step;
       assert.equal(Math.max(Math.abs(dx),Math.abs(dy)),1);
+      if(turn?.crossing){
+        assert.equal(caveTerrain(map,state.x+dx,state.y+dy),'threshold');
+        return step; // The engine supplies the next position, across the dungeon.
+      }
       function check(x,y){
         assert.ok(['floor','trail'].includes(caveTerrain(map,x,y)),'charted floor at '+[x,y]);
         assert.equal(footing(x,y),0,'live footing at '+[x,y]);
@@ -272,9 +277,9 @@ test('The first Sphere search turns away from the key door and reaches the west 
   const floor=(x,y)=>x>=580&&x<=587&&y>=911&&y<=999||x>=572&&x<=619&&y>=964&&y<=971;
   const door={id:7,door:true,locked:true,shape:270,frame:14,x:585,y:911,z:0,w:4,d:1,h:5};
   const run=cave(582,916,floor,[door]);
-  const stop=run.follow(0,sphere);
-  assert.deepEqual([run.at.x,run.at.y,stop.face],[606,967,Math.PI/2]);
-  assert.match(stop.pause,/east through the first crossing/);
+  const step=run.follow(0,sphere);
+  assert.deepEqual([run.at.x,run.at.y,step.dx],[606,967,1]);
+  assert.ok(run.walker.crossed({...run.at,x:647,y:967}));
   assert.notEqual(caveTerrain(run.map,583,967,true),'trail','avoid the poison trigger');
   assert.equal(despiseLeg(run.map,run.at),undefined);
   run.map.survey({...run.at,x:647,y:967,radius:0,cells:[1]});
@@ -283,18 +288,24 @@ test('The first Sphere search turns away from the key door and reaches the west 
   assert.equal(sphere({...run.at,vision:true}),undefined);
 });
 
-test('The main entrance avoids the fire bend and the pillar branch, then takes the east passage after teleporting',()=>{
-  const mouth=cave(631,1038,(x,y)=>x>=628&&x<=635&&y>=1012&&y<=1040||
+test('The Sphere route takes both teleporters and continues on foot to the caltrops',()=>{
+  const run=cave(631,1038,(x,y)=>x>=628&&x<=635&&y>=1012&&y<=1040||
     x>=614&&x<=635&&y>=1012&&y<=1019||x>=612&&x<=619&&y>=970&&y<=1019||
-    x>=580&&x<=619&&y>=996&&y<=1003);
-  assert.equal(mouth.follow(Math.PI,sphere).face,0);
-  assert.deepEqual([mouth.at.x,mouth.at.y],[616,976]);
-  assert.equal(mouth.map.tile(582,999),0);
-  const upper=cave(647,967,(x,y)=>x>=620&&x<=683&&y>=964&&y<=971||
+    x>=580&&x<=619&&y>=996&&y<=1003||x>=620&&x<=683&&y>=964&&y<=971||
     x>=676&&x<=683&&y>=964&&y<=1003||x>=676&&x<=699&&y>=980&&y<=987||
-    x>=692&&x<=699&&y>=980&&y<=1019);
-  assert.equal(upper.follow(-Math.PI/2,sphere).face,Math.PI);
-  assert.deepEqual([upper.at.x,upper.at.y],[695,1006]);
+    x>=692&&x<=699&&y>=980&&y<=1019||y>=1027&&y<=1211&&x>=580&&x<=731,
+    [{shape:756,x:582,y:1211,z:0,w:2,d:8,h:1}]);
+  const first=run.follow(Math.PI,sphere);
+  assert.deepEqual([run.at.x,run.at.y,first.dx,first.dy],[616,976,0,-1]);
+  assert.equal(run.map.tile(582,999),0);
+  run.move(647,967);
+  assert.ok(run.walker.crossed(run.at));
+  const second=run.follow(-Math.PI/2,sphere);
+  assert.deepEqual([run.at.x,run.at.y,second.dx,second.dy],[695,1006,0,1]);
+  run.move(695,1031);
+  assert.ok(run.walker.crossed(run.at));
+  assert.match(run.follow(0,sphere).pause,/Jump west/);
+  assert.deepEqual([run.at.x,run.at.y],[583,1207]);
 });
 
 test('Despise crossings interrupt both passage walking and saved map connections',async()=>{
@@ -309,6 +320,66 @@ test('Despise crossings interrupt both passage walking and saved map connections
     assert.equal(run.map.connects(run.at,other),false);
     assert.equal(await run.walker.plan(run.at,run.map.waypoint),null);
   }
+});
+
+test('Only guided crossings continue from the expected landing, including on a saved return trail',async()=>{
+  for(const [x,y,dy,lx,ly,returning] of [
+    [616,976,-1,647,967,false],[695,1006,1,695,1031,false],[647,1008,-1,615,999,true]
+  ]){
+    const run=cave(lx,ly,()=>true);
+    const {map,walker,move}=run;
+    move(x,y);
+    move(x,y-dy);
+    map.load(map.save());
+    const leg=despiseLeg(map,run.at,returning);
+    assert.deepEqual([leg.x,leg.y],[x,y]);
+    // An ordinary map pin at exactly the same approach still stops.
+    assert.ok(map.mark(x,y));
+    for(const guided of [false,true]){
+      if(guided){map.mark(null);map.followLeg(leg);}
+      assert.ok(await walker.plan(run.at,map.waypoint));
+      assert.ok(walker.begin(run.at,map.waypoint,0));
+      assert.equal(walker.update(run.at,map.waypoint,.1).dy,dy);
+      move(x,y);
+      const arrived=walker.update(run.at,map.waypoint,.2);
+      if(!guided){
+        assert.match(arrived.message,/Arrived/);
+        move(x,y-dy);
+        continue;
+      }
+      assert.ok(arrived.replan);
+      map.retrace(null);
+      assert.ok(walker.explore(run.at,0,.2,leg));
+      assert.equal(walker.update(run.at,map.waypoint,.3).dy,dy);
+      move(lx,ly);
+      assert.ok(walker.crossed(run.at));
+      assert.deepEqual(walker.update(run.at,map.waypoint,.4),{replan:true,crossed:true});
+      assert.equal(walker.running,false);
+    }
+  }
+});
+
+test('A blocked, cancelled or unexpected crossing never resumes the route',()=>{
+  let blocked=true;
+  const run=cave(616,958,()=>true,[],()=>blocked);
+  const {at,walker}=run,turn=sphere(at),landing={...at,x:647,y:967};
+  assert.ok(walker.explore(at,0,0,turn));
+  assert.equal(walker.update(at,null,.1).dy,0);
+  assert.equal(walker.crossed(landing),false);
+  assert.match(walker.update(at,null,2).message,/blocked/);
+  blocked=false;
+  for(const change of [{x:648},{z:1},{revision:2},{dungeon:false},{vision:true},{x:616,y:959}]){
+    assert.ok(walker.explore(at,0,0,turn));
+    assert.equal(walker.update(at,null,.1).dy,1);
+    const other={...landing,...change};
+    assert.equal(walker.crossed(other),false);
+    assert.match(walker.update(other,null,.2).message,/paused/);
+  }
+  assert.ok(walker.explore(at,0,0,turn));
+  assert.equal(walker.update(at,null,.1).dy,1);
+  walker.stop();
+  assert.equal(walker.crossed(landing),false);
+  assert.equal(walker.update(landing,null,.2),undefined);
 });
 
 test('The Sphere trail advances after teleporting even with both sides and the north loop charted',()=>{
@@ -332,10 +403,10 @@ test('The Sphere trail advances after teleporting even with both sides and the n
   move(647,967);
   map.load(map.save());
   assert.equal(despiseLeg(map,run.at),undefined,'never retrace to the north side from its own landing');
-  const stop=run.follow(-Math.PI/2,at=>sphere(at,true));
-  assert.deepEqual([run.at.x,run.at.y,stop.face],[695,1006,Math.PI]);
-  assert.match(stop.pause,/second crossing/i);
+  const step=run.follow(-Math.PI/2,at=>sphere(at,true));
+  assert.deepEqual([run.at.x,run.at.y,step.dy],[695,1006,1]);
   move(695,1031);
+  assert.ok(run.walker.crossed(run.at));
   assert.equal(despiseLeg(map,run.at),undefined);
   assert.equal(sphere(run.at,true).y,1064);
   const onward=despiseLeg(map,{...run.at,...landing});
@@ -345,12 +416,12 @@ test('The Sphere trail advances after teleporting even with both sides and the n
 });
 
 test('On either side of the firing pillar the party can rejoin the route above the blast',()=>{
-  const floor=(x,y)=>x>=580&&x<=587&&y>=964&&y<=998||x>=580&&x<=606&&y>=964&&y<=971||
+  const floor=(x,y)=>x>=580&&x<=587&&y>=964&&y<=998||x>=580&&x<=607&&y>=964&&y<=971||
     x>=566&&x<=571&&y>=980&&y<=998||x>=566&&x<=587&&y>=980&&y<=987||
     x>=566&&x<=619&&y>=996&&y<=1003;
   for(const x of [581,585]){
     const run=cave(x,996,floor);
-    assert.equal(run.follow(Math.PI,sphere).face,Math.PI/2);
+    assert.equal(run.follow(Math.PI,sphere).dx,1);
     assert.deepEqual([run.at.x,run.at.y],[606,967]);
     for(let y=996;y<=1003;y++)assert.notEqual(caveTerrain(run.map,592,y,true),'trail',
       'turn north before the party reaches the east impact site');
@@ -369,8 +440,8 @@ test('Despise routes exclude every fireball lane even before a projectile appear
     assert.ok(path.every(p=>along(p)>16||across(p)>2));
   }
   const lane=cave(592,999,(x,y)=>x>=585&&x<=619&&y>=996&&y<=1003||
-    x>=612&&x<=619&&y>=976&&y<=1003);
-  assert.equal(lane.follow(-Math.PI/2,sphere).face,0,'can step out of the line of fire');
+    x>=612&&x<=619&&y>=975&&y<=1003);
+  assert.equal(lane.follow(-Math.PI/2,sphere).dy,-1,'can step out of the line of fire');
   const corridor=cave(601,999,(x,y)=>x>=585&&x<=601&&y===999);
   corridor.follow(-Math.PI/2);
   assert.equal(corridor.at.x,599,'unmarked P stops short of the last exposed tile');

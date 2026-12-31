@@ -54,16 +54,16 @@ export function crossingGuide(scene,reduced){
   }
   return (leg,foot,time)=>{
     if(veil)veil.visible=false;
-    if(leg?.name!=='Hidden crossing')return;
-    // The guide stops one step before the hidden trigger. Set the arch
-    // just inside the field to keep its outline in view at that distance.
+    if(!leg?.crossing)return;
+    // Centre the arch inside the trigger, including the eastbound approach.
+    const x=leg.x+2.2*Math.sin(leg.turn);
     const depth=leg.y-2.2*Math.cos(leg.turn);
-    const d=Math.hypot(foot.x-leg.x,foot.z-depth);
+    const d=Math.hypot(foot.x-x,foot.z-depth);
     if(d>=14)return;
     veil??=build();
     veil.visible=true;
     veil.rotation.y=-leg.turn;
-    veil.position.set(leg.x,0,depth);
+    veil.position.set(x,0,depth);
     strength.value=(1-T.MathUtils.smoothstep(d,7,14))*T.MathUtils.smoothstep(d,.18,.86);
     clock.value=reduced.matches?0:time;
   };

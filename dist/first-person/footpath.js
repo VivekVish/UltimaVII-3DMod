@@ -473,12 +473,29 @@ export function walkingRoute(roads,checkTile,visible=()=>true,caves,useDoor,vehi
     stop();clear();
     const plan={cave:true,explore:true,revision:s.revision,yaw,turn,
       axis:abs(Math.sin(yaw))>abs(Math.cos(yaw))?'x':'y',sideBudget:2,bends:new Set()};
+    if(turn?.crossing){
+      // Only the final, cardinal step may enter the trigger. Never add
+      // a teleport edge to the ordinary pathfinder or its detours.
+      if(s.z!==0||distance(s,turn))return false;
+      const bearing=turn.face??turn.turn;
+      const dx=Math.round(Math.sin(bearing)),dy=-Math.round(Math.cos(bearing));
+      const x=s.x+dx,y=s.y+dy;
+      if(caveTerrain(caves,x,y)!=='threshold'||gates.some(g=>nearGate(g,x,y,0,0)))return false;
+      planned={...plan,from:turn,to:turn,entry:{x,y,z:0},step:{dx,dy,bearing,slow:true,remaining:1,steps:[]}};
+      active=true;updated=time;
+      return true;
+    }
     points=passagePath(s,plan);
     if(!points?.[1]&&!plan.fork)return false;
     planned={...plan,from:points[0],to:points.at(-1)};
     measure();
     active=true;index=0;progress=Infinity;updated=time;
     return true;
+  }
+  function crossed(s){
+    const landing=active&&planned?.sent&&planned.turn.crossing;
+    return !!landing&&s.dungeon&&!s.map&&s.z===0&&s.revision===planned.revision&&
+      !s.vision&&!s.wizardEye&&!s.ship&&!distance(s,landing);
   }
 
   // Check the actual height, door and field state before each step. A
@@ -563,7 +580,10 @@ export function walkingRoute(roads,checkTile,visible=()=>true,caves,useDoor,vehi
         if(!points?.[1])return finish(planned.turn?'Check the passage ahead · J for cave map':'Look along a passage · P to follow');
         index=0;measure();last=null;segment=[];
       }
-    }else if(caveArrival(caves,s,to))return finish(to.instruction??'Arrived · '+to.name,to.turn);
+    }else if(caveArrival(caves,s,to)){
+      if(to.crossing){stop();return {replan:true};}
+      return finish(to.instruction??'Arrived · '+to.name,to.turn);
+    }
     if(!points[index+1])return finish('Passage changed · Check the cave map');
     // The renderer may run several frames per state sample. Once the
     // native actor takes the step, the live collision test sees the
@@ -639,6 +659,17 @@ export function walkingRoute(roads,checkTile,visible=()=>true,caves,useDoor,vehi
     }
     if(s.map||!!s.dungeon!==!!planned.cave||s.ship||s.locked||s.jump||s.wizardEye||s.loot||last&&distance(last,s)>4)
       return finish('Route paused');
+    if(planned.entry){
+      if(crossed(s)){stop();return {replan:true,crossed:true};}
+      if(s.z!==0||distance(s,planned.from))return finish('Route paused · Check the crossing');
+      if(time-updated>1.5)return finish('Crossing blocked · Check the passage');
+      // The native cave step is bound to its source tile. Wait out
+      // a temporary obstruction without trying a neighbouring trigger.
+      const {x,y}=planned.entry;
+      if(!planned.sent&&checkTile(x,y,0)!==0)return {...planned.step,dx:0,dy:0};
+      planned.sent=true;
+      return planned.step;
+    }
     if(opening){
       if(!opened){
         if(time-opening.time>2)return {...finish('Door still closed · Try E',opening.wait.bearing),door:true};
@@ -738,5 +769,5 @@ export function walkingRoute(roads,checkTile,visible=()=>true,caves,useDoor,vehi
     return {dx:sign(dx),dy:sign(dy),bearing:atan2(look.x-s.x,s.y-look.y),
       remaining:Math.round(remaining),steps:segment};
   }
-  return {plan,begin,explore,update,stop,survey,arrived,reset(){stop();clear();gates=[];cages=[];magicDoors=[];bridges=[];scene=[];doorTiles.clear();hingeTiles.clear();gateLeaves.clear();fenceTops.clear();panels.clear();openPanel=undefined;},get running(){return active;}};
+  return {plan,begin,explore,update,stop,survey,arrived,crossed,reset(){stop();clear();gates=[];cages=[];magicDoors=[];bridges=[];scene=[];doorTiles.clear();hingeTiles.clear();gateLeaves.clear();fenceTops.clear();panels.clear();openPanel=undefined;},get running(){return active;}};
 }

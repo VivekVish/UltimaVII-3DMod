@@ -618,13 +618,16 @@ async function followRoute(findGround=false,speakTo=null,continuation=null){
     journal.routeToCarpet(state);
   }
   const dest=findGround===true?null:destination()??(state.dungeon?journal.caveLeg:null);
-  if(state.dungeon&&!dest&&!state.ship){
-    const turn=journal.caveTurn;
+  if(state.dungeon&&!state.ship&&(!dest||dest.crossing&&state.x===dest.x&&state.y===dest.y)){
+    // A saved trail and a fresh quest direction use the same crossing.
+    // Release the temporary trail marker before stepping through it.
+    const turn=dest??journal.caveTurn;
     const sprint=['ShiftLeft','ShiftRight'].find(code=>input.has(code));
     release();
     // The walk may have revealed a quest turn or connected a saved
     // trail. Only ask for a direction if the fresh journal has neither.
     if(continuation?.fork&&!turn)return notice(continuation.message);
+    if(continuation?.crossed&&!turn)return notice('No onward route · J for cave map');
     if(turn?.pause){
       if(turn.focus)focusExhibit(turn);
       else if(turn.face!=null)pointCamera(turn.face,0,{range:0});
@@ -3296,7 +3299,9 @@ function sample(now,light) {
   jumping=!!light.jump;
   const passage=!light.recovery&&!state?.recovery&&(caveCrossing(state,light)||storeCrossing(state,light));
   if(passage){
-    if(walker?.running)release();
+    // Let the normal damage check and scenery refresh run before the
+    // walker replans from a confirmed landing. Any other warp cancels.
+    if(walker?.running&&!walker.crossed(light))release();
     if(!reducedMotion.matches)
       document.querySelector('.vignette').animate([
         {backgroundColor:'#06152cc9',boxShadow:'inset 0 0 14vh #68c5fc70'},
