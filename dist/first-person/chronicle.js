@@ -127,7 +127,7 @@ function decode(data){
   const bytes=Uint8Array.fromBase64?Uint8Array.fromBase64(data):Uint8Array.from(atob(data),c=>c.charCodeAt(0));
   return JSON.parse(new TextDecoder().decode(bytes));
 }
-const empty=()=>({version:1,talks:[],track:null,point:null,documents:[],leftItems:{}});
+const empty=()=>({version:1,talks:[],track:null,point:null,documents:[],leftItems:{},blackrock:{}});
 const trackedItems=[797,693,642,'plans','folded',955,'locket',749,815,730,286,636];
 // Use the source item from book_mode. Carried and unopened papers, and
 // lookalikes with a different quality, must not grant the same discovery.
@@ -201,6 +201,10 @@ export function createChronicle(engine,clean){
       engine.fpRoyalGift=record.talks.some(t=>t.lines.some(royalGrant));
       if(Array.isArray(saved.documents))record.documents=saved.documents.filter(validDocument);
       if(typeof saved.workshop==='boolean')record.workshop=saved.workshop;
+      if(saved.blackrock?.empty===true)record.blackrock.empty=true;
+      if(saved.blackrock?.preferMine===true)record.blackrock.preferMine=true;
+      const placed=saved.blackrock?.placed;
+      if(Number.isInteger(placed)&&placed>=0&&placed<=4)record.blackrock.placed=placed;
       if(saved.destardSearched===true)record.destardSearched=true;
       if(typeof saved.sailedAnkh==='boolean')record.sailedAnkh=saved.sailedAnkh;
       if(Array.isArray(saved.visits))record.visits=[220,226,240].filter(id=>saved.visits.includes(id));
@@ -318,6 +322,7 @@ export function createChronicle(engine,clean){
     get talks(){return record.talks;},
     get exchange(){return active?.lines??[];},
     get leftItems(){return record.leftItems;},
+    get blackrock(){return record.blackrock;},
     get visits(){return record.visits??[];},
     witness(id){
       record.visits??=[];

@@ -38,6 +38,19 @@ function insertBefore(body,offset,extra,size=3){
   body.splice(offset,3,...jump(offset,start));
 }
 
+// At quality 9 the plaque has pushed the ordinary ring (640). Build a
+// list for the same nearby-item loop used by the hammer and gold clues.
+// The script only checks for presence, leaving the actual ring intact.
+function penumbraRings(record,code){
+  const body=Array.from(record.subarray(code));
+  const extra=[295,296,297,298,759]; // wedding, invisibility, protection, regeneration, Ethereal
+  insertBefore(body,0x8f,[
+    ...extra.flatMap(n=>[0x1f,n&255,n>>8]),
+    0x1e,extra.length+1,0 // array before pop into local 2
+  ]);
+  return updatedRecord(record,code,body);
+}
+
 // Lord British normally reaches the earlier murder through job, Britannia,
 // friends, Iolo and Trinsic. Offer Finnigan's lead on the opening menu.
 function earlierMurder(record,code){
@@ -142,7 +155,7 @@ const jumps=new Map([
   [0x44a,[[0x0e5,0x0f5],[0x107,0x117]]], // Rudyom
   [0x466,[[0x112,0x122],[0x134,0x144]]]  // Nicodemus
 ]);
-const patchedFunctions=new Set([0x40a,0x417,0x434,0x4ad,0x4f8,0x622,0x82c,0x8f2,0x948,...jumps.keys()]);
+const patchedFunctions=new Set([0x334,0x40a,0x417,0x434,0x4ad,0x4f8,0x622,0x82c,0x8f2,0x948,...jumps.keys()]);
 
 // Only the 3D tab installs this temporary overlay in MEMFS before
 // Exult opens its files. Never write to the installed game or saves.
@@ -166,6 +179,7 @@ export function installUsecodeFixes(fs,scripts){
       const source=scripts.subarray(start,end);
       const offsets=id===0x40a?[0x270,0x277,0x27f]:id===0x8f2?[0x104,0x12d,0x135]:null;
       const bytes=offsets?rangerTitle(source,code-start,offsets):
+        id===0x334?penumbraRings(source,code-start):
         id===0x417?earlierMurder(source,code-start):
         id===0x4ad?beverleaSextant(source,code-start):
         id===0x4f8?brionViewer(source,code-start):

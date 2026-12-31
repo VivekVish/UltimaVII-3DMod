@@ -28,7 +28,7 @@ import {formulaList,formulaArrival,mixingFormula} from './alchemy.js';
 import {towerArrival} from './skara-actions.js';
 import {lostForestItem,recoverForestItem} from './forest-items.js';
 import {penumbraPlaque} from './signs.js';
-import {stoneByStand} from './relics.js';
+import {inPenumbraRoom,coveredPedestals,blackrockLead,blackrockArrival} from './journal-blackrock.js';
 import {insideCube,inRetreatCave,inAmbrosia,nearCube,cubeFireTraps} from './cube.js';
 import {helmetReport} from './party-state.js';
 
@@ -135,19 +135,18 @@ function step(text,done,place,contact) {
   return result;
 }
 
-// Usecode 0334, event 3 checks item shapes by plaque quality. Both
-// colours of the ordinary ring (640) work, even though the clue says gold.
+// Usecode 0334, event 3 checks item shapes by plaque quality. The mod
+// accepts all rings for the third clue, even though it says gold.
 const penumbraOfferings={
   7:'a hammer (ordinary, two-handed or juggernaut)',
   8:'a lockpick',
-  9:'a plain ring (gold or silver)',
+  9:'any ring (even one of protection or invisibility)',
   10:'a spindle of thread',
   11:'a gold coin, gold nugget or gold bar'
 };
 
 // The loaded scene can contain the bed and key while the party is still
 // outside. Keep the compass on the approach until the threshold is crossed.
-const inPenumbraRoom=({x,y})=>x>=2720&&x<=2750&&y>=1377&&y<=1390;
 function penumbraArrival(step,{x,y,objects=[]}){
   if(inPenumbraRoom({x,y})){
     delete step.point;
@@ -163,7 +162,9 @@ function penumbraArrival(step,{x,y,objects=[]}){
     step.approach={...step.point,z:0,range:0,focus:{id:door.id,x:2727.5,y:1391,height:1.4}};
   if(door&&!door.locked)step.localHint=door.shape===376?'Enter Penumbra’s house.':'Open the door with E.';
   else if(step.key)step.localHint='Use E on the door. Your party has the key.';
-  else if(plaque)step.localHint=`Place ${penumbraOfferings[plaque.quality]} beside the plaque. Press R to choose from the party’s packs, or use Place in inventory (I).`;
+  else if(plaque)step.localHint=`Place ${penumbraOfferings[plaque.quality]} beside the plaque. `+(plaque.quality===9?
+    'Unequip it first, then press R to choose it. You can take it back afterward.':
+    'Press R to choose from the party’s packs, or use Place in inventory (I).');
   else if(objects.some(o=>o.shape===641&&o.frame===0&&o.x===2728&&o.y===1393&&o.z===0))
     step.localHint='Take the key with E where the plaque stood.';
 }
@@ -524,7 +525,7 @@ export function guideToContact(quest,locate,at,tracked){
   }
   if(step?.visitHouse&&at?.map===0&&!at.dungeon)penumbraArrival(step,at);
   if((step?.vault||step?.contact===sultan)&&at?.map===0&&!at.dungeon)palaceArrival(step,at);
-  if(step?.placeStones&&at?.map===0&&!at.dungeon&&inPenumbraRoom(at))delete step.point;
+  if(step?.gatherStones||step?.placeStones)blackrockArrival(step,at);
   if(step?.contact===nicodemus&&step.magicDoor&&at?.z===0&&!at.dungeon&&
       (at.x>=383&&Math.abs(at.y-457)<6||at.y>=479&&Math.abs(at.x-377)<6))
     step.localHint='Cast Unlock Magic on a door to Nicodemus’s house. N shows spell requirements.';
@@ -678,19 +679,10 @@ function partyHas(packOf,shape,frame=-1,quality=-1){
   return contains(avatar?.items)||avatar?.party?.some(({id})=>id!==0&&contains(packOf(id)?.items));
 }
 
-// 08c9 checks each pedestal in the world, not the party's inventory.
-// The lift of a stone doesn't matter. An unloaded part of the house
-// is unknown, so keep the last confirmation from 0496 in that case.
-function coveredPedestals(nearby){
-  const bases=nearby.filter(o=>o.shape===718&&inPenumbraRoom(o));
-  if(bases.length!==4)return null;
-  return bases.filter(p=>stoneByStand(p,nearby)).length;
-}
-
 export const pedestalDirections='pedestals at the north, south, east, and west';
 
 function shieldPenumbra(has,heard,packOf,nearby){
-  const placed=coveredPedestals(nearby);
+  const placed=coveredPedestals(nearby)??packOf?.blackrock?.placed??null;
   if(placed===4||placed===null&&has(0x1e2))return null;
   // 0496:0230 follows even a wrong answer or refusal. She describes
   // the pedestals separately, on the next visit's blackrock topic.
@@ -700,15 +692,16 @@ function shieldPenumbra(has,heard,packOf,nearby){
   if(!instructions)lead={...step('Ask Penumbra about the four pieces of blackrock she needs.',false,penumbra,mage),shield:true};
   else if(count!=null&&count+(placed??0)>=4)
     lead={...step('Aim at each of Penumbra’s four pedestals and press E to place blackrock.',false,penumbra),placeStones:true};
-  // Lord British 0417:05ae links the mineral to this particular mage.
-  else if(has(0x65))lead=step('Find blackrock for Penumbra’s four pedestals. Rudyom studied it in Cove.',false,rudyom[2],rudyom);
-  else lead=step('Gather blackrock for the four pedestals in Penumbra’s room.',false);
+  else lead=blackrockLead(packOf?.blackrock);
   // The tracker compares objective text to announce quests. Keep live
   // counts separate so moving each stone doesn't trigger another alert.
   const counts=[];
   if(count!=null)counts.push(count+' carried');
   if(instructions&&placed!=null)counts.push(placed+'/4 placed');
-  if(counts.length)lead.localHint=lead.text+' '+counts.join(' · ');
+  if(counts.length){
+    lead.progress=' '+counts.join(' · ');
+    lead.localHint=lead.text+lead.progress;
+  }
   return lead;
 }
 

@@ -3,9 +3,17 @@ import {lostForestItem} from './forest-items.js';
 const blorn=[208,'Blorn',{x:2193,y:1250,name:'The Gilded Lizard'}];
 const miner=[211,'Lap-Lem',{x:2149,y:1077,name:'Vesper'}];
 export const amuletFlags=[0x283,0x280,0x299,0x282,0x281,0x2df];
-const entrance={name:'Vesper mine',x:2151,y:929};
+export const vesperEntrance={name:'Vesper mine',x:2151,y:929};
 const workface=p=>p.x>=2016&&p.x<=2143&&p.y>=934&&p.y<=972;
-export const inVesperMine=p=>p?.map===0&&p.dungeon&&p.x>=2016&&p.x<=2165&&p.y>=911&&p.y<=972;
+// The locked storeroom extends west of the miners’ work area.
+export const inVesperMine=p=>p?.map===0&&p.dungeon&&p.x>=2000&&p.x<=2165&&p.y>=911&&p.y<=972;
+
+export function leaveVesperMine(step,at){
+  delete step.point;
+  step.leaveMine=true;
+  step.localHint=at.caveMarker?.name==='Cave marker'?'Clear your cave marker in J to follow the exit route.':
+    at.x>=2149&&at.y>=923?'Walk south out of the mine.':'Press P to retrace your path to the mine entrance.';
+}
 
 // Lap-Lem works below the mountain. Let the outdoor guide stop at the
 // entrance. If his shift ends, switch back to his current surface position.
@@ -14,17 +22,14 @@ export function mineArrival(step,at){
   const mining=step.contact?.[0]===211&&workface(step.point);
   if(!at.dungeon&&mining){
     delete step.contact;
-    step.point=entrance;
-    if(Math.hypot(at.x-entrance.x,at.y-entrance.y)<7)
+    step.point=vesperEntrance;
+    if(Math.hypot(at.x-vesperEntrance.x,at.y-vesperEntrance.y)<7)
       step.localHint='Walk north into the mine.';
   }else if(inVesperMine(at)){
     delete step.contact;
+    if(!mining)return leaveVesperMine(step,at);
     delete step.point;
-    if(!mining){
-      step.leaveMine=true;
-      step.localHint=at.caveMarker?.name==='Cave marker'?'Clear your cave marker in J to follow the exit route.':
-        at.x>=2149&&at.y>=923?'Walk south out of the mine.':'Press P to retrace your path to the mine entrance.';
-    }else if(!at.objects?.some(o=>o.npc===211&&Math.hypot(o.x-at.x,o.y-at.y)<8)){
+    if(!at.objects?.some(o=>o.npc===211&&Math.hypot(o.x-at.x,o.y-at.y)<8)){
       step.localHint='Look for the gargoyle miner in the western galleries.';
     }
   }

@@ -10,6 +10,7 @@ import {createTracker} from './journal-tracker.js';
 import {quests,questFlags,guideToContact,pedestalDirections} from './journal-quests.js';
 import {questTopic} from './journal-topics.js';
 import {followVisits} from './journal-den.js';
+import {observeBlackrock} from './journal-blackrock.js';
 import {sistersTrail} from './journal-sisters.js';
 import {completedTopic} from './journal-britain.js';
 import {rikyResting} from './journal-hold.js';
@@ -106,7 +107,7 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
         get seance(){return spellStatus(engine,38);},
         get sailedAnkh(){return history.sailedAnkh;},
         carpetFound:!!at?.ship?.carpet||!!history.carpet.parked,
-        visits:history.visits,party:partyNumbers(at)},at?.map===0?at.objects:[]);
+        blackrock:history.blackrock,visits:history.visits,party:partyNumbers(at)},at?.map===0?at.objects:[]);
   }
   function inquiry(face,answers,omitted){
     if(!answers.length)return;
@@ -127,6 +128,7 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
     // Let the last few steps to the workbench finish before unpinning.
     const workshop=history.workshop(flags.has(0x194),at)&&!(history.track==='loan'&&at?.walkingRoute);
     followVisits(flags,history,at,engine);
+    observeBlackrock(at,history.blackrock);
     const entries=objectives(flags,at,workshop);
     for(const entry of entries)guideToContact(entry,guide,at,history.track);
     if(at&&history.track==='sisters')sistersTrail(history.caves,at,activeStep(entries.find(q=>q.id==='sisters')));
@@ -435,6 +437,18 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
       if(!record.complete&&active){
         const selected=history.track===item.id;
         if(active.point)cmds.append(el('small','',active.point.name));
+        // Older saves may have lost the workshop supply before the
+        // journal could observe it. Let the player skip that return trip.
+        if(active.gatherStones&&active.point&&!history.blackrock.empty){
+          const mine=active.gatherStones==='cove';
+          button('blackrock',mine?'Track Vesper mine':'Track Cove',()=>{
+            history.blackrock.preferMine=mine;
+            if(!selected)tracker.toggleQuest(record);
+            tracker.update(performance.now(),true);
+            renderIndex();
+            status.textContent=markerStatus();
+          });
+        }
         button('track',selected?'Stop tracking':'Track quest',()=>{
           tracker.toggleQuest(record);
           // Secret waypoints exist only while their quest is tracked.
