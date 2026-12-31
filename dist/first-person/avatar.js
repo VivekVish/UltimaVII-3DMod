@@ -332,6 +332,7 @@ export function createAvatar(o,compact=true) {
     balance.advance=-.052*draw+.118*push+.037*block-.091*jolt+.061*send-.027*lift;
     const grounded=!down&&!state.jump&&pose!==10&&pose!==12&&pose!==13;
     model.userData.animate(time,walking&&!down,0,frame,false,{actor,move,combat:state.combat&&!down,
+      airborne:!!state.jump,castingSpell:!!casting,
       balance:grounded&&balance.drop>.0001?balance:null,hour:state.hour,watch:0,distance:15});
     if(mark)mark.visible=!state.jump;
     if(!rig)return;

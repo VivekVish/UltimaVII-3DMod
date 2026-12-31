@@ -1,5 +1,25 @@
 # Character sources
 
+## Human motion capture
+
+The [100STYLE dataset](https://www.ianxmason.com/100style/) by Ian Mason,
+Sebastian Starke and Taku Komura is licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The mod trims and filters these recordings, aligns strides to foot contact,
+and maps the movement to the fitted characters. It blends the resulting
+[motion curves](../people-mocap-data.js) with the game's foot placement,
+posture and equipment poses.
+
+To regenerate the curves, extract `Frame_Cuts.csv` and the following BVH
+files from the [original 100STYLE archive](https://zenodo.org/records/8127870).
+
+* `Neutral/Neutral_FW.bvh`, `Neutral/Neutral_FR.bvh` and `Neutral/Neutral_ID.bvh`
+* `ArmsBySide/ArmsBySide_ID.bvh`, `March/March_FW.bvh` and `Old/Old_FW.bvh`
+
+Run `python scripts/prepare-mocap.py path/to/100STYLE` from the project
+root with NumPy and SciPy installed. Only the generated curves are needed
+to play.
+
 ## Clothing and character models
 
 Mint published the models in the table and their embedded material maps under [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/). Each link leads to the original model and its license. These GLBs are unmodified downloads with shorter filenames.

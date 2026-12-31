@@ -121,7 +121,7 @@ export function trackSteps(position) {
 // support the ankle travels backwards by exactly the root displacement.
 // During swing, match that velocity at both ends, rolling the toe off
 // first and bringing the heel down before the next weight transfer.
-function plant(leg,phase,stride,run,weight,length) {
+function plant(leg,phase,stride,run,weight,length,captured,mix) {
   const span=(.382-.048*run)*length;
   const stance=min(.56,2*span/stride);
   const swing=clamp(0,1,(phase-.5*stance)/(1-stance));
@@ -144,6 +144,16 @@ function plant(leg,phase,stride,run,weight,length) {
   leg.roll=roll*weight;
   leg.arc=arc*weight;
   leg.narrow=weight;
+  if(captured&&leg.arc>0){
+    // The recording has a different stride length. Borrow the flight
+    // between contacts only. At either end both the correction and its
+    // derivative vanish, preserving ground speed on the supporting foot.
+    const blend=mix*ease(min(1,arc*1.6));
+    leg.z+=.68*mix*arc*arc*(length*captured.z-leg.z);
+    // Leave extra heel lift for the Avatar's faster sprint.
+    leg.y+=(.72-.4*run)*blend*(length*captured.lift-leg.y);
+    leg.roll+=.72*blend*(captured.roll-leg.roll);
+  }
 }
 
 // The interpolated root follows a ramp. Each boot needs a different
@@ -212,6 +222,7 @@ function followerLeap(scale,thigh,shin) {
     // Keep the walking pose untouched. It continues to plant and settle
     // underneath this layer, including when the party stops on landing.
     air.hop=tuck;
+    air.sample=pose.sample;
     air.lead=lead;
     air.weight=pose.weight;
     air.speed=pose.speed;
@@ -245,14 +256,17 @@ export function balanceLeap(pose,k,upper,fore){
 export function gait(seed,scale,thigh,shin,boot={center:.055,length:.17,narrow:.038,width:scale}) {
   const length=thigh+shin;
   const legs=[-1,1].map(()=>({z:0,y:0,side:0,forward:0,lift:0,ground:0,arc:0,roll:0,narrow:0,thigh:0,shin:0,foot:0}));
-  const pose={legs,weight:0,speed:0,dip:0,shift:0,swing:0,pass:0,run:0,twist:0,advance:0};
+  const pose={legs,phase:0,weight:0,speed:0,dip:0,shift:0,swing:0,pass:0,run:0,twist:0,advance:0};
   let phase=seed%2===0?0:.5,previous,settling=0,forward=1,side=0,balanced=false;
-  function stridePose(time,walking,move,balance){
+  function stridePose(time,walking,move,balance,capture){
     const dt=previous===undefined?0:clamp(0,.15,time-previous);
     previous=time;
     const travel=(move?.travel??(walking?1.55*dt:0))/(boot.depth??scale);
     const active=travel>0;
-    if(!active&&!pose.weight&&!balance&&!balanced)return pose;
+    if(!active&&!pose.weight&&!balance&&!balanced){
+      pose.sample=capture?.(pose);
+      return pose;
+    }
     balanced=!!balance;
     if(active) {
       settling=0;
@@ -310,7 +324,9 @@ export function gait(seed,scale,thigh,shin,boot={center:.055,length:.17,narrow:.
         phase+=clamp(-.24*move.travel,.24*move.travel,delta-Math.round(2*delta)/2);
       }
     }
-    phase=(phase+travel/stride)%1;
+    phase+=travel/stride;
+    phase-=Math.floor(phase);
+    pose.phase=phase;
     const cycle=phase*2*PI;
     const down=cos(2*cycle-.32);
     const bob=.055+.023*run+(.044*run-.031*(1-run))*down;
@@ -321,12 +337,15 @@ export function gait(seed,scale,thigh,shin,boot={center:.055,length:.17,narrow:.
     pose.shift=support*(.041-.018*run)+(balance?.shift||0);
     pose.advance=balance?.advance||0;
     pose.twist=(balance?.twist||0)-.105*pose.swing;
+    pose.sample=capture?.(pose);
+    const free=pose.sample&&!move?.surfaces?pose.sample:null;
     if(active){
-      plant(legs[1],phase,stride,run,weight,length);
-      plant(legs[0],(phase+.5)%1,stride,run,weight,length);
+      plant(legs[1],phase,stride,run,weight,length,free?.legs[1],free?.mix);
+      plant(legs[0],(phase+.5)%1,stride,run,weight,length,free?.legs[0],free?.mix);
     }
     // Maintain a small amount of knee flexion at full extension.
     let height=length*(1-weight*bob)-(balance?.drop||0);
+    if(free)height+=.55*free.mix*length*(weight*bob-max(0,free.dip));
     const stance=balance?.stance||0;
     const pivot=(boot.hip||0)*sin(pose.twist);
     for(let i=0;i<2;i++) {
@@ -367,8 +386,8 @@ export function gait(seed,scale,thigh,shin,boot={center:.055,length:.17,narrow:.
     return pose;
   }
   let leap;
-  return (time,walking,move,actor,balance)=>{
-    const grounded=stridePose(time,walking,move,balance);
+  return (time,walking,move,actor,balance,capture)=>{
+    const grounded=stridePose(time,walking,move,balance,capture);
     if(!actor?.party||move?.warp||actor.hp<=0){
       leap=undefined;
       return grounded;

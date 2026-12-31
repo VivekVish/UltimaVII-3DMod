@@ -20,6 +20,7 @@ import {denFace,denOutfit,denGesture,danagBand,danagDye} from './people-den.js';
 import {watchHeadwear} from './people-watch.js';
 import {pirateHook} from './people-hook.js';
 import {gait,balanceLeap} from './people-gait.js';
+import {humanCapture} from './people-mocap.js';
 import {companionGear} from './people-gear.js';
 import {batlinMedallion,travelGear,supportsWear} from './avatar-outfit.js';
 import {costumeDetails} from './people-costume.js';
@@ -1291,6 +1292,7 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
   const boot={center:body==='smith'?-.2:.025,length:body==='archer'?.16:.2,narrow,width:skin.scale.x,depth:skin.scale.z,
     hip:sides[1].thigh.pivot.x};
   const steps=gait(seed,scale,-sides[0].shin.position.y,-sides[0].foot.position.y,boot);
+  const capture=fallen||flight?null:humanCapture(seed,style);
   const brace={};
   actor.userData.animate=(seconds,walking,speaking=0,pose=frame,framed=false,context)=>{
     const m=drive(seconds,walking,speaking,pose,framed,context);
@@ -1306,11 +1308,18 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
       brace.shift=-.043*wind+.037*thrust+.021*follow;
       brace.twist=-.135*wind+.18*thrust+.084*follow;
     }
-    const g=flight?steps(seconds,false):steps(seconds,walking,context?.move,
-      playerStyle||context?.preview?null:context?.actor,battle?brace:context?.balance);
-    const t=seconds+phase,step=g.swing;
-    const held=body==='king'||body==='warrior'||type==='ranger'&&!freeHands||spec.rigid;
     const {crouch,seated,sleep}=m;
+    // Only ordinary travel and standing use captured motion. Leave
+    // performances, grips, jumps, and equipment previews in their own poses.
+    const travelling=context?.move&&!context.preview&&!framed&&!speaking&&
+      !battle&&!context.combat&&!context.casting&&!context.castingSpell&&!context.airborne&&
+      !context.delivery&&!context.hammer&&!context.reunion&&!context.opening&&!context.quake&&
+      !context.station&&!context.actor?.hop&&!m.busy&&crouch+seated+sleep<.01;
+    const track=capture?.(seconds,travelling,!context?.move||context.preview||context.move.warp);
+    const g=flight?steps(seconds,false):steps(seconds,walking,context?.move,
+      playerStyle||context?.preview?null:context?.actor,battle?brace:context?.balance,track);
+    const t=seconds+phase,step=g.swing,sample=g.sample;
+    const held=body==='king'||body==='warrior'||type==='ranger'&&!freeHands||spec.rigid;
     skin.morphTargetInfluences[0]=crouch;
     skin.morphTargetInfluences[1]=seated;
     if(spec.robe)skin.morphTargetInfluences[2]=g.weight;
@@ -1328,16 +1337,26 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
     const relaxed=(1-g.weight)*(1-crouch)*(1-seated)*(1-sleep);
     const rest=relaxed*(.018*sin(seed*3.79)+.009*sin(.68*t));
     root.position.x=g.shift+rest;
+    if(sample)root.position.x+=.65*sample.mix*(sample.shift-g.shift);
     root.position.z=g.advance;
     root.rotation.set(-PI/2*sleep,g.twist,0);
     // The shoulders turn against the leading hip. Delay the arms a
     // little more, then let the elbows fold as the hands come forward.
-    const shoulder=(step+.14*g.pass)*(held?.081:.137);
-    const tilt=.048*g.weight+.098*g.run+.032*step*g.pass;
+    let shoulder=(step+.14*g.pass)*(held?.081:.137);
+    let tilt=.048*g.weight+.098*g.run+.032*step*g.pass;
+    let roll=-1.08*g.shift+.016*step;
+    let counterRoll=.71*g.shift;
+    if(sample){
+      const blend=(held?.4:.78)*sample.mix;
+      tilt+=blend*(sample.pitch-tilt);
+      shoulder+=blend*(sample.turn-shoulder);
+      roll+=blend*(sample.roll-roll);
+      counterRoll+=sample.mix*(-.66*roll-counterRoll);
+    }
     trunk.rotation.x=tilt+(rigid ? -.017+.006*m.breath+.28*m.lean :
       .007*m.breath+m.lean+crouch*(m.kneel?(spec.robe?.178:.073):.028));
     trunk.rotation.y=shoulder-g.twist+.16*m.bank+.014*m.rest+m.working+(framed?0:.12*m.turn);
-    trunk.rotation.z=-1.08*g.shift+.016*step-.14*m.bank+.012*m.rest+1.34*rest+(style.tilt??0);
+    trunk.rotation.z=roll-.14*m.bank+.012*m.rest+1.34*rest+(style.tilt??0);
     const stoop=(style.stoop??0)*(1-sleep);
     trunk.rotation.x+=stoop;
     // Lift the shoulders towards the ears, including on rigid armour.
@@ -1348,7 +1367,8 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
     trunk.rotation.x+=.255*bow+free*(.055*m.sigh+.032*m.sob-.024*m.laugh);
     trunk.scale.y=1+.0035*m.breath+.043*shrug+free*(.01*m.laugh+.013*m.sob-.018*m.sigh);
     head.position.y=neckHeight-(style.watch?.016:.035)*shrug;
-    head.rotation.set(m.pitch+.78*m.lean-.82*tilt,m.gaze*(portrait?1:.58)-.76*shoulder+.21*m.bank,m.tilt+.71*g.shift);
+    head.rotation.set(m.pitch+.78*m.lean-.82*tilt,m.gaze*(portrait?1:.58)-.76*shoulder+.21*m.bank,
+      m.tilt+counterRoll);
     if(battle){
       const lean=.197*thrust-.09*wind-.21*flinch+.076*follow;
       const turn=.36*thrust-.42*wind+.19*flinch+.18*follow;
@@ -1436,14 +1456,27 @@ export function makeHuman(type, id=1, frame=0,obj={},playerStyle) {
       const work=m.reach*(k===1?1:m.offhand);
       const fixed=held || body==='guard'&&k<0 ||type==='farmer'&&k>0||type==='publican'&&(k>0||style.oneArm);
       if(gear)upper.rotation.y=fore.rotation.y=0;
-      upper.rotation.x=fixed ? 0 : (.39+.24*g.run)*swing+.066*g.weight+.151*g.run-.09*gesture-.42*work-.19*crouch-.16*seated;
+      const elbow=k*(.83*step+.55*g.pass);
+      let reach=(.39+.24*g.run)*swing+.066*g.weight+.151*g.run;
+      let curl=-.19*g.weight-.57*g.run+(.144+.13*g.run)*elbow;
+      const arm=sample?.arms[i];
+      if(arm){
+        // The scanned outfits have wider sleeves and a more open bind
+        // pose. Keep extra swing at speed and clearance around the belt.
+        reach+=.54*sample.mix*(arm.swing-reach);
+        curl+=.74*sample.mix*(arm.bend-curl);
+      }
+      upper.rotation.x=fixed ? 0 : reach-.09*gesture-.42*work-.19*crouch-.16*seated;
       upper.rotation.z=fixed ? 0 : k*(-tuck*(1-.83*g.weight)+.009*m.breath+.09*gesture+.075*work+.072*swing);
       const flex=relaxed*(.115+.046*k*sin(seed*4.37)+.021*m.breath);
       if(!fixed)upper.rotation.x+=flex*.29;
-      const elbow=k*(.83*step+.55*g.pass);
-      fore.rotation.x=fixed ? 0 : -.064-flex-.19*g.weight-.57*g.run+(.144+.13*g.run)*elbow-.43*gesture-.72*work-.24*crouch-.22*seated;
+      fore.rotation.x=fixed ? 0 : -.064-flex+curl-.43*gesture-.72*work-.24*crouch-.22*seated;
       fore.rotation.z=fixed ? 0 : -k*(.43*work+.063*g.run+.065*Math.max(0,-swing));
       if(!fixed){
+        if(arm){
+          upper.rotation.z+=.45*sample.mix*arm.spread;
+          fore.rotation.z+=.69*sample.mix*arm.cross;
+        }
         upper.rotation.z+=k*.153*shrug;
         fore.rotation.x-=.48*shrug;
       }

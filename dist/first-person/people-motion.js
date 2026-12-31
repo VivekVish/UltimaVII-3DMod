@@ -27,6 +27,7 @@ export function motion(seed){
     const pose=frame&15;
     const sleep=!walking&&pose===13, kneeling=!walking&&pose===12, sitting=!walking&&pose===10;
     const busy=!!mode&&!walking&&!sleep&&!kneeling&&!framed;
+    p.busy=busy;
     const late=context?.hour<6||context?.hour>=21;
     const easeTo=(a,b,rate)=>started&&a!==b?a+(b-a)*(1-exp(-dt*rate)):b;
     p.crouch=easeTo(p.crouch,+kneeling,12);

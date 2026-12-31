@@ -8,6 +8,7 @@ import {conversationMotion} from '../dist/first-person/conversation-motion.js'
 import {wellPerformance} from '../dist/first-person/cinematics/forsythe.js'
 import {forsytheFrame} from './cinematics/rituals-fixtures.mjs'
 import {gait} from '../dist/first-person/people-gait.js'
+import {humanCapture} from '../dist/first-person/people-mocap.js'
 import {motion} from '../dist/first-person/people-motion.js'
 
 // Load the fitted skeletons and equipment without starting a game or
@@ -59,6 +60,111 @@ test('steady steps plant the boot and a diagonal sprint keeps a readable cadence
     assert.ok(rest.legs.every(leg=>Math.abs(leg.y)+Math.abs(leg.forward)<1e-8))
     assert.equal(rest.twist,0)
   }
+})
+
+test('captured strides change the airborne foot but preserve contact, cadence and stair clearance',()=>{
+  for(const fps of [30,60,120]){
+    const capture=humanCapture(3,{})
+    const original=gait(3,1,.383,.383),fitted=gait(3,1,.383,.383)
+    let contacts=0,changed=0
+    const move={position:{x:0,y:0,z:0},yaw:0}
+    for(let i=0;i<4*fps;i++){
+      move.travel=(i<fps?2:i<2*fps?5:10)/fps
+      move.position.z+=move.travel
+      if(i>=3*fps)move.surfaces=[{x:0,z:move.position.z+.4,y:.25,halfW:1,halfD:.3}]
+      const t=i/fps
+      const base=original(t,true,move),g=fitted(t,true,move,null,null,capture(t,true))
+      assert.equal(g.phase,base.phase)
+      for(let j=0;j<2;j++){
+        const a=base.legs[j],b=g.legs[j]
+        assert.ok(Number.isFinite(b.thigh+b.shin+b.foot))
+        if(move.surfaces||!a.arc){
+          assert.equal(b.forward,a.forward)
+          assert.equal(b.y,a.y)
+          assert.equal(b.roll,a.roll)
+          if(!move.surfaces)contacts++
+          else assert.equal(b.shin,a.shin)
+        }else if(Math.abs(a.roll-b.roll)>.1)changed++
+      }
+    }
+    assert.ok(changed>fps/2&&contacts>fps/2)
+  }
+})
+
+test('idle and stride tracks loop smoothly and a change of action fades the capture',()=>{
+  for(const [seed,style] of [[1,{}],[2,{watch:true}],[3,{age:1}]]){
+    const capture=humanCapture(seed,style)
+    const rest={weight:0,phase:0,run:0}
+    let previous,min=Infinity,max=-Infinity
+    for(let i=0;i<16*60;i++){
+      const pitch=capture(i/60,true)(rest).pitch
+      if(previous!=null)assert.ok(Math.abs(pitch-previous)<.01)
+      previous=pitch
+      min=Math.min(min,pitch)
+      max=Math.max(max,pitch)
+    }
+    assert.ok(max-min>.01)
+    for(const run of [0,1]){
+      const pose=phase=>capture(16,true)({weight:1,phase,run})
+      const before=pose(.99999).arms[0].bend
+      assert.ok(Math.abs(before-pose(0).arms[0].bend)<.001)
+    }
+    const fading=capture(16.05,false)(rest).mix
+    assert.ok(fading>0&&fading<1)
+    assert.equal(capture(16.14,false),null)
+    assert.equal(capture(17,true)(rest).mix,1)
+    assert.equal(capture(17,false,true),null)
+  }
+})
+
+test('both Avatars keep planted feet at idle and flex the elbows for a sprint',t=>{
+  for(const female of [false,true]){
+    const {sides,step,root,state}=traveller(t,female)
+    const ankles=()=>sides.map(({foot})=>foot.getWorldPosition(new T.Vector3()))
+    step()
+    const feet=ankles(),start=root.position.x
+    let shift=0
+    for(let i=0;i<300;i++){
+      step()
+      shift=Math.max(shift,Math.abs(root.position.x-start))
+      ankles().forEach((v,j)=>assert.ok(v.distanceTo(feet[j])<1e-6))
+    }
+    assert.ok(shift>.005)
+    step(120,10)
+    const angles=sides.map(({fore})=>fore.rotation.x)
+    assert.ok(angles.every(angle=>angle < -1))
+    state.combat=1
+    step(1,10)
+    sides.forEach(({fore},i)=>assert.ok(Math.abs(fore.rotation.x-angles[i])<.32))
+  }
+})
+
+test('marching leaves the polearm hand fixed and dialogue takes over from the walking pose',async t=>{
+  const {createPerson}=await import('../dist/first-person/people.js')
+  const actor={npc:14,id:14,shape:720,actor:1,human:1,frame:0,hp:30}
+  const guard=createPerson(actor)
+  t.after(()=>guard.userData.dispose())
+  assert.ok(await guard.userData.castReady)
+  const bones=guard.children[0].skeleton.bones
+  const move={travel:3.5/60},context={actor,move,distance:12,watch:0}
+  let min=Infinity,max=-Infinity
+  for(let i=0;i<180;i++){
+    guard.userData.animate(i/60,true,0,0,false,context)
+    for(const joint of [4,5])assert.ok(bones[joint].quaternion.angleTo(new T.Quaternion())<1e-6)
+    min=Math.min(min,bones[10].rotation.x)
+    max=Math.max(max,bones[10].rotation.x)
+  }
+  assert.ok(max-min>.3)
+  move.travel=0
+  const pose=gesture=>{
+    context.delivery={handGesture:gesture}
+    for(let i=0;i<30;i++)guard.userData.animate(time+=1/60,false,1,0,true,context)
+    return bones[10].rotation.x
+  }
+  let time=3
+  const rest=pose(0)
+  assert.ok(pose(1)<rest-.35)
+  assert.ok(Math.abs(pose(0)-rest)<.03)
 })
 
 test('a retreat reverses the stride and sidestepping keeps feet on their own side',()=>{
