@@ -888,6 +888,200 @@ void append_name(const std::string& name) {
     append_string(name);
 }
 
+} // namespace
+
+// The schedule stores its *next* decision while an action plays. Read the
+// live objects and the action already in progress, never run the decision
+// or take ownership of a prop. No private schedule state goes into saves.
+struct U7_work_view {
+    Actor* actor;
+    const Tile_coord& origin;
+
+    // A path or a face action often precedes a hand-off. Let the worker
+    // aim for its real destination in advance. A second hand-off in the
+    // same sequence (shears or wool) becomes current after the first.
+    static const Pickup_actor_action* transfer(const Actor_action* action) {
+        if (auto* group = dynamic_cast<const Sequence_actor_action*>(action)) {
+            for (int i = group->index; group->actions[i]; ++i)
+                if (auto* next = transfer(group->actions[i])) return next;
+        }
+        return dynamic_cast<const Pickup_actor_action*>(action);
+    }
+
+    void position(const char* key, const Tile_coord& p) const {
+        state += ",\"";
+        state += key;
+        state += "\":{\"x\":";
+        number(origin.tx + Tile_coord::delta(origin.tx, p.tx));
+        field("y", origin.ty + Tile_coord::delta(origin.ty, p.ty));
+        field("z", p.tz);
+        state += '}';
+    }
+
+    void item(const char* key, Game_object* obj, const Pickup_actor_action* action = nullptr) const {
+        if (!obj) return;
+        const bool held = obj->get_owner() == actor;
+        if (!held && (obj->get_owner() || !obj->get_chunk() || obj->get_map() != actor->get_map()
+            || !visible(obj, actor))) return;
+        const auto p = held ? actor->get_tile() : obj->get_tile();
+        if (origin.distance_2d(p) > radius) return;
+        const auto& info = obj->get_info();
+        const int frame = obj->get_framenum();
+        state += ",\"";
+        state += key;
+        state += "\":{\"id\":";
+        number(identify(obj));
+        field("x", origin.tx + Tile_coord::delta(origin.tx, p.tx));
+        field("y", origin.ty + Tile_coord::delta(origin.ty, p.ty));
+        field("z", p.tz);
+        field("shape", obj->get_shapenum());
+        field("frame", frame);
+        field("w", info.get_3d_xtiles(frame));
+        field("d", info.get_3d_ytiles(frame));
+        field("h", info.get_3d_height());
+        append_name(obj->get_name());
+        if (held) field("held", 1);
+        if (action) {
+            field("pickup", action->pickup);
+            field("step", action->cnt);
+            position("to", action->objpos);
+        }
+        state += '}';
+    }
+
+    void item(const char* key, const Game_object_weak& obj) const {
+        item(key, obj.lock().get());
+    }
+
+    static void begin(const char* phase) {
+        state += ",\"work\":{\"phase\":";
+        append_string(phase);
+    }
+
+    void bake(const Bake_schedule& s) const {
+        using B = Bake_schedule;
+        const auto* action = transfer(actor->get_action());
+        const auto prop = action ? action->obj.lock() : nullptr;
+        const char* phase = "search";
+        switch (s.state) {
+        case B::to_flour: break;
+        case B::get_flour: phase = "toFlour"; break;
+        case B::to_table:
+            if ((actor->get_framenum() & 15) == Actor::bow_frame) phase = "scoop";
+            break;
+        case B::make_dough: phase = "toTable"; break;
+        case B::remove_from_oven:
+            // On a reload the oven can already have a batch of its own.
+            if (!s.dough.expired()) phase = "knead";
+            break;
+        case B::display_wares: phase = "unload"; break;
+        case B::clear_display: case B::remove_food: phase = "clear"; break;
+        case B::get_dough: if (prop) phase = "display"; break;
+        case B::put_in_oven: phase = "pickup"; break;
+        case B::find_leftovers: if (prop) phase = "load"; break;
+        }
+        begin(phase);
+        item("bag", s.flourbag);
+        item("table", s.worktable);
+        item("dough", s.dough);
+        item("oven", s.oven);
+        // Exult releases its weak reference before the walk to the counter.
+        if (s.state == B::get_dough && prop) item("batch", prop.get());
+        else item("batch", s.dough_in_oven);
+        item("counter", s.displaytable);
+        item("transfer", prop.get(), action);
+        state += '}';
+    }
+
+    void sew(const Sew_schedule& s) const {
+        using S = Sew_schedule;
+        const auto* action = transfer(actor->get_action());
+        const auto prop = action ? action->obj.lock() : nullptr;
+        const char* phase = "search";
+        switch (s.state) {
+        case S::get_wool: break;
+        case S::sit_at_wheel: phase = "wool"; break;
+        case S::spin_wool: phase = "sit"; break;
+        case S::get_thread: phase = "spin"; break;
+        case S::weave_cloth: phase = "takeThread"; break;
+        case S::get_cloth: phase = "weave"; break;
+        case S::to_work_table: phase = "takeCloth"; break;
+        case S::set_to_sew: phase = "toTable"; break;
+        case S::sew_clothes: case S::get_clothes: phase = "sew"; break;
+        case S::display_clothes: phase = "takeClothes"; break;
+        case S::done: phase = "display"; break;
+        }
+        begin(phase);
+        if (s.state == S::sew_clothes || s.state == S::get_clothes)
+            field("cuts", s.sew_clothes_cnt);
+        item("bale", s.bale);
+        item("wheel", s.spinwheel);
+        item("chair", s.chair);
+        item("thread", s.spindle);
+        item("loom", s.loom);
+        if (s.state == S::done && prop) item("cloth", prop.get());
+        else item("cloth", s.cloth);
+        item("table", s.work_table);
+        item("counter", s.wares_table);
+        auto* shears = actor->get_readied(lhand);
+        if (shears && shears->get_shapenum() == 698) item("shears", shears);
+        else if (prop && prop->get_shapenum() == 698) item("shears", prop.get());
+        item("transfer", prop.get(), action);
+        state += '}';
+    }
+
+    void lab(const Lab_schedule& s) const {
+        using L = Lab_schedule;
+        const bool bottle = s.state == L::start && dynamic_cast<const Frames_actor_action*>(actor->get_action());
+        const char* phase = "search";
+        if (bottle) phase = "bottle";
+        else if (s.state == L::use_potion) phase = "potion";
+        else if (s.state == L::read_book) phase = "sit";
+        else if (s.state == L::stand_up) phase = "read";
+        else if ((actor->get_framenum() & 15) == Actor::bow_frame) phase = "stir";
+        else if (s.state == L::use_cauldron) phase = "cauldron";
+        begin(phase);
+        item("cauldron", s.cauldron);
+        item("chair", s.chair);
+        item("book", s.book);
+        if (bottle || s.state == L::use_potion) position("spot", s.spot_on_table);
+        state += '}';
+    }
+
+    void farm(const Farmer_schedule& s) const {
+        using F = Farmer_schedule;
+        begin(s.state == F::crop_attacked ? "cut" : s.state == F::attack_crop ? "toCrop" : "search");
+        item("crop", s.crop);
+        item("tool", s.tool);
+        state += '}';
+    }
+
+    void append() const {
+        auto* job = actor->get_schedule();
+        switch (actor->get_schedule_type()) {
+        case Schedule::bake: if (auto* s = dynamic_cast<const Bake_schedule*>(job)) bake(*s); break;
+        case Schedule::sew: if (auto* s = dynamic_cast<const Sew_schedule*>(job)) sew(*s); break;
+        case Schedule::lab: if (auto* s = dynamic_cast<const Lab_schedule*>(job)) lab(*s); break;
+        case Schedule::farm: if (auto* s = dynamic_cast<const Farmer_schedule*>(job)) farm(*s); break;
+        }
+    }
+};
+
+namespace {
+
+bool work_item(const Game_object* obj, int shape) {
+    switch (shape) {
+    case 658: case 653: case 654: case 851: case 698: case 249: case 738: case 340:
+        return true;
+    case 377: return obj->get_framenum() <= 6;
+    case 863: {
+        const int f = obj->get_framenum();
+        return f == 0 || f == 13 || f == 14;
+    }
+    default: return false;
+    }
+}
+
 // Actor::reduce_health normally puts a defeated opponent to sleep at
 // zero. Constructs like the stone harpie reject that flag and continue
 // attacking until Actor::is_dying(). Count those remaining hits for
@@ -945,7 +1139,8 @@ void append_outfit(Actor* actor) {
 // actors, doors, items and other objects with variable fields.
 std::vector<int> scene_props;
 
-void append_object(Game_object* obj, int x, int y, bool aboard, bool bulk = false) {
+void append_object(Game_object* obj, int x, int y, bool aboard, bool bulk = false,
+        const Tile_coord* origin = nullptr) {
     auto* actor = obj->as_actor();
     const auto& info = obj->get_info();
     const auto frame = obj->get_framenum();
@@ -989,6 +1184,8 @@ void append_object(Game_object* obj, int x, int y, bool aboard, bool bulk = fals
     field("actor", actor != nullptr);
     if (actor) {
         field("schedule", actor->get_schedule_type());
+        if (origin && std::abs(x - origin->tx) <= 18 && std::abs(y - origin->ty) <= 18)
+            U7_work_view{actor, *origin}.append();
         if (auto* npc = actor->as_npc(); npc && npc->is_paused_for_talk() && !eye.active && npc->can_act())
             field("talkPause", 1);
         // The two guardians share a monster shape and have no NPC
@@ -1231,13 +1428,14 @@ void append_objects(Game_map* map, Actor* avatar, const Tile_coord& pos, bool de
                 if (shape != 251 && shape != 796 && shape != 950 && shape != 515 && shape != 870
                     && shape != 651 && shape != 261 && shape != 820
                     && shape != 431 && shape != 668 && shape != 719 && shape != 739
-                    && shape != 741 && shape != 991 && shape != 995 && !obj->get_info().is_door()) continue;
+                    && shape != 741 && shape != 991 && shape != 995 && !work_item(obj, shape)
+                    && !obj->get_info().is_door()) continue;
             }
             if (std::abs(x - pos.tx) > radius || std::abs(y - pos.ty) > radius
                 || !visible(obj, avatar)) continue;
             if (comma) state += ',';
             comma = true;
-            append_object(obj, x, y, aboard(ship, obj), bulk);
+            append_object(obj, x, y, aboard(ship, obj), bulk, &pos);
         }
     });
     if (detailed) {
@@ -2671,6 +2869,7 @@ static const char* read_state(int detailed, bool bulk) {
         field("fireFrom", fire_direction);
     else fire_direction = -1;
     field("radius", radius);
+    field("workItems", 1);
     append_health(avatar);
     field("level", avatar->get_level());
     // The resurrection script restores hit points before it releases the

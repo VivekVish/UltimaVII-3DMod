@@ -291,6 +291,9 @@ public:
  *  Do a sequence of actions.
  */
 class Sequence_actor_action : public Actor_action {
+#ifdef U7_FIRST_PERSON
+	friend struct U7_work_view;
+#endif
 	Actor_action** actions;    // List of actions, ending with null.
 	int            index;      // Index into list.
 	int            speed;      // Frame delay in 1/1000 secs. between
@@ -346,6 +349,9 @@ public:
  */
 
 class Pickup_actor_action : public Actor_action {
+#ifdef U7_FIRST_PERSON
+	friend struct U7_work_view;
+#endif
 	Game_object_weak obj;       // What to pick up/put down.
 	int              pickup;    // 1 to pick up, 0 to put down.
 	int              speed;     // Time between frames.

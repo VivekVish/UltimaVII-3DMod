@@ -434,6 +434,9 @@ public:
  *  Farmer.
  */
 class Farmer_schedule : public Tool_schedule {
+#ifdef U7_FIRST_PERSON
+	friend struct U7_work_view;
+#endif
 	Game_object_weak crop;
 	int              grow_cnt;
 	int              frame_group0;    // First in group of 3 that's being cut.
@@ -572,6 +575,9 @@ public:
  *  Lab work.
  */
 class Lab_schedule : public Schedule {
+#ifdef U7_FIRST_PERSON
+	friend struct U7_work_view;
+#endif
 	std::vector<Game_object_weak> tables;
 	Game_object_weak              chair;    // Chair to sit in.
 	Game_object_weak              book;     // Book to read.
@@ -671,6 +677,9 @@ public:
  *  Sew/weave schedule.
  */
 class Sew_schedule : public Schedule {
+#ifdef U7_FIRST_PERSON
+	friend struct U7_work_view;
+#endif
 	Game_object_weak bale;    // Bale of wool.
 	Game_object_weak spinwheel;
 	Game_object_weak chair;      // In front of spinning wheel.
@@ -705,6 +714,9 @@ public:
  *  Bake schedule
  */
 class Bake_schedule : public Schedule {
+#ifdef U7_FIRST_PERSON
+	friend struct U7_work_view;
+#endif
 	Game_object_weak oven;
 	Game_object_weak worktable;
 	Game_object_weak displaytable;
