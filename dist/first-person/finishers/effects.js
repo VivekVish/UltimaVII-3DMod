@@ -185,5 +185,5 @@ export function effects(stage,shot,foe){
     if(reaction)return {light:reaction.light,intensity:reaction.intensity+intensity*.36,hue}
     return {light,intensity:physical?intensity*.47:intensity,hue}
   }
-  return {update,dispose(){elemental?.dispose();mesh.removeFromParent();geometry.dispose();material.dispose()}}
+  return {update,takeFlames:elemental?.takeFlames,dispose(){elemental?.dispose();mesh.removeFromParent();geometry.dispose();material.dispose()}}
 }

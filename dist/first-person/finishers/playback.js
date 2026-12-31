@@ -39,7 +39,9 @@ export function playback({stage,pause,random}){
     advance(dt){
       time+=dt*1.5
       try{
-        if(!skip&&time<3&&shot.render(time))return
+        if(!skip&&time<3){
+          if(shot.render(time))return
+        }else shot.settle?.()
       }catch(error){
         console.warn('Ending finisher',error)
       }

@@ -71,6 +71,7 @@ import {explosionSource} from './scene-snapshot.js';
 import {createStillFlow} from './still-flow.js';
 import {createKeepsakes} from './rowena-keepsakes.js';
 import {createFinisher} from './finishers/scene.js';
+import {bodyHistory} from './finishers/body-history.js';
 import {stageReunion} from './cinematics/reunion.js';
 import {createForging} from './zorn-forge.js';
 import {buildFields,animateFields,fieldKind} from './field-effects.js';
@@ -104,7 +105,7 @@ function sameScenery(before,after){
   for(let i=0;i<after.length;i++){
     const a=before[i],b=after[i];
     if(a.id!==b.id||a.x!==b.x||a.y!==b.y||a.z!==b.z||a.shape!==b.shape||
-       a.quality!==b.quality||a.engaged!==b.engaged||a.plankGrade!==b.plankGrade||
+       !!a.fallPose!==!!b.fallPose||a.quality!==b.quality||a.engaged!==b.engaged||a.plankGrade!==b.plankGrade||
        a.frame!==b.frame&&staticFrame(a)!==staticFrame(b))return false;
   }
   return true;
@@ -321,11 +322,11 @@ function targets(objects,fallen) {
   const result=[];
   const displays=showcasePlacements(objects);
   for(const o of objects) {
-    if(blankBody(o)||lilyPads(o)||o.shape===688&&!o.actor)continue;
     if(o.fallPose){
       result.push({o,active:true,box:fallen.get(o.fallenActor).box});
       continue;
     }
+    if(blankBody(o)||lilyPads(o)||o.shape===688&&!o.actor)continue;
     if(o.bedPose){
       const {x,y,z,size}=o.bedPose;
       result.push({o,active:true,box:new T.Box3().setFromCenterAndSize(new T.Vector3(x,y+.25,z),size)});
@@ -469,7 +470,15 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
   let thirdPerson=false,fixedCamera=true,hero=null,offset=0,behind=false,arrival=null;
   let lamps=[],chairs=[],beds=[],treads,floorHeight;
   const people=new Map(),eye=new T.Vector3(),aim=new T.Vector3(),hit=new T.Vector3(),ray=new T.Ray();
-  const fallen=new Map();
+  const fallen=new Map(),finishingDeaths=new Set();
+  const shadow=()=>new T.Mesh(contactPatch,materials().shadow);
+  const remains=bodyHistory(shadow);
+  function keepBody(id,pose){
+    const old=fallen.get(id);
+    if(old)removePerson(old.entry);
+    fallen.set(id,pose);
+    scene.add(pose.entry.model);
+  }
   let ground,trees,architecture,solids=[],bodies=[],previous,fixed=null,groundCenter=null;
   let vessel,motion,vesselHeading=0,cargo='',deckView=false,shipPose=null;
   let ferry;
@@ -561,6 +570,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     const raised=crossings.survey(state,shifts,time);
     const stationary=state.objects.filter(o=>!o.actor&&!o.aboard&&!(raised&&cubeSpan(o))&&o.shape!==157&&o.shape!==779&&!storedWorkshopProp(o)&&!coveredKey(o,state.objects)&&
       (!state.vision||o.z<state.skipLift)&&!crossing?.parts.has(o)&&!forgeStandIn(o)&&!ritualStandIn(o));
+    remains.survey(state,stationary,fallen,keepBody);
     keepFallenPoses(stationary,people,fallen,removePerson);
     // A reload loses the live actor handle. Reuse the sleeper's visible
     // position for both the resting figure and its Search target.
@@ -685,7 +695,11 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     while(solids.at(-1)?.o.shape===668)solids.pop();
     for(const o of state.objects)if(o.shape===668)
       solids.push({o,active:true,box:targetBox(o,state.objects)});
-    const actors=state.objects.filter(o=>o.actor&&!fallen.has(o.id));
+    // Death scripts can leave the old standing actor in the fast poll
+    // for several ticks. Some creatures disappear without a container.
+    for(const id of finishingDeaths)
+      if(!state.objects.some(o=>o.actor&&o.id===id&&o.hp<=0))finishingDeaths.delete(id);
+    const actors=state.objects.filter(o=>o.actor&&!fallen.has(o.id)&&!finishingDeaths.has(o.id));
     for(const {entry,body} of fallen.values())entry.model.visible=body.z<state.skipLift;
     if(state.ship)actors.push(state.ship.captain);
     bodies=targets(actors);
@@ -1781,7 +1795,10 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     finisher(state,kill,contact,select){
       if(first||waitingForCast||placement||reduceMotion.matches)return null;
       return createFinisher({scene,camera,draw,people,hero,foot,solids,backdrop:weather.backdrop,
-        shadow:()=>new T.Mesh(contactPatch,materials().shadow)},state,kill,contact,select);
+        shadow,finish(id,pose){
+          finishingDeaths.add(id);
+          if(pose)keepBody(id,pose);
+        }},state,kill,contact,select);
     },
     hearthSound:workshop.sound,
     lockFeedback:lockResult,
@@ -1821,15 +1838,18 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     },
     soulCage(well,time){if(!reduceMotion.matches)magic.soulCage(well,time);},
     freeSouls(time){if(!reduceMotion.matches)magic.freeSouls(time);},
+    restoreBodies:remains.restore,
     preview(rendered=false){
       // Repaint on demand. WebGL can discard the buffer between a
       // rendered frame and the player's save keystroke.
       const image=capturePreview(canvas,rendered?null:()=>draw(0,0,people,hero?.model));
-      return {image,pose:{yaw,pitch,deckView,thirdPerson}};
+      return {image,pose:{yaw,pitch,deckView,thirdPerson,remains:remains.capture()}};
     },
     reset(){
       waitingForCast=null;
       // A new world can reuse every old object ID, even on the same tile.
+      finishingDeaths.clear();
+      remains.restore();
       keepFallenPoses([],people,fallen,removePerson);
       updatePeople({objects:[]});
       doors.clear();

@@ -7,6 +7,7 @@ import {createFighter,strikes} from './strikes.js'
 import {createReaction} from './reactions.js'
 import {effects} from './effects.js'
 import {impacts} from './impacts.js'
+import {settleBody} from './remains.js'
 import {lens} from './camera.js'
 
 const choose=sequence()
@@ -34,7 +35,10 @@ export function createFinisher(world,state,kill,contact,select=choose){
   const distance=reach+body.radius
   const shot={...body,...cue,kind,approach:kind==='sword'&&range>distance+.24,
     weapon:kill.weapon,explosive:!!kill.explosive,black:kill.weapon===707,shield,enemy:victim.shape,distance}
-  const origin=start.clone().addScaledVector(new T.Vector3(Math.cos(aim),0,Math.sin(aim)),(range-distance)*.5)
+  // Keep the victim on the tile where Exult recorded the kill, even
+  // when the attacker has to come closer for the shot.
+  const origin=start.clone().addScaledVector(new T.Vector3(Math.cos(aim),0,Math.sin(aim)),range-distance)
+  origin.y=victim.z*.5
   const frame=new T.Group(),stage=new T.Group()
   frame.rotation.y=-aim
   frame.position.copy(origin)
@@ -76,20 +80,26 @@ export function createFinisher(world,state,kill,contact,select=choose){
     .every(t=>clear(cameraPath(t,s))))
   if(!side)return null
 
-  let fighter,foe,fx,impact
+  // Only this subtree survives the cut back to gameplay. It includes
+  // severed parts, broken stone, wound geometry and embedded missiles.
+  const remains=new T.Group()
+  stage.add(remains)
+  let fighter,foe,fx,impact,settled=false
   function dispose(){
     stage.removeFromParent()
     frame.removeFromParent()
     try{fighter?.dispose()}finally{
-      try{impact?.dispose()}finally{try{foe?.dispose()}finally{fx?.dispose()}}
+      try{fx?.dispose()}finally{
+        if(!settled)try{impact?.dispose()}finally{foe?.dispose()}
+      }
     }
   }
   try{
     fighter=createFighter(stage,companion?{hero:killer,hp:killer.hp,outfit:killer.outfit,
       outfitFrames:killer.outfitFrames,companion:true}:state,shot)
-    foe=createReaction(stage,victim,shot)
+    foe=createReaction(remains,victim,shot)
     fx=effects(stage,shot,foe)
-    impact=impacts(stage,foe,shot)
+    impact=impacts(remains,foe,shot)
     for(const x of [0,distance]){
       if(x&&['gazer','ghost','flying'].includes(body.family))continue
       const patch=shadow()
@@ -110,26 +120,53 @@ export function createFinisher(world,state,kill,contact,select=choose){
   const backup=lamp&&{position:lamp.position.clone(),color:lamp.color.clone(),intensity:lamp.intensity,distance:lamp.distance}
   const eye=camera.position.clone(),rotation=camera.quaternion.clone(),fov=camera.fov,sky=backdrop.position.clone()
   let last=0
-  function render(t){
+  function sample(t){
     // Sample fast arcs between display frames. Keep all poses and debris
     // local to the floor, even when the world is thousands of tiles away.
     stage.updateMatrixWorld(true)
-    const steps=Math.max(1,Math.ceil((t-last)*90))
+    const steps=t===3?1:Math.max(1,Math.ceil((t-last)*90))
     let pose,previous=last
     for(let i=1;i<=steps;i++){
       const u=i===steps?t:last+(t-last)*i/steps
-      pose=fighter.update(u)
-      if(cue.release&&previous<cue.hit&&u>=cue.hit){
+      if(previous<cue.hit&&u>=cue.hit){
+        if(cue.release)fighter.update(cue.hit)
         foe.update(cue.hit)
-        fighter.pin(foe.model)
+        if(cue.release)fighter.pin(foe.model)
         impact?.(0)
       }
+      // Start the blast from the upright body even when a hitch or
+      // a skip crosses the launch and landing on the same tick.
+      const launch=cue.hit+.04
+      if(shot.weapon===565&&previous<launch&&u>=launch){
+        foe.update(launch)
+        impact?.(.04)
+      }
+      pose=fighter.update(u)
       previous=u
     }
     const contactPoint=foe.update(t)
     const channel=impact?.(t-cue.hit)
+    return {pose,contactPoint,channel}
+  }
+  function settle(){
+    if(settled||!world.finish)return
+    if(!kill.body){world.finish(victim.id);return}
+    // Even a manual skip must leave a grounded pose. Cross the release
+    // and impact cues without drawing, playing sounds or touching Exult.
+    const {pose,contactPoint}=sample(3)
+    if(burns(shot))fx.update(3,pose,cameraPath(3,side,pose.flight).local,contactPoint)
+    const body=settleBody({remains,frame,foe,impact,shot,victim,bolt:pose.bolt,shadow,fx})
+    world.finish(victim.id,{...body,body:{id:kill.body}})
+    settled=true
+  }
+  function render(t){
+    const {pose,contactPoint,channel}=sample(t)
     const path=cameraPath(t,side,pose.flight,channel)
-    if(!clear(path))return false
+    if(!clear(path)){
+      // A blocked recovery shot should not undo an impact already shown.
+      if(last>=cue.hit)settle()
+      return false
+    }
     const {light,intensity,hue}=fx.update(t,pose,path.local,contactPoint)
     const hidden=hide.filter(o=>o?.visible)
     try{
@@ -175,5 +212,5 @@ export function createFinisher(world,state,kill,contact,select=choose){
     last=t
     return true
   }
-  return {render,dispose}
+  return {render,settle,dispose}
 }

@@ -92,7 +92,7 @@ function anchor(foe,shot,impact){
 }
 
 const dartSize=.4
-function projectileArt(kind){
+export function projectileArt(kind){
   if(kind==='blowgun'){
     const dart=quiverArt(723,false)
     dart.geometry.scale(.84,.84,dartSize)
@@ -248,6 +248,7 @@ export function createFighter(group,state,shot){
   const ammo=crossbow?(ammunition===417?417:723):[554,556,558,560,568,722].includes(ammunition)?ammunition:722
   const bolt=archer?quiverArt(ammo,false):throwing?prop.clone():barrel||sling?projectileArt(kind):null
   if(archer){
+    bolt.userData.ammo=ammo
     prop.visible=false
     if(bow){
       left.fore.add(item)

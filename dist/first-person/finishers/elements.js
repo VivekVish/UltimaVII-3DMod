@@ -159,7 +159,7 @@ export function elements(stage,shot,foe,vertex,streak){
   function arc(start,end,age,eye){
     fork(start,end,Math.floor(age*19)*8,1-smoothstep(age,.04,.31),.018,eye)
   }
-  return {update,arc,dispose(){
+  return {update,arc,takeFlames:()=>flames.splice(0).filter(Boolean),dispose(){
     for(const f of flames)if(f){
       f.removeFromParent()
       for(const mesh of f.children){mesh.geometry.dispose();mesh.material.dispose()}

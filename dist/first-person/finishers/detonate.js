@@ -64,7 +64,7 @@ export function detonate(stage,model,shot){
   const ids=groups(shot,bones.length)
   const size=clamp(shot.height*.76+shot.radius*.25,.33,1.58)
   const origin=new V(shot.distance-.52*shot.radius,shot.height,0)
-  const pieces=new Map(),joints=[],undo=[],seen=new Set()
+  const pieces=new Map(),joints=[],undo=[],seen=new Map()
   const debris=new T.Group()
   debris.name='Starburst debris'
   let seed=532571,started=false,disposed=false
@@ -118,14 +118,16 @@ export function detonate(stage,model,shot){
   const fragments=[]
   function splitSkins(cloud,local){
     model.traverse(mesh=>{
-      if(!mesh.isSkinnedMesh||mesh.skeleton.bones[0]!==bones[0]||seen.has(mesh))return
-      seen.add(mesh)
+      if(!mesh.isSkinnedMesh||mesh.skeleton.bones[0]!==bones[0]||seen.get(mesh)===mesh.geometry)return
       const restore=separate(mesh,ids,cloud,local)
+      seen.set(mesh,mesh.geometry)
       if(restore)undo.push(restore)
     })
   }
   function launch(){
-    model.updateWorldMatrix(true,true)
+    // A restored body may never have been drawn. Refresh the skinned
+    // meshes' inverse bind matrices before measuring the launch pose.
+    stage.updateMatrixWorld(true)
     const local=stage.matrixWorld.clone().invert()
     const anchors=bones.map(b=>new M().multiplyMatrices(local,b.matrixWorld))
     const points=anchors.map(m=>new V().setFromMatrixPosition(m))

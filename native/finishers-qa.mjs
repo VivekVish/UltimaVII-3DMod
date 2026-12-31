@@ -29,6 +29,10 @@ const cases=[
   ['smash',596,865],['storm',629,461],['throw',565,533],['musket',278,461]
 ]
 
+// Representative Exult container shapes and offsets. These are wider
+// than their actors and can appear before the old actor disappears.
+const bodies={461:[400,19,3,4],528:[762,16,3,4],533:[778,5,5,7],865:[762,19,3,4]}
+
 export async function createTest({window,sandbox,saveDir,engine}){
   assert.equal(resolve(saveDir),resolve(sandbox,'profile'))
   assert.equal(engine.resume,false)
@@ -46,7 +50,7 @@ export async function createTest({window,sandbox,saveDir,engine}){
   })
   const actor={npc:0,id:1,shape:721,x,y,z,frame:0,actor:1,human:1,
     party:1,facing:0,w:1,h:3,d:1,maxHp:30,hp:30}
-  let index=0,count=0,scene,state,times,name,feedback,impact
+  let index=0,count=0,scene,state,times,name,feedback,impact,body
   const capture=process.env.U7_FINISHER_REEL==='1'
   return {async step(){
     if(!scene){
@@ -70,7 +74,10 @@ export async function createTest({window,sandbox,saveDir,engine}){
       const shot={kind,weapon,explosive}
       impact=shocks(shot)?'shock':burns(shot)||explosive?'ignite':'hit'
       feedback=[]
-      scene=view.finisher(state,{victim,killer,weapon,shield,ranged,explosive},key=>feedback.push(key),(kill,body)=>{
+      const form=bodies[shape]
+      body=form&&{id:900+index,body:1,x:victim.x+(shape===533?3:0),y:victim.y,z,
+        shape:form[0],frame:form[1],w:form[2],d:form[3],h:1}
+      scene=view.finisher(state,{victim,killer,weapon,shield,ranged,explosive,body:body?.id},key=>feedback.push(key),(kill,body)=>{
         assert.ok(repertoire(weaponFamily(weapon,ranged),body,kill.shield).includes(kind),kind)
         return kind
       })
@@ -80,11 +87,17 @@ export async function createTest({window,sandbox,saveDir,engine}){
       count=0
     }
     if(count===times.length){
+      scene.settle()
       scene.dispose()
       assert.equal(feedback.at(-1),impact)
+      const victim=state.objects[grove.length]
+      state={...state,combat:0,objects:[...grove,{...victim,hp:0},...(body?[body]:[])]}
+      view.rebuild(state,null,12.1+index)
+      view.updatePeople(state)
       view.render(state,12.1+index,.05,{},0)
       scene=null
       index++
+      if(body&&!capture)return name+'-remains'
       return
     }
     const t=times[count]

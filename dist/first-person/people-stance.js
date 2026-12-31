@@ -38,11 +38,23 @@ export function fallenBounds(model){
 // the settled rig once, keyed by Exult's actor and container handles. Keeping
 // its actual transform also preserves half tiles and the direction of the head.
 export function keepFallenPoses(objects,people,fallen,dispose){
-  const current=new Set()
+  const current=new Set(),finished=new Map()
+  // Only a previously downed actor normally has fallenActor. For a
+  // finisher the death event supplies the container's exact handle.
+  for(const [id,pose] of fallen)if(pose.finisher)finished.set(pose.body.id,id)
   for(let i=0;i<objects.length;i++){
-    const o=objects[i],id=o.fallenActor
-    if(!id||!o.body||blankBody(o)||harpiePlinth(o)||shrineHarpieRest(o,objects))continue
+    const o=objects[i]
+    if(!o.body)continue
+    const id=finished.get(o.id)??o.fallenActor
+    if(!id)continue
     let pose=fallen.get(id)
+    if(pose?.finisher){
+      if(o.id!==pose.body.id||o.fallenActor&&o.fallenActor!==id)continue
+      // The engine can show a blank frame while the death script runs.
+      if(pose.body.shape==null)pose.body=o
+      else if(blankBody(pose.body)&&o.shape===pose.body.shape&&
+        o.x===pose.body.x&&o.y===pose.body.y&&o.z===pose.body.z)pose.body=o
+    }else if(blankBody(o)||harpiePlinth(o)||shrineHarpieRest(o,objects))continue
     if(!pose){
       const entry=people.get(id)
       if(!entry||entry.o.aboard||entry.o.z!==o.z)continue
@@ -78,7 +90,7 @@ export function keepFallenPoses(objects,people,fallen,dispose){
     current.add(id)
     const {model,o:actor}=pose.entry
     // Only plain coordinates go to the scenery worker, never a live rig.
-    objects[i]={...o,fallPose:{x:model.position.x,y:model.position.z,tx:actor.x,ty:actor.y}}
+    objects[i]={...o,fallenActor:id,fallPose:{x:model.position.x,y:model.position.z,tx:actor.x,ty:actor.y}}
   }
   for(const [id,pose] of fallen)if(!current.has(id)){
     dispose(pose.entry)

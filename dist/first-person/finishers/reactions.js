@@ -338,5 +338,10 @@ export function createReaction(stage,victim,shot){
       }
     }
   }
-  return {model,rig,update,dispose}
+  // A very early skip can freeze the actor before the fitted coat or
+  // head has arrived. Let its owner reapply cuts to these new meshes.
+  const ready=split?null:model.userData.castReady??model.userData.monsterReady
+  let fitted=!ready
+  ready?.then(()=>{fitted=true})
+  return {model,rig,update,dispose,get fitting(){return fitted?null:ready}}
 }
