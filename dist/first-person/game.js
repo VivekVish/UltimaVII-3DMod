@@ -47,6 +47,7 @@ import {reachedNoise,inRetreatCave,inAmbrosia,insideCube} from './cube.js';
 import {watchSpans,bridgeMessage} from './cube-spans.js';
 import {putStake,wagerBalance,wagerPrompt,gamePrompt,settlement,gamingDoor} from './den-games.js';
 import {caveTerrain} from './atlas-caves.js';
+import {watchArrowGallery} from './deceit-trail.js';
 import {incantations,spells,spellNeedsTarget,castBookmark,castShortcut,spellStatus,unlockMagic,unlockPrompt,stoneSpell,stoneRequirement} from './spells.js';
 import {carriedStones,markedStone,openStoneDialog} from './virtue-stones.js';
 import {createShortcuts,shortcutIndex} from './shortcuts.js';
@@ -239,6 +240,8 @@ const journal=createJournal(engine,{
 });
 const caveDial=createCaveDial($('caveDial'),journal.caves);
 const spans=watchSpans((x,y)=>caveTerrain(journal.caves,x,y)==='trail');
+const galleryHint=watchArrowGallery(()=>canFight()&&!state.dialog&&!state.gump&&!dialogue.bark&&
+  !journal.speaking&&!guardianLine&&!classic&&!skipping&&!document.hidden);
 let spanCue;
 let spellWords,aimedSpell=-1,castId=-1,castAt=-Infinity,stonePicker;
 const grimoire=createGrimoire({
@@ -365,18 +368,18 @@ const windedNotice='Winded · Release Shift to recover';
 const saveBlocked='Finish the conversation or action before saving.';
 let routeDoor;
 let picksBefore;
-let guardianLine='',guardianTimer,silentDefense;
+let guardianLine='',guardianTimer,silentCompanion;
 function updateBark(finished=false){
-  if(!dialogue.bark&&silentDefense){
-    silentDefense.release(finished);
-    silentDefense=null;
+  if(!dialogue.bark&&silentCompanion){
+    silentCompanion.release(finished);
+    silentCompanion=null;
   }
   const bark=$('bark'),notice=$('notice');
   const text=guardianLine||(dialogue.bark?correctSpelling(dialogue.barkText):'');
   const speaker=!guardianLine&&dialogue.bark&&dialogue.barkSpeaker;
   bark.textContent=speaker?speaker+' · '+text:text;
   bark.classList.toggle('guardian',!!guardianLine);
-  bark.classList.toggle('defense',!!speaker);
+  bark.classList.toggle('companion',!!speaker);
   // Keep one copy of a repeated system acknowledgement. An actual
   // line from a speaker is independent, even if the wording matches.
   bark.hidden=!guardianLine&&dialogue.face<0&&dialogue.bark&&!!text&&
@@ -1050,18 +1053,18 @@ engine.fpBark=(str,npc,shape)=>{
     return openingLines.push(text,npc);
   showBark(text,npc,shape);
 };
-async function showBark(text,npc,shape,defense){
+async function showBark(text,npc,shape,companion){
   // Reserve the subtitle and speaker as well as the recording. Let a
   // second companion leave in turn, without replaying stale warnings.
-  while(dialogue.voice?.departure||silentDefense){
-    if(!defense&&!departureBark(text,npc))return;
-    const resume=await (dialogue.voice?.departure??silentDefense.done);
+  while(dialogue.voice?.departure||silentCompanion){
+    if(!companion&&!departureBark(text,npc))return;
+    const resume=await (dialogue.voice?.departure??silentCompanion.done);
     if(!resume||dialogue.active)return;
   }
   dialogue.bark=true;
   dialogue.lineId++;
   dialogue.barkText=text;
-  dialogue.barkSpeaker=defense?.speaker;
+  dialogue.barkSpeaker=companion?.speaker;
   dialogue.barkShape=shape;
   dialogue.choosing=false;
   dialogue.face=npc??-1;
@@ -1075,18 +1078,19 @@ async function showBark(text,npc,shape,defense){
     dialogue.bark=false;
     updateBark(true);
   }
-  barkTimer=setTimeout(hide,2900);
+  const captionMs=companion?.captionMs??2900;
+  barkTimer=setTimeout(hide,captionMs);
   if(!skipping&&!classic&&!document.hidden&&npc&&dialogue.voice){
-    const seconds=await dialogue.voice.play({lineId,face:npc,line:text,kind:'bark',shape,defense});
+    const seconds=await dialogue.voice.play({lineId,face:npc,line:text,kind:'bark',shape,companion});
     if(!seconds||!dialogue.bark||lineId!==dialogue.lineId)return;
     clearTimeout(barkTimer);
-    barkTimer=setTimeout(hide,Math.max(2900,seconds*1000+100));
+    barkTimer=setTimeout(hide,Math.max(captionMs,seconds*1000+100));
     return seconds;
-  }else if(defense){
+  }else if(companion){
     // Without Web Audio the caption timer still gives each speaker
     // a turn. Restoring a game cancels any remaining subtitles.
-    silentDefense={};
-    silentDefense.done=new Promise(resolve=>silentDefense.release=resolve);
+    silentCompanion={};
+    silentCompanion.done=new Promise(resolve=>silentCompanion.release=resolve);
   }
 }
 function showSpeaker(face,name,frame){
@@ -3488,6 +3492,8 @@ function sample(now,light) {
     }
   }
   state=light;
+  const hint=galleryHint(light);
+  if(hint)showBark(hint.line,hint.npc,hint.shape,hint);
   if(!light.locked&&!light.dialog&&!light.gump&&!opening&&!waiting)
     journal.update(now,light,!!(walker?.running&&!light.dungeon&&journal.routeQuest&&
       (routeStep?.opening&&lastWorld===now||stepped&&(journal.castleRoute||route(light,atlas.destination)?.arrived))));

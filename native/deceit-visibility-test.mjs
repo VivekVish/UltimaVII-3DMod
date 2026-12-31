@@ -53,12 +53,35 @@ function clear(g,x,y,right,bottom){
   }
 }
 
-test('The arrow gallery keeps its lights and both outside lanes',()=>{
+function gallery(viewerX){
   const walls=[];
   for(let x=2655;x<=2719;x+=4)for(const y of [1027,1036])
     walls.push({x,y,z:0,w:4,d:1,h:5,name:'wall',shape:253,frame:0,solid:1});
+  return planArchitecture(walls,{x:viewerX,y:1031,z:0,map:0,dungeon:true});
+}
+
+test('A raised brass plate marks the safe tile under each of the 17 arrow slits',()=>{
+  const {batches}=gallery(2716);
+  const mesh=new T.Mesh(batchGeometry(batches.find(b=>b.finish==='brass')));
+  const ray=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0),0,.24);
+  function raised(x,y){
+    ray.ray.origin.set(x,.24,y);
+    return (ray.intersectObject(mesh)[0]?.point.y??0)>.04;
+  }
+  // Include the distant bays where smaller details are culled.
+  for(let x=2652;x<=2716;x+=4){
+    assert.ok(raised(x,1028),String(x));
+    assert.ok(!raised(x+1,1028));
+    assert.ok(!raised(x,1028.5));
+    assert.ok(!raised(x,1035));
+  }
+  mesh.geometry.dispose();
+  mesh.material.dispose();
+});
+
+test('The arrow gallery keeps its lights and both outside lanes',()=>{
   for(const x of [2656,2690,2716]){
-    const {batches,lights}=planArchitecture(walls,{x,y:1031,z:0,map:0,dungeon:true});
+    const {batches,lights}=gallery(x);
     assert.equal(lights.length,9);
     for(const batch of batches){
       if(['aura','shadow'].includes(batch.finish))continue;

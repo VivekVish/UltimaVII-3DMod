@@ -18,7 +18,7 @@ test('each companion has two distinct, audible child defense recordings', {timeo
     const defense=childDefenseBark(face,toddler);
     const ctx=new OfflineAudioContext(1,48000*10,48000);
     const voice=dialogueVoice(ctx);
-    const playing=voice.play({lineId:1,kind:'bark',face,line:defense.line,defense});
+    const playing=voice.play({lineId:1,kind:'bark',face,line:defense.line,companion:defense});
     const done=voice.departure;
     assert.ok(done);
     await voice.play(warning);
@@ -47,7 +47,7 @@ test('a missing defense clip keeps its subtitle until a timeout or reset',async 
   t.mock.timers.enable({apis:['setTimeout']});
   const defense=childDefenseBark(4,false),voice=dialogueVoice({});
   for(const lineId of [1,2]){
-    await voice.play({...farewell,lineId,defense,line:defense.line});
+    await voice.play({...farewell,lineId,companion:defense,line:defense.line});
     const done=voice.departure;
     assert.ok(done);
     t.mock.timers.tick(2800);

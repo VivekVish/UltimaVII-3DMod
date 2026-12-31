@@ -97,14 +97,32 @@ function backstop(b,i){
   b.shade(0,0,.521,2.76,1.415)
 }
 
+// A raised tread in a recessed iron socket. Keep the entire plate on
+// the safe tile under the slit, clear of the first tile hit by a shaft.
+function pressurePlate(b){
+  const z=1.07
+  b.block('forged',iron,0,.015,z,1.38,.03,.84)
+  b.block('brass',brass,0,.031,z,1.324,.016,.793)
+  b.block('iron',0x180f0b,0,.039,z,1.244,.012,.72)
+  b.beam('brass',0xffd384,0,.048,z,1.12,.066,.61)
+  b.block('forged',0xeeb968,0,.081,z,1.066,.008,.556)
+  b.block('iron',0x314541,0,.087,z,.31,.008,.31,0,0,half/2)
+  b.block('brass',0xffde91,0,.092,z,.216,.008,.216,0,0,half/2)
+  if(b.near)for(const s of sides)for(const t of sides){
+    b.tower('iron',iron,s*.461,.089,z+t*.21,.083,.017,.083)
+    b.foliage('brass',brass,s*.461,.099,z+t*.21,.073,.027,.073)
+  }
+}
+
 function paving(b,i){
-  // Worn threshold courses and inset arrowheads mark the direction
-  // across the passage. The central floor and all collision stay intact.
-  for(const z of [1.227,7.787]){
+  // The band joins the plates along the north wall. Only the opposite
+  // wall carries the old arrowheads marking the direction of fire.
+  for(const z of [1.07,7.787]){
     b.block('masonry',slate,0,.002,z,3.996,.009,.69)
     for(const s of sides)b.block('brass',bronze,0,.009,z+s*.279,3.99,.006,.033)
-    for(const s of sides)b.block('brass',brass,s*.12,.014,z,.061,.009,.372,0,0,-s*.79)
   }
+  pressurePlate(b)
+  for(const s of sides)b.block('brass',brass,s*.12,.014,7.787,.061,.009,.372,0,0,-s*.79)
   if(!b.near)return
   for(let j=0;j<3;j++){
     const a=i*4.71+j*2.29,x=1.33*Math.sin(a+.84),z=7.48+.688*Math.sin(2*a)

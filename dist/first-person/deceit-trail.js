@@ -2,6 +2,26 @@ import {caveTerrain,inDeceit} from './atlas-caves.js';
 
 export const deceit={x:2711,y:1111,name:'Dungeon Deceit'};
 
+// The north wall is visible from the east bend and from just inside
+// the west doors. Speak once per visit, even when crossing back on foot.
+export function watchArrowGallery(canSpeak){
+  let heardOn=null;
+  return at=>{
+    if(at.wizardEye||at.vision)return;
+    if(!inDeceit(at)){heardOn=null;return;}
+    if(heardOn===at.revision||at.z!==0||at.x<2637||at.x>2731||at.y<1028||at.y>1035||!canSpeak())return;
+    for(const p of at.companions){
+      if(!p.id||!p.near||p.hp<=0||p.asleep||p.paralyzed||p.charmed)continue;
+      // The party panel has object handles. Recordings use NPC numbers.
+      const actor=at.objects.find(o=>o.actor&&o.party&&o.id===p.id);
+      if(!actor||![1,2,3,4,5,7,8,9,10].includes(actor.npc))continue;
+      heardOn=at.revision;
+      return {npc:actor.npc,shape:actor.shape,speaker:p.name,file:'deceit/'+actor.npc+'.mp3',captionMs:4600,
+        line:'I think if we walk along those pressure plates, we should be safe.'};
+    }
+  };
+}
+
 // Once inside the narrow approach, the regional landmark is behind us.
 export function deceitApproach(step,at){
   if(at.map===0&&at.z===0&&!at.ship&&!at.dungeon&&at.y>=1104&&at.y<=1118&&Math.abs(at.x-2711)<=6){
