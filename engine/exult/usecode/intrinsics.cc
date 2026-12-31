@@ -87,6 +87,12 @@ static Game_object* sailor = nullptr;    // The current barge captain.  Maybe
 //   this needs to be saved/restored.
 
 #ifdef U7_FIRST_PERSON
+extern bool u7_fp_prepare_carpet(Barge_object* barge);
+
+bool u7_fp_retry_carpet_step(Actor* actor) {
+	return u7_fp_prepare_carpet(Get_barge(actor));
+}
+
 bool u7_fp_is_sailor(const Game_object* item) {
 	return item && item == sailor;
 }
@@ -1484,6 +1490,13 @@ USECODE_INTRINSIC(sit_down) {
 	if (!chair) {
 		return no_ret;
 	}
+#ifdef U7_FIRST_PERSON
+	// An occupied seat can stall boarding before the barge ever moves.
+	if (npc->is_in_party()
+		&& chair->get_info().get_barge_type() == Shape_info::barge_seat) {
+		u7_fp_prepare_carpet(Get_barge(chair));
+	}
+#endif
 	npc->set_schedule_type(
 			Schedule::sit, std::make_unique<Sit_schedule>(npc, chair));
 	return no_ret;
@@ -3118,6 +3131,10 @@ USECODE_INTRINSIC(set_item_flag) {
 			// Set barge in motion.
 			Barge_object* barge = Get_barge(obj);
 			if (barge) {
+#ifdef U7_FIRST_PERSON
+				// A dog can walk aboard while the party takes its seats.
+				u7_fp_prepare_carpet(barge);
+#endif
 				gwin->set_moving_barge(barge);
 			}
 		}

@@ -26,7 +26,12 @@ export async function checkCarpet(game){
   const fs=game.FS,cfg=root+'/exult.cfg',patch='/blackgate/patch/usecode';
   fs.writeFile(cfg,fs.readFile(cfg,{encoding:'utf8'}).replace('<gameplay>','<gameplay><skip_intro>yes</skip_intro>'));
   const push=n=>[0x1f,n&255,(n>>8)&255];
-  const move=[0x14,...push(1049),...push(624),0x1e,3,0,...push(-357),0x39,0x3e,0,2];
+  // Create real, stationary dogs. One covers a seat, one straddles the
+  // eastern edge with its anchor off the carpet, and one is clear of it.
+  const createDog=(x,y,z)=>[...push(496),0x39,0x24,0,1,
+    ...push(z),...push(y),...push(x),0x1e,3,0,0x39,0x26,0,1];
+  const move=[0x14,...push(1049),...push(624),0x1e,3,0,...push(-357),0x39,0x3e,0,2,
+    ...createDog(628,1051,1),...createDog(631,1051,1),...createDog(624,1055,0)];
   const body=[0x48,0x13,0x22,0x05,move.length,0,...move,0x25];
   fs.writeFile(patch,new Uint8Array([...fs.readFile(patch),1,4,8+body.length,0,0,0,1,0,0,0,0,0,...body]));
   const world=()=>JSON.parse(game.ccall('u7_fp_state','string',['number'],[0]));
@@ -34,7 +39,14 @@ export async function checkCarpet(game){
   game.play();
   while(!world().ready||world().locked)await delay(20);
   use(o=>o.npc===1);
-  while(world().x!==624||world().locked)await delay(20);
+  const dogs=()=>sceneSnapshot(game).objects.filter(o=>o.actor&&o.shape===496);
+  const setupDeadline=Date.now()+10000;
+  while(world().x!==624||world().locked||dogs().length<3){
+    assert.ok(Date.now()<setupDeadline,'Dogs did not appear at the carpet');
+    await delay(20);
+  }
+  const initialDogs=dogs().sort((a,b)=>a.x-b.x);
+  assert.deepEqual(initialDogs.map(o=>[o.x,o.y,o.z]),[[624,1055,0],[628,1051,1],[631,1051,1]]);
   checkMountains(game);
 
   // SDL reads Date.now. Advance it between engine polls so host load
@@ -80,6 +92,14 @@ export async function checkCarpet(game){
     assert.ok(seated.ship?.carpet&&seated.boarding&&seated.ship.z===0);
     home=await changeHeight(seated,false);
     assert.equal(home.ship.z,10);
+    const grounded=dogs(),{x,y,w,d}=home.ship;
+    for(const original of initialDogs){
+      const dog=grounded.find(o=>o.id===original.id);
+      assert.ok(dog&&!dog.aboard&&dog.z===0,'Dog stayed on the ground');
+      assert.ok(dog.x<=x-w||dog.x-dog.w>=x||dog.y<=y-d||dog.y-dog.d>=y,
+        'The entire dog must be clear of the landing area');
+      if(!original.z)assert.deepEqual([dog.x,dog.y],[original.x,original.y]);
+    }
 
     // Turn north once, then fly one tile east for every three north.
     // The rider's tile changes during the turn. Track the carpet's center.

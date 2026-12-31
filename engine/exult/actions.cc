@@ -201,11 +201,12 @@ Path_walking_actor_action* Path_walking_actor_action::create_path(
 
 static int blocked_step_delay(Actor* actor, int speed) {
 #ifdef U7_FIRST_PERSON
-	// Party members cross each other's paths on the way to their seats.
+	// A dog can step into a seat after the party starts walking to it.
+	// Clear the carpet again even if nobody has managed to sit down yet.
 	// Retry at boarding speed instead of waiting up to 600 ms per attempt.
-	extern bool u7_fp_on_carpet(Game_object*);
+	extern bool u7_fp_retry_carpet_step(Actor*);
 	if (speed > 0 && actor->get_schedule_type() == Schedule::sit
-		&& actor->is_in_party() && u7_fp_on_carpet(actor)) {
+		&& actor->is_in_party() && u7_fp_retry_carpet_step(actor)) {
 		return speed;
 	}
 #else

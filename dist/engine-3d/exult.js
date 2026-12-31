@@ -10807,10 +10807,10 @@ var dynCall_iiji = makeInvalidEarlyAccess('dynCall_iiji');
 var dynCall_iiiiiiiiii = makeInvalidEarlyAccess('dynCall_iiiiiiiiii');
 var dynCall_vif = makeInvalidEarlyAccess('dynCall_vif');
 var dynCall_jii = makeInvalidEarlyAccess('dynCall_jii');
+var dynCall_iiiiiiiiiii = makeInvalidEarlyAccess('dynCall_iiiiiiiiiii');
 var dynCall_vddd = makeInvalidEarlyAccess('dynCall_vddd');
 var dynCall_iji = makeInvalidEarlyAccess('dynCall_iji');
 var dynCall_ij = makeInvalidEarlyAccess('dynCall_ij');
-var dynCall_iiiiiiiiiii = makeInvalidEarlyAccess('dynCall_iiiiiiiiiii');
 var dynCall_viijii = makeInvalidEarlyAccess('dynCall_viijii');
 var dynCall_iiiiiiiiiiii = makeInvalidEarlyAccess('dynCall_iiiiiiiiiiii');
 var dynCall_ji = makeInvalidEarlyAccess('dynCall_ji');
@@ -10954,10 +10954,10 @@ function assignWasmExports(wasmExports) {
   dynCalls['iiiiiiiiii'] = dynCall_iiiiiiiiii = createExportWrapper('dynCall_iiiiiiiiii', 10);
   dynCalls['vif'] = dynCall_vif = createExportWrapper('dynCall_vif', 3);
   dynCalls['jii'] = dynCall_jii = createExportWrapper('dynCall_jii', 3);
+  dynCalls['iiiiiiiiiii'] = dynCall_iiiiiiiiiii = createExportWrapper('dynCall_iiiiiiiiiii', 11);
   dynCalls['vddd'] = dynCall_vddd = createExportWrapper('dynCall_vddd', 4);
   dynCalls['iji'] = dynCall_iji = createExportWrapper('dynCall_iji', 3);
   dynCalls['ij'] = dynCall_ij = createExportWrapper('dynCall_ij', 2);
-  dynCalls['iiiiiiiiiii'] = dynCall_iiiiiiiiiii = createExportWrapper('dynCall_iiiiiiiiiii', 11);
   dynCalls['viijii'] = dynCall_viijii = createExportWrapper('dynCall_viijii', 6);
   dynCalls['iiiiiiiiiiii'] = dynCall_iiiiiiiiiiii = createExportWrapper('dynCall_iiiiiiiiiiii', 12);
   dynCalls['ji'] = dynCall_ji = createExportWrapper('dynCall_ji', 2);
@@ -11890,6 +11890,17 @@ function invoke_jii(index,a1,a2) {
   }
 }
 
+function invoke_iiiiiiiiiii(index,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10) {
+  var sp = stackSave();
+  try {
+    return dynCall_iiiiiiiiiii(index,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10);
+  } catch(e) {
+    stackRestore(sp);
+    if (!(e instanceof EmscriptenEH)) throw e;
+    _setThrew(1, 0);
+  }
+}
+
 function invoke_vddd(index,a1,a2,a3) {
   var sp = stackSave();
   try {
@@ -11916,17 +11927,6 @@ function invoke_ij(index,a1) {
   var sp = stackSave();
   try {
     return dynCall_ij(index,a1);
-  } catch(e) {
-    stackRestore(sp);
-    if (!(e instanceof EmscriptenEH)) throw e;
-    _setThrew(1, 0);
-  }
-}
-
-function invoke_iiiiiiiiiii(index,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10) {
-  var sp = stackSave();
-  try {
-    return dynCall_iiiiiiiiiii(index,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10);
   } catch(e) {
     stackRestore(sp);
     if (!(e instanceof EmscriptenEH)) throw e;

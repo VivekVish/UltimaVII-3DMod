@@ -227,7 +227,8 @@ Barge_object* sailing_ship(Game_window* window, Actor* avatar) {
 }
 
 bool flying_carpet(Barge_object* ship) {
-    return ship && ship->fp_controls()->get_shapenum() == 840;
+    const auto* controls = ship ? ship->fp_controls() : nullptr;
+    return controls && controls->get_shapenum() == 840;
 }
 
 bool changing_altitude(Barge_object* ship) {
@@ -3052,6 +3053,54 @@ EMSCRIPTEN_KEEPALIVE int u7_fp_target(unsigned id, int dx, int dy) {
     return 1;
 }
 } // extern "C"
+
+// Reserve the nearest patch of clear ground beside the rug before the
+// original script checks seats. A dog's anchor can be off the rug while
+// the rest of its two-by-two footprint still blocks a passenger.
+bool u7_fp_prepare_carpet(Barge_object* barge) {
+    if (!flying_carpet(barge)) return false;
+    auto* window = Game_window::get_instance();
+    if (classic || Game::get_game_type() != BLACK_GATE || barge->get_lift()
+        || window->get_moving_barge() || window->in_combat()) return true;
+    const auto deck = barge->get_tile_footprint();
+    Actor_vector dogs;
+    barge->find_nearby_actors(dogs, 496, std::max(deck.w, deck.h));
+    for (auto* dog : dogs) {
+        const auto foot = dog->get_footprint();
+        if (dog->get_lift() > 1 || !deck.intersects(foot) || dog->is_in_party()
+            || !dog->can_act() || dog->in_usecode_control() || Usecode_script::find(dog)
+            || (dog->get_action() && dog->get_action()->as_usecode_path())
+            || dog->get_flag(Obj_flags::polymorph) || dog->get_schedule_type() == Schedule::combat
+            || enemy(dog, window->get_main_actor())) continue;
+        const auto from = dog->get_tile();
+        const int height = dog->get_info().get_3d_height();
+        auto clear = [&](int x, int y) {
+            int lift;
+            if (Map_chunk::is_blocked(height, 0, x, y, foot.w, foot.h, lift, MOVE_WALK, 0, 0)) return false;
+            for (int j = y; j < y + foot.h; ++j)
+                for (int i = x; i < x + foot.w; ++i)
+                    if (landing_tile(dog->get_map(), i, j, height) != '0'
+                        || u7_fp_avoid_field(dog, Tile_coord(i, j, 0))) return false;
+            return true;
+        };
+        Tile_coord best(-1, -1, 0);
+        for (int y = deck.y - foot.h; y <= deck.y + deck.h; ++y) {
+            for (int x = deck.x - foot.w; x <= deck.x + deck.w; ++x) {
+                if (deck.intersects(TileRect(x, y, foot.w, foot.h))) continue;
+                const Tile_coord to(x + foot.w - 1, y + foot.h - 1, 0);
+                if (best.tx >= 0 && from.square_distance_2d(to) >= from.square_distance_2d(best)) continue;
+                if (clear(x, y)) best = to;
+            }
+        }
+        if (best.tx < 0) continue;
+        // Drop the old walk, then resume the dog's own schedule after boarding.
+        dog->stop();
+        dog->set_action(nullptr);
+        dog->move(best.tx, best.ty, best.tz);
+        dog->start(window->get_std_delay(), 3000);
+    }
+    return true;
+}
 
 // Match the shop scripts' whole-party order (Avatar first), including
 // nested bags. Do not quote coins in locked containers that the original
