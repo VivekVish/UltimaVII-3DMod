@@ -641,6 +641,9 @@ export function openInventory({snapshot, action, close, targeting = false, membe
       return close();
     }
     const old = selected;
+    // Capture the visible neighbor before rebuilding the sorted, filtered pack.
+    // A gear swap can insert the displaced item anywhere in that list.
+    const previousId = old?.tile.previousElementSibling?.dataset.id;
     const focus = restoreFocus || !!document.activeElement?.matches('.inventory .inv-slot');
     restoreFocus = false;
     profile();
@@ -658,7 +661,9 @@ export function openInventory({snapshot, action, close, targeting = false, membe
     const items = carried();
     const same = rows.find(r => r.item.id === (initialItem??old?.item.id) && r.tile);
     const remaining = retry ? rows.filter(r => r.tile && retry.has(r.item.id)) : [];
-    const preview = same || items[0] || rows.find(r => r.tile);
+    let preview = same || items[0] || rows.find(r => r.tile);
+    if (old && !old.equipped && same?.equipped && items.length)
+      preview = items.find(r => r.tile.dataset.id === previousId) || items[0];
     if (remaining.length) select(remaining, remaining.at(-1));
     else select(preview ? [preview] : []);
     if (focus) selected?.tile.focus({preventScroll: true});

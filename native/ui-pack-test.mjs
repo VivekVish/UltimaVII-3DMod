@@ -129,6 +129,54 @@ test('Compact layout wraps party tabs, has no hidden 3D hit target and scrolls t
   assert.equal(find('.fit-stage canvas').nativeRect.width,0);
 });
 
+test('Equipping a weapon returns to its previous visible neighbor after a swap',t=>{
+  const {paint,click,input}=harness();
+  const blade={...item(50,'Steel sword'),equippable:true,swapSlots:[3]};
+  const bag={...item(51,'Bag'),contents:[blade,item(52,'Iron sword'),item(53,'Ring'),item(54,'Bronze sword')]};
+  const worn=item(55,'Copper sword',3);
+  const state={...pack(0),items:[bag,worn]},calls=[];
+  const inventory=openInventory({snapshot:()=>state,action:(verb,id)=>calls.push([verb,id]),close(){}});
+  t.after(()=>inventory.dismiss());
+  const search=find('.inv-search input'),sort=find('.inv-pack select');
+  search.value='sword';search.dispatchEvent(new window.Event('input'));
+  sort.value='name';sort.dispatchEvent(new window.Event('change'));
+  paint();
+  click(find('[data-id="50"]'));paint();
+  click(find('[data-action=equip]'));
+  assert.deepEqual(calls.pop(),['equip',50]);
+  inventory.refresh('Cannot equip',-1);
+  assert.equal(document.activeElement.dataset.id,'50');
+  for(let i=0;i<2;i++)input.event({type:'keydown',code:'Enter',key:'Enter'});
+  assert.deepEqual(calls.pop(),['equip',50]);
+  bag.contents.shift();
+  worn.slot=-1;
+  blade.slot=3;
+  state.items.push(blade);
+  inventory.refresh('Equipped',1);
+  assert.equal(find('.inv-equipment [data-slot="3"]').dataset.id,'50');
+  assert.equal(find('.inv-grid [aria-pressed=true]')?.dataset.id,'52');
+  assert.equal(document.activeElement.dataset.id,'52');
+  assert.equal(find('.inv-details h3').textContent,'Iron sword');
+});
+
+test('Equipping the first carried item keeps focus in the pack until it is empty',t=>{
+  const {paint,click}=harness();
+  const items=[{...item(11,'Helm'),equippable:true},{...item(12,'Boots'),equippable:true}];
+  const inventory=openInventory({snapshot:()=>({...pack(0),items}),action:(verb,id)=>{
+    assert.equal(verb,'equip');
+    items.find(i=>i.id===id).slot=id===11?0:6;
+  },close(){}});
+  t.after(()=>inventory.dismiss());
+  paint();
+  click(find('[data-action=equip]'));
+  inventory.refresh('Equipped',1);paint();
+  assert.equal(find('.inv-grid [aria-pressed=true]')?.dataset.id,'12');
+  click(find('[data-action=equip]'));
+  inventory.refresh('Equipped',1);
+  assert.equal(find('.inv-equipment [aria-pressed=true]').dataset.id,'12');
+  assert.equal(document.activeElement.dataset.id,'12');
+});
+
 test('Loot has separate source and pack controls with working transfer buttons',t=>{
   const {paint,click}=harness();
   const state={...pack(12),loot:{...item(555,'Chest'),items:[item(560,'Torch'),item(561,'Cup'),item(562,'Key')]}};
@@ -287,24 +335,26 @@ test('Small inventories keep the item grid, quick slots and all gear reachable',
 
 test('Dragging onto quick slots, gear and a companion uses the real inventory targets',t=>{
   const state=pack(12),calls=[],snapshot=()=>state;
-  state.items[0].equippable=true;
+  state.items[2].equippable=true;
   const shortcuts=createShortcuts({},document.getElementById('hud'),snapshot);
   const inventory=openInventory({snapshot,shortcuts,action:(...args)=>calls.push(args),close(){}});
   t.after(()=>inventory.dismiss());
   const {paint,input}=harness();
-  function drag(target){
+  function drag(target,from='.inv-grid button'){
     paint();
     const point=el=>({x:el.nativeRect.left+8,y:el.nativeRect.top+8,button:0});
-    input.event({type:'mousedown',...point(find('.inv-grid button')),buttons:1});
+    input.event({type:'mousedown',...point(find(from)),buttons:1});
     const to=point(find(target));
     input.event({type:'mousemove',...to,buttons:1});
     input.event({type:'mouseup',...to,buttons:0});
   }
   drag('[data-quick="6"]');
   assert.equal(shortcuts.get(5).name,'Cloth map');
-  drag('[data-slot="8"]');
-  assert.deepEqual(calls[0].slice(0,3),['equip',1,8]);
-  inventory.refresh();
+  drag('[data-slot="8"]','.inv-grid [data-id="3"]');
+  assert.deepEqual(calls[0].slice(0,3),['equip',3,8]);
+  state.items[2].slot=8;
+  inventory.refresh('Equipped',1);
+  assert.equal(find('.inv-grid [aria-pressed=true]')?.dataset.id,'2');
   drag('[data-member="2"]');
   assert.deepEqual(calls[1].slice(0,3),['give',1,2]);
 });
