@@ -14,10 +14,10 @@ export function effects(stage,shot,foe){
   const storm=kind==='storm',fire=kind==='fire',magic=storm||fire
   const charged=shot.weapon===549,torch=shot.weapon===701,blast=shot.explosive
   const musket=kind==='musket',smallShot=musket||kind==='sling'||kind==='blowgun'
-  const hue=black?violet:storm||charged?ice:fire||blast||torch?ember:gold
+  const hue=shot.combo==='thunder'?ice:shot.combo==='inferno'?ember:black?violet:storm||charged?ice:fire||blast||torch?ember:gold
   const sweep=kind==='sweep'
   const point=v(sweep?distance+.12:distance-radius,beheads(shot)?shot.neck:sweep?.73:height,0)
-  const physical=beheads(shot)||kind==='spike'||musket||crushes(shot)
+  const physical=shot.combo==='eyes'||shot.combo==='inferno'||shot.combo==='thunder'||beheads(shot)||kind==='spike'||musket||crushes(shot)
   const elemental=elements(stage,shot,foe,vertex,streak)
   const firstPoint=v(distance-radius,sweep?.232:height*.82,.06)
   const geometry=new T.BufferGeometry()
@@ -134,9 +134,10 @@ export function effects(stage,shot,foe){
     eye=localEye
     n=0
     const age=t-hit
-    const reaction=elemental?.update(age,eye)
-    blade(pose,t)
-    if(black)drain(pose,age)
+    const split=shot.combo==='thunder'||shot.combo==='inferno'
+    const reaction=elemental?.update(split?t-first:age,eye)
+    blade(pose,pose.time??t)
+    if(black&&!shot.combo)drain(pose,age)
     if(magic)spell(pose.tip,age)
     const fired=t-shot.release
     const powder=musket&&fired>=0&&fired<.2
@@ -157,7 +158,7 @@ export function effects(stage,shot,foe){
         streak(flame,pose.tip,.044,j%2?ember:gold,1.3)
       }
     }
-    if(first)flash(firstPoint,t-first,.57,hue)
+    if(first&&!shot.combo)flash(firstPoint,t-first,.57,hue)
     if(trace||sparks.length)slice(trace,t)
     if(blast&&age>=0&&age<.36){
       const r=.1+1.32*ease(0,.36,age)
@@ -168,7 +169,8 @@ export function effects(stage,shot,foe){
         streak(p,point.clone().addScaledVector(outward,.61),.037,j%2?gold:ember,2.6*(1-ease(0,.31,age)))
       }
     }
-    if(!physical)flash(point,age,magic||charged?.57:blast||kind==='hammer'?1.37:sweep||kind==='uppercut'?.53:black?1:.75,hue)
+    if(shot.block)flash(pose.off,age,.64,gold)
+    else if(!physical)flash(point,age,shot.combo==='guard'||shot.combo==='kneel'?.27:magic||charged?.57:blast||kind==='hammer'?1.37:sweep||kind==='uppercut'?.53:black?1:.75,hue)
     else if(musket&&age>=0&&age<.21){
       const p=point.clone().add(v(age*10,0,0))
       streak(p.clone().add(v(-.36,0,0)),p,.017,gold,2.8)

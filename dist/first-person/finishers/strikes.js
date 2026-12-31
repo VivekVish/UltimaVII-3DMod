@@ -127,13 +127,13 @@ function missile(group,bolt,shot,length,target){
   let origin
   group.add(bolt)
   bolt.castShadow=true
-  function attach(foe){
+  function attach(foe,socket){
     if(shot.explosive||round)return
     if(bolt.parent!==group)return
     // Both the missile and its recipient are private replay meshes. Fix
     // the shaft relative to the bone itself so even a late reaction frame
     // carries it with the body. Keep the full nonuniform scale correction.
-    const joint=anchor(foe,shot,group.localToWorld(target.clone()))
+    const joint=socket??anchor(foe,shot,group.localToWorld(target.clone()))
     joint.updateWorldMatrix(true,false)
     bolt.updateWorldMatrix(true,false)
     bolt.matrixAutoUpdate=false
@@ -285,7 +285,8 @@ export function createFighter(group,state,shot){
       turn=lerp(turn,m.turn,weight)
     }
     const melee=!magic&&!projectile
-    const {pos,turn:angle,lift,stride}=footing(kind,t,hit,melee?plan.step:0)
+    const {pos,turn:spin,lift,stride}=footing(kind,t,hit,melee?plan.step:0)
+    const angle=shot.reverse?-spin:spin
     model.position.copy(pos)
     model.rotation.y=PI/2+angle
     const place=p=>p.applyAxisAngle(up,angle).add(pos)
@@ -311,10 +312,11 @@ export function createFighter(group,state,shot){
     const look=atan2(1.57-height,Math.max(1,distance))+.425*ease(hit+.33,hit+1.183,t)
     head.rotation.set(look-.86*bend,-.89*turn+.51*lift,.02)
     if(lift>0){
-      right.thigh.rotation.x-=.43*lift
-      right.shin.rotation.x+=.69*lift
-      left.thigh.rotation.x-=.14*lift
-      left.shin.rotation.x+=.27*lift
+      const [lead,plant]=shot.reverse?[left,right]:sides
+      lead.thigh.rotation.x-=.43*lift
+      lead.shin.rotation.x+=.69*lift
+      plant.thigh.rotation.x-=.14*lift
+      plant.shin.rotation.x+=.27*lift
     }
     if(plan.step>0&&melee){
       // Move the leading foot off the ground ahead of the forward stride.
@@ -325,6 +327,12 @@ export function createFighter(group,state,shot){
     }
     const goal=v(x,y,z)
     const axis=v(cos(theta)*cos(phi),sin(theta),cos(theta)*sin(phi))
+    if(shot.reverse){
+      // The second fighter pivots on the opposite foot and opens the
+      // blade outwards so the two edges sweep past one another.
+      axis.z*=-1
+      goal.z=.23-.63*goal.z
+    }
     if(take){
       const {m,mix,weight}=take
       goal.lerp(m.hand,weight)
@@ -334,7 +342,17 @@ export function createFighter(group,state,shot){
     }
     let focus=target,weight=contact
     if(melee){
-      if(contact){
+      if(shot.combo==='inferno'||shot.combo==='thunder'){
+        // Carry the edge down the midline or all the way across the belt.
+        const vertical=shot.combo==='inferno'
+        const u=smoothstep(t-hit,-.14,.255)
+        weight=smoothstep(t-hit,-.365,-.1)*(1-smoothstep(t-hit,.21,.54))
+        const h=vertical?lerp(shot.height+.82,.26,u):shot.height
+        const dz=vertical?0:lerp(1.07,-1.08,smoothstep(t-hit,-.206,.206))
+        focus=v(distance,h,dz)
+        const pitch=vertical?lerp(.81,-.85,u):-.22
+        goal.lerp(v(plan.x-pos.x-plan.working*cos(pitch),h-pos.y-plan.working*sin(pitch),.046+dz*.56),weight)
+      }else if(contact){
         const {pitch,working}=plan
         const x=plan.x+(spike?.077*smoothstep(t-hit,-.045,.042):crush?.073:0)
         const h=rise?height+lerp(-.32,.13,clamp((t-hit+.11)/.17,0,1)):crush?.654-.488*flatten:plan.h
@@ -342,6 +360,10 @@ export function createFighter(group,state,shot){
         // would stop it in mid-swing before the return across the chest.
         const lateral=kind==='sweep'||kind==='reap'?3.7*(t-hit):kind==='sword'?(shot.approach?3:-3)*(t-hit):0
         focus=v(x,h,lateral)
+        if(kind==='spin'&&(shot.reverse||shot.combo==='crosscut')){
+          focus.y+=shot.reverse?-.037:.037
+          focus.z+=(shot.reverse?1:-1)*4.6*(t-hit)
+        }
         goal.lerp(v(x-pos.x-working*cos(pitch),h-pos.y-working*sin(pitch),.04+.39*lateral),contact)
       }else if(prior){
         const sweep=kind==='sweep'
@@ -374,6 +396,10 @@ export function createFighter(group,state,shot){
     }
     if(item)orient(item,group,axis,archer||spike,kind==='spin'||kind==='smash'?1.48:kind==='sword'?.25:.07,take)
     const {goal:guard,drive}=freeHand(kind,t,first,shield,height,turn,advance,lean)
+    if(shot.block){
+      guard.y+=.11*drive
+      guard.z-=.195*drive
+    }
     if(take?.off&&!shield&&!twoHands)guard.lerp(take.m.off,take.weight*.73)
     let support,muzzle
     if(archer){
@@ -407,7 +433,7 @@ export function createFighter(group,state,shot){
       }
     }else if(twoHands&&!shield)support=item.localToWorld(v(0,weapon===602?-.102:.112,0))
     reach(other,support??world(guard),world(v(.093,.78,bow?.735:-.735)))
-    if(shield)orient(shield,group,v(1,.038,-.44*(1-drive)).normalize().applyAxisAngle(up,angle),true)
+    if(shield)orient(shield,group,v(1,.038,shot.block?-.77:-.44*(1-drive)).normalize().applyAxisAngle(up,angle),true)
     const off=shield?toGroup(shield,v(0,0,-.153)):group.worldToLocal(avatar.palms()[1].clone())
     const tip=lash?lash(t,hand,axis):spike?toGroup(item,v(0,0,-edge)):
       item?toGroup(item,archer?(bow?v(.034,.063,0):v(0,.116,-.552)):v(0,edge,0)):hand.clone().addScaledVector(axis,edge)
@@ -429,5 +455,5 @@ export function createFighter(group,state,shot){
     if(throwing)bolt.removeFromParent()
     avatar.dispose()
   }
-  return {update,model,dispose,pin:foe=>projectile?.attach(foe)}
+  return {update,model,target,dispose,pin:(foe,socket)=>projectile?.attach(foe,socket)}
 }

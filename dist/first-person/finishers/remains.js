@@ -31,22 +31,23 @@ function scorch(group,fire){
 
 // The fighter owns the original arrow/throwing weapon. Keep a private
 // copy only if it actually lodged in the victim, in that bone's space.
-function embedded(bolt,body,record){
+function embedded(bolt,body,record,key='missile'){
   const bones=body.children[0].skeleton?.bones??[]
   let shaft
-  if(record.missile){
-    const {joint,matrix,ammo}=record.missile
+  if(record[key]){
+    const {joint,matrix,ammo,eyeSide}=record[key]
     const parent=joint===-1?body:bones[joint]
     if(!parent||matrix?.length!==16||!matrix.every(Number.isFinite))return
     shaft=record.kind==='throw'?heldItem(record.weapon,false):
       record.kind==='blowgun'?projectileArt('blowgun'):quiverArt(ammo,false)
     shaft.matrixAutoUpdate=false
     shaft.matrix.fromArray(matrix)
+    shaft.userData.eyeSide=eyeSide
     shaft.castShadow=true
     parent.add(shaft)
   }else{
     if(!bolt?.visible||!body.getObjectById(bolt.id))return
-    record.missile={joint:bones.indexOf(bolt.parent),matrix:bolt.matrix.toArray(),ammo:bolt.userData.ammo}
+    record[key]={joint:bones.indexOf(bolt.parent),matrix:bolt.matrix.toArray(),ammo:bolt.userData.ammo,eyeSide:bolt.userData.eyeSide}
     shaft=bolt.clone()
     shaft.geometry=bolt.geometry.clone()
     shaft.material=bolt.material.clone()
@@ -66,11 +67,11 @@ function embedded(bolt,body,record){
 function describe(victim,shot,frame){
   const {id,shape,x,y,z,w,d,h,npc,female,human,facing,outfit,outfitFrames}=victim
   const {kind,weapon,explosive,distance}=shot
-  return {kind,weapon,explosive,distance,yaw:frame.rotation.y,
+  return {kind,weapon,explosive,distance,combo:shot.combo,yaw:frame.rotation.y,
     victim:{id,shape,x,y,z,w,d,h,npc,female,human,facing,outfit,outfitFrames}}
 }
 
-export function settleBody({remains,frame,foe,impact,shot,victim,bolt,shadow,fx,record=describe(victim,shot,frame)}){
+export function settleBody({remains,frame,foe,impact,shot,victim,bolt,second,shadow,fx,record=describe(victim,shot,frame)}){
   // Move the whole subtree together. Recentring its pivot at the fallen
   // actor keeps ground decals, lift visibility and picking in world space.
   const model=new T.Group()
@@ -101,6 +102,7 @@ export function settleBody({remains,frame,foe,impact,shot,victim,bolt,shadow,fx,
   patch.scale.set(span,1,span)
   model.add(patch)
   const missile=embedded(bolt,foe.model,record)
+  const extra=embedded(second,foe.model,record,'second')
   const fire=burns(shot)
   const tint=()=>fire||shocks(shot)?scorch(foe.model,fire):null
   let restore=tint(),disposed=false
@@ -125,7 +127,7 @@ export function settleBody({remains,frame,foe,impact,shot,victim,bolt,shadow,fx,
       }
       for(const [i,f] of embers.entries()){
         f.scale.setScalar(.26+.74*heat)
-        f.userData.update(3-shot.hit+elapsed+i*1.048,.69*heat)
+        f.userData.update(3-(shot.combo==='inferno'?shot.first:shot.hit)+elapsed+i*1.048,.69*heat)
       }
     }
   }
@@ -141,6 +143,7 @@ export function settleBody({remains,frame,foe,impact,shot,victim,bolt,shadow,fx,
   model.userData.dispose=()=>{
     disposed=true
     extinguish()
+    extra?.()
     missile?.()
     restore?.()
     try{impact?.dispose()}finally{foe.dispose()}

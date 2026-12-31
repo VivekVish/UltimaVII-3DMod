@@ -177,7 +177,51 @@ function buckle(rig,model,shot,age,first,stagger,flinch,element){
   model.position.y+=(lift?.37:driven?.105:0)*arc(fall,-.07,.625)+.087*stagger
   const yaw=spin?-.78:cut?.72:driven?-.232:sweep?.074:.32
   model.rotation.y+=yaw*drop+.12*stagger+(sweep?.59*smoothstep(age,0,.35):0)
-  if(kind==='spike')catchSpike(rig,model,shot,age)
+  if(shot.combo==='thunder'||shot.combo==='inferno'){
+    // The spell lands first. Keep the feet near the original mark and
+    // clear the belt line as both arms lock up above the sword.
+    if(shot.combo==='inferno'){
+      ignite(rig,model,first,false)
+      model.position.x-=.19*smoothstep(first,.14,.72)
+    }else{
+      seize(rig,model,first)
+      model.position.x-=.125*smoothstep(first,.12,.64)
+      const lock=smoothstep(first,0,.27)
+      for(const {side,arm,elbow} of limbs){
+        arm.rotation.x=lerp(arm.rotation.x,-1.34,lock)
+        arm.rotation.z=lerp(arm.rotation.z,side*1.05,lock)
+        elbow.rotation.x=lerp(elbow.rotation.x,-1.22,lock)
+      }
+    }
+  }else if(shot.combo==='kneel'){
+    // The arrow takes the leading knee. Fold the hips under the chest
+    // before the returning blade passes the newly lowered neck.
+    const kneel=smoothstep(first,.025,.57)*(1-smoothstep(age,.14,.74))
+    root.position.y-=.47*kneel/skin.scale.y
+    limbs[0].hip.rotation.x+=.19*kneel
+    limbs[0].knee.rotation.x+=1.44*kneel
+    limbs[1].hip.rotation.x-=1.29*kneel
+    limbs[1].knee.rotation.x+=1.21*kneel
+    back.rotation.x+=.23*arc(first,.05,.69)
+    head.rotation.x-=.25*kneel
+  }else if(shot.combo==='guard'){
+    // Meet the shield, then jerk backwards onto the other fighter's point.
+    model.rotation.y+=3.075
+    const drive=pulse(first,-.44,0,.36)
+    model.position.x+=.16*drive-.105*stagger
+    const {arm,elbow}=limbs[0]
+    arm.rotation.x=lerp(arm.rotation.x,-1.58,drive)
+    elbow.rotation.x=lerp(elbow.rotation.x,-.4,drive)
+    back.rotation.x+=.27*drive-.34*flinch
+  }else if(shot.combo==='eyes'){
+    model.rotation.y-=.26
+    const shock=pulse(age,0,.085,.62)
+    head.rotation.x-=.63*shock
+    for(const {arm,elbow} of limbs){
+      arm.rotation.x-=.91*shock
+      elbow.rotation.x-=1.35*shock
+    }
+  }else if(kind==='spike')catchSpike(rig,model,shot,age)
   else if(element==='storm')seize(rig,model,age)
   else if(element)ignite(rig,model,age,element==='blast')
 }

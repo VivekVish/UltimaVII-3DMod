@@ -12,6 +12,10 @@ const blue=[.06,.33,1],white=[.55,.91,1],amber=[1,.26,.012]
 function conduction(stage,{model,rig},shot){
   const bones=model.children[0].skeleton?.bones
   const local=(joint,p=v())=>stage.worldToLocal(joint.localToWorld(p))
+  if(rig?.bisected){
+    const points=rig.bisected()
+    if(points?.length===2)return {points,paths:[[0,1]],delay:[0,0]}
+  }
   if(rig){
     const {root,back,head,limbs,tailored}=rig
     const chest=local(back).lerp(local(head),.57)
@@ -129,9 +133,12 @@ export function elements(stage,shot,foe,vertex,streak){
       }
       return {light,intensity:(2.6+.44*sin(age*23)+.25*sin(age*47))*peak}
     }
-    const fade=1-smoothstep(age,.71,1.36)
+    // A last arc bridges the two halves as the waist opens.
+    const split=shot.combo==='thunder'
+    const fade=split?1-smoothstep(age,1.19,1.74):1-smoothstep(age,.71,1.36)
     if(!fade)return
     const pulse=exp(-((age-.09)**2)*258)+exp(-((age-.32)**2)*230)+exp(-((age-.56)**2)*188)
+      +(split?exp(-((age-1.08)**2)*52):0)
     const power=(.69+.72*pulse)*fade,seed=Math.floor(age*21)*13.72
     // Bring the charge to the visible skin surface, including the far
     // arm on a three-quarter view. Depth testing still hides rear arcs.

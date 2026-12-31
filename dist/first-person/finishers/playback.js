@@ -37,7 +37,7 @@ export function playback({stage,pause,random}){
       return false
     },
     advance(dt){
-      time+=dt*1.5
+      time+=dt*(shot.combo?1.08:1.5)
       try{
         if(!skip&&time<3){
           if(shot.render(time))return

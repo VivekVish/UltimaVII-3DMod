@@ -18,6 +18,9 @@ import {createSaveStore} from '../dist/first-person/save-store.js';
 import {installUsecodeFixes} from '../dist/first-person/usecode-fixes.js';
 
 const loadouts={
+  eyes:{weapon:597,ammo:722,ranged:true},
+  inferno:{weapon:553,ranged:true,explosive:true},
+  thunder:{weapon:629,ranged:true},
   whip:{weapon:549},
   musket:{weapon:278,ammo:581,ranged:true},
   sling:{weapon:474,ranged:true},
@@ -25,6 +28,15 @@ const loadouts={
   firedoom:{weapon:553,ranged:true,explosive:true},
   starburst:{weapon:565,ranged:true,explosive:true},
   burstArrow:{weapon:597,ammo:554,ranged:true,explosive:true}
+};
+
+const duos={
+  shared:{combo:'crosscut',assists:[1,4]},
+  split:{combo:'kneel',assists:[1]},
+  partner:{combo:'guard',assists:[0],cue:'block'},
+  eyes:{combo:'eyes',assists:[1]},
+  inferno:{combo:'inferno',assists:[4],cue:'ignite'},
+  thunder:{combo:'thunder',assists:[4],cue:'shock'}
 };
 
 function fixture(fs,mode){
@@ -40,13 +52,25 @@ function fixture(fs,mode){
     ...stand(54,1064,2214,2),...call(0x49,-54),
     ...stand(116,ranged||['throw','dupre','iolo'].includes(mode)?1074:1078,2214,mode==='neutral'?0:2),
     ...set(0,mode==='knockout'?63:mode==='downed'?6:1),...set(3,mode==='downed'?-2:1),
-    ...give(weapon,1,weapon===553?12:-359)
+    ...give(weapon,1,[553,629].includes(weapon)?12:-359)
   ];
   if(ammo)setup.push(...give(ammo,10));
   if(mode==='ghost')setup.push(...call(0x0d,-116,337));
   if(mode==='downed')setup.push(...call(0x1d,-116,0),...call(0x6c,-116,45));
   if(mode==='dupre')setup.push(...stand(4,1075,2214,1),...friend(4));
   if(mode==='iolo')setup.push(...stand(1,1078,2214,1),...friend(1));
+  if(mode==='partner')setup.push(...stand(4,1077,2214,1),...friend(4));
+  if(mode==='shared'||mode==='split'){
+    // Two armed companions are in range. Give each an explicit opponent
+    // via Exult's own set_opponent, including a different nearby actor.
+    setup.push(...stand(4,1077,2214,1),...friend(4),...stand(1,1072,2213,1),...friend(1),
+      ...stand(173,1077,2215),...call(0xb2,-4,mode==='shared'?-116:-173),...call(0xb2,-1,-116));
+  }
+  if(mode==='eyes'||mode==='inferno'||mode==='thunder'){
+    const npc=mode==='eyes'?1:4;
+    setup.push(...call(0x0d,-116,461),...stand(npc,npc===1?1075:1073,2213,1),
+      ...friend(npc),...call(0xb2,-npc,-116));
+  }
   if(mode==='group')setup.push(...stand(173,1080,2214,2),...set(0,1,173),...set(3,1,173));
   // Both hostiles die to a single blast. Only the victory casualty can play.
   if(mode==='starburst')setup.push(...stand(173,1074,2215,2),...set(0,1,173),...set(3,1,173));
@@ -57,29 +81,41 @@ function fixture(fs,mode){
 
 // Exercise the real event with the staging camera, skinned companion,
 // weapon and victim. GPU presentation is covered by the DirectX suites.
-async function partyShot(options,game){
+async function partyShot(options,game,{combo,cue}={}){
   registerModules(options.dist);
   globalThis.fetch=async url=>new Response(readFileSync(new URL(url.url??url)));
   const T=await import('./three.mjs');
   const {createFinisher}=await import('../dist/first-person/finishers/scene.js');
+  const {comboOptions}=await import('../dist/first-person/finishers/combos.js');
   const {scene,camera,backdrop}={scene:new T.Scene(),camera:new T.PerspectiveCamera(60,16/9),
     backdrop:new T.Group()};
-  let draws=0,contacts=0;
+  let draws=0;
+  const contacts=[];
   const player=playback({random:()=>0,pause:on=>game._u7_web_pause(+on),
     stage(s,k){
       const foot=new T.Vector3(s.x,0,s.y);
+      const duo=comboOptions(s,k).find(o=>o.combo===combo);
+      if(combo)assert.ok(duo,combo);
       return createFinisher({scene,camera,backdrop,people:new Map(),foot,solids:[],
         shadow:()=>new T.Group(),draw(){
-          const fighter=scene.children[0].children[0].children[0];
-          assert.ok(fighter.userData.rig&&!fighter.userData.atelier,'companion rig, not Avatar');
+          const stage=scene.children[0].children[0];
+          const fighter=stage.children.find(o=>o.userData.rig);
+          assert.ok(fighter);
+          const avatarRig=o=>Object.hasOwn(o.userData,'portrait');
+          assert.equal(avatarRig(fighter),!(duo?.lead??k.killer).npc);
+          if(duo)assert.ok(stage.children.some(group=>group.children.some(o=>o.userData.rig&&
+            avatarRig(o)===!duo.partner.npc)),'second performer uses the expected party rig');
           draws++;
-        }},s,k,(_key,heavy)=>{if(heavy)contacts++;});
+        }},s,k,(key,heavy)=>{if(heavy)contacts.push(key);},undefined,duo);
     }});
   return {player,verify(held){
-    for(let i=0;i<19;i++)assert.equal(player.advance(.1),undefined);
-    assert.equal(player.advance(.11),held);
-    assert.equal(contacts,1);
-    assert.equal(draws,20);
+    let resumed;
+    for(let i=0;i<40&&player.active;i++)resumed=player.advance(i===19?.11:.1);
+    assert.equal(resumed,held);
+    assert.equal(player.active,false);
+    assert.deepEqual(contacts,cue?[cue,'hit']:['hit']);
+    if(combo)assert.ok(draws>20);
+    else assert.equal(draws,20);
     assert.equal(scene.children.length,0);
     assert.equal(player.observe(held,true),false);
   }};
@@ -100,7 +136,8 @@ async function run(mode,saveDir){
     },
     playing:()=>true,position:()=>0,length:()=>60000,volume(){},repeat(){},stop(){}
   };
-  const camera=['iolo','dupre'].includes(mode)?await partyShot(options,game):null;
+  const duo=duos[mode];
+  const camera=duo||['iolo','dupre'].includes(mode)?await partyShot(options,game,duo):null;
   const state=()=>JSON.parse(game.ccall('u7_fp_state','string',['number'],[0]));
   const actor=npc=>state().objects?.find(o=>o.npc===npc);
   async function waitFor(predicate,message){
@@ -119,7 +156,7 @@ async function run(mode,saveDir){
   const gear=loadouts[mode];
   const neutral=mode==='neutral',ranged=mode==='throw'||!!gear?.ranged;
   const weapon=gear?.weapon??(mode==='throw'?594:707);
-  const ally=mode==='dupre'?4:mode==='iolo'?1:0;
+  const ally=mode==='dupre'||mode==='partner'?4:mode==='iolo'?1:0;
   await waitFor(()=>actor(116)?.hostile===+!neutral&&!state().locked,'target in range');
   assert.equal(game._u7_fp_dead(54),1);
   assert.equal(state().killSerial,0,'scripted death ignored');
@@ -145,11 +182,14 @@ async function run(mode,saveDir){
     if(mode==='ghost')assert.equal(before.shape,337);
     if(mode==='downed')assert.equal(before.downed,1);
     assert.equal(state().killSerial,0);
-    assert.equal(game._u7_fp_attack(before.id,0,+neutral,+ranged,-1),1);
+    // For the reverse pairing, let the Avatar aim at the same actor
+    // but miss the forward arc. Dupre alone rolls the lethal blow.
+    const heading=mode==='partner'?2:-1;
+    assert.equal(game._u7_fp_attack(before.id,0,+neutral,+ranged,heading),1);
     await waitFor(()=>state().strike!==0,'swing resolved');
     const result=state().strike;
     if(ally){
-      // Combat starts, but the Avatar's dagger cannot reach. Let Exult's
+      // Combat starts, but the Avatar's dagger misses. Let Exult's
       // companion schedule roll its own attacks with the real equipment.
       assert.ok(result<0,'Avatar did not land a blow');
       let approached=false;
@@ -222,6 +262,20 @@ async function run(mode,saveDir){
       assert.deepEqual(kill.killer.outfit,fighter.outfit);
       assert.deepEqual(kill.killer.outfitFrames,fighter.outfitFrames);
     }
+    const assists=kill.assists??[];
+    assert.deepEqual(assists.map(a=>a.npc).sort(),duo?.assists??[],'only actual in-range co-targets');
+    for(const a of assists){
+      const ally=a.npc?actor(a.npc):state().hero;
+      assert.equal(a.party,1);
+      assert.notEqual(a.id,kill.killer.id);
+      for(const key of ['id','npc','shape','female'])assert.equal(a[key],ally[key],key);
+      assert.equal(a.weapon,a.npc===4?599:a.npc===1?598:594);
+      assert.equal(a.shield,a.npc===4?545:0);
+      assert.equal(a.ranged,+(a.npc===1));
+      assert.equal(a.ammo,a.npc===1?723:0);
+      assert.deepEqual(a.outfit,a.npc?ally.outfit:state().outfit);
+      assert.deepEqual(a.outfitFrames,a.npc?ally.outfitFrames:state().outfitFrames);
+    }
     const victim=adjacent&&kill.victim.npc===173?adjacent:before;
     for(const key of ['id','shape','npc','x','y','z','w','d','h','hostile'])
       assert.equal(kill.victim[key],victim[key],key);
@@ -258,7 +312,7 @@ if(process.argv[2]==='--session'){
   try{await run(process.argv[3],process.argv[4]);}
   catch(error){console.error(error);process.exit(1);}
   process.exit(0);
-}else for(const mode of ['group','sword','throw','dupre','iolo','knockout','ghost','downed','neutral',...Object.keys(loadouts)]){
+}else for(const mode of ['group','sword','throw','dupre','iolo','shared','split','partner','knockout','ghost','downed','neutral',...Object.keys(loadouts)]){
   test('confirmed party kills and paused presentation / '+mode,t=>{
     const folder=mkdtempSync(join(tmpdir(),'britannia-finishers-'));
     t.after(()=>rmSync(folder,{recursive:true,force:true}));

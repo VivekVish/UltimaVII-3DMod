@@ -350,10 +350,17 @@ struct KillActor {
 struct Outfit {
     int shape[both_hands], frame[both_hands];
 };
+struct KillAssist {
+    KillActor actor;
+    Outfit outfit;
+    int weapon, shield, ammo;
+    bool ranged;
+};
 struct KillSnapshot {
     unsigned serial = 0, at = 0, body = 0;
     KillActor killer, victim;
     Outfit outfit;
+    std::vector<KillAssist> assists;
     int weapon, shield, map, hp;
     bool asleep, downed, ranged, explosive, victory;
 } player_kill;
@@ -806,6 +813,15 @@ void append_kill_actor(const KillActor& a) {
     field("human", a.human);
 }
 
+void append_fighter(const KillActor& actor, const Outfit& outfit, int weapon, int guard, bool ranged) {
+    append_kill_actor(actor);
+    field("weapon", weapon);
+    field("shield", guard);
+    field("ranged", ranged);
+    field("headgear", outfit.shape[head]);
+    append_outfit(outfit);
+}
+
 void append_kill(int map) {
     const auto& k = player_kill;
     field("killSerial", k.serial);
@@ -821,13 +837,20 @@ void append_kill(int map) {
     field("explosive", k.explosive);
     field("body", k.body);
     field("victory", k.victory);
+    if (k.victory && !k.assists.empty()) {
+        state += ",\"assists\":[";
+        for (size_t i = 0; i < k.assists.size(); ++i) {
+            if (i) state += ',';
+            const auto& ally = k.assists[i];
+            state += "{\"actor\":1,\"party\":1";
+            append_fighter(ally.actor, ally.outfit, ally.weapon, ally.shield, ally.ranged);
+            field("ammo", ally.ammo);
+            state += '}';
+        }
+        state += ']';
+    }
     state += ",\"killer\":{\"actor\":1,\"party\":1";
-    append_kill_actor(k.killer);
-    field("weapon", k.weapon);
-    field("shield", k.shield);
-    field("ranged", k.ranged);
-    field("headgear", k.outfit.shape[head]);
-    append_outfit(k.outfit);
+    append_fighter(k.killer, k.outfit, k.weapon, k.shield, k.ranged);
     state += "},\"victim\":{\"actor\":1,\"hostile\":1";
     append_kill_actor(k.victim);
     field("hp", k.hp);
@@ -1543,6 +1566,51 @@ static KillActor kill_actor(Actor* actor, const Tile_coord& origin) {
         info.get_shape_class() == Shape_info::human};
 }
 
+// Actor::die can clear targets and end combat before apply_damage
+// returns. Snapshot only party members who can reach this very actor.
+// Never ready ammo, roll an attack or advance a combat schedule here.
+static void collect_assists(KillSnapshot& k, Game_window* window, Actor* attacker,
+        Actor* victim, const Tile_coord& origin) {
+    if (!window->in_combat()) return;
+    auto* avatar = window->get_main_actor();
+    Actor* party[EXULT_PARTY_MAX + 1];
+    const int count = window->get_party(party, 1);
+    for (int i = 0; i < count; ++i) {
+        auto* member = party[i];
+        if (member == attacker) continue;
+        if (member == avatar) {
+            // Only the player's latest command can join. Sheathing clears
+            // get_target(), even if the old weapon is still recovering.
+            if (strike.target.lock().get() != victim ||
+                (!strike.queued && member->get_target() != victim)) continue;
+        } else if (!member->is_in_party() || member->get_schedule_type() != Schedule::combat
+                || member->get_target() != victim || member->get_attack_mode() == Actor::flee
+                || !visible(member, avatar) || u7_fp_follower_hop(member)) continue;
+        if (!member->get_chunk() || member->get_map() != victim->get_map()
+            || member->get_lift() >= window->get_render_skip_lift()
+            || std::abs(member->get_lift() - victim->get_lift()) > 1
+            || !member->can_act() || !member->can_act_charmed() || member->in_usecode_control()
+            || member->get_property(Actor::health) <= 0) continue;
+        int shape;
+        const auto* info = equipped(member, shape);
+        const int guard = shield(member);
+        if (!info && !guard) continue;
+        if (member == avatar && !strike.queued && shape != strike.shape) continue;
+        const auto contact = u7_fp_bed_contact(victim, member->get_tile());
+        const int distance = contact.tx >= 0 ? member->distance(contact) : member->distance(victim);
+        if (distance > member->get_effective_range(info)) continue;
+        const bool ranged = ranged_attack(info, distance);
+        if (member == avatar && ranged && !strike.aimed && info->get_uses() != Weapon_info::ranged) continue;
+        if (!clear_strike(member, victim, ranged, contact)) continue;
+        Game_object* ammo = nullptr;
+        if (info && member->get_weapon_ammo(shape, info->get_ammo_consumed(), info->get_projectile(),
+                ranged, &ammo) && !ammo) continue;
+        const int projectile = ammo && info->get_ammo_consumed() >= 0 ? ammo->get_shapenum() : 0;
+        k.assists.push_back({kill_actor(member, origin), outfit_of(member),
+            std::max(0, shape), guard, projectile, ranged});
+    }
+}
+
 // Called after a successful weapon or projectile hit roll. Bracket
 // apply_damage itself, before weapon usecode runs. A tournament script,
 // immunity, failed damage roll or mere knockout cannot confirm a kill.
@@ -1569,6 +1637,7 @@ int u7_fp_player_damage(Actor* attacker, Actor* actor, int weapon, int strength,
     k.hp = actor->get_property(Actor::health) + combat_reserve(actor);
     k.asleep = actor->get_flag(Obj_flags::asleep);
     k.downed = k.hp <= 0 && (downed_person(actor) || downed_monster(actor));
+    collect_assists(k, window, attacker, actor, origin);
     const DeathLink previous = death_link;
     death_link = {actor};
     const int hits = damage();
@@ -1581,7 +1650,7 @@ int u7_fp_player_damage(Actor* attacker, Actor* actor, int weapon, int strength,
     if (hits > 0 && actor->is_dead() && (!k.explosive || k.victory)) {
         k.serial = player_kill.serial + 1;
         k.at = Game::get_ticks();
-        player_kill = k;
+        player_kill = std::move(k);
     }
     return hits;
 }
@@ -1607,6 +1676,7 @@ void u7_fp_sheathe(Actor* avatar) {
     // Keep recovery after contact, but discard unused swings and queued
     // commands before the next tick can put the party back in combat.
     if (strike.queued || strike.winding) strike = {};
+    strike.target.reset();
     guard_dir = -1;
     defence.lower();
     if (u7_fp_manual_combat(avatar)) avatar->set_target(nullptr);

@@ -3291,7 +3291,7 @@ function sample(now,light) {
       updateCombat(light,view.yaw,true);
       view.reset();
     }
-    view.restoreBodies(saves.pose()?.remains);
+    view.restoreCombat(saves.pose());
     revision=light.revision;
   }
   journal.observeTravel(light,lastScene?.objects);

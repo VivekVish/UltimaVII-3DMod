@@ -26,7 +26,18 @@ const cases=[
   ['blowgun',563,513],['sling',474,511,0,1,465],['throw',623,528],
   ['fire',553,501],['throw',565,865],['bow',597,533,0,0,0,554],
   ['fire',553,461],['storm',629,511],['sword',599,461,0,3,487],['spike',578,461],
-  ['smash',596,865],['storm',629,461],['throw',565,533],['musket',278,461]
+  ['smash',596,865],['storm',629,461],['throw',565,533],['musket',278,461],
+  // Make the next successful shot a combo. Each loadout permits one
+  // choreography, including two companions with no Avatar on camera.
+  ['stab',594,533,0,0,0,0,'guard',[4,488,599,545]],
+  ['spin',599,461,0,3,487,0,'crosscut',[4,488,599]],
+  ['bow',597,533,0,0,0,722,'eyes',[1,465,598]],
+  ['cleave',599,461,0,4,488,0,'inferno',[0,721,553]],
+  ['sword',599,533,0,0,0,0,'thunder',[3,487,629]],
+  ['sword',599,461,0,4,488,0,'kneel',[1,465,598]],
+  ['bolt',598,461,0,1,465,723,'eyes',[10,485,597]],
+  ['sword',599,461,0,0,0,0,'thunder',[4,488,549]],
+  ['cleave',599,528,0,3,487,0,'inferno',[0,721,630]]
 ]
 
 // Representative Exult container shapes and offsets. These are wider
@@ -55,14 +66,18 @@ export async function createTest({window,sandbox,saveDir,engine}){
   return {async step(){
     if(!scene){
       if(index===cases.length)return 'done'
-      const [kind,weapon,shape,shield=0,npc,killerShape,ammo]=cases[index]
+      const [kind,weapon,shape,shield=0,npc,killerShape,ammo,combo,assist]=cases[index]
+      if(combo)view.restoreCombat({combos:{left:1}})
       const cue=strikes[kind]
-      name=String(index).padStart(2,'0')+'-'+kind
+      name=String(index).padStart(2,'0')+'-'+(combo??kind)
       const killer=npc?{...actor,id:300+npc,npc,shape:killerShape,x:x+2,y:y+2,weapon,shield,
         outfit:{3:weapon,8:shield}}:null
       const victim={...actor,id:index+5,npc:-1,party:0,hostile:1,human:+[448,461,490].includes(shape),
         shape,x:(killer?.x??x)+cue.distance+(npc ? .8 : .25),y:killer?.y??y,outfit:[]}
-      state={x,y,z,radius,cells,objects:[...grove,victim,...(killer?[killer]:[])],map:0,ready:1,combat:1,hp:30,maxHp:30,
+      const [other,model,held,guard=0]=assist??[]
+      const partner=assist&&{...actor,id:other?300+other:1,npc:other,shape:model,x:victim.x+2,y:victim.y-1,
+        weapon:held,shield:guard,outfit:{3:held,8:guard}}
+      state={x,y,z,radius,cells,objects:[...grove,victim,...(killer?[killer]:[]),...(other?[partner]:[])],map:0,ready:1,combat:1,hp:30,maxHp:30,
         skipLift:16,day:3,hour:index%3===2?17:14,minute:35,weather:0,inside:0,dungeon:0,mana:19,
         maxMana:22,stamina:100,outfit:{3:weapon,8:shield,11:ammo},weapon,hero:{...actor}}
       view.rebuild(state,null,12+index)
@@ -77,12 +92,20 @@ export async function createTest({window,sandbox,saveDir,engine}){
       const form=bodies[shape]
       body=form&&{id:900+index,body:1,x:victim.x+(shape===533?3:0),y:victim.y,z,
         shape:form[0],frame:form[1],w:form[2],d:form[3],h:1}
-      scene=view.finisher(state,{victim,killer,weapon,shield,ranged,explosive,body:body?.id},key=>feedback.push(key),(kill,body)=>{
+      const event={victim,killer,weapon,shield,ranged,explosive,body:body?.id}
+      if(combo){
+        impact='hit'
+        event.victory=1
+        event.assists=[partner]
+        event.killer??=actor
+      }
+      scene=view.finisher(state,event,key=>feedback.push(key),(kill,body)=>{
         assert.ok(repertoire(weaponFamily(weapon,ranged),body,kill.shield).includes(kind),kind)
         return kind
       })
       assert.ok(scene,name)
-      times=capture?Array.from({length:48},(_,i)=>i/16):
+      assert.equal(scene.combo,combo,name)
+      times=combo&&!capture?[0,.29,.67,.89,1.23,1.52,1.79,2.26,2.9]:capture?Array.from({length:48},(_,i)=>i/16):
         [0,cue.first??(cue.release?cue.release+.034:.53),cue.hit-.07,cue.hit+.055,cue.hit+.38,2.8]
       count=0
     }
@@ -103,6 +126,6 @@ export async function createTest({window,sandbox,saveDir,engine}){
     const t=times[count]
     assert.ok(scene.render(t),name+' '+t)
     const mark=name+'-'+String(count++).padStart(3,'0')
-    if(capture||count===4||count===5||count===2&&['sweep','bolt','bow','musket','blowgun','sling','lash'].includes(cases[index][0]))return mark
+    if(capture||scene.combo||count===4||count===5||count===2&&['sweep','bolt','bow','musket','blowgun','sling','lash'].includes(cases[index][0]))return mark
   }}
 }

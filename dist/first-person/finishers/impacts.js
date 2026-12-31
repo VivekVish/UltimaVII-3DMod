@@ -2,6 +2,8 @@ import * as T from 'three'
 import {beheads,crushes} from './anatomy.js'
 import {fit} from './slash.js'
 import {bore} from './bore.js'
+import {bisect} from './bisect.js'
+import {eyeWounds} from './eyes.js'
 import {detonate} from './detonate.js'
 
 const {sin,cos,PI,min,max}=Math
@@ -110,12 +112,15 @@ function scatter(stage,shot){
 
 export function impacts(stage,foe,shot){
   const {rig,model}=foe
+  if(shot.combo==='eyes')return eyeWounds(model,rig,shot)
+  if(shot.combo==='inferno'||shot.combo==='thunder')return bisect(stage,model,rig,shot)
   if(shot.weapon===565&&shot.explosive)return detonate(stage,model,shot)
   const flesh=rig&&shot.family!=='skeleton'
   const spike=flesh&&shot.kind==='spike'
   const neck=flesh&&beheads(shot)
+  const stab=flesh&&shot.combo==='guard'
   const hole=flesh&&shot.kind==='musket'?bore(stage,model,rig,shot):null
-  if(!spike&&!neck&&!hole&&!crushes(shot))return
+  if(!spike&&!stab&&!neck&&!hole&&!crushes(shot))return
   const debris=scatter(stage,shot)
   const origin=v(shot.distance-.39,.39,0)
   const socket=neck&&rig.head.position.clone()
@@ -132,6 +137,7 @@ export function impacts(stage,foe,shot){
       }
       origin.copy(stage.worldToLocal(rig.back.localToWorld(rig.chest.clone())))
     }
+    if(stab)origin.set(shot.distance+shot.radius,shot.height,0)
     if(neck)origin.copy(stage.worldToLocal(rig.back.localToWorld(socket.clone())))
     debris(age,exit??origin)
     return channel

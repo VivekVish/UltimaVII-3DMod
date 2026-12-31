@@ -15,15 +15,23 @@ const T=await import('./three.mjs')
 const {createFinisher}=await import('../dist/first-person/finishers/scene.js')
 const {keepFallenPoses}=await import('../dist/first-person/people-stance.js')
 const {bodyHistory}=await import('../dist/first-person/finishers/body-history.js')
+const {comboClock,comboOptions}=await import('../dist/first-person/finishers/combos.js')
 const {playback}=await import('../dist/first-person/finishers/playback.js')
 
-async function exercise(kind,weapon,shape,check,{skip=false,body=52}={}){
+async function exercise(kind,weapon,shape,check,{skip=false,body=52,combo,assist}={}){
   const hero={shape:721,npc:0,id:1,hp:30,frame:0,x:1200,y:1390,z:4}
   const state={...hero,hero,skipLift:16,ready:true,revision:1,outfit:{3:weapon}}
   const victim={shape,id:25,npc:-1,x:1206,y:1398,z:4,w:1,d:1,hostile:1}
   const kill={weapon,victim,body,explosive:weapon===553||weapon===565,age:0,serial:1,victory:1}
+  const clock=comboClock(()=>0)
+  if(combo){
+    clock.restore({left:1})
+    kill.killer={...hero,party:1,weapon}
+    const [npc,model,other,shield]=assist
+    kill.assists=[{id:300+npc,npc,shape:model,party:1,weapon:other,shield,x:1207,y:1397,z:4}]
+  }
   const scene=new T.Scene(),people=new Map(),fallen=new Map(),hits=[]
-  const world={scene,camera:new T.PerspectiveCamera(55,1.7),people,
+  const world={scene,started:clock.shown,camera:new T.PerspectiveCamera(55,1.7),people,
     foot:new T.Vector3(hero.x,2,hero.y),backdrop:new T.Group(),shadow:()=>new T.Group(),
     draw(){scene.updateMatrixWorld(true)},
     finish(id,pose){
@@ -34,13 +42,18 @@ async function exercise(kind,weapon,shape,check,{skip=false,body=52}={}){
       }
     }}
   const game=playback({random:()=>0,pause(){},
-    stage:()=>createFinisher(world,state,kill,key=>hits.push(key),()=>kind)})
+    stage:()=>{
+      const duo=clock.options(state,kill)[0]
+      assert.equal(duo?.combo,combo)
+      return createFinisher(world,state,kill,key=>hits.push(key),()=>kind,duo)
+    }})
   game.observe({...state,killSerial:0},true)
   const light={...state,killSerial:1,kill}
   assert.ok(game.observe(light,true))
   if(skip)game.skip()
-  else for(let i=0;i<19;i++)assert.equal(game.advance(.1),undefined)
+  else for(let i=0;i<(combo?27:19);i++)assert.equal(game.advance(.1),undefined)
   assert.equal(game.advance(.11),light)
+  assert.equal(clock.capture().left,combo?4:3)
   assert.equal(scene.children.length,body?1:0)
   if(skip)assert.deepEqual(hits,[])
   const pose=fallen.get(victim.id)
@@ -146,4 +159,92 @@ test('a return visit and a mod save restore the same wounds with new IDs and rej
     assert.equal(fallen.size,0)
     assert.equal(history.capture(),undefined)
   })
+})
+
+test('victory rolls, failed staging and pending fourth or fifth combos have independent clocks',()=>{
+  const state={z:0,ready:1,revision:1},killer={id:1,npc:0,party:1,z:0}
+  const victim={id:12,npc:-1,hostile:1,z:0,shape:461}
+  const friend={id:9,npc:3,party:1,z:0,weapon:599}
+  const clock=comboClock(()=>.2)
+  let roll=0,allow=true,serial=0
+  const player=playback({random:()=>roll,pause(){},stage(s,k){
+    if(!allow)return
+    const duo=clock.options(s,k)[0]
+    return {render(){clock.shown(duo?.combo);return true},dispose(){}}
+  }})
+  player.observe({...state,killSerial:serial},true)
+  function next(assists=[friend],victory=1){
+    const kill={killer,victim,weapon:599,assists,serial:++serial,age:1,victory}
+    const sample={...state,kill,killSerial:serial}
+    if(player.observe(sample,true)){player.skip();player.advance(0)}
+    assert.equal(player.observe(sample,true),false)
+  }
+  next([],0)
+  roll=.5
+  next()
+  roll=0
+  allow=false
+  next()
+  assert.equal(clock.capture().left,4)
+  allow=true
+  next();next();next()
+  assert.ok(clock.due)
+  next([]);next([{...friend,weapon:474}])
+  assert.ok(clock.due)
+  assert.equal(clock.capture().last,undefined)
+  const saved=JSON.parse(JSON.stringify(clock.capture()))
+  clock.restore({left:5})
+  clock.restore(saved)
+  next()
+  assert.deepEqual(clock.capture(),{left:4,last:'crosscut'})
+  const fifth=comboClock(()=>.9)
+  for(let i=0;i<4;i++){assert.equal(fifth.due,false);fifth.shown()}
+  assert.ok(fifth.due)
+  fifth.shown('eyes')
+  assert.equal(fifth.capture().left,5)
+})
+
+test('exclude disabled, duplicate and unsuitable helpers and single-eyed targets',()=>{
+  const killer={id:1,npc:0,party:1,z:0,weapon:597}
+  const victim={id:15,hostile:1,z:0,shape:461}
+  const archer={id:3,npc:1,party:1,z:0,weapon:598}
+  const choices=(a,shape=461)=>comboOptions({z:0},{killer,victim:{...victim,shape},weapon:597,assists:[a,a],victory:1})
+  assert.equal(choices(archer).length,1)
+  for(const shape of [380,501,511,514,865])assert.equal(choices(archer,shape).length,0)
+  for(const flag of [{hp:0},{incapacitated:1},{downed:1},{asleep:1},{party:0},{z:3},{npc:0},{id:1},{id:15},{ammo:554}])
+    assert.equal(choices({...archer,...flag}).length,0)
+})
+
+test('each combo transfers one body, with embedded shafts or cuts intact after a skip and a reload',async()=>{
+  for(const [combo,kind,weapon,shape,assist] of [
+    ['crosscut','spin',599,461,[3,487,599]],['guard','stab',594,533,[4,488,599,545]],
+    ['eyes','bow',597,533,[1,465,598]],['kneel','sword',599,461,[1,465,598]],
+    ['inferno','cleave',599,461,[3,487,553]],['thunder','sword',599,533,[4,488,629]]
+  ])for(const skip of [false,true])await exercise(kind,weapon,shape,async({pose,fallen,survey})=>{
+    const state={map:0,x:1200,y:1390,radius:40}
+    const body={id:52,body:1,shape:shape===533?778:400,frame:shape===533?5:19,x:1207,y:1398,z:4}
+    const history=bodyHistory(()=>new T.Group())
+    const add=(id,value)=>fallen.set(id,value)
+    function inspect(pose){
+      assert.equal(pose.finisher.combo,combo)
+      assert.equal(fallen.size,1)
+      const {model}=pose.entry
+      const all=[]
+      model.traverseVisible(m=>all.push(m.name))
+      assert.equal(all.filter(n=>n==='Embedded missile').length,combo==='eyes'?2:combo==='kneel'?1:0,combo)
+      if(combo==='eyes')assert.equal(all.filter(n=>n==='Eye puncture').length,2)
+      if(combo==='inferno'||combo==='thunder')assert.equal(model.getObjectByName('Bisected body').children.length,2)
+    }
+    inspect(pose)
+    history.survey(state,[body],fallen,add)
+    const saved=JSON.parse(JSON.stringify(history.capture()))
+    survey([])
+    history.restore(saved)
+    history.survey(state,[{...body,id:81}],fallen,add)
+    const restored=fallen.get(-81)
+    const actor=restored.entry.model.children[0].children[0]
+    await actor.userData.castReady
+    await actor.userData.monsterReady
+    inspect(restored)
+  },{combo,assist,skip})
 })

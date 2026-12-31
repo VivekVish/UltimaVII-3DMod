@@ -8,6 +8,7 @@ const ease=(a,b,t)=>MathUtils.smoothstep(t,a,b)
 // The duel runs along +X. Cross the line only at the cut to the arrow
 // camera. Both paths can be reflected when the near side is obstructed.
 export function lens(shot,t,flight){
+  if(shot.combo)return duoLens(shot,t)
   const {kind,hit,release,distance,radius,height}=shot
   const age=t-hit,p=t/3,fall=ease(.14,1.1,age),cut=ease(-.53,.035,age)
   const edge=distance-radius
@@ -89,4 +90,42 @@ export function lens(shot,t,flight){
   eye.x+=kick*sin(age*79)
   eye.y+=kick*sin(age*56)
   return {eye,look,fov,roll:roll+kick*.41*sin(age*64)}
+}
+
+// Start wide enough to read both roles. Cut from the loosed arrows
+// to a head-on view between the two trajectories, then follow the fall.
+function duoLens({combo,hit,distance:d,family,neck,height},t){
+  const age=t-hit,fall=ease(.18,1.09,age),strike=ease(-.69,.035,age)
+  const big=family==='troll',y=big?1.38:1.08
+  if(combo==='eyes'){
+    const z=-1.21
+    if(t<.76){
+      return {eye:v(-2.57+.52*t,1.95-.36*t,z+.21),look:v(1.6,1.33,z),
+        fov:42-4*t,roll:-.036}
+    }
+    const near=ease(.76,1.46,t),back=ease(.08,.91,age)
+    const h=big?1.99:neck?neck+.1:1.66
+    const reach=3.6-2.22*near+1.38*back
+    const look=v(d+.4*fall,h-(h-.42)*fall,0)
+    const eye=v(d-reach,h+.055+.63*back,-.266*reach+.15*sin(3*t)+1.6*back)
+    return {eye,look,fov:39-13*near+13*back,roll:.035-.055*back}
+  }
+  const spell=combo==='inferno'||combo==='thunder',kneel=combo==='kneel'
+  const pose=combo==='guard',spin=combo==='crosscut'
+  const swing=ease(.2,2.78,t)
+  const radius=(spell?5.3:kneel?4.7:4.04)+(big?.8:0)
+  const reach=radius-(spell?1.52:kneel?1.28:.85)*strike+.44*fall
+  const azimuth=spin?-.72+1.32*swing:pose?-.18+.46*swing:
+    combo==='inferno'?-.33-.57*ease(-.22,.74,age):-.48+.68*swing
+  const offset=spell?.78:kneel?-.91:0
+  const x=d+offset*(1-strike)+.22*fall
+  const up=spin?.85:pose?1.4:kneel?1.57:1.19
+  const rise=combo==='inferno'?1.14*ease(-.22,.53,age):0
+  const eye=v(x+reach*sin(azimuth),up+.32*cos(3*t)+1.43*fall+rise,reach*cos(azimuth))
+  const end=spin?neck+.01:kneel?neck:pose?height:combo==='thunder'?height+.14:y+.15
+  const aim=y+(end-y)*strike
+  const look=v(x,aim+(.46-aim)*fall,kneel?-1.12*(1-strike):spell?-.42*(1-strike):0)
+  const kick=age>0?.055*exp(-age*12)*sin(age*70):0
+  eye.y+=kick
+  return {eye,look,fov:(spell?40:44)-(spin?12:pose?10:6)*strike+7*fall,roll:.048*sin(2.9*t)+kick}
 }

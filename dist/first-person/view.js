@@ -71,6 +71,7 @@ import {explosionSource} from './scene-snapshot.js';
 import {createStillFlow} from './still-flow.js';
 import {createKeepsakes} from './rowena-keepsakes.js';
 import {createFinisher} from './finishers/scene.js';
+import {comboClock} from './finishers/combos.js';
 import {bodyHistory} from './finishers/body-history.js';
 import {stageReunion} from './cinematics/reunion.js';
 import {createForging} from './zorn-forge.js';
@@ -472,7 +473,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
   const people=new Map(),eye=new T.Vector3(),aim=new T.Vector3(),hit=new T.Vector3(),ray=new T.Ray();
   const fallen=new Map(),finishingDeaths=new Set();
   const shadow=()=>new T.Mesh(contactPatch,materials().shadow);
-  const remains=bodyHistory(shadow);
+  const remains=bodyHistory(shadow),combos=comboClock();
   function keepBody(id,pose){
     const old=fallen.get(id);
     if(old)removePerson(old.entry);
@@ -1794,11 +1795,18 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     get waitingForCast(){return waitingForCast;},
     finisher(state,kill,contact,select){
       if(first||waitingForCast||placement||reduceMotion.matches)return null;
-      return createFinisher({scene,camera,draw,people,hero,foot,solids,backdrop:weather.backdrop,
-        shadow,finish(id,pose){
+      const world={scene,camera,draw,people,hero,foot,solids,backdrop:weather.backdrop,
+        shadow,started:combos.shown,finish(id,pose){
           finishingDeaths.add(id);
           if(pose)keepBody(id,pose);
-        }},state,kill,contact,select);
+        }};
+      for(const duo of combos.options(state,kill)){
+        try{
+          const movie=createFinisher(world,state,kill,contact,select,duo);
+          if(movie)return movie;
+        }catch(error){console.warn('Cannot stage combo',duo.combo,error);}
+      }
+      return createFinisher(world,state,kill,contact,select);
     },
     hearthSound:workshop.sound,
     lockFeedback:lockResult,
@@ -1838,18 +1846,22 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     },
     soulCage(well,time){if(!reduceMotion.matches)magic.soulCage(well,time);},
     freeSouls(time){if(!reduceMotion.matches)magic.freeSouls(time);},
-    restoreBodies:remains.restore,
+    restoreCombat(pose){
+      remains.restore(pose?.remains);
+      combos.restore(pose?.combos);
+    },
     preview(rendered=false){
       // Repaint on demand. WebGL can discard the buffer between a
       // rendered frame and the player's save keystroke.
       const image=capturePreview(canvas,rendered?null:()=>draw(0,0,people,hero?.model));
-      return {image,pose:{yaw,pitch,deckView,thirdPerson,remains:remains.capture()}};
+      return {image,pose:{yaw,pitch,deckView,thirdPerson,remains:remains.capture(),combos:combos.capture()}};
     },
     reset(){
       waitingForCast=null;
       // A new world can reuse every old object ID, even on the same tile.
       finishingDeaths.clear();
       remains.restore();
+      combos.restore();
       keepFallenPoses([],people,fallen,removePerson);
       updatePeople({objects:[]});
       doors.clear();

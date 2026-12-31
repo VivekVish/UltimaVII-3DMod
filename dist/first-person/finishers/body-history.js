@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {blankBody} from '../arch-remains.js'
 import {anatomy} from './anatomy.js'
+import {comboCue} from './combos.js'
 import {strikes} from './strike-keys.js'
 import {createReaction} from './reactions.js'
 import {impacts} from './impacts.js'
@@ -9,7 +10,8 @@ import {settleBody} from './remains.js'
 // No attacker, sound, fire or kill event is replayed on a return visit.
 function rebuild(record,shadow){
   const {victim,kind,weapon,distance,explosive,yaw}=record
-  const shot={...anatomy(victim),...strikes[kind],kind,weapon,explosive,distance,enemy:victim.shape}
+  const body=anatomy(victim)
+  const shot={...body,...strikes[kind],...comboCue(record.combo,body),kind,weapon,explosive,distance,enemy:victim.shape}
   const frame=new T.Group(),remains=new T.Group()
   frame.rotation.y=yaw
   frame.position.set(victim.x-((victim.w||1)-1)/2-distance*Math.cos(yaw),victim.z*.5,
