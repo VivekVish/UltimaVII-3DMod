@@ -1,37 +1,4 @@
 import {travelHeading} from './travel.js';
-import {hullCenter} from './voyage.js';
-
-// W and cruise point the rug along the camera-relative course. Backing
-// up, strafing and hovering keep the last facing while the pilot looks around.
-export function carpetHelm(){
-  const steer=travelHeading(4);
-  const helm={
-    reset(){
-      steer(null);
-      helm.offset=helm.bearing=undefined;
-    },
-    move({ship,map},yaw,forward,right){
-      if(!forward&&!right){
-        helm.reset();
-        return {dx:0,dy:0,maneuver:true};
-      }
-      const course=yaw+Math.atan2(right,forward);
-      helm.bearing=forward>0?course:undefined;
-      // The pilot changes tiles on a turn. Measure travel at the pivot.
-      const {x,z}=hullCenter(ship);
-      const [dx,dy]=steer({x,y:z,map},course);
-      helm.offset=steer.fraction();
-      // Exult faces east or west on any diagonal. Only allow a native
-      // turn when this step would align the footprint with the course.
-      // A small overlap near 45° keeps the seats from flipping back and forth.
-      const facing=dx?(dx>0?1:3):(dy>0?2:0);
-      const aligned=dir=>Math.cos(course-dir*Math.PI/2)>=Math.cos(50*Math.PI/180);
-      const maneuver=forward<=0||aligned(ship.dir)||!aligned(facing);
-      return {dx,dy,maneuver};
-    }
-  };
-  return helm;
-}
 
 // Native descent allows swamp. Don't recommend it as a safe clearing,
 // but leave manual landing up to the pilot and the original script.

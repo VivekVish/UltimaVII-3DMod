@@ -171,6 +171,7 @@ struct Movement {
     bool run = false;
     bool maneuver = false;
     int route_origin = 0;
+    double sail_stride = 0;
     bool active() const { return dx || dy; }
 };
 Movement desired, walking;
@@ -247,9 +248,14 @@ void sail(Game_window* window, Barge_object* ship) {
     // Auto-flight holds a fixed heading even at full cruise. Only the
     // last two guided tiles use the slower pace for lining up a landing.
     const int tick = window->get_std_delay();
-    const int delay = flying_carpet(ship) && !desired.route_origin
+    const bool flying = flying_carpet(ship);
+    // Holding a course mixes axial and diagonal steps. Time each by the
+    // distance along that course (one to sqrt(2) tiles), even when a
+    // correction holds the bow fixed like a sideways maneuver.
+    const bool cruising = !flying && desired.sail_stride >= 1 && desired.sail_stride <= 1.415;
+    const int delay = flying && !desired.route_origin
         ? tick * (desired.run ? 2 : 3) / 8
-        : tick * (desired.run ? 2 : desired.maneuver ? 6 : 4) / 5;
+        : tick * (desired.run ? 2 : desired.maneuver && !cruising ? 6 : 4) / 5;
     // A single native step per interval permits precise docking. Get the
     // anchor *after* rotating. The southeast corner changes on a 90° turn.
     ship->stop();
@@ -259,7 +265,9 @@ void sail(Game_window* window, Barge_object* ship) {
     auto dest = ship->get_tile();
     dest.tx = (dest.tx + desired.dx + c_num_tiles) % c_num_tiles;
     dest.ty = (dest.ty + desired.dy + c_num_tiles) % c_num_tiles;
-    helm.next_step = now + std::max(45, desired.dx && desired.dy ? delay * 14 / 10 : delay);
+    const int interval = cruising ? static_cast<int>(delay * desired.sail_stride + .5)
+                                  : desired.dx && desired.dy ? delay * 14 / 10 : delay;
+    helm.next_step = now + std::max(45, interval);
     helm.blocked = !ship->step(dest);
 }
 constexpr int place_verb = 9; // Only u7_fp_place may queue this action.
@@ -3020,9 +3028,9 @@ EMSCRIPTEN_KEEPALIVE const char* u7_fp_scene() {
     return result;
 }
 
-EMSCRIPTEN_KEEPALIVE void u7_fp_move(int dx, int dy, int run, int maneuver, int route_origin) {
+EMSCRIPTEN_KEEPALIVE void u7_fp_move(int dx, int dy, int run, int maneuver, int route_origin, double sail_stride) {
     if (!ready || wait_depth) return;
-    desired = {std::clamp(dx, -1, 1), std::clamp(dy, -1, 1), run != 0, maneuver != 0, route_origin};
+    desired = {std::clamp(dx, -1, 1), std::clamp(dy, -1, 1), run != 0, maneuver != 0, route_origin, sail_stride};
 }
 
 EMSCRIPTEN_KEEPALIVE void u7_fp_difficulty(int level) {

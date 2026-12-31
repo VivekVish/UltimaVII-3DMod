@@ -65,6 +65,7 @@ Choose **Display options** on the title screen or press **Esc** or **H** during 
 | Advance dialogue or ask about the next topic | Space waits at decisions and selects **Bye** once you’ve tried every other visible reply in this conversation |
 | Choose a reply or revisit a topic | Click, press its shortcut, or use the arrows and Enter |
 | Switch first and third person | V |
+| Sail a ship | E at the mast sets sail. Hold W or press Q to cruise. Steer through 360° with the mouse or arrow keys. A and D slide sideways, S backs up, and E furls the sails. |
 | Fly the carpet | Hold W or press Q to cruise. Steer in any direction with the mouse or arrow keys. A and D slide sideways, S backs up, and E lands. |
 | Inventory, spellbook | I, B |
 | Buy spells | Select **spells** in conversation. Click spells across circles or use the arrows and Space. Choose **Buy spells** to learn them together or press Esc to cancel |
@@ -122,6 +123,8 @@ Aim at the bars and press **E** to speak to a guard at a closed Trinsic gate or 
 In Yew, press **E** at the bars to talk to Gharl or D’Rel, or to call Goth from inside your cell. In Castle Britannia, Weston can hear you through his cell door and the barred window on the wall walk. When **E** offers to talk through a door, **R** tries the lock or uses a matching key.
 
 At normal speed and during **Pass time**, routes and cruises continue past nearby enemies and missed attacks. Poison still drains health without interrupting travel. Any other damage pauses travel and a message tells you who was hurt. Travel also stops on arrival or when the path is blocked.
+
+In open water, the bow follows your exact heading. Near a pier or shore, the ship can slide clear before it turns. Press **V** to switch to the deck view.
 
 When following a pin with **P**, the ship tries to sail around new obstacles, moving sideways or astern in tight spots. It waits briefly for traffic to clear if it can’t find a detour. For a pin on land it heads for nearby open water. When **L Disembark** appears, press **L** to line up with a nearby pier or a clear stretch of shore, lower the gangplank and walk ashore. Use **E** to furl the sails manually or to land the carpet.
 

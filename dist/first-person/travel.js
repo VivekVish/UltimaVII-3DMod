@@ -16,11 +16,13 @@ export function travelHeading(maxSteps=1) {
     if(!state){previous=null;carryX=carryY=0;return;}
     const east=Math.sin(yaw),south=-Math.cos(yaw);
     const length=Math.max(Math.abs(east),Math.abs(south));
+    // Distance along the course for one step on the dominant axis.
+    steer.stride=1/length;
     const dx=east/length,dy=south/length;
     if(!previous||state.map!==previous.map||Math.cos(yaw-previous.yaw)<.975){
       carryX=carryY=0;
     } else if(previous.x!==state.x||previous.y!==state.y){
-      // A fast carpet can repeat a command between frames. Count only
+      // A fast vehicle can repeat a command between frames. Count only
       // confirmed steps in that direction, never a warp or a detour.
       const x=state.x-previous.x,y=state.y-previous.y;
       const steps=Math.max(Math.abs(x),Math.abs(y));
@@ -36,7 +38,7 @@ export function travelHeading(maxSteps=1) {
     return [moveX,moveY];
   }
   // This is the unrounded part of the last confirmed move, never the
-  // next requested tile. A flying carpet can show the continuous course.
+  // next requested tile. The renderer can show the continuous course.
   steer.fraction=()=>({x:carryX,z:carryY});
   return steer;
 }

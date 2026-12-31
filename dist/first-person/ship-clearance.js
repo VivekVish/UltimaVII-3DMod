@@ -16,6 +16,49 @@ export function shipObstacle(ship,o){
   return m?{...o,x:o.x+m,y:o.y+m,w:o.w+2*m,d:o.d+2*m}:o;
 }
 
+export const water=n=>n!==0xffff&&!!(n&0x8000);
+
+// Sum the local survey once so each turn, hull and plank clearance
+// check costs four lookups. Never steer into unsurveyed water.
+export function clearance(state,scene){
+  const {min,max}=Math;
+  const r=scene.radius,size=2*r+1,stride=size+1;
+  const left=scene.x-r,top=scene.y-r;
+  const blocked=new Uint8Array(scene.cells.length);
+  for(let i=0;i<blocked.length;i++)if(!water(scene.cells[i]))blocked[i]=1;
+  function mark(item){
+    const o=shipObstacle(state.ship,item);
+    if(!o)return;
+    const x=o.x-left,y=o.y-top,l=max(0,x-o.w+1),end=min(size,x+1);
+    if(l>=end)return;
+    for(let j=max(0,y-o.d+1);j<=min(y,size-1);j++)blocked.fill(1,j*size+l,j*size+end);
+  }
+  for(const o of scene.objects)if(!o.actor)mark(o);
+  for(const o of state.objects??[])if(o.actor)mark(o);
+  const sums=new Uint16Array(stride*stride);
+  for(let y=0;y<size;y++){
+    let count=0;
+    for(let x=0;x<size;x++){
+      count+=blocked[y*size+x];
+      const i=(y+1)*stride+x+1;
+      sums[i]=count+sums[i-stride];
+    }
+  }
+  return (x,y,w,d)=>{
+    const b=x-left+1,v=y-top+1,a=b-w,u=v-d;
+    return a>=0&&u>=0&&b<=size&&v<=size&&
+      sums[v*stride+b]-sums[v*stride+a]===sums[u*stride+b]-sums[u*stride+a];
+  };
+}
+
+// Keep the scenery survey between helm steps, but check moving traffic
+// against the latest positions, even before the next scenery refresh.
+export function sailingClearance(ship,scene){
+  const clear=clearance({ship},scene);
+  return (x,y,w,d,objects)=>clear(x,y,w,d)&&!objects?.some(o=>
+    o.actor&&o.x>x-w&&o.x-o.w<x&&o.y>y-d&&o.y-o.d<y&&shipObstacle(ship,o));
+}
+
 // An older save can have part of the ship under a bridge. Withdraw
 // straight along the keel without turning. Within one hull length the
 // final footprint covers every newly entered tile, so checking it also

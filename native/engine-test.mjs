@@ -25,6 +25,7 @@ import {checkSpellRange} from './spell-range-qa.mjs';
 import {checkStones} from './stone-qa.mjs';
 import {checkSpellShop,checkReagentShop} from './spell-shop-qa.mjs';
 import {checkCarpet} from './carpet-qa.mjs';
+import {checkShip} from './ship-qa.mjs';
 import {checkChildDefense} from './child-defense-qa.mjs';
 import {checkTalkPause} from './talk-pause-qa.mjs';
 import {checkSleeper} from './sleeper-qa.mjs';
@@ -58,7 +59,7 @@ async function session(saveDir,mode) {
   assert.equal(game.resume,resume);
   assert.ok(installUsecodeFixes(game.FS,game.FS.readFile('/blackgate/static/usecode')));
   const saves=createSaveStore(game);
-  if(quest||mode==='alagner'||mode==='deceit-quake'||mode==='rings'||mode==='wand'||mode==='spells'||mode==='stones'||mode==='spell-shop'||mode==='reagent-shop'||mode.startsWith('carpet')||mode==='child-defense'||mode==='talk-pause'||mode==='royal-healing'||mode.startsWith('sleeper-')||mode.startsWith('guardian')||mode.startsWith('paws-')||mode.startsWith('generator-')){
+  if(quest||mode==='alagner'||mode==='deceit-quake'||mode==='rings'||mode==='wand'||mode==='spells'||mode==='stones'||mode==='spell-shop'||mode==='reagent-shop'||mode==='ship'||mode.startsWith('carpet')||mode==='child-defense'||mode==='talk-pause'||mode==='royal-healing'||mode.startsWith('sleeper-')||mode.startsWith('guardian')||mode.startsWith('paws-')||mode.startsWith('generator-')){
     if(mode==='wand')await checkWand(game);
     else if(mode==='alagner')await checkAlagner(game,saves);
     else if(quest)await quest.checkQuestUses(game);
@@ -68,6 +69,7 @@ async function session(saveDir,mode) {
     else if(mode==='stones')await checkStones(game,saves);
     else if(mode==='spell-shop')await checkSpellShop(game,saves);
     else if(mode==='reagent-shop')await checkReagentShop(game,saves);
+    else if(mode==='ship')await checkShip(game);
     else if(mode.startsWith('carpet'))await checkCarpet(game,mode==='carpet-castle');
     else if(mode==='child-defense')await checkChildDefense(game,saves);
     else if(mode==='talk-pause')await checkTalkPause(game);
@@ -231,6 +233,11 @@ if(process.argv[2]==='--test-session') {
         {windowsHide:true,timeout:90000});
     });
   }
+
+  test('The Golden Ankh turns, holds an oblique course and furls its sails',t=>{
+    execFileSync(process.execPath,[import.meta.filename,'--test-session',temporary(t),'ship'],
+      {windowsHide:true,timeout:90000});
+  });
 
   test('The carpet takes off and lands quickly, cruises at full speed and lines up one tile at a time',t=>{
     execFileSync(process.execPath,[import.meta.filename,'--test-session',temporary(t),'carpet'],

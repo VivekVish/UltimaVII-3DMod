@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
 import {root} from './engine-profile.mjs';
 import {sceneSnapshot} from '../dist/first-person/scene-snapshot.js';
-import {carpetHelm,carpetRoute} from '../dist/first-person/carpet-route.js';
-import {hullCenter,shipMotion} from '../dist/first-person/voyage.js';
+import {carpetRoute} from '../dist/first-person/carpet-route.js';
+import {vehicleHelm,hullCenter,shipMotion} from '../dist/first-person/voyage.js';
 import {terrainReader} from '../dist/first-person/surface-chart.js';
 import {mountainSurvey} from '../dist/first-person/mountain-survey.js';
 
@@ -163,7 +163,7 @@ export async function checkCarpet(game,castle=false){
 
     // Turn north once, then fly one tile east for every three north.
     // The rider's tile changes during the turn. Track the carpet's center.
-    const helm=carpetHelm(),start=hullCenter(home.ship);
+    const helm=vehicleHelm(),start=hullCenter(home.ship);
     assert.equal(home.ship.dir,1);
     for(let n=1;n<=6;n++){
       const {dx,dy,maneuver}=helm.move(world(),Math.atan2(1,3),1,0);

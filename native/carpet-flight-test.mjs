@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {carpetHelm,carpetRoute} from '../dist/first-person/carpet-route.js';
-import {hullCenter,onDeck,shipMotion} from '../dist/first-person/voyage.js';
+import {carpetRoute} from '../dist/first-person/carpet-route.js';
+import {vehicleHelm,hullCenter,onDeck,shipMotion} from '../dist/first-person/voyage.js';
 
 const rad=Math.PI/180;
 const rug=()=>({carpet:true,dir:0,w:6,d:12,x:100,y:100,z:10});
@@ -24,7 +24,7 @@ test('Waypoint flight clears castle fixtures but respects other obstacles and bu
 test('Manual flight holds arbitrary courses across repeated reads and slow frames',()=>{
   for(const degrees of [2,20,44,67,111,146,207,269,303,345]){
     for(const [forward,right] of [[1,0],[1,-1],[0,1],[-1,0],[-1,1]]){
-      const helm=carpetHelm(),ship=rug(),yaw=degrees*rad;
+      const helm=vehicleHelm(),ship=rug(),yaw=degrees*rad;
       const course=yaw+Math.atan2(right,forward);
       const east=Math.sin(course),south=-Math.cos(course);
       const length=Math.max(Math.abs(east),Math.abs(south));
@@ -48,7 +48,7 @@ test('Manual flight holds arbitrary courses across repeated reads and slow frame
 });
 
 test('Steering across a diagonal keeps a stable footprint and stops without drifting',()=>{
-  const helm=carpetHelm(),ship=rug();
+  const helm=vehicleHelm(),ship=rug();
   for(const degrees of [42,46,44,48]){
     const {dx,dy,maneuver}=helm.move({ship},degrees*rad,1,0);
     assert.ok(maneuver);

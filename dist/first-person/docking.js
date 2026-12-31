@@ -1,5 +1,5 @@
 import {localPath} from './footpath.js';
-import {shipObstacle,bridgeExit} from './ship-clearance.js';
+import {clearance,water,bridgeExit} from './ship-clearance.js';
 
 const {abs,max,min}=Math;
 const directions=[[0,-1],[1,0],[0,1],[-1,0]];
@@ -8,7 +8,6 @@ const center=h=>({x:h.x-h.w/2,y:h.y-h.d/2,dir:h.dir});
 const same=(p,q)=>p.x===q.x&&p.y===q.y;
 const at=(p,q)=>same(p,q)&&p.dir===q.dir;
 const tile=(p,dx,dy,n)=>({x:p.x+dx*n,y:p.y+dy*n});
-const water=n=>n!==0xffff&&!!(n&0x8000);
 const reach=22;
 function cell(scene,x,y){
   const r=scene.radius;
@@ -36,38 +35,6 @@ function canDock(state,scene){
 }
 export function nearPier(state,scene){
   return canDock(state,scene)&&scene.objects.some(o=>pier(scene,o)&&close(state.ship,o));
-}
-
-// Sum the local survey once so each turn, hull and plank clearance
-// check costs four lookups. Never steer into unsurveyed water.
-function clearance(state,scene){
-  const r=scene.radius,size=2*r+1,stride=size+1;
-  const left=scene.x-r,top=scene.y-r;
-  const blocked=new Uint8Array(scene.cells.length);
-  for(let i=0;i<blocked.length;i++)if(!water(scene.cells[i]))blocked[i]=1;
-  function mark(item){
-    const o=shipObstacle(state.ship,item);
-    if(!o)return;
-    const x=o.x-left,y=o.y-top,l=max(0,x-o.w+1),end=min(size,x+1);
-    if(l>=end)return;
-    for(let j=max(0,y-o.d+1);j<=min(y,size-1);j++)blocked.fill(1,j*size+l,j*size+end);
-  }
-  for(const o of scene.objects)if(!o.actor)mark(o);
-  for(const o of state.objects??[])if(o.actor)mark(o);
-  const sums=new Uint16Array(stride*stride);
-  for(let y=0;y<size;y++){
-    let count=0;
-    for(let x=0;x<size;x++){
-      count+=blocked[y*size+x];
-      const i=(y+1)*stride+x+1;
-      sums[i]=count+sums[i-stride];
-    }
-  }
-  return (x,y,w,d)=>{
-    const b=x-left+1,v=y-top+1,a=b-w,u=v-d;
-    return a>=0&&u>=0&&b<=size&&v<=size&&
-      sums[v*stride+b]-sums[v*stride+a]===sums[u*stride+b]-sums[u*stride+a];
-  };
 }
 
 // The whole lip of a beach landing must meet land. Keep both middle

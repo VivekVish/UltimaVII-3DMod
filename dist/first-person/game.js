@@ -25,7 +25,7 @@ import {shrineFigure,keeperTarget,studyTarget,golemName,nameTrialDragon,castleMi
   presentCastleMage,isContact,dragonAudience,courageReward,crossingDragonDoor,
   truthLever,truthShutter,courageLever,glassOffering,helmStand} from './fire-isle.js';
 import {gateThrone} from './arch-thrones.js';
-import {shipAction,crossingLabel} from './voyage.js';
+import {vehicleHelm,shipAction,crossingLabel} from './voyage.js';
 import {ferryRoute,ferryman,shoreHorn,seancePrompt,passageFare} from './misty-channel.js';
 import {createPanels,numberPrompt} from './panels.js';
 import {foodSale,foodOrder,foodSummary} from './food-trade.js';
@@ -73,7 +73,7 @@ import {travelTime} from './travel-time.js';
 import {shipRoute} from './ship-route.js';
 import {nearPier,landingHint,dockingRoute,boardingStep} from './docking.js';
 import {createAutoEat} from './auto-eat.js';
-import {carpetHelm,carpetRoute,carpetWarning,landingStatus,clearGround} from './carpet-route.js';
+import {carpetRoute,carpetWarning,landingStatus,clearGround} from './carpet-route.js';
 import {boardingTile} from './carpet-marker.js';
 import {createRoads} from './roads.js';
 import {walkingRoute} from './footpath.js';
@@ -338,7 +338,7 @@ const finishers=playback({
   }
 });
 skipInput(window,finishers);
-const steer=travelHeading(),flight=carpetHelm();
+const steer=travelHeading(),helm=vehicleHelm();
 function applyPreferences() {
   $('degrees').textContent=$('fov').value+'°';
   view?.setFov(Number($('fov').value));
@@ -452,7 +452,7 @@ function release() {
   $('hud').classList.remove('navigating');
   autoWalk=false;
   steer(null);
-  flight.reset();
+  helm.reset();
   $('travel').hidden=true;
   releaseControls();
 }
@@ -2466,20 +2466,20 @@ function movement(jumping=false) {
   const run=Number(input.has('ShiftLeft')||input.has('ShiftRight'));
   if(routeStep)return [routeStep.dx,routeStep.dy,routeStep.slow?0:run,Number(!!routeStep.maneuver)];
   const forward=autoWalk?1:axis('KeyW','KeyS'),right=axis('KeyD','KeyA');
-  if(state.ship?.carpet){
-    const {dx,dy,maneuver}=flight.move(state,view.yaw,forward,right);
-    return [dx,dy,run,Number(maneuver)];
+  if(state.ship){
+    const {dx,dy,maneuver,stride}=helm.move(state,view.yaw,forward,right,lastScene);
+    return [dx,dy,run,Number(maneuver),0,stride];
   }
   const angle=round((view.yaw+Math.atan2(right,forward))*4/PI)*PI/4;
-  const step=autoWalk&&!state.ship?steer(state,view.yaw):forward||right?[round(sin(angle)),round(-cos(angle))]:[0,0];
+  const step=autoWalk?steer(state,view.yaw):forward||right?[round(sin(angle)),round(-cos(angle))]:[0,0];
   if(!jumping&&!autoWalk&&!view.focused&&forward===1&&!right){
     const align=boardingStep(state,lastScene,...step,engine._u7_fp_footing);
     if(align)return [...align,0,0,1+state.x+4096*state.y];
   }
-  const approach=!jumping&&!!view.focused&&!autoWalk&&forward===1&&!right&&!state.ranged&&!state.ship;
+  const approach=!jumping&&!!view.focused&&!autoWalk&&forward===1&&!right&&!state.ranged;
   const [x,y]=approach?
     approachStep(state,view.focused,step,engine._u7_fp_footing):step;
-  return [x,y,run,Number(approach||!!state.ship&&forward<=0)];
+  return [x,y,run,Number(approach)];
 }
 function jump() {
   if(take||state.loot)return;
@@ -3687,9 +3687,9 @@ function frame(now,prepared) {
         state.opening=opening;
         state.passingTime=travel.active;
         state.checkGround=!!state.ship?.carpet&&!state.boarding&&!state.locked&&input.has('Space');
-        const helm=vehicleRoute?routeStep:flight;
-        state.flightOffset=helm?.offset;
-        state.sailingBearing=state.ship?.carpet?helm?.bearing:helm?.sailingBearing;
+        const pilot=vehicleRoute?routeStep:helm;
+        state.helmOffset=pilot?.offset;
+        state.sailingBearing=vehicleRoute&&!state.ship?.carpet?routeStep?.sailingBearing??null:pilot?.bearing;
         if(entering&&!view.waitingForCast)startup.step('Drawing the first frame');
         hover=view.render(targeting?{...state,locked:false,targeting:true}:state,elapsed,dt,dialogue,intro?Math.max(.001,elapsed-firstTime):0,input.has('KeyZ'),fight.charge,routeStep?.steps,journal.caveLeg,{
           flag:engine._u7_fp_flag,statement,autoWalk,travelActive:travel.active,

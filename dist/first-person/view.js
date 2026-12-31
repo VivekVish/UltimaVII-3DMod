@@ -1122,7 +1122,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       seatShot=portraitCamera(speaker,people.get(speaker.id),state,closeUp,seated,smith);
       cut=!!seatShot;
     }
-    const hull=state.ship&&motion?.(state.ship,time,state.flightOffset,state.sailingBearing);
+    const hull=state.ship&&motion?.(state.ship,time,state.helmOffset,state.sailingBearing);
     const seatShift=ferrySeat(state.hero,boat);
     const chair=!seatShift&&playerSeat(chairs,state);
     const spiritLights=[];

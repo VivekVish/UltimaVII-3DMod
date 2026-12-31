@@ -1,8 +1,65 @@
+import {travelHeading} from './travel.js';
+import {sailingClearance} from './ship-clearance.js';
+
 // A barge is anchored at its southeast corner. That corner changes with
 // orientation, even when the center hasn't moved a single tile.
 const {PI,sin,cos,atan2,hypot,min,abs}=Math;
 const quarter=PI/2;
 export const hullCenter=ship=>({x:ship.x-(ship.w-1)/2,z:ship.y-(ship.d-1)/2});
+
+// W and cruise follow the camera. Backing up and strafing leave the bow
+// alone. Count confirmed steps at the pivot, since the pilot's seat moves
+// several tiles when Exult rotates the deck.
+export function vehicleHelm(){
+  const steer=travelHeading(4);
+  let survey,clear;
+  const helm={
+    reset(){
+      steer(null);
+      helm.offset=helm.bearing=undefined;
+      survey=clear=undefined;
+    },
+    move(state,yaw,forward,right,scene){
+      if(!forward&&!right){
+        helm.reset();
+        return {dx:0,dy:0,maneuver:true,stride:0};
+      }
+      const {ship,map,objects}=state,{x,z}=hullCenter(ship);
+      const course=yaw+atan2(right,forward);
+      const [dx,dy]=steer({x,y:z,map},course);
+      helm.bearing=forward>0?course:undefined;
+      helm.offset=steer.fraction();
+      // Exult faces east or west on every diagonal. Only turn when the
+      // step would improve alignment. Overlap the sectors near 45° so
+      // small mouse movements don't flip the deck back and forth.
+      const facing=dx?(dx>0?1:3):(dy>0?2:0);
+      const aligned=dir=>cos(course-dir*quarter)>=cos(50*PI/180);
+      let maneuver=forward<=0||aligned(ship.dir)||!aligned(facing);
+      if(!ship.carpet){
+        // A fixed-heading maneuver is slower than ordinary forward sailing.
+        if(forward>0&&facing===ship.dir)maneuver=false;
+        if(scene!==survey){
+          survey=scene;
+          clear=scene?.cells&&sailingClearance(ship,scene);
+        }
+        // As on a charted voyage, swing the bow only in open water.
+        // Check the current pivot and the next step, including bridge rails.
+        const {w,d}=ship,span=Math.max(w,d),r=(span-1)/2;
+        if(!clear?.(x+r,z+r,span,span,objects)||!clear(x+r+dx,z+r+dy,span,span,objects)){
+          helm.bearing=null;
+          helm.offset=undefined;
+          // A native quarter turn happens before the step and can cross
+          // dry land. Slide out first if the new footprint doesn't fit.
+          if((facing-ship.dir)%2&&!clear?.(x+(d-1)/2,z+(w-1)/2,d,w,objects))maneuver=true;
+        }
+      }
+      const stride=!ship.carpet&&helm.bearing!=null?steer.stride:0;
+      return {dx,dy,maneuver,stride};
+    }
+  };
+  return helm;
+}
+
 // The model pivot and passenger coordinates are already in native lifts.
 // Keep this conversion independent of the extra clearance in the 3D sky.
 export const altitude=ship=>ship.carpet?ship.z*.5:0;
@@ -37,24 +94,30 @@ export function shipMotion(initial) {
   let angle=0,arc=0;
   const pose={...to,y:flightHeight(initial),rotation:0,offset:0,wake:0};
   const flight=initial.carpet&&{x:flightAxis(to.x),z:flightAxis(to.z),y:flightAxis(pose.y)};
-  let previous=-Infinity;
+  let previous=-Infinity,course;
   return (ship,time,offset,bearing)=>{
     const target=hullCenter(ship);
+    // The residual belongs to confirmed travel. Draw the continuous
+    // course between the engine's occasional one-tile corrections.
+    if(offset){
+      target.x+=offset.x;
+      target.z+=offset.z;
+    }
     const distance=hypot(target.x-to.x,target.z-to.z);
     const dt=time-previous;
     const x=pose.x,z=pose.z;
+    // Keep the bow steady while stopped, backing up or looking around.
+    // Tight water, docking and carpet descent return to the native tiles.
+    if(ship.descending||bearing===null)course=undefined;
+    else if(Number.isFinite(bearing))course=bearing;
+    bearing=course;
     if(flight){
-      // Stopping cruise or strafing leaves the rug facing the same way.
-      // Only the descent needs to line up with the native landing tiles.
-      if(ship.descending)flight.bearing=undefined;
-      else if(Number.isFinite(bearing))flight.bearing=bearing;
-      bearing=flight.bearing;
       // Keep camera, passengers and carpet on one pose, including the
       // scripted lift changes. Snap on restore or across a world seam.
       // About two fast helm steps of smoothing at cruising speed.
       const t=dt*18,decay=dt>=0&&dt<.4&&distance<=4?Math.exp(-t):0;
-      pose.x=flight.x(target.x+(offset?.x??0),t,decay);
-      pose.z=flight.z(target.z+(offset?.z??0),t,decay);
+      pose.x=flight.x(target.x,t,decay);
+      pose.z=flight.z(target.z,t,decay);
       // Settle vertically within the last 200 ms of the lift script,
       // before the view switches back to the Avatar on touchdown.
       pose.y=flight.y(flightHeight(ship),t*2,decay*decay);
