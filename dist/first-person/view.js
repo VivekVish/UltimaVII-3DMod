@@ -70,6 +70,7 @@ import {magicEffects} from './magic-effects.js';
 import {explosionSource} from './scene-snapshot.js';
 import {createStillFlow} from './still-flow.js';
 import {createKeepsakes} from './rowena-keepsakes.js';
+import {createFinisher} from './finishers/scene.js';
 import {stageReunion} from './cinematics/reunion.js';
 import {createForging} from './zorn-forge.js';
 import {buildFields,animateFields,fieldKind} from './field-effects.js';
@@ -1771,6 +1772,11 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
   }
   return {
     get waitingForCast(){return waitingForCast;},
+    finisher(state,kill,contact,select){
+      if(first||waitingForCast||placement||reduceMotion.matches)return null;
+      return createFinisher({scene,camera,draw,people,hero,foot,solids,backdrop:weather.backdrop,
+        shadow:()=>new T.Mesh(contactPatch,materials().shadow)},state,kill,contact,select);
+    },
     hearthSound:workshop.sound,
     lockFeedback:lockResult,
     games,

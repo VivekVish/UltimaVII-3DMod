@@ -76,6 +76,8 @@ Choose **Display options** on the title screen or press **Esc** or **H** during 
 | Share food automatically | H → Settings → Auto-eat when hungry |
 | Pause and open the game menu | Esc or H. Press Esc again to resume mouse look |
 | Return from a cinematic camera angle | F8 |
+| Skip a cinematic kill | Click, F8, Space or Esc |
+| Toggle cinematic kills | H → Settings → Cinematic kills |
 | Quicksave, load menu | F5, F9 |
 | Toggle fullscreen | F11 or Alt + Enter |
 
@@ -114,6 +116,8 @@ In Yew, press **E** at the bars to talk to Gharl or D’Rel, or to call Goth fro
 Travel stops on arrival, danger or a blocked route. The flying carpet passes over enemies without stopping, even when you press **T** to speed up travel. When following a pin with **P**, the ship tries to sail around new obstacles, moving sideways or astern in tight spots. It waits briefly for traffic to clear if it can’t find a detour. For a pin on land it heads for nearby open water. When **L Disembark** appears, press **L** to line up with a nearby pier or a clear stretch of shore, lower the gangplank and walk ashore. Use **E** to furl the sails manually or to land the carpet.
 
 The world atlas, local map and cloth map show a ship or cart while someone in the party carries its deed or title. The flying carpet appears at its last landing after your first flight. Click a vehicle icon in the atlas to mark it, or preview it on the cloth map and choose **Set waypoint**.
+
+Cinematic kills are on by default in 3D. After a random 10–20 hostile kills by the Avatar, the next suitable finishing blow gets a two-second close-up. Combat pauses during the shot. Skip it with a click or turn it off under **H → Settings → Cinematic kills**. Reduced motion also suppresses these shots. The move depends on the weapon, shield and enemy. The Black Sword has moves for every enemy, including creatures that leave no body.
 
 Auto-eat is off by default. It shares carried rations with nearby hungry travellers outside combat, starting with the hungriest, and saves garlic for spells. Open **K** to feed someone manually.
 

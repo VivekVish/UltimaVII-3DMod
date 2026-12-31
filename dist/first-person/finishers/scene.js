@@ -1,0 +1,141 @@
+import * as T from 'three'
+import {clearView} from '../cinematics/controller.js'
+import {isShield} from '../people-gear.js'
+import {sequence} from './library.js'
+import {anatomy} from './anatomy.js'
+import {createFighter,strikes} from './strikes.js'
+import {createReaction} from './reactions.js'
+import {effects} from './effects.js'
+import {lens} from './camera.js'
+
+const choose=sequence()
+
+export function createFinisher(world,state,kill,contact,select=choose){
+  const {scene,camera,draw,people,hero,foot,solids,backdrop,shadow}=world
+  const old=people.get(kill.victim.id)
+  const victim={...old?.o,...kill.victim,frame:0,hp:Math.max(1,kill.victim.hp||0),downed:false,asleep:false}
+  const body=anatomy(victim)
+  const shield=isShield(kill.shield)?kill.shield:0
+  const kind=select({...kill,shield},body)
+  if(!kind||!state.hero||Math.abs(victim.z-state.z)>1)return null
+
+  const dx=victim.x-((victim.w||1)-1)/2-foot.x,dz=victim.y-((victim.d||1)-1)/2-foot.z
+  const aim=Math.atan2(dz,dx),range=Math.hypot(dx,dz)
+  const cue=strikes[kind],reach=cue.release?T.MathUtils.clamp(range-body.radius,2.9,10):cue.distance
+  const distance=reach+body.radius
+  const shot={...body,...cue,kind,weapon:kill.weapon,black:kill.weapon===707,shield,enemy:victim.shape,distance}
+  const origin=foot.clone().addScaledVector(new T.Vector3(Math.cos(aim),0,Math.sin(aim)),(range-distance)*.5)
+  const frame=new T.Group(),stage=new T.Group()
+  frame.rotation.y=-aim
+  frame.position.copy(origin)
+  frame.updateMatrixWorld(true)
+  const position=p=>p.clone().applyMatrix4(frame.matrixWorld)
+  const space={state,solids}
+  function cameraPath(t,side,flight){
+    const {eye,look,fov,roll}=lens(shot,t,flight)
+    eye.z*=side
+    return {eye:position(eye),target:position(look),local:eye,fov:Math.min(90,fov*Math.max(1,1.33/camera.aspect)),roll:roll*side}
+  }
+  const clear=({eye,target,fov})=>clearView(space,{eye:eye.toArray(),target:target.toArray(),fov})
+  // Prefer the shield side for a bash. Avoid committing to a camera which
+  // would be inside a wall at the moment of impact or during recovery.
+  const side=(kind==='bash'?[-1,1]:[1,-1]).find(s=>
+    [0,cue.first??.68,cue.hit,2.3,3].every(t=>clear(cameraPath(t,s))))
+  if(!side)return null
+
+  let fighter,foe,fx
+  function dispose(){
+    stage.removeFromParent()
+    frame.removeFromParent()
+    try{fighter?.dispose()}finally{
+      try{foe?.dispose()}finally{fx?.dispose()}
+    }
+  }
+  try{
+    fighter=createFighter(stage,state,shot)
+    foe=createReaction(stage,victim,shot)
+    fx=effects(stage,shot)
+    for(const x of [0,distance]){
+      if(x&&['gazer','ghost','flying'].includes(body.family))continue
+      const patch=shadow()
+      patch.position.set(x,.021,0)
+      patch.scale.setScalar(x?Math.max(.88,body.radius*1.75):.93)
+      stage.add(patch)
+    }
+  }catch(error){dispose();throw error}
+
+  const hide=[hero?.model,old?.model]
+  const lane=new T.Line3(origin,position(new T.Vector3(distance,0,0)))
+  for(const {model} of people.values()){
+    const p=model.position
+    if(model!==old?.model&&lane.closestPointToPoint(p,true,new T.Vector3()).distanceTo(p)<1.84)hide.push(model)
+  }
+  const lamp=scene.children.filter(o=>o.isPointLight&&o.visible).at(-1)
+  const backup=lamp&&{position:lamp.position.clone(),color:lamp.color.clone(),intensity:lamp.intensity,distance:lamp.distance}
+  const eye=camera.position.clone(),rotation=camera.quaternion.clone(),fov=camera.fov,sky=backdrop.position.clone()
+  let last=0
+  function render(t){
+    // Sample fast arcs between display frames. Keep all poses and debris
+    // local to the floor, even when the world is thousands of tiles away.
+    stage.updateMatrixWorld(true)
+    const steps=Math.max(1,Math.ceil((t-last)*90))
+    let pose,previous=last
+    for(let i=1;i<=steps;i++){
+      const u=i===steps?t:last+(t-last)*i/steps
+      pose=fighter.update(u)
+      if(cue.release&&previous<cue.hit&&u>=cue.hit){
+        foe.update(cue.hit)
+        fighter.pin(foe.model)
+      }
+      previous=u
+    }
+    foe.update(t)
+    const path=cameraPath(t,side,pose.flight)
+    if(!clear(path))return false
+    const {light,intensity,hue}=fx.update(t,pose,path.local)
+    const hidden=hide.filter(o=>o?.visible)
+    try{
+      for(const model of hidden)model.visible=false
+      frame.add(stage)
+      scene.add(frame)
+      if(lamp&&intensity>0){
+        lamp.position.copy(position(light))
+        lamp.position.y+=.23
+        lamp.color.fromArray(hue)
+        lamp.intensity=intensity
+        lamp.distance=4.5
+      }
+      camera.position.copy(path.eye)
+      backdrop.position.copy(path.eye)
+      camera.fov=path.fov
+      camera.lookAt(path.target)
+      camera.rotateZ(path.roll)
+      camera.updateProjectionMatrix()
+      camera.updateMatrixWorld(true)
+      draw(path.eye.distanceTo(path.target),(t-last)/1.5,people)
+    }finally{
+      frame.removeFromParent()
+      stage.removeFromParent()
+      for(const model of hidden)model.visible=true
+      if(lamp){
+        lamp.position.copy(backup.position)
+        lamp.color.copy(backup.color)
+        lamp.intensity=backup.intensity
+        lamp.distance=backup.distance
+      }
+      backdrop.position.copy(sky)
+      camera.position.copy(eye)
+      camera.quaternion.copy(rotation)
+      camera.fov=fov
+      camera.updateProjectionMatrix()
+      camera.updateMatrixWorld(true)
+    }
+    const crossed=time=>last<time&&t>=time
+    if(crossed(cue.first))contact?.(kind==='bash'?'block':'hit',false)
+    if(crossed(cue.release??cue.hit-.24))contact?.('rush',false)
+    if(crossed(cue.hit))contact?.('hit',true)
+    last=t
+    return true
+  }
+  return {render,dispose}
+}

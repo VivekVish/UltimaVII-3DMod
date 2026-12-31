@@ -337,6 +337,22 @@ std::unordered_map<Game_object*, Handle> handles;
 unsigned next_id = 0, generation = 0;
 unsigned last_fallen_body = 0;
 
+// Only the last confirmed player kill can be shown. Keep the serial
+// after its short presentation window so slow readers can still count
+// simultaneous impacts. This state never belongs in an adventure save.
+struct KillSnapshot {
+    unsigned serial = 0, at = 0, target = 0, body = 0;
+    int weapon, shield, map, x, y, z, shape, frame, w, d, h, npc, hp, facing;
+    bool female, human, asleep, downed, ranged;
+} player_kill;
+
+// A lethal hit may transfer inventory, change shape, or even leave no
+// body. Match the exact actor in Actor::die, never just a nearby corpse.
+struct DeathLink {
+    Actor* actor = nullptr;
+    unsigned body = 0;
+} death_link;
+
 Handle& handle_for(Game_object* obj) {
     auto& handle = handles[obj];
     if (handle.object.expired()) {
@@ -494,6 +510,7 @@ unsigned fire_time = 0;
 std::unordered_map<int,unsigned> last_wound;
 std::unordered_map<int,unsigned> last_burn;
 Game_object* manual_target = nullptr;
+Game_object* projectile_target = nullptr;
 
 struct Defence {
     static constexpr unsigned window = 300, recovery = 680, opening = 1300;
@@ -733,6 +750,39 @@ void field(const char* name, int value) {
     state += name;
     state += "\":";
     number(value);
+}
+
+void append_kill(int map) {
+    const auto& k = player_kill;
+    field("killSerial", k.serial);
+    if (!k.serial || map != k.map) return;
+    const unsigned age = Game::get_ticks() - k.at;
+    if (age > 1500) return;
+    state += ",\"kill\":{\"serial\":";
+    number(k.serial);
+    field("age", age);
+    field("weapon", k.weapon);
+    field("shield", k.shield);
+    field("ranged", k.ranged);
+    field("body", k.body);
+    state += ",\"victim\":{\"actor\":1,\"hostile\":1";
+    field("id", k.target);
+    field("npc", k.npc);
+    field("shape", k.shape);
+    field("frame", k.frame);
+    field("x", k.x);
+    field("y", k.y);
+    field("z", k.z);
+    field("w", k.w);
+    field("d", k.d);
+    field("h", k.h);
+    field("hp", k.hp);
+    field("facing", k.facing);
+    field("female", k.female);
+    field("human", k.human);
+    if (k.asleep) field("asleep", 1);
+    if (k.downed) field("downed", 1);
+    state += "}}";
 }
 
 // The HUD can switch between a lock and the Avatar's own opponent.
@@ -1378,6 +1428,68 @@ bool u7_fp_monster_fade(Actor* creature) {
     return ready && !classic && !window->is_online() && creature->is_monster()
         && creature->get_schedule_type() == Schedule::combat
         && enemy(creature, window->get_main_actor());
+}
+
+void u7_fp_kill_body(Actor* actor, Dead_body* body) {
+    if (death_link.actor == actor) death_link.body = identify(body);
+}
+
+// A thrown dagger can also make a melee hit. Only a projectile reaching
+// its actual target sets this marker, never a launch or a missed roll.
+void u7_fp_projectile_hit(Game_object* from, Game_object* to, int weapon, int ammo) {
+    const auto previous = projectile_target;
+    projectile_target = to;
+    to->attacked(from, weapon, ammo, false);
+    projectile_target = previous;
+}
+
+// Called after a successful weapon or projectile hit roll. Bracket
+// apply_damage itself, before weapon usecode runs. A tournament script,
+// immunity, failed damage roll or mere knockout cannot confirm a kill.
+int u7_fp_player_damage(Actor* avatar, Actor* actor, int weapon, int strength,
+        int points, int type, int bias, int* xp) {
+    const auto damage = [&] { return actor->apply_damage(avatar, strength, points, type, bias, xp); };
+    if (!ready || classic || (manual_target != actor && projectile_target != actor)
+        || Game_window::get_instance()->is_online()
+        || !enemy(actor, avatar) || !actor->get_chunk() || actor->get_map() != avatar->get_map())
+        return damage();
+    const auto revision = world_revision;
+    const auto from = avatar->get_tile(), to = actor->get_tile();
+    const auto& info = actor->get_info();
+    const auto* appearance = info.get_npc_paperdoll();
+    KillSnapshot k{};
+    k.target = identify(actor);
+    k.weapon = std::max(0, weapon);
+    k.shield = shield(avatar);
+    k.ranged = projectile_target == actor;
+    k.map = actor->get_map_num();
+    k.x = from.tx + Tile_coord::delta(from.tx, to.tx);
+    k.y = from.ty + Tile_coord::delta(from.ty, to.ty);
+    k.z = to.tz;
+    k.shape = actor->get_shapenum();
+    k.frame = actor->get_framenum();
+    k.w = info.get_3d_xtiles(k.frame);
+    k.d = info.get_3d_ytiles(k.frame);
+    k.h = info.get_3d_height();
+    k.npc = actor->get_npc_num();
+    k.hp = actor->get_property(Actor::health) + combat_reserve(actor);
+    k.facing = actor->get_dir_facing();
+    k.female = appearance ? appearance->is_npc_female() : actor->get_type_flag(Actor::tf_sex);
+    k.human = info.get_shape_class() == Shape_info::human;
+    k.asleep = actor->get_flag(Obj_flags::asleep);
+    k.downed = k.hp <= 0 && (downed_person(actor) || downed_monster(actor));
+    const DeathLink previous = death_link;
+    death_link = {actor};
+    const int hits = damage();
+    if (!ready || revision != world_revision) return hits;
+    k.body = death_link.body;
+    death_link = previous;
+    if (hits > 0 && actor->is_dead()) {
+        k.serial = player_kill.serial + 1;
+        k.at = Game::get_ticks();
+        player_kill = k;
+    }
+    return hits;
 }
 
 // Identify the exact model the new container replaces, even if several
@@ -2354,6 +2466,7 @@ static const char* read_state(int detailed, bool bulk) {
     field("z", pos.tz);
     field("map", map->get_num());
     field("revision", world_revision);
+    append_kill(map->get_num());
     if (last_fallen_body) field("lastFallenBody", last_fallen_body);
     field("difficulty", combat_level);
     if (generator.period && !eye.active && !locked(window)
@@ -3152,6 +3265,7 @@ void u7_fp_clear() {
     strike = {};
     resume_control = false;
     manual_target = nullptr;
+    projectile_target = nullptr;
     guard_dir = -1;
     swing_serial = block_serial = 0;
     defence = {};
@@ -3176,6 +3290,8 @@ void u7_fp_clear() {
     deferred_tool = {};
     handles.clear();
     last_fallen_body = 0;
+    player_kill = {};
+    death_link = {};
 }
 
 void u7_fp_wait(bool waiting, bool conversation) {

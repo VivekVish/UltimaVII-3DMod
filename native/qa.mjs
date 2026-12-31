@@ -241,6 +241,13 @@ export async function createTest({engine,hud,window}){
     click($('thirdCamera').options[0]);
     yield;
     assert.equal($('thirdCamera').value,'fixed');
+    const kills=$('cinematicKills');
+    assert.equal(kills.checked,true);
+    click(kills);yield;
+    assert.equal(kills.checked,false);
+    assert.equal(JSON.parse(window.localStorage.getItem('u7.3d.controls')).cinematicKills,false);
+    click(kills);yield;
+    assert.equal(kills.checked,true);
     const invert=$('invert'),old=invert.checked;
     click(invert);yield;
     assert.notEqual(invert.checked,old);
@@ -353,6 +360,40 @@ export async function createTest({engine,hud,window}){
   }
   // Split the engine callbacks across frames even on machines where the
   // next page normally arrives in the same tick. Iolo is beside us here.
+  // Feed a confirmed kill through the normal frame loop between gameplay
+  // and dialogue. The engine scenarios exercise the producer separately.
+  function* skipFinisher(){
+    const ccall=engine.ccall;
+    const active=()=>$('hud').classList.contains('finishing');
+    const start=performance.now();
+    try{
+      engine.ccall=(name,...args)=>{
+        const result=ccall(name,...args);
+        if(name!=='u7_fp_state')return result;
+        const s=JSON.parse(result);
+        s.killSerial=20;
+        s.kill={serial:20,weapon:707,age:0,victim:{id:-42,npc:-1,actor:1,hostile:1,shape:528,
+          x:s.x-1,y:s.y,z:s.z,w:1,d:1,h:3}};
+        return JSON.stringify(s);
+      };
+      while(!active()){
+        assert.ok(performance.now()-start<2000,'Missing combat close-up');
+        yield;
+      }
+      yield 'finisher';
+      assert.ok(active());
+      const remaining=JSON.parse(window.localStorage.getItem('u7.3d.controls')).killsUntilShot;
+      assert.ok(remaining>=10&&remaining<=20);
+      hud.event({type:'mousedown',x:630,y:380,button:0,buttons:1});
+      yield;
+      assert.ok(!active(),'Finisher should skip immediately');
+      hud.event({type:'mouseup',x:630,y:380,button:0,buttons:0});
+      yield;
+      assert.equal($('world').dataset.view,'third');
+      assert.equal(read().attackMs||0,0);
+    }finally{engine.ccall=ccall;}
+    yield* conversationCamera();
+  }
   function* conversationCamera(){
     const mode=()=>$('world').dataset.view;
     assert.equal(mode(),'third');
@@ -581,7 +622,7 @@ export async function createTest({engine,hud,window}){
       break;
     case 'third-person':
       if(now-entered<350)break;
-      sequence=conversationCamera();
+      sequence=skipFinisher();
       transition('first-person');
       return 'third-person';
     case 'first-person':

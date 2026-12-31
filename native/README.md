@@ -63,7 +63,7 @@ Use these commands from the project root with a prepared game installation. The 
 . .\native\runtime.ps1
 $bun = Get-PlayerRuntime
 & $bun test --timeout 60000 ./native/modules-test.mjs ./native/campaign-store-test.mjs ./native/frame-pacing-test.mjs ./native/device-test.mjs
-foreach ($suite in '--test','--test-effects','--test-movies','--test-variants','--test-cinematics') {
+foreach ($suite in '--test','--test-effects','--test-movies','--test-variants','--test-cinematics','--test-finishers') {
     & $bun native/main.mjs $suite --verify-shaders
     if ($LASTEXITCODE) { throw "Shader check failed for $suite" }
 }
@@ -75,9 +75,9 @@ The integrated tests use a hidden window, silent audio and fresh profiles under 
 
 The cinematic camera test renders all 19 views against controlled events. The stables test walks from Finnigan to the discovery during a new adventure. The greeting test simulates a first meeting away from the throne. Both check quicksave, Continue and a manual save and reload using the game's own controls. The camera history lives in each slot’s pose metadata. A missed first meeting is stored separately from completed shots.
 
-The variants test draws additional scenery, spells, creatures, vehicles and equipment. The `--verify-shaders` flag starts each test with an empty local cache and fails if rendering needs extra shader compilation, a local cache read or a new pipeline.
+The variants test draws additional scenery, spells, creatures, vehicles and equipment. The finishers test stages every attack in a clearing. Set `$env:U7_FINISHER_REEL='1'` to capture each frame at 24 fps. The gameplay test also skips an in-world finisher through the desktop input path. The `--verify-shaders` flag starts each test with an empty local cache and fails if rendering needs extra shader compilation, a local cache read or a new pipeline.
 
-After changing shaders, the translator or `bun.lock`, rebuild the library with `& $bun native/bake-shaders.mjs` and rerun the checks. This records all five rendering suites and packs only shader bytecode, reflection metadata and graphics pipeline descriptions. To combine more runs, pass the paths of their `materials.json` files as arguments to the same command. Create those files by replacing `--verify-shaders` with `--record-shaders`. Keep the test profiles and recordings local.
+After changing shaders, the translator or `bun.lock`, rebuild the library with `& $bun native/bake-shaders.mjs` and rerun the checks. This records all six rendering suites and packs only shader bytecode, reflection metadata and graphics pipeline descriptions. To combine more runs, pass the paths of their `materials.json` files as arguments to the same command. Create those files by replacing `--verify-shaders` with `--record-shaders`. Keep the test profiles and recordings local.
 
 Device and engine tests cover shader compilation, textures, depth, hardware animation, resizing, the stereo mixer, quicksave, resume and the exclusive save lock. For graphics diagnostics on systems with the Windows Graphics Tools installed, set `$env:U7_DX12_DEBUG=1` before running a test.
 

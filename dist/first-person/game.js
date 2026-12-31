@@ -1,6 +1,7 @@
 import {createView} from './view.js';
 import {renderFrames} from './render-frames.js';
 import {installDisplayOptions} from './display-options.js';
+import {playback,skipInput} from './finishers/playback.js';
 import {createDirector} from './cinematics/controller.js';
 import {installMovies} from './intro-player.js';
 import {sceneSnapshot} from './scene-snapshot.js';
@@ -270,7 +271,7 @@ const fight=createFight({
   }
 });
 function canFight(world=state){
-  return playing&&ready&&world?.ready&&!engine.u7Exited&&!paused&&!inventory&&!native&&!reading()&&
+  return playing&&!finishers.active&&ready&&world?.ready&&!engine.u7Exited&&!paused&&!inventory&&!native&&!reading()&&
     !dialogue.active&&!opening&&!waiting&&!targeting&&!world.locked&&!world.recovery&&!world.ship&&!world.wizardEye&&
     !placing&&!placementPending&&!quickPending&&!jumping&&!take&&!saves.blocking&&!company.advancing;
 }
@@ -310,24 +311,45 @@ const errors=['','This item is no longer available.','Too heavy to carry.','No r
 const keyMessages=['','Unlocked','The lock did not turn.','Move closer to the lock.','Locked · No matching key',
   'Carry a lockpick in your inventory to try this lock.','Still locked','This door needs Unlock Magic'];
 const jumpErrors=['','Not enough headroom.','No clear landing here.'];
-const settings=['volume','speed','ambience','fov','invert','autoEat','thirdCamera','resolution','difficulty','autosave','uiScale'];
+const settings=['volume','speed','ambience','fov','invert','autoEat','cinematicKills','thirdCamera','resolution','difficulty','autosave','uiScale'];
 if(player){
   settings.push('displayMode');
   $('displayMode').value=window.ultimaFullscreen===false?'windowed':'fullscreen';
 }
 const preferences='u7.3d.controls';
 let showCaveMap=true;
+const finishers=playback({
+  save:savePreferences,
+  stage(light,kill){
+    if(!state||state.revision!==light.revision||state.map!==light.map||!canFight(light)||
+        cinematics.active||document.hidden||classic||numbers.open||intro||quake?.opening||
+        travel.active||autoWalk||saves.busy||light.dead||light.hp<=0||light.dialog||
+        light.gump||light.loot||light.spellbook||light.spellPending||light.jump||light.vision)return;
+    return view.finisher(light,kill,(key,heavy)=>sound?.contact(key,heavy,Number($('volume').value)));
+  },
+  pause(on){
+    if(on)releaseControls();
+    engine._u7_web_pause(+on);
+    $('hud').classList.toggle('finishing',on);
+    window.invalidateOverlay?.();
+  }
+});
+skipInput(window,finishers);
 const steer=travelHeading(),flight=carpetHelm();
 function applyPreferences() {
   $('degrees').textContent=$('fov').value+'°';
   view?.setFov(Number($('fov').value));
   view?.setFixedCamera($('thirdCamera').value==='fixed');
+  savePreferences();
+}
+function savePreferences(){
   const values=Object.fromEntries(settings.map(id=>[id,$(id).type==='checkbox'?$(id).checked:$(id).value]));
-  try {localStorage.setItem(preferences,JSON.stringify({...values,showCaveMap}));}catch{}
+  try {localStorage.setItem(preferences,JSON.stringify({...values,showCaveMap,killsUntilShot:finishers.remaining}));}catch{}
 }
 try {
   const saved=JSON.parse(localStorage.getItem(preferences));
   showCaveMap=saved?.showCaveMap!==false;
+  finishers.restore(saved?.killsUntilShot);
   for(const id of settings)if(saved?.[id]!=null) {
     if($(id).type==='checkbox')$(id).checked=saved[id]===true;
     else if(!$(id).options||Array.from($(id).options).some(o=>o.value===saved[id]))$(id).value=saved[id];
@@ -1100,7 +1122,7 @@ function playPage(){
 // An answer can arrive while the tab is hidden. Only the current page
 // can start on return. The voice player ignores an already started line.
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden)cinematics.cancel();
+  if(document.hidden){cinematics.cancel();finishers.skip();}
   if(!document.hidden&&dialogue.active&&!dialogue.choosing&&submitted!==dialogSerial)playPage();
 });
 engine.fpSpellPurchase=(count,paid)=>{
@@ -1953,6 +1975,12 @@ function gameKeyDown(event) {
   waypointTurn=null;
   if(confirmSpell&&shortcutIndex(event.code)!==confirmSpell.index)confirmSpell=null;
   const code=event.code;
+  if(finishers.active){
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if(!event.repeat&&['Escape','F8','Space'].includes(code))finishers.skip();
+    return;
+  }
   if(engine.u7Exited||event.metaKey||event.altKey)return;
   if(stonePicker?.open)return stonePicker.keydown(event);
   if(shopDialog)return shopDialog.key(event);
@@ -2315,7 +2343,7 @@ const mouse=mouseLook(canvas,{
   dragStart(button){if(button===0)fight.cancelPress('left');},
   enabled:()=>playing&&ready&&!inventory&&!paused&&!native&&!reading()&&!engine.u7Exited&&!skipping&&!company.advancing&&$('failure').hidden,
   turn(dx,dy) {
-    if(!dx&&!dy)return;
+    if(finishers.active||!dx&&!dy)return;
     waypointTurn=null;
     pumping=workFocus=null;
     greeting=null;
@@ -2382,6 +2410,7 @@ window.addEventListener('beforeunload',event=>{
   event.returnValue=true;
 });
 canvas.addEventListener('wheel',event=>{
+  if(finishers.active)return event.preventDefault();
   if(targeting&&usingOrb)return turnOrb(event);
   if(view?.focused&&canFight()&&!event.ctrlKey&&!event.metaKey){
     event.preventDefault();
@@ -3528,6 +3557,11 @@ function frame(now,prepared) {
     else if(!opening)engine.fpMusic.duck(false);
     const dt=Math.max(0,Math.min(.15,(now-lastTick)*.001));
     lastTick=now;
+    if(finishers.active){
+      prepared=finishers.advance(dt);
+      if(!prepared){worldFrames.request(frame);return;}
+      refresh=1;
+    }
     if(!paused&&!reading()) {
       elapsed+=dt;
       const entering=!canvas.dataset.view;
@@ -3544,6 +3578,10 @@ function frame(now,prepared) {
           return;
         }
         lastRead=now;
+        if(finishers.observe(light,$('cinematicKills').checked&&!reducedMotion.matches)){
+          worldFrames.request(frame);
+          return;
+        }
         sample(now,light);
       }
       if(state&&!native&&!paused&&!inventory) {

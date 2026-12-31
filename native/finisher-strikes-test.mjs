@@ -1,0 +1,157 @@
+import test,{after} from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {resolve} from 'node:path'
+import {Window} from 'happy-dom'
+import {registerModules} from './modules.mjs'
+
+registerModules(resolve(import.meta.dirname,'../dist'))
+const ui=new Window()
+Object.assign(globalThis,{window:ui,self:ui,document:ui.document})
+globalThis.fetch=async url=>new Response(readFileSync(new URL(url.url??url)))
+globalThis.createImageBitmap=async()=>({width:1,height:1})
+after(()=>ui.happyDOM.close())
+const T=await import('./three.mjs')
+const {createFighter,strikes}=await import('../dist/first-person/finishers/strikes.js')
+const {createReaction}=await import('../dist/first-person/finishers/reactions.js')
+const {anatomy}=await import('../dist/first-person/finishers/anatomy.js')
+
+const weapons={sword:599,hammer:600,spin:707,bash:599,sweep:707,cleave:601,stab:594,reap:707,
+  impale:592,brand:707,uppercut:599,smash:659,punch:0,storm:629,fire:630,bolt:598,bow:597,throw:593}
+function stage(kind,height,weapon=weapons[kind],female=false){
+  const hero=Object.freeze({shape:female?989:721,npc:0,id:0,hp:30,frame:8,female})
+  const shield=kind==='bash'?543:0
+  const outfit=Object.freeze({0:542,3:weapon,4:580,5:575,6:585,8:shield,9:573})
+  const state=Object.freeze({hero,hp:30,outfit})
+  const group=new T.Group()
+  // Exercise the real world-to-rig transforms, far from the origin.
+  group.position.set(1201,4,1088)
+  group.rotation.y=-.792
+  const {hit,first,release,distance}=strikes[kind]
+  const radius=.19
+  const shot={kind,height,weapon,shield,distance:distance+radius,radius}
+  const f=createFighter(group,state,shot)
+  function dispose(){
+    f.dispose()
+    assert.equal(group.children.length,0,kind+' left a mesh in the world')
+  }
+  return {...f,dispose,group,hit,first,release,distance,radius}
+}
+function checkContact(p,x,y,tolerance=.08){
+  const target=new T.Vector3(x,y,0),edge=new T.Line3(p.hand,p.tip)
+  const d=edge.closestPointToPoint(target,true,new T.Vector3()).distanceTo(target)
+  assert.ok(d<tolerance,'missed '+x+','+y+' by '+d)
+}
+
+test('every strike uses the fitted rig, stays finite through recovery and cleans up on skip',()=>{
+  assert.deepEqual(Object.keys(strikes).sort(),Object.keys(weapons).sort())
+  let index=0
+  for(const kind of Object.keys(weapons)){
+    const f=stage(kind,1.34,undefined,++index%2===0)
+    assert.ok(f.model.userData.atelier)
+    for(let i=0;i<=72;i++){
+      const t=i/24,p=f.update(t)
+      for(const point of [p.tip,p.hand,p.off,p.axis,p.flight].filter(Boolean)){
+        assert.ok(point.toArray().every(Number.isFinite),kind+' at '+t)
+        assert.ok(point.length()<8,'world translation leaked into '+kind)
+      }
+      assert.ok(p.trail.every(sample=>t-sample.t<=.135))
+    }
+    f.dispose()
+  }
+})
+
+test('spin crosses the neck after a full turn, bash lands before the blade, sweep reaches both marks',()=>{
+  const f=stage('spin',1.58)
+  f.update(0)
+  const start=f.model.rotation.y
+  f.update(.81)
+  assert.ok(Math.abs(f.model.rotation.y-start-Math.PI)<.5)
+  checkContact(f.update(f.hit),f.distance,1.58)
+  assert.ok(Math.abs(f.model.rotation.y-start-2*Math.PI)<.001)
+  f.dispose()
+  const bash=stage('bash',1.33)
+  const p=bash.update(bash.first)
+  assert.equal(p.shield.userData.shape,543)
+  assert.ok(p.off.distanceTo(new T.Vector3(bash.distance,1.33,0))<.095)
+  assert.ok(p.tip.x<p.off.x-.35)
+  checkContact(bash.update(bash.hit),bash.distance,1.33)
+  bash.dispose()
+  const sweep=stage('sweep',1.32)
+  checkContact(sweep.update(sweep.first),sweep.distance,.232)
+  checkContact(sweep.update(sweep.hit),sweep.distance+sweep.radius+.28,.34)
+  sweep.dispose()
+})
+
+test('the Black Sword and short knives follow both tiny and tall enemies',()=>{
+  for(const [kind,weapon] of [['brand',707],['reap',707],['sword',707],['stab',594]]){
+    for(const height of [.15,1.57]){
+      const f=stage(kind,height,weapon,true)
+      const p=f.update(f.hit)
+      assert.equal(p.prop.userData.shape,weapon)
+      if(weapon===707)assert.ok(p.prop.getObjectByName('Bound Ether Gem'))
+      checkContact(p,f.distance,height)
+      assert.ok(p.tip.y>=.04)
+      f.dispose()
+    }
+  }
+})
+
+test('a two-handed sword uses the full blade with a closed support hand',()=>{
+  const f=stage('sword',1.32,602)
+  const p=f.update(f.hit)
+  assert.ok(p.tip.distanceTo(p.hand)>.85)
+  const grip=f.model.userData.rig.sides[1].fore.children.find(o=>o.userData.atelierSlot==='gloves')
+  assert.equal(grip.morphTargetInfluences[0],1)
+  checkContact(p,f.distance,1.32)
+  f.dispose()
+})
+
+test('fast frames can cross release and embed a projectile on a moving victim',()=>{
+  for(const kind of ['bow','bolt','throw']){
+    const f=stage(kind,.87)
+    f.update(0)
+    const mid=f.update((f.release+f.hit)*.5)
+    assert.ok(mid.flight.x>1&&mid.flight.x<f.distance)
+    const p=f.update(f.hit)
+    assert.ok(p.flight.distanceTo(new T.Vector3(f.distance,.87,0))<.15)
+    const foe=new T.Group()
+    f.group.add(foe)
+    f.pin(foe)
+    const delta=new T.Vector3(.133,-.42,.03)
+    foe.position.copy(delta)
+    const last=f.update(f.hit+.27)
+    assert.ok(last.flight.distanceTo(p.flight.clone().add(delta))<1e-6)
+    foe.removeFromParent()
+    f.dispose()
+    assert.equal(foe.children.length,0)
+  }
+})
+
+test('a close spear hits point first and stays with the chest between fighter updates',()=>{
+  const group=new T.Group()
+  const enemy=528,weapon=592
+  const shot={kind:'throw',weapon,enemy,...strikes.throw,...anatomy({shape:enemy})}
+  shot.distance=2.9+shot.radius
+  const state={hero:{shape:721,id:0,npc:0,hp:30},hp:30}
+  const f=createFighter(group,state,shot)
+  const foe=createReaction(group,{id:1,shape:enemy},shot)
+  const p=f.update(shot.hit)
+  foe.update(shot.hit)
+  const target=new T.Vector3(2.9,shot.height,0)
+  const tip=()=>p.bolt.localToWorld(new T.Vector3(0,p.prop.geometry.boundingBox.max.y,0))
+  assert.ok(p.flight.distanceTo(target)<1e-5)
+  assert.ok(tip().distanceTo(target)<.08)
+  const back=foe.model.children[0].skeleton.bones[1]
+  const local=back.worldToLocal(tip())
+  f.pin(foe.model)
+  for(const age of [.08,.33,.59,.78,1.2]){
+    f.update(shot.hit+age)
+    foe.update(shot.hit+age)
+    assert.ok(back.worldToLocal(tip()).distanceTo(local)<1e-5)
+  }
+  f.dispose()
+  assert.equal(p.bolt.parent,null)
+  foe.dispose()
+  assert.equal(group.children.length,0)
+})

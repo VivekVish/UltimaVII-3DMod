@@ -20,14 +20,14 @@ import {attachSpokenNames} from './spoken-names.mjs';
 
 const {values:options}=parseArgs({options:{
   launcher:{type:'boolean'},test:{type:'boolean'},'test-movies':{type:'boolean'},'test-effects':{type:'boolean'},
-  'test-cinematics':{type:'boolean'},'test-greeting':{type:'boolean'},'test-stables':{type:'boolean'},
+  'test-finishers':{type:'boolean'},'test-cinematics':{type:'boolean'},'test-greeting':{type:'boolean'},'test-stables':{type:'boolean'},
   'test-variants':{type:'boolean'},'record-shaders':{type:'boolean'},'verify-shaders':{type:'boolean'},
   'game-dir':{type:'string'},silent:{type:'boolean'},fullscreen:{type:'boolean'}
 }});
 const root=resolve(import.meta.dirname,'..'),dist=join(root,'dist'),build=join(root,'build','dx12');
 const player=loadBinary('player.node');
 const mode=options['test-stables']?'walk':options['test-greeting']?'smoke':options['test-cinematics']?'qa':null;
-const testModule=mode?'./cinematic-qa.mjs':options['test-movies']?'./movie-qa.mjs':options['test-effects']?'./effects-qa.mjs':
+const testModule=options['test-finishers']?'./finishers-qa.mjs':mode?'./cinematic-qa.mjs':options['test-movies']?'./movie-qa.mjs':options['test-effects']?'./effects-qa.mjs':
   options['test-variants']?'./variants-qa.mjs':options.test?'./qa.mjs':null;
 const testing=!!testModule;
 const record=!!options['record-shaders'],verify=!!options['verify-shaders'];

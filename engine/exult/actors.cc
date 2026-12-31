@@ -4396,8 +4396,14 @@ int Actor::figure_hit_points(
 			extern int u7_fp_cube_roll(Game_object*, Actor*, int);
 			wpoints = u7_fp_cube_roll(attacker, this, wpoints);
 		}
+		// A projectile keeps the weapon that launched it even if the
+		// attacker has switched equipment by the time it lands.
+		if (!explosion && npc && npc == gwin->get_main_actor()) {
+			extern int u7_fp_player_damage(Actor*, Actor*, int, int, int, int, int, int*);
+			hits = u7_fp_player_damage(npc, this, weapon_shape, strength, wpoints, type, bias, &expval);
+		} else
 #endif
-		hits = apply_damage(attacker, strength, wpoints, type, bias, &expval);
+			hits = apply_damage(attacker, strength, wpoints, type, bias, &expval);
 #ifdef U7_FIRST_PERSON
 		// A successful attack roll can do no damage. Report the native
 		// immunity separately from a low roll against armour.
@@ -4800,6 +4806,8 @@ void Actor::die(Game_object* attacker) {
 		Game_object::move(pos);
 		body->move(bp);
 #ifdef U7_FIRST_PERSON
+		extern void u7_fp_kill_body(Actor*, Dead_body*);
+		u7_fp_kill_body(this, body);
 		// Let the 3D view hand a sleeper's pose to the searchable body
 		// immediately, without changing where Exult placed the container.
 		if (prone || (npc_num > 0 && (get_framenum() & 15) == Actor::sleep_frame

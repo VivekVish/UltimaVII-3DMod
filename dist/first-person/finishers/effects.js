@@ -1,0 +1,119 @@
+import * as T from 'three'
+
+const {sin,cos,PI,exp,min,max}=Math
+const v=(...a)=>new T.Vector3(...a)
+const gold=[1,.47,.085],ice=[.26,.73,1],violet=[.53,.165,1],ember=[1,.18,.025]
+const ease=(a,b,t)=>T.MathUtils.smoothstep(t,a,b)
+
+// One streaming mesh per shot. Streaks face the travelling camera and taper
+// at their tails, so a glancing view doesn't turn a slash into a solid disc.
+export function effects(stage,shot){
+  const {kind,hit,first,black,distance,radius,height}=shot
+  const storm=kind==='storm',fire=kind==='fire',magic=storm||fire
+  const hue=black?violet:storm?ice:fire?ember:gold
+  const point=v(kind==='sweep'?distance+.28:distance-radius,kind==='spin'?shot.neck:kind==='sweep'?.31:height,0)
+  const geometry=new T.BufferGeometry()
+  for(const k of ['position','color'])
+    geometry.setAttribute(k,new T.BufferAttribute(new Float32Array(4096*3),3).setUsage(T.DynamicDrawUsage))
+  const {position,color}=geometry.attributes
+  const material=new T.MeshBasicMaterial({blending:T.AdditiveBlending,vertexColors:true,depthWrite:false,
+    transparent:true,side:T.DoubleSide,toneMapped:false})
+  material.forceSinglePass=true
+  const mesh=new T.Mesh(geometry,material)
+  mesh.frustumCulled=false
+  stage.add(mesh)
+  let n,eye
+  function vertex(p,c,f){
+    position.setXYZ(n,p.x,p.y,p.z)
+    color.setXYZ(n++,f*c[0],f*c[1],f*c[2])
+  }
+  function streak(a,b,w,c,f){
+    const side=v().subVectors(b,a).cross(v().subVectors(eye,a)).setLength(w)
+    vertex(a,c,0)
+    vertex(v().addVectors(b,side),c,f)
+    vertex(v().subVectors(b,side),c,f)
+  }
+  function flash(center,t,size,c){
+    if(t<0||t>.83)return
+    for(let i=0;i<44;i++){
+      const a=i*2.4,y=sin(i*5.42)*.89+.35
+      const speed=size*(1.7+sin(i*11.29))
+      const at=u=>center.clone().add(v(speed*u*cos(a),speed*u*y-2.45*u*u,speed*u*sin(a)))
+      streak(at(max(0,t-.091)),at(t+.012),.014*size,i%3?c:gold,2.54*exp(-t*3.7))
+    }
+    for(let i=0;i<10;i++){
+      const a=PI*.2*i,r=size*(i%2?.57:.32)
+      streak(center.clone().add(v(r*cos(a),r*sin(a),.13)),center,.06*size,c,5*exp(-t*17))
+    }
+  }
+  function blade({trail},time){
+    if(kind==='punch')return
+    for(let i=1;i<trail.length;i++){
+      const a=trail[i-1],b=trail[i]
+      const speed=min(1,a.tip.distanceTo(b.tip)/max(.001,b.t-a.t)/6)
+      const f=(1-(time-b.t)/.14)*speed*(black?.85:.28)
+      vertex(a.base,hue,0);vertex(a.tip,hue,f);vertex(b.tip,hue,f)
+      vertex(b.tip,hue,f);vertex(b.base,hue,0);vertex(a.base,hue,0)
+      streak(a.tip,b.tip,.016,black?ice:gold,2.6*f)
+    }
+  }
+  function drain({tip,hand},age){
+    const hilt=hand.clone().lerp(tip,.22)
+    streak(hilt,tip,.043,violet,2.5)
+    streak(tip,hilt,.028,ice,1.85)
+    // A trio of intertwined wisps spirals back into the blade's gem.
+    if(age<0||age>1.43)return
+    const from=point.clone()
+    from.y=max(.31,from.y-.74*ease(.12,.85,age))
+    for(let k=0;k<3;k++){
+      let last=from
+      for(let i=1;i<=44;i++){
+        const u=i/44,a=4*PI*u-age*13+k*2.094,r=.21*sin(PI*u)
+        const p=from.clone().lerp(hilt,u)
+        p.y+=r*(2.2+cos(a));p.z+=r*sin(a)
+        const w=exp(-13*(u-age*1.51+.38)**2)
+        streak(last,p,.012+.026*w,k===1?ice:violet,3.2*w)
+        last=p
+      }
+    }
+    flash(hilt,age-.78,.29,ice)
+  }
+  function spell(tip,age){
+    if(age<-.59||age>.5)return
+    const u=ease(-.56,0,age)
+    const core=tip.clone().lerp(point,u)
+    if(storm){
+      for(let j=0;j<4;j++){
+        let last=tip
+        const k=Math.floor(30*age)*2.76+j*18
+        for(let i=1;i<=19;i++){
+          const p=tip.clone().lerp(core,i/19),w=.13*sin(PI*i/19)
+          p.y+=w*sin(5*i+k);p.z+=w*cos(14*i+k)
+          streak(last,p,.025,ice,3.2*(1-ease(.07,.5,age)))
+          last=p
+        }
+      }
+    }else for(let i=0;i<56;i++){
+      const p=core.clone().add(v(-.22*cos(i*3),.14*sin(i*2.4),.14*cos(i*2.4)))
+      streak(p.clone().add(v(-.55,.04+.08*sin(i+age*18),.015)),p,.066,i%2?gold:ember,3*(1-ease(0,.36,age)))
+    }
+  }
+  function update(t,pose,localEye){
+    eye=localEye
+    n=0
+    const age=t-hit
+    blade(pose,t)
+    if(black)drain(pose,age)
+    if(magic)spell(pose.tip,age)
+    if(first)flash(v(distance-radius,kind==='sweep'?.22:height*.82,.06),t-first,.57,hue)
+    flash(point,age,magic||kind==='hammer'?1.37:black?1:.75,hue)
+    mesh.visible=n>0
+    geometry.setDrawRange(0,n)
+    position.needsUpdate=color.needsUpdate=true
+    const light=age<0&&black?pose.tip:point
+    const intensity=(black?1.3:0)+(magic?3*ease(-.5,0,age)*(1-ease(0,.48,age)):0)+
+      (age>=0?exp(-age*11)*(black||magic?10:3):0)
+    return {light,intensity,hue}
+  }
+  return {update,dispose(){geometry.dispose();material.dispose()}}
+}
