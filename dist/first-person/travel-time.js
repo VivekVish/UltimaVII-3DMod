@@ -1,3 +1,10 @@
+// Subtract only the poison ticks since the last sample. A poisoned
+// traveller can still take a separate hit in the same engine update.
+function tookDamage(before,current){
+  const poison=Math.max(0,(current.poisonLoss??0)-(before.poisonLoss??0));
+  return before.hp-current.hp>poison;
+}
+
 // The browser engine checks fpHurry once per event loop. During travel,
 // grant at most one extra simulation tick per inspected frame. A stalled
 // renderer must never leave the simulation running ahead of the guide.
@@ -39,12 +46,12 @@ export function travelTime(engine){
       }
       // Compare consecutive engine samples at either speed. A warning can
       // precede a miss or linger after the player resumes the route.
-      if(state.hp<before.hp)return {message:'You took damage · Route paused'};
+      if(tookDamage(before,state))return {message:'You took damage · Route paused'};
       for(const member of before.companions??[]){
         if(!member.id)continue; // The Avatar is also first in the roster.
         const current=state.companions?.find(p=>p.id===member.id);
         if(current){
-          if(current.hp<member.hp)return {message:member.name+' took damage · Route paused'};
+          if(tookDamage(member,current))return {message:member.name+' took damage · Route paused'};
         }else{
           // A lethal hit can remove a companion before we see their last HP.
           const npc=before.objects?.find(o=>o.party&&o.id===member.id)?.npc;

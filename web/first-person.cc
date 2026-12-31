@@ -332,6 +332,7 @@ struct Handle {
     unsigned id = 0;
     unsigned seen = 0;
     int split_hp = 0;
+    int poison_loss = 0;
     unsigned fallen_actor = 0;
 };
 std::unordered_map<Game_object*, Handle> handles;
@@ -1714,6 +1715,12 @@ unsigned u7_fp_impairment(Actor* from, Actor* to, int status) {
     return combat_level ? 3600 : 2000;
 }
 
+// Keep a running total so extra map and inventory reads cannot consume
+// a tick before the route sees it. Handles reset with the loaded world.
+void u7_fp_poison_loss(Actor* actor, int lost) {
+    handle_for(actor).poison_loss += lost;
+}
+
 void u7_fp_fire_hit(Actor* from, Actor* avatar) {
     if (classic || !from->get_chunk() || from->get_map() != avatar->get_map()
         || !enemy(from, avatar)) return;
@@ -2003,6 +2010,12 @@ static void recover_mana(Game_window* window, Actor* avatar) {
         avatar->set_property(Actor::mana, mana + 1);
 }
 
+static void append_health(Actor* actor) {
+    field("hp", actor->get_property(Actor::health));
+    field("maxHp", actor->get_property(Actor::strength));
+    if (const int loss = handle_for(actor).poison_loss) field("poisonLoss", loss);
+}
+
 static void append_party(Game_window* window) {
     Actor* party[EXULT_PARTY_MAX + 1];
     const int count = window->get_party(party, 1);
@@ -2030,8 +2043,7 @@ static void append_party(Game_window* window) {
                 && Fast_pathfinder_client::is_straight_path(party[0], actor))
                 field("spellReach", 1);
         }
-        field("hp", actor->get_property(Actor::health));
-        field("maxHp", actor->get_property(Actor::strength));
+        append_health(actor);
         if (const auto* hat = actor->get_readied(head)) field("headgear", hat->get_shapenum());
         if (needs_food(actor)) field("food", actor->get_property(Actor::food_level));
         if (actor->get_flag(Obj_flags::poisoned)) field("poisoned", 1);
@@ -2478,8 +2490,7 @@ static const char* read_state(int detailed, bool bulk) {
         field("fireFrom", fire_direction);
     else fire_direction = -1;
     field("radius", radius);
-    field("hp", avatar->get_property(Actor::health));
-    field("maxHp", avatar->get_property(Actor::strength));
+    append_health(avatar);
     field("level", avatar->get_level());
     // The resurrection script restores hit points before it releases the
     // dead flag. Ordinary sleep and temporary knockout have no such flag.

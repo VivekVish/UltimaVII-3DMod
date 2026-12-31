@@ -9,6 +9,27 @@ const enemy={hostile:1,hp:10,x:3,y:0,z:0,schedule:0,incomingMs:100};
 
 for(const fast of [false,true]){
   const mode=fast?'Pass Time':'Normal travel';
+  test(mode+' ignores only the HP lost to poison for each traveller',()=>{
+    const engine={},travel=travelTime(engine);
+    if(fast)travel.start(start);
+    const tick={...start,hp:19,poisonLoss:1,companions:[
+      {id:0,hp:19,poisonLoss:1,poisoned:1},{...iolo,hp:8,poisonLoss:2,poisoned:1},shamino]};
+    assert.equal(travel.check(tick,{before:start}),undefined);
+    travel.advance(100);
+    assert.equal(engine.fpHurry,fast);
+    const next={...tick,hp:17,poisonLoss:3,companions:[
+      {id:0,hp:17,poisonLoss:3},shamino,{...iolo,hp:7,poisonLoss:3,poisoned:1}]};
+    assert.equal(travel.check(next,{before:tick}),undefined);
+    // A hit alongside a poison tick, a hit on a different party member,
+    // and a later hit while still poisoned must all pause the route.
+    assert.match(travel.check({...next,hp:16},{before:tick}).message,/You took damage/);
+    const hit={...next,companions:next.companions.map(p=>p.id===iolo.id?{...p,hp:6}:p)};
+    assert.match(travel.check(hit,{before:tick}).message,/Iolo took damage/);
+    assert.match(travel.check(hit,{before:next}).message,/Iolo took damage/);
+    const other={...tick,companions:[...tick.companions.slice(0,2),{...shamino,hp:14}]};
+    assert.match(travel.check(other,{before:start}).message,/Shamino took damage/);
+  });
+
   test(mode+' continues through warnings and misses on foot, at sea and in flight',()=>{
     for(const vessel of [null,ship,carpet]){
       const before={...start,ship:vessel,z:vessel?.carpet?10:0};

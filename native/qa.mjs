@@ -307,8 +307,8 @@ export async function createTest({engine,hud,window}){
         yield;
       }
     }
-    // Show a fire warning for a full step, then lower HP in the next
-    // snapshot. Exercise the real route controls without injuring the party.
+    // Show a fire warning and a poison tick for a full step, then a
+    // separate hit while still poisoned. Leave the actual party unharmed.
     function* hitOnRoute(companion){
       const ccall=engine.ccall;
       let hit=false;
@@ -318,10 +318,11 @@ export async function createTest({engine,hud,window}){
           if(name!=='u7_fp_state')return result;
           const s=JSON.parse(result);
           s.fireFrom=0;
-          if(hit){
-            if(companion)s.companions[1].hp--;
-            else s.hp--;
-          }
+          const member=s.companions[companion?1:0];
+          member.poisoned=1;
+          member.poisonLoss=1;
+          member.hp-=hit?2:1;
+          if(!companion){s.hp=member.hp;s.poisonLoss=1;}
           return JSON.stringify(s);
         };
         yield* advance(1);

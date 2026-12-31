@@ -446,7 +446,15 @@ void Npc_poison_timer::handle_event(unsigned long curtime, uintptr udata) {
 		if (penalty >= hp) penalty = hp > 1 ? hp - 1 : 0;
 	}
 #endif
-	npc->reduce_health(penalty, Weapon_data::poison_damage);
+	[[maybe_unused]] const int lost = npc->reduce_health(penalty, Weapon_data::poison_damage);
+#ifdef U7_FIRST_PERSON
+	// Lightning, starvation and freezing share the poison damage code.
+	// Only this timer can identify the HP actually lost to poison.
+	if (lost > 0 && npc->is_in_party()) {
+		extern void u7_fp_poison_loss(Actor*, int);
+		u7_fp_poison_loss(npc.get(), lost);
+	}
+#endif
 
 	// Check again in 10-20 secs.
 	auto next = curtime + 10000 + rand() % 10000;
