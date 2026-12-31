@@ -4752,7 +4752,7 @@ void Actor::die(Game_object* attacker) {
 			// for bodies of dead monsters. What we must do for
 			// backwards compatibility...
 			body->set_quality(1);    // Flag for dead body of NPC.
-			gwin->set_body(npc_num, body);
+			gwin->set_body(npc_num, body_keep);
 		}
 		// Tmp. monster => tmp. body.
 		if (get_flag(Obj_flags::is_temporary)) {
@@ -4966,7 +4966,7 @@ Actor* Actor::resurrect(Dead_body* body    // Must be this actor's body.
 	Tile_coord pos;
 	if (body) {
 		if (body->get_owner() ||    // Must be on ground.
-			npc_num <= 0 || gwin->get_body(npc_num) != body) {
+			npc_num <= 0 || gwin->get_body(npc_num).get() != body) {
 			return nullptr;
 		}
 		gwin->set_body(npc_num, nullptr);    // Clear from gwin's list.

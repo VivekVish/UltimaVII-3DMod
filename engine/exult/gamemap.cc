@@ -825,15 +825,14 @@ void Game_map::write_ireg_objects(
  *  (These are the moveable objects.)
  */
 
-void Game_map::get_ireg_objects(int schunk    // Superchunk # (0-143).
-) {
+std::unique_ptr<IDataSource> Game_map::open_ireg(int schunk) {
 	char                         fname[128];    // Set up name.
 	std::unique_ptr<IDataSource> ireg;
 
 	if (schunk_cache[schunk] && schunk_cache_sizes[schunk] >= 0) {
 		// No items
 		if (schunk_cache_sizes[schunk] == 0) {
-			return;
+			return nullptr;
 		}
 		ireg = std::make_unique<IBufferDataView>(
 				schunk_cache[schunk], schunk_cache_sizes[schunk]);
@@ -845,8 +844,66 @@ void Game_map::get_ireg_objects(int schunk    // Superchunk # (0-143).
 		ireg = std::make_unique<IFileDataSource>(
 				get_schunk_file_name(U7IREG, schunk, fname));
 		if (!ireg->good()) {
-			return;    // Just don't show them.
+			return nullptr;
 		}
+	}
+	return ireg;
+}
+
+// Exult writes a 16-bit NPC number. Original bodies use a single byte
+// offset by 0x80. The Avatar has no body.
+static int body_npc_number(const unsigned char* entry, bool extbody) {
+	if (entry[7] != 1 || (!extbody && entry[8] < 0x80 && Game::get_game_type() != SERPENT_ISLE)) {
+		return -1;
+	}
+	const int num = extbody ? entry[8] + 256 * entry[9] : (entry[8] - 0x80) & 0xff;
+	return num ? num : -1;
+}
+
+#ifdef U7_FIRST_PERSON
+// A companion may have died in a region that has since been unloaded,
+// or before the last save. Only load candidate regions. The normal IREG
+// reader verifies the body and registers it along with its inventory.
+void Game_map::load_companion_body(int npc_num) {
+	auto* window = Game_window::get_instance();
+	for (int sc = 0; sc < c_num_schunks * c_num_schunks; ++sc) {
+		if (schunk_read[sc]) {
+			continue;
+		}
+		auto ireg = open_ireg(sc);
+		if (!ireg) {
+			continue;
+		}
+		const auto size = ireg->getSize();
+		const auto data = ireg->readN(size);
+		for (size_t i = 0; i + 12 < size; ++i) {
+			// Look for either body format, including the extra shape byte
+			// in an extended record. A match is only a hint for the loader.
+			const bool extended = i && data[i - 1] == IREG_EXTENDED;
+			const int len = data[i] - extended;
+			if ((len != 12 && len != 13) || i + data[i] >= size) {
+				continue;
+			}
+			const auto* entry = data.get() + i + 1;
+			const int shape = entry[2] + 256 * (extended ? entry[3] : entry[3] & 3);
+			if (body_npc_number(entry + extended, len == 13) == npc_num
+				&& ShapeID::get_info(shape).is_body_shape()) {
+				get_superchunk_objects(sc);
+				if (window->get_body(npc_num)) {
+					return;
+				}
+				break;
+			}
+		}
+	}
+}
+#endif
+
+void Game_map::get_ireg_objects(int schunk    // Superchunk # (0-143).
+) {
+	auto ireg = open_ireg(schunk);
+	if (!ireg) {
+		return;
 	}
 	const int scy = 16 * (schunk / 12);    // Get abs. chunk coords.
 	const int scx = 16 * (schunk % 12);
@@ -1074,24 +1131,12 @@ void Game_map::read_ireg_objects(
 			quality                    = entry[7];
 			oflags                     =    // Override flags (I think).
 					Get_quality_flags(entry[11 + extbody]);
-			int npc_num;
-			if (quality == 1
-				&& (extbody
-					|| (entry[8] >= 0x80
-						|| Game::get_game_type() == SERPENT_ISLE))) {
-				npc_num = extbody ? (entry[8] + 256 * entry[9])
-								  : ((entry[8] - 0x80) & 0xFF);
-			} else {
-				npc_num = -1;
-			}
-			if (!npc_num) {    // Avatar has no body.
-				npc_num = -1;
-			}
+			const int npc_num = body_npc_number(entry, extbody);
 			const Dead_body_shared b = std::make_shared<Dead_body>(
 					shnum, frnum, tilex, tiley, lift, npc_num);
 			obj = b;
 			if (npc_num > 0) {
-				gwin->set_body(npc_num, b.get());
+				gwin->set_body(npc_num, b);
 			}
 			if (type) {    // (0 if empty.)
 				// Don't pass along invisibility!

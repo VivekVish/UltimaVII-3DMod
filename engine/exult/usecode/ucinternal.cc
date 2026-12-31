@@ -209,6 +209,61 @@ bool Usecode_internal::handle_food_theft(
 }
 
 #ifdef U7_FIRST_PERSON
+// Lord British treats the entire group, including companions out of sight.
+static void lord_british_heal(Game_window* window) {
+	Actor* party[EXULT_PARTY_MAX + 1];
+	const int count = window->get_party(party, 1);
+	for (int i = 0; i < count; ++i) {
+		Actor* member = party[i];
+		const int hp = member->get_property(Actor::health);
+		const int maximum = member->get_property(Actor::strength);
+		if (hp < maximum) {
+			member->set_property(Actor::health, maximum);
+			if (hp <= 0 && member->get_flag(Obj_flags::asleep)) {
+				member->clear_flag(Obj_flags::asleep);
+			}
+		}
+		if (member->get_flag(Obj_flags::poisoned)) {
+			member->clear_flag(Obj_flags::poisoned);
+		}
+	}
+
+	// Resurrection removes a member from the dead list. Work backwards
+	// and bring the actual body, including carried equipment, to a free tile.
+	auto* roster = window->get_party_man();
+	auto* avatar = window->get_main_actor();
+	for (int i = roster->get_dead_count() - 1; i >= 0; --i) {
+		const int num = roster->get_dead_member(i);
+		Actor* member = window->get_npc(num);
+		if (!roster->follows_avatar(member, avatar) || !member->is_dead()) {
+			continue;
+		}
+		if (!window->get_body(num)) {
+			window->get_map()->load_companion_body(num);
+		}
+		const auto body = window->get_body(num);
+		Tile_coord spot = Map_chunk::find_spot(
+				avatar->get_tile(), 5, member->get_shapenum(), Actor::standing);
+		if (spot.tx < 0) {
+			spot = avatar->get_tile();
+		}
+		if (body) {
+			body->move(spot);
+			member->resurrect(body.get());
+		} else {
+			// A destroyed body has no inventory left to transfer.
+			member->resurrect(nullptr);
+			member->move(spot);
+			member->change_frame(Actor::standing);
+		}
+		// A full party can prevent rejoining. Never save a living NPC
+		// in the dead roster.
+		if (!member->is_dead() && !member->is_in_party()) {
+			roster->remove_from_dead_party(member);
+		}
+	}
+}
+
 // These five void helpers run only after the NPC has agreed to sell
 // spells. Read the installed script's price list and spell arrays. Leave
 // the original dialogue in place for patched or unfamiliar functions.
@@ -410,6 +465,17 @@ bool Usecode_internal::call_function(
 		return true;
 	}
 #ifdef U7_FIRST_PERSON
+	extern bool u7_fp_classic_mode();
+	if (!entrypoint && GAME_BG && funcid == 0x8b4 && call_stack.front()->function->id == 0x417
+		&& !fun->orig && !u7_fp_classic_mode() && frame->num_args == 3
+		&& frame->endp - frame->code == 0x14f && frame->code[0x108] == UC_ADDSI) {
+		// Skip the service and target prompts. Resume at the original
+		// confirmation, which pops the saved answers and returns normally.
+		conv->push_answers();
+		lord_british_heal(gwin);
+		modified_map = true;
+		frame->ip = frame->code + 0x108;
+	}
 	if (!entrypoint && GAME_BG && (spell_shop(frame, conv) || reagent_shop(frame, conv, gflags[3]))) {
 		// As with the shop's pop_answers, keep the parent menu and
 		// discard the reply that opened it.

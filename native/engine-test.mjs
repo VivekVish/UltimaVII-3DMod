@@ -25,6 +25,7 @@ import {checkCarpet} from './carpet-qa.mjs';
 import {checkChildDefense} from './child-defense-qa.mjs';
 import {checkSleeper} from './sleeper-qa.mjs';
 import {checkGuardian} from './guardian-qa.mjs';
+import {checkRoyalHealing} from './royal-healing-qa.mjs';
 
 const dist=resolve(import.meta.dirname,'../dist'),engine=join(dist,'engine-3d');
 const gameDir=process.env.U7_TEST_GAME_DIR;
@@ -50,7 +51,7 @@ async function session(saveDir,mode) {
   assert.equal(game.resume,resume);
   assert.ok(installUsecodeFixes(game.FS,game.FS.readFile('/blackgate/static/usecode')));
   const saves=createSaveStore(game);
-  if(mode==='wand'||mode==='spells'||mode==='stones'||mode==='spell-shop'||mode==='reagent-shop'||mode==='carpet'||mode==='child-defense'||mode.startsWith('sleeper-')||mode.startsWith('guardian')||mode.startsWith('paws-')){
+  if(mode==='wand'||mode==='spells'||mode==='stones'||mode==='spell-shop'||mode==='reagent-shop'||mode==='carpet'||mode==='child-defense'||mode==='royal-healing'||mode.startsWith('sleeper-')||mode.startsWith('guardian')||mode.startsWith('paws-')){
     if(mode==='wand')await checkWand(game);
     else if(mode==='spells')await checkSpellRange(game);
     else if(mode==='stones')await checkStones(game,saves);
@@ -58,6 +59,7 @@ async function session(saveDir,mode) {
     else if(mode==='reagent-shop')await checkReagentShop(game,saves);
     else if(mode==='carpet')await checkCarpet(game);
     else if(mode==='child-defense')await checkChildDefense(game,saves);
+    else if(mode==='royal-healing')await checkRoyalHealing(game,saves);
     else if(mode.startsWith('sleeper-'))await checkSleeper(game,saves,mode);
     else if(mode.startsWith('guardian'))await checkGuardian(game,!!audio);
     else await checkPawsSale(game,saves,mode);
@@ -153,6 +155,11 @@ if(process.argv[2]==='--test-session') {
 
   test('Companions defend a deliberately targeted innocent child or toddler and remember after a reload',t=>{
     execFileSync(process.execPath,[import.meta.filename,'--test-session',temporary(t),'child-defense'],
+      {windowsHide:true,timeout:90000});
+  });
+
+  test('Lord British heals, cures and revives the whole party with one reply, even after a reload',t=>{
+    execFileSync(process.execPath,[import.meta.filename,'--test-session',temporary(t),'royal-healing'],
       {windowsHide:true,timeout:90000});
   });
 

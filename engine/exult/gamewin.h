@@ -137,7 +137,8 @@ class Game_window {
 	bool online_world_paused = false;
 	std::array<Online_player_state, 4> online_states{};
 	std::vector<Actor_shared> npcs;      // Array of NPC's + the Avatar.
-	std::vector<Dead_body*>   bodies;    // Corresponding Dead_body's.
+	// Bodies can leave memory with their map region and be read back later.
+	std::vector<std::weak_ptr<Dead_body>> bodies;
 	// Rendering info:
 	int      scrolltx, scrollty;    // Top-left tile of screen.
 	TileRect scroll_bounds;         // Walking outside this scrolls.
@@ -589,15 +590,15 @@ public:
 	Actor* get_npc(long npc_num) const;
 	void   locate_npc(int npc_num);
 
-	void set_body(int npc_num, Dead_body* body) {
+	void set_body(int npc_num, const std::shared_ptr<Dead_body>& body) {
 		if (npc_num >= static_cast<int>(bodies.size())) {
 			bodies.resize(npc_num + 1);
 		}
 		bodies[npc_num] = body;
 	}
 
-	Dead_body* get_body(int npc_num) const {
-		return bodies[npc_num];
+	std::shared_ptr<Dead_body> get_body(int npc_num) const {
+		return bodies[npc_num].lock();
 	}
 
 	int get_num_npcs() const {

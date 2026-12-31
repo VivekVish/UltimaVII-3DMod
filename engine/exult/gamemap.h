@@ -78,6 +78,7 @@ class Game_map {
 	std::unique_ptr<Map_patch_collection> map_patches;
 
 	Map_chunk*            create_chunk(int cx, int cy);
+	std::unique_ptr<IDataSource> open_ireg(int schunk);
 	static Chunk_terrain* read_terrain(int chunk_num);
 
 	// Create a 192x192 viewable map.
@@ -222,6 +223,9 @@ public:
 	void write_ireg_objects(int schunk, ODataSource* ireg);
 	// Get moveable objects.
 	void get_ireg_objects(int schunk);
+#ifdef U7_FIRST_PERSON
+	void load_companion_body(int npc_num);
+#endif
 	// Read scheduled script(s) for obj.
 	void read_special_ireg(IDataSource* ireg, Game_object* obj);
 	void read_ireg_objects(

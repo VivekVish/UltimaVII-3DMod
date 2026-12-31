@@ -1117,12 +1117,12 @@ void Cheat::heal_party() const {
 	}
 	for (i = 0; i < count; i++) {
 		const int  npc_num  = dead[i];
-		Dead_body* body     = gwin->get_body(npc_num);
+		const auto body     = gwin->get_body(npc_num);
 		Actor*     live_npc = gwin->get_npc(npc_num);
 		if (body && live_npc) {
 			const Tile_coord avpos = gwin->get_main_actor()->get_tile();
 			body->move(avpos);
-			live_npc->resurrect(body);
+			live_npc->resurrect(body.get());
 		}
 	}
 

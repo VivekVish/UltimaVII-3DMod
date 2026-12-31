@@ -3284,10 +3284,10 @@ USECODE_INTRINSIC(get_dead_party) {
 		if (!npc || !partyman->follows_avatar(npc, gwin->get_main_actor())) {
 			continue;
 		}
-		Game_object* body = gwin->get_body(npcnum);
+		const auto body = gwin->get_body(npcnum);
 		// Body within 50 tiles (a guess)?
 		if (body && body->distance(obj) < 50) {
-			Usecode_value v(body);
+			Usecode_value v(body.get());
 			ret.put_elem(num_added++, v);
 		}
 	}
