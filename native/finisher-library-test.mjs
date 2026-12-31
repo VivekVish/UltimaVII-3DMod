@@ -10,34 +10,38 @@ function sample(serial,revision=1){
     kill:{serial,age:0,weapon:707,victim:{hostile:1,shape:448}}}
 }
 
-test('early first shot and a shared 4–7 kill interval include simultaneous party kills',()=>{
-  for(let n=4;n<=7;n++){
-    const clock=cadence(()=>(n-4+.5)/4)
-    const first=clock.remaining
-    assert.ok(first>=1&&first<=3)
+test('first and later close-ups require 10–20 hostile kills shared by the party',()=>{
+  for(let n=10;n<=20;n++){
+    const clock=cadence(()=>(n-10+.5)/11)
     clock.observe(sample(0),true)
-    const ally=sample(first)
-    ally.kill.killer={npc:4,party:1}
-    assert.equal(clock.observe(ally,true),ally.kill)
-    clock.played()
-    for(const start of [first,first+n]){
+    for(const start of [0,n]){
       assert.equal(clock.remaining,n)
-      assert.equal(clock.observe(sample(start+n-1),true),undefined)
-      assert.equal(clock.remaining,1)
+      assert.equal(clock.observe(sample(start+n-2),true),undefined)
+      assert.equal(clock.remaining,2)
+      // Two party kills in one update can finish the countdown.
       const last=sample(start+n)
+      last.kill.killer={npc:4,party:1}
       assert.equal(clock.observe(last,true),last.kill)
       clock.played()
       assert.equal(clock.observe(last,true),undefined)
       assert.equal(clock.remaining,n)
     }
   }
-  const clock=cadence(()=>.92)
-  clock.restore(19,true)
-  assert.equal(clock.remaining,3)
-  clock.restore(1,true)
-  assert.equal(clock.remaining,1)
-  clock.restore(6)
-  assert.equal(clock.remaining,6)
+})
+
+test('restoring a partial countdown preserves progress until a successful shot rerolls it',()=>{
+  const rolls=[0,1-Number.EPSILON]
+  const clock=cadence(()=>rolls.shift())
+  assert.equal(clock.remaining,10)
+  for(const n of [20,19,6,1,0]){
+    clock.restore(n)
+    assert.equal(clock.remaining,n)
+  }
+  clock.observe(sample(0),true)
+  const next=sample(1)
+  assert.equal(clock.observe(next,true),next.kill)
+  clock.played()
+  assert.equal(clock.remaining,20)
 })
 
 test('disabled kills and reloads leave the preference intact, stale or ineligible shots never replay',()=>{
@@ -90,7 +94,7 @@ test('failed first frame releases the game, the next valid movie runs once and r
   assert.equal(player.active,false)
   assert.equal(game.disposed,2)
   assert.deepEqual(pauses,[true,false,true,false])
-  assert.deepEqual(saves,[1,0,4])
+  assert.deepEqual(saves,[1,0,10])
 })
 
 test('attack spam cannot dismiss or queue attacks during the entire shot',()=>{
@@ -124,7 +128,7 @@ test('explicit skip and focus loss return the held sample, an obstructed shot re
     assert.equal(player.advance(1/60),held)
     assert.deepEqual(pauses,[true,false])
     assert.equal(player.observe(held,true),false)
-    assert.equal(player.remaining,how==='obstruction'?0:4)
+    assert.equal(player.remaining,how==='obstruction'?0:10)
   }
 })
 

@@ -2,14 +2,11 @@
 // Keep the countdown across sessions in the shared controls preference.
 // A missed shot can only be replaced by a new kill, never retried on a frame.
 export function cadence(random=Math.random){
-  // Let a new player see a close-up early, then leave space between them.
-  const interval=()=>4+Math.floor(random()*4)
-  let remaining=1+Math.floor(random()*3),revision,serial=0
+  const interval=()=>10+Math.floor(random()*11)
+  let remaining=interval(),revision,serial=0
   return {
     get remaining(){return remaining},
-    restore(n,legacy=false){
-      if(Number.isInteger(n)&&n>=0&&n<=(legacy?20:7))remaining=legacy?Math.min(n,remaining):n
-    },
+    restore(n){if(Number.isInteger(n)&&n>=0&&n<=20)remaining=n},
     observe(state,enabled){
       if(!state.ready)return
       const current=state.killSerial??0

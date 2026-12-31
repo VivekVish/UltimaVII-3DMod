@@ -58,6 +58,7 @@ async function partyShot(options,game){
           draws++;
         }},s,k,(_key,heavy)=>{if(heavy)contacts++;});
     }});
+  player.restore(1); // The next companion kill is due for a close-up.
   return {player,verify(held){
     for(let i=0;i<19;i++)assert.equal(player.advance(.1),undefined);
     assert.equal(player.advance(.11),held);

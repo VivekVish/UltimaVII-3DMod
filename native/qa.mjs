@@ -404,7 +404,9 @@ export async function createTest({engine,hud,window}){
     const start=performance.now();
     const ally=read().objects.find(o=>o.npc===1);
     assert.ok(ally?.party,'Iolo already in party');
-    let serial=3,killer;
+    const countdown=()=>JSON.parse(window.localStorage.getItem('u7.3d.controls')).partyKillsUntilShot;
+    let serial=countdown(),killer;
+    assert.ok(serial>=10&&serial<=20);
     try{
       engine.ccall=(name,...args)=>{
         const result=ccall(name,...args);
@@ -422,8 +424,8 @@ export async function createTest({engine,hud,window}){
       }
       yield 'finisher';
       assert.ok(active());
-      const remaining=JSON.parse(window.localStorage.getItem('u7.3d.controls')).partyKillsUntilShot;
-      assert.ok(remaining>=4&&remaining<=7);
+      const remaining=countdown();
+      assert.ok(remaining>=10&&remaining<=20);
       for(let click=0;click<4;click++){
         hud.event({type:'mousedown',x:630,y:380,button:0,buttons:1});
         hud.event({type:'mouseup',x:630,y:380,button:0,buttons:0});

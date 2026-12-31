@@ -353,8 +353,7 @@ function savePreferences(){
 try {
   const saved=JSON.parse(localStorage.getItem(preferences));
   showCaveMap=saved?.showCaveMap!==false;
-  if(saved?.partyKillsUntilShot!=null)finishers.restore(saved.partyKillsUntilShot);
-  else finishers.restore(saved?.killsUntilShot,true);
+  finishers.restore(saved?.partyKillsUntilShot??saved?.killsUntilShot);
   for(const id of settings)if(saved?.[id]!=null) {
     if($(id).type==='checkbox')$(id).checked=saved[id]===true;
     else if(!$(id).options||Array.from($(id).options).some(o=>o.value===saved[id]))$(id).value=saved[id];
