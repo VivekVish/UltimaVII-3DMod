@@ -1,3 +1,10 @@
+// The Tetrahedron checks for an awake creature within 40 tiles. A wounded
+// guard can still block the prism. Keep the journal and prompt in sync.
+export function prismGuarded(core,actors){
+  return actors.some(o=>o.actor&&o.shape===230&&!o.asleep&&
+    Math.max(Math.abs(o.x-core.x),Math.abs(o.y-core.y))<=40);
+}
+
 // Game_object::activate dispatches a Black Gate object to the function
 // numbered after its shape. Index the installed records once. Never run a
 // script to find out what a click would do.
@@ -30,7 +37,8 @@ export function readObjectUses(bytes,flag,supplies){
       case 668:return frame>=8&&frame<=15; // sword blank
       case 675:return [0,10,11,17,18,19,20].includes(frame);
       case 704:return !carried||nested; // powder keg held directly by an actor is inert
-      case 754:return frame===5; // filled vial
+      case 747:return frame===0||frame===1; // empower the finished cage, then capture the Liche
+      case 754:return frame===5&&!!flag(0x1af); // pour the formula after capture
       case 760: // Ordinary gems and the castle crystal always respond.
         if(frame<=11||frame===14)return true;
         return !!(flag(0x32f)&&!flag(0x330)||(frame===12||frame===13)&&flag(0x333));
@@ -44,14 +52,19 @@ export function readObjectUses(bytes,flag,supplies){
       case 863:return [0,8,9,13,14].includes(frame); // flour sacks and rolling pins
       case 873:return !carried; // chair
       case 944:return frame!==0;
-      case 968:return frame<=2;
+      case 968: // Each generator releases its prism once. Loose prisms use shape 981.
+        if(frame===0)return !flag(4);
+        if(frame===1)return !flag(5);
+        return frame===2&&!flag(3)&&!prismGuarded(o,state.objects);
 
       // These scripts silently return without their tool or speaker.
-      case 470:case 740:return supplies().some(i=>i.shape===810&&i.frame===0);
-      case 719:case 741:return supplies().some(i=>i.shape===810&&(i.frame===0||i.frame===1));
-      case 623:case 624:return state.outfit[3]===o.shape; // ready the hammer or pick first
+      case 470:case 740:return supplies().some(i=>i.shape===810&&(i.frame&31)===0);
+      case 719:case 741:return supplies().some(i=>i.shape===810&&(i.frame&31)<=1);
+      // An unequipped hammer just flashes the blocked cursor. The pick
+      // (624) gives a spoken hint when stowed and asks for a target when held.
+      case 623:return state.outfit[3]===623;
       case 991:return state.outfit[3]===623&&state.objects.some(i=>i.shape===668&&
-        i.x===o.x&&i.y===o.y&&i.z===o.z+1&&i.frame>=10&&i.frame<=12);
+        i.x===o.x&&i.y===o.y&&i.z===o.z+1&&(i.frame&31)>=10&&(i.frame&31)<=12);
       case 503:case 723:case 728:case 742:{
         const npc=o.shape===503?44:o.shape===723?1:2;
         return state.objects.some(i=>i.actor&&i.npc===npc&&i.hp>0&&!i.asleep&&!i.incapacitated);

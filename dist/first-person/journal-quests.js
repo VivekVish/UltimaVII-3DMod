@@ -1,5 +1,6 @@
 import {towns,atSpirituality,inDespise,inDespiseMirrors,inDeceit,deceitMeadow,insideSphere,inDenCaves} from './atlas.js';
 import {mountedPrism,gateArrival} from './journal-gate.js';
+import {prismGuarded} from './object-use.js';
 import {fireFlags,fireSteps,fireArrival} from './journal-fire.js';
 import {ankhQuest,ankhArrival} from './journal-ankh.js';
 import {errandFlags,errandQuests} from './journal-errands.js';
@@ -235,11 +236,7 @@ function tetrahedronArrival(step,at){
       step.localHint='Explore the inside of the Tetrahedron.';
       return;
     }
-    // The original guard tests a real awake creature within 40 tiles.
-    // Health alone is insufficient: a wounded monster can still block.
-    const guarded=(at.actors??objects).some(o=>o.actor&&o.shape===230&&!o.asleep&&
-      Math.max(Math.abs(o.x-core.x),Math.abs(o.y-core.y))<=40);
-    if(guarded){
+    if(prismGuarded(core,at.actors??objects)){
       step.text='Defeat the ethereal creature inside the Tetrahedron.';
       if(at.weapon===0)step.localHint='Equip a magical or elemental weapon in inventory (I) to fight the ethereal creature.';
       else if(at.weather===3)step.localHint='Spells fail here. Fight the ethereal creature with a magical or elemental weapon.';

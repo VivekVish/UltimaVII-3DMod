@@ -44,7 +44,7 @@ test('Shared shapes respect the actual frame, equipment and supplies',()=>{
   const flags=new Set(),supplies=[];
   const use=readObjectUses(records(470,583,658,675,719,754,810,839,842,848,863,873,991),
     id=>flags.has(id),()=>supplies);
-  for(const [shape,active,inert] of [[675,11,5],[842,4,3],[658,2,0],[754,5,0],[810,1,6],[848,3,0],[863,13,5]]){
+  for(const [shape,active,inert] of [[675,11,5],[842,4,3],[658,2,0],[810,1,6],[848,3,0],[863,13,5]]){
     assert.equal(use({shape,frame:inert},state),false);
     assert.equal(use({shape,frame:active|32},state),true);
   }
@@ -56,24 +56,30 @@ test('Shared shapes respect the actual frame, equipment and supplies',()=>{
   assert.equal(use(glass,state),false);
   flags.add(4);
   assert.equal(use(glass,state),true);
+  const formula={shape:754,frame:5};
+  assert.equal(use(formula,state),false);
+  flags.add(0x1af);
+  assert.equal(use(formula,state),true);
+  assert.equal(use({shape:754,frame:0},state),false);
   assert.equal(use({shape:719},state),false);
   supplies.push({shape:810,frame:1});
   assert.equal(use({shape:719},state),true);
   assert.equal(use({shape:470},state),false);
-  supplies[0].frame=0;
+  supplies[0].frame=32; // reflected empty bucket
   assert.equal(use({shape:470},state),true);
+  assert.equal(use({shape:719},state),true);
   const anvil={shape:991,x:1,y:2,z:0};
   const smith={outfit:[0,0,0,623],objects:[]};
   assert.equal(use(anvil,smith),false);
-  smith.objects.push({shape:668,x:1,y:2,z:1,frame:12});
+  smith.objects.push({shape:668,x:1,y:2,z:1,frame:12|32});
   assert.equal(use(anvil,smith),true);
 });
 
 test('An item can become usable as the surroundings or its owner change',()=>{
-  const use=readObjectUses(records(624,704,742,763));
-  const pick={shape:624},keg={shape:704};
-  assert.equal(use(pick,state),false);
-  assert.equal(use(pick,{outfit:[0,0,0,624]}),true);
+  const use=readObjectUses(records(623,704,742,763));
+  const hammer={shape:623},keg={shape:704};
+  assert.equal(use(hammer,state),false);
+  assert.equal(use(hammer,{outfit:[0,0,0,623]}),true);
   assert.equal(use(keg,state),true);
   assert.equal(use(keg,state,{carried:true}),false);
   assert.equal(use(keg,state,{carried:true,nested:true}),true);

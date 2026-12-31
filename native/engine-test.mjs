@@ -45,15 +45,18 @@ async function session(saveDir,mode) {
   const resume=mode==='resume';
   const audio=mode==='start'||mode==='guardian'?'silent':false;
   const options={saveDir,dist,gameDir,width:1280,height:720,audio};
+  const quest=mode==='quest-use'&&await import('./quest-use-qa.mjs');
   setupDom(options);
   globalThis.requestAnimationFrame=callback=>setTimeout(()=>callback(performance.now()),16);
+  globalThis.cancelAnimationFrame=clearTimeout;
   const game=await loadEngine(options);
   assert.throws(()=>openProfile(saveDir),/already open/);
   assert.equal(game.resume,resume);
   assert.ok(installUsecodeFixes(game.FS,game.FS.readFile('/blackgate/static/usecode')));
   const saves=createSaveStore(game);
-  if(mode==='rings'||mode==='wand'||mode==='spells'||mode==='stones'||mode==='spell-shop'||mode==='reagent-shop'||mode==='carpet'||mode==='child-defense'||mode==='royal-healing'||mode.startsWith('sleeper-')||mode.startsWith('guardian')||mode.startsWith('paws-')){
+  if(quest||mode==='rings'||mode==='wand'||mode==='spells'||mode==='stones'||mode==='spell-shop'||mode==='reagent-shop'||mode==='carpet'||mode==='child-defense'||mode==='royal-healing'||mode.startsWith('sleeper-')||mode.startsWith('guardian')||mode.startsWith('paws-')){
     if(mode==='wand')await checkWand(game);
+    else if(quest)await quest.checkQuestUses(game);
     else if(mode==='rings')await checkRings(game,saves);
     else if(mode==='spells')await checkSpellRange(game);
     else if(mode==='stones')await checkStones(game,saves);
@@ -132,6 +135,11 @@ if(process.argv[2]==='--test-session') {
 
   test('Penumbra’s plaque accepts every ring and leaves it available to pick up',t=>{
     execFileSync(process.execPath,[import.meta.filename,'--test-session',temporary(t),'rings'],
+      {windowsHide:true,timeout:90000});
+  });
+
+  test('Quest commands survive a change of state in the Avatar’s pack',t=>{
+    execFileSync(process.execPath,[import.meta.filename,'--test-session',temporary(t),'quest-use'],
       {windowsHide:true,timeout:90000});
   });
 
