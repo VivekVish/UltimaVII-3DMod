@@ -143,7 +143,9 @@ function passage(b,wall,lit,lights){
       tile(b,'braid',0xece1cd,2*s,.008,.245-length*.5,.485,4,half,-half)
     vault(b,length,lip)
     if(lit&&length>7)for(const [j,[wx,,wy]] of supports.entries()){
-      b.origin(wx,0,wy,yaw-sides[j]*half)
+      // Recess the basket into the wall, clear of the outside lane.
+      const face=yaw-sides[j]*half
+      b.origin(wx-.135*Math.sin(face),0,wy-.135*Math.cos(face),face)
       lamp(b,lights)
     }
   }
@@ -223,11 +225,15 @@ export function floorScatter(b,o) {
 // Both the west switch passage and the southern return to the metal
 // gates have walkable IREG sections. Frame 8 has no visible stonework.
 const archways=[[2703,919],[2707,919],[2751,983],[2755,983]]
+// The passage north of the sisters' camp crosses two horizontal
+// illusions. The invisible backing between them is offset one tile.
+const westPassage=o=>o.frame===1&&(o.x===2615||o.x===2619)&&(o.y===972||o.y===975)||
+  o.frame===8&&(o.x===2614||o.x===2618)&&o.y===973
 export function falseWall(o) {
   if(o.solid||o.z!==0)return false
-  // Only the installed, nonsolid 152s in the trials dissolve. Frame 8
-  // is a blank backing and must never become a second visible wall.
   if(o.shape===152){
+    if(westPassage(o))return true
+    // Also reveal the installed sections in the Isle of Fire trials.
     if(o.frame===1)return o.y===1647&&[2165,2169,2173,2213,2217,2221].includes(o.x)||
       o.y===1616&&o.x===2121||o.y===1471&&[2261,2265,2269,2357,2361,2365].includes(o.x)
     if(o.frame===8)return o.x===2121&&o.y===1617||o.x===2351&&o.y===1440||
@@ -299,7 +305,7 @@ export function illusionWall(o,stone) {
   const left=horizontal?o.x-width+.5:o.y-919
   for(let i=0;i<uv.count;i++)uv.setXY(i,(uv.getX(i)*width+left)*.3,uv.getY(i)*.75)
   const part=new T.Mesh(geometry,veil)
-  part.name=horizontal?(o.x>=2208?'Courage illusion':'Truth illusion'):'Deceit illusion'
+  part.name=!horizontal||westPassage(o)?'Deceit illusion':o.x>=2208?'Courage illusion':'Truth illusion'
   part.rotation.y=horizontal?0:-half
   part.position.set(o.x-(o.w-1)*.5,height*.5,o.y-(o.d-1)*.5)
   return part

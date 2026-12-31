@@ -11,6 +11,8 @@ const valid=v=>Number.isInteger(v)&&v>=0&&v<3072;
 const inCube=(x,y,pad=0)=>x>=1836-pad&&x<=1874+pad&&y>=2796-pad&&y<=2847+pad;
 const inSphere=(x,y)=>x>=581&&x<=618&&y>=1253&&y<=1290;
 const blocked=kind=>kind===ROCK||kind===FIELD||kind===VOID;
+export const inDeceit=({x,y,map,dungeon})=>map===0&&!!dungeon&&x>=2608&&x<2816&&y>=832&&
+  (y<1108||x<2624&&y<1116);
 // The channel still holds water when the movable board is in place.
 // Keep the water in the notebook and overlay support only on a known
 // square while the actual board spans it, including on older saves.
@@ -34,6 +36,15 @@ function despiseTrap(x,y){
 }
 export const caveHazard=(map,x,y)=>valid(x)&&valid(y)&&(map.tile(x,y)===FIELD||despiseTrap(x,y));
 export const caveWall=(map,x,y)=>valid(x)&&valid(y)&&map.tile(x,y)===ROCK;
+
+// These traps don't leave a field on the ground. Prefer the north wall
+// beside the bow slits, and the clear strip past the lightning and
+// confusion triggers. A party already in a firing lane can still leave.
+export function deceitExposure(x,y){
+  return y>=1029&&y<=1035&&x>=2652&&x<=2716&&x%4===0||
+    y>=971&&y<=973&&x>=2757&&x<=2759||y>=900&&y<=906&&x>=2724&&x<=2730||
+    y>=869&&y<=889&&x>=2733&&x<=2753;
+}
 
 // The second and fourth mirrors teleport on approach. The return
 // crossing in the main dungeon also looks like continuous floor once
@@ -107,6 +118,7 @@ export function createCaveMap(){
   const spans=new Map();
   let last=-1,scene,layout,lift,waypoint,trace,revision=0;
   let bridged=false;
+  let deceitClosed;
   function tile(x,y){
     const key=index(x,y),kind=seen.get(key)||0;
     return bridged&&key===crossing&&kind===WATER?FLOOR:kind;
@@ -158,11 +170,27 @@ export function createCaveMap(){
     // crater. A return to the coast needs the charted garden arch. Keep
     // the atlas's ordinary nearest-mouth button useful in both directions.
     const coast=returning&&inAmbrosia(from);
+    // The nearer opening in Deceit leads to Iskander's enclosed meadow.
+    // Only a quest return needs the south mouth. J still finds either.
+    const south=returning&&inDeceit(from);
     return connected(from,(x,y,kind)=>kind===EXIT&&(!coast||x===2807&&y===192)&&
+      (!south||y===1104&&x>=2710&&x<=2713)&&
       {x,y,dungeon:true,name:'Cave mouth'});
   }
   function survey(s){
     scene=s.dungeon&&!s.map&&!s.wizardEye&&!s.vision?s:undefined;
+    // The southeast bend is out of range of both the switch and its
+    // shutter. Remember the last observation until one comes into view
+    // again. The handle changes before the shutter finishes moving.
+    if(scene&&inDeceit(scene)){
+      const handle=scene.objects.find(o=>o.shape===788&&o.x===2707&&o.y===921&&o.z===1);
+      if(handle)deceitClosed=handle.frame===3;
+      else{
+        const wall=scene.objects.find(o=>(o.shape===876||o.shape===935)&&o.y===915&&
+          (o.x===2727||o.x===2731)&&o.z===0);
+        if(wall)deceitClosed=wall.shape===876;
+      }
+    }
     const present=!!scene&&scene.x>=2576&&scene.x<2656&&scene.y>=2720&&scene.y<2832&&scene.objects.some(hallPlank);
     if(present!==bridged){bridged=present;revision++;}
     // Overlays are live ink. Never persist a bridge, change the footing
@@ -247,6 +275,7 @@ export function createCaveMap(){
   function load(data){
     revision++;
     bridged=false;
+    deceitClosed=undefined;
     seen.clear();spans.clear();trace=waypoint=layout=scene=undefined;last=-1;
     if(!Array.isArray(data?.runs))return;
     let end=-1;
@@ -270,6 +299,7 @@ export function createCaveMap(){
     if(kind===FLOOR||kind===TRAIL)return grateTile(x,y)?'grate':spans.get(index(x,y));
   }
   return {survey,walk,tile,save,load,mark,entrance,retrace,underLeaf,connected,connects,detail,
+    get deceitClosed(){return deceitClosed;},
     followLeg(point){trace=point;},get waypoint(){return trace??waypoint;},
     get revision(){return revision;}};
 }

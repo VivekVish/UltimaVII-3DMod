@@ -602,7 +602,8 @@ async function followRoute(findGround=false,speakTo=null,resumeFast=false){
       inDeceit(state)&&journal.leavingDeceit||inRetreatCave(state)&&journal.leavingRetreat||
       state.dungeon&&inAmbrosia(state)&&journal.leavingAmbrosia)){
     journal.caves.retrace(state);
-    if(!destination())return notice('No connected trail to the entrance · J for cave map');
+    if(!destination()&&!(journal.leavingDeceit&&journal.caveTurn))
+      return notice('No connected trail to the entrance · J for cave map');
   }
   if(!findGround&&!speakTo&&!state.dungeon&&!state.ship&&!state.combat){
     journal.update(performance.now(),state,true);

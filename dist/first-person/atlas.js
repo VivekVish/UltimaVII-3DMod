@@ -4,7 +4,8 @@ import {firePlace,castleGroundStop} from './fire-isle.js';
 import {inDestard,inUnicornCave} from './journal-destard.js';
 import {prepareChart} from './surface-chart.js';
 export {terrainReader,chart} from './surface-chart.js';
-import {drawCave} from './atlas-caves.js';
+import {drawCave,inDeceit} from './atlas-caves.js';
+export {inDeceit};
 import {inBeeCave} from './bee-cave.js';
 import {inVesperMine} from './journal-vesper.js';
 import {insideCube,inRetreatCave,inAmbrosia} from './cube.js';
@@ -38,12 +39,10 @@ export const inDespise=({x,y,map,dungeon})=>map===0&&!!dungeon&&x>=512&&x<768&&y
   (y>=1024||x<720)&&(y>=944||x>=576);
 // The tower drops the party into a sealed gallery beside the main caves.
 export const inDespiseMirrors=({x,y,map,dungeon})=>map===0&&!!dungeon&&x>=562&&x<=574&&y>=900&&y<=940;
-export const inDeceit=({x,y,map,dungeon})=>map===0&&!!dungeon&&x>=2608&&x<2816&&y>=832&&
-  (y<1108||x<2624&&y<1116);
 // The enclosed meadow is open to the sky. Its only way out on foot
 // leads north, back into the passage beyond the second magic gate.
 export const deceitMeadow=({x,y,z,map,dungeon,ship})=>map===0&&!dungeon&&!ship&&z===0&&
-  x>=2644&&x<2720&&y>=948&&y<1024;
+  (x>=2644&&x<2720&&y>=948&&y<1024||x>=2694&&x<=2697&&y>=944&&y<948);
 export const insideSphere=({x,y,z,map})=>map===0&&z===1&&x>=581&&x<=618&&y>=1253&&y<=1290;
 export const inDenCaves=({x,y,map,dungeon})=>map===0&&!!dungeon&&x>=1424&&x<1552&&y>=1968&&y<2080;
 // Several indoor halls have no dungeon ceiling in the source map. Don't

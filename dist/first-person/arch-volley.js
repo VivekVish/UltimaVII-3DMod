@@ -22,8 +22,8 @@ function loophole(b,i){
       b.block('forged',bronze,s*.174,height,.689,.043,h,.032)
   }
   // A guide bed under the shaft, never a second arrow in flight.
-  b.block('forged',iron,0,.669,.593,.179,.057,.441)
-  for(const s of sides)b.block('brass',brass,.063*s,.713,.596,.031,.036,.419)
+  b.block('forged',iron,0,.669,.593,.179,.057,.401)
+  for(const s of sides)b.block('brass',brass,.063*s,.713,.596,.031,.036,.389)
   b.shade(0,0,.566,2.81,1.42)
 }
 
@@ -63,17 +63,19 @@ function truss(b,lights){
       b.block('forged',bronze,0,y+.106,side(.52),.775,.05,.504)
     }
   }
-  b.block('forged',iron,0,1.262,.731,.108,.127,.358)
-  b.foliage('brass',bronze,0,1.229,.912,.497,.384,.446)
-  b.foliage('flame',0xffb241,0,1.546,.912,.273,.565,.28)
+  // Keep the cage flat against the pier. The first row along the
+  // wall is a through lane even where there is a light overhead.
+  b.block('forged',iron,0,1.262,.637,.108,.127,.186)
+  b.foliage('brass',bronze,0,1.229,.678,.497,.384,.226)
+  b.foliage('flame',0xffb241,0,1.546,.678,.273,.565,.18)
   for(const s of sides){
-    b.block('brass',brass,0,1.521+s*.204,.912,.392,.058,.343)
-    b.block('forged',iron,.144*s,1.53,1.048,.037,.43,.041,-s*.08)
-    b.block('forged',iron,.076*s,1.53,1.078,.021,.422,.019,s*.373)
+    b.block('brass',brass,0,1.521+s*.204,.678,.392,.058,.208)
+    b.block('forged',iron,.144*s,1.53,.759,.037,.43,.041,-s*.08)
+    b.block('forged',iron,.076*s,1.53,.779,.021,.422,.019,s*.373)
   }
-  b.foliage('forged',iron,0,1.764,.912,.546,.236,.511)
-  b.panel('aura',0xffffff,0,1.55,1.144,1.569,1.654)
-  lights.push(b.point(0,1.544,1.367))
+  b.foliage('forged',iron,0,1.764,.678,.546,.236,.232)
+  b.panel('aura',0xffffff,0,1.55,.818,1.569,1.654)
+  lights.push(b.point(0,1.544,1.133))
 }
 
 // Split planks opposite each bow carry old shafts. The shafts are
@@ -87,10 +89,10 @@ function backstop(b,i){
   if(!b.near)return
   for(let j=0;j<2+i%3;j++){
     const a=i*7+j*2.31,x=Math.sin(a)*.511,y=.79+.306*Math.cos(2*a)
-    const pitch=.184*Math.sin(a*3),length=.248+.171*Math.sin(a+1)
+    const pitch=.184*Math.sin(a*3),length=.145+.056*Math.sin(a+1)
     b.foliage('iron',0x24160f,x,y,.582,.12,.154,.045,a)
     b.block('wood',0xc89c67,x,y-pitch*length*.5,.578+length*.5,.029,.029,length,0,pitch)
-    if(length>.324)b.block('iron',j%2?rust:bone,x,y-pitch*(length-.063),.523+length,.022,.081,.131,a,pitch)
+    if(length>.17)b.block('iron',j%2?rust:bone,x,y-pitch*(length-.063),.523+length,.022,.081,.131,a,pitch)
   }
   b.shade(0,0,.521,2.76,1.415)
 }

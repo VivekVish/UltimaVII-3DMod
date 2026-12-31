@@ -1,4 +1,4 @@
-import {caveTerrain,caveHazard,caveWall} from './atlas-caves.js';
+import {caveTerrain,caveHazard,caveWall,deceitExposure} from './atlas-caves.js';
 
 // Compare openings from the lane we came down. At a shallow angle,
 // the party can already be several tiles beyond the inside corner.
@@ -58,7 +58,7 @@ export function passageBend(map,path,yaw,prior,earlier){
 // a short march along one lane. The walker can turn at its end.
 // Only consider the explored floor. The movement controller still
 // tests height, occupants and hazards immediately before each step.
-export function passage(map,from,yaw,avoid,sideBudget=2,canOpen){
+export function passage(map,from,yaw,avoid,sideBudget=2,canOpen,pairedGate){
   const {x,y,z}=from;
   const start={x,y,z};
   if(!Number.isFinite(yaw))return [start];
@@ -79,7 +79,8 @@ export function passage(map,from,yaw,avoid,sideBudget=2,canOpen){
     return tile==='floor'||tile==='trail'||allowDoor&&tile==='door';
   }
   function clearance(i,j){
-    let penalty=0;
+    const here=cell(i,j);
+    let penalty=deceitExposure(here.x,here.y)?3:0;
     for(const side of [-1,1]){
       const p=cell(i,j+side);
       if(caveHazard(map,p.x,p.y))penalty+=3;
@@ -91,10 +92,18 @@ export function passage(map,from,yaw,avoid,sideBudget=2,canOpen){
   // A follower directly ahead rules out both forward diagonals too.
   // Let the first step be sideways, but only commit to it if there is
   // clear floor farther along the original bearing.
-  if(!floor(1,0,true))for(const side of [-1,1]){
+  // At a paired gate the open half can be a full leaf to one side.
+  // P can open a door from two steps away. Widen the lane only on
+  // the approach to a charted pair, before it tries the wrong leaf.
+  const atGate=i=>{
+    const p=cell(i,0);
+    return pairedGate?.(p)===(horizontal?'x':'y')&&caveTerrain(map,p.x,p.y)==='door';
+  };
+  const width=atGate(1)||atGate(2)?4:0;
+  if(width||!floor(1,0,true))for(const side of [-1,1]){
     let prev=line.get(0);
-    for(const j of [side,side*2]){
-      if(Math.abs(j)>sideBudget||!floor(0,j))break;
+    for(let j=side;Math.abs(j)<=Math.max(width,sideBudget);j+=side){
+      if(!floor(0,j))break;
       const node={p:cell(0,j),cost:prev.cost+1.8+clearance(0,j),step:0,prev};
       line.set(j,node);
       prev=node;
@@ -105,10 +114,12 @@ export function passage(map,from,yaw,avoid,sideBudget=2,canOpen){
     const next=new Map();
     for(const [k,node] of line)for(const step of [0,-1,1]){
       const j=k+step,drift=Math.abs(j-i*slope);
-      if(drift>Math.min(3.25,1.75+.44*i)||!floor(i,j,!step))continue;
+      const besideGate=width&&Math.abs(j)<=width;
+      if(!besideGate&&drift>Math.min(3.25,1.75+.44*i)||!floor(i,j,!step))continue;
       // No diagonal squeezing between two hazards or across a corner.
       if(step&&(!floor(i-1,j)||!floor(i,k)))continue;
-      const cost=node.cost+clearance(i,j)+.28*drift+(step?.26:0)+(node.step!==step?.41:0);
+      const door=width&&i<=2&&!floor(i,j);
+      const cost=node.cost+clearance(i,j)+.28*drift+(step?.26:0)+(node.step!==step?.41:0)+(door?11:0);
       if(next.has(j)&&next.get(j).cost<=cost)continue;
       next.set(j,{p:cell(i,j),cost,step,prev:node});
     }

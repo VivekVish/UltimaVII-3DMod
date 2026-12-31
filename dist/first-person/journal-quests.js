@@ -23,6 +23,7 @@ import {jhelomFlags,jhelomQuests} from './journal-jhelom.js';
 import {locketFlags,locketQuest} from './journal-locket.js';
 import {denFlags,denQuests} from './journal-den.js';
 import {sistersFlags,sistersQuest,sistersArrival,leaveMeadow} from './journal-sisters.js';
+import {deceit,deceitApproach,deceitPassage} from './deceit-trail.js';
 import {caveFlags,caveQuests,caveArrival} from './journal-caves.js';
 import {honeyLead,honeyArrival} from './bee-cave.js';
 import {formulaList,formulaArrival,mixingFormula} from './alchemy.js';
@@ -73,7 +74,6 @@ const draxinusom=post(180,'Draxinusom',2068,2806,'Draxinusom in Terfin');
 const sultan=post(191,'Sultan of Spektran',1834,2562,'Sultan of Spektran');
 // The original entrance announcement, south of the first passage. Never
 // reveal the generator's position on the surface map or inside the cave.
-const deceit={x:2711,y:1111,name:'Dungeon Deceit'};
 const tortured=post(247,'The Tortured One',298,1479,'The Tortured One');
 const mordra=post(143,'Mistress Mordra',297,1623,'Mistress Mordra');
 const trent=post(142,'Trent',233,1588,'Trent’s smithy');
@@ -225,7 +225,7 @@ function tetrahedronFloor({x,y,map}){
 }
 
 function tetrahedronArrival(step,at){
-  const {x,y,map,objects=[]}=at;
+  const {x,y,objects=[]}=at;
   if(at.wizardEye||at.vision)return;
   if(tetrahedronFloor(at)){
     delete step.point;
@@ -247,28 +247,37 @@ function tetrahedronArrival(step,at){
     }
     return;
   }
-  if(step.lostRing)return;
+  if(step.lostRing){
+    if(inDeceit(at)&&!at.caveMarker)step.caveTurn={pause:step.text};
+    return;
+  }
   const inside=inDeceit(at);
   if(inside){
     delete step.point;
+    const route=deceitPassage(at,'generator');
+    if(route)step.caveTurn=route.caveTurn;
     deceitDoor(step,at);
     if(step.localHint)return;
     // 06a6 records discovery, even on an earlier visit. 06df checks
     // the Avatar's fingers only on crossing the two-tile boundary.
-    if(step.discovered&&objects.some(o=>o.shape===244&&o.x===2743&&o.y===879)&&
+    if(step.discovered&&y>=880&&objects.some(o=>o.shape===244&&o.x===2743&&o.y===879)&&
         Math.max(Math.abs(x-2743),Math.abs(y-879))<=10){
       const crossed=Math.max(Math.abs(x-2743),Math.abs(y-879))<=2;
       if(!at.etherealRing)step.localHint='Equip the enchanted Ethereal Ring on the Avatar in inventory (I).';
       else step.localHint=crossed?'Step away from the Tetrahedron, then approach again with the ring on.':
         'Walk up to the Tetrahedron with the ring on. Your companions will wait outside.';
+      if(step.caveTurn?.pause)step.caveTurn.pause=step.localHint;
+      return;
+    }
+    if(route){
+      step.localHint=route.localHint;
       return;
     }
   }
+  if(step.point)deceitApproach(step,at);
   if(!at.etherealRing)step.localHint='Equip the enchanted Ethereal Ring on the Avatar before entering the Tetrahedron.';
   else if(inside)step.localHint='Find the Tetrahedron. Keep the ring on. Your companions will wait outside the generator.';
-  else if(step.point&&map===0&&!at.dungeon&&Math.abs(x-deceit.x)<6&&Math.abs(y-deceit.y)<7)
-    step.localHint='Walk north through the cave mouth into Dungeon Deceit.';
-  else if(step.point)step.localHint='The ring is equipped. Find the Tetrahedron in Dungeon Deceit, north of Moonglow.';
+  else if(step.point&&!step.localHint)step.localHint='The ring is equipped. Find the Tetrahedron in Dungeon Deceit, north of Moonglow.';
 }
 
 function sphereArrival(step,at){
@@ -367,10 +376,26 @@ function ambrosiaArrival(step,at){
 export function guideToContact(quest,locate,at,tracked){
   const step=quest.steps.find(s=>!s.done);
   if(step?.carry==='ankh')return ankhArrival(step,at);
-  if(quest.id==='sisters')return sistersArrival(step,at,locate);
+  if(quest.id==='sisters'){
+    sistersArrival(step,at,locate);
+    if(step?.caveTurn?.y<at?.y)deceitDoor(step,at);
+    return;
+  }
   if(quest.id==='cosmo'||quest.id==='garok')return caveArrival(step,at,locate);
   if(quest.id==='generators'&&step&&at&&deceitMeadow(at)&&!at.wizardEye&&!at.vision&&
       (step.tetrahedron||step.etherRestored||step.prism))return leaveMeadow(step);
+  if(step?.etherRestored&&at&&inDeceit(at)&&!at.wizardEye&&!at.vision){
+    // Keep the next objective on the world map. Prefer the recorded
+    // trail to the south mouth, with turn guidance for partial notebooks.
+    step.leaveDeceit=true;
+    step.caveTurn=deceitPassage(at,'exit')?.caveTurn;
+    step.localHint=at.caveMarker?.name==='Cave marker'?'Clear your marker in J to follow the exit route.':
+      at.y===1103&&at.x>=2710&&at.x<=2713?'Walk south out of Dungeon Deceit.':
+      step.caveTurn?.pause?step.caveTurn.pause:
+      at.walkingRoute?'Follow the trail out of Deceit. Watch for traps.':
+        'Press P to retrace your path out of Deceit. Watch for traps.';
+    return;
+  }
   if(step?.tower&&tracked===quest.id&&at?.map===0&&!at.dungeon&&!at.ship&&!at.wizardEye&&!at.vision)
     towerArrival(step,at);
   if(step?.formula&&tracked===quest.id&&at?.map===0&&!at.dungeon&&!at.ship&&!at.wizardEye&&!at.vision&&
@@ -482,6 +507,11 @@ export function guideToContact(quest,locate,at,tracked){
     }
   }
   if(step?.prism&&at){
+    if(step.tetrahedral&&!at.wizardEye&&!at.vision){
+      if(step.point?.name===deceit.name)deceitApproach(step,at);
+      const route=deceitPassage(at,'prism');
+      if(route)Object.assign(step,route);
+    }
     const here=inDeceit(at)?deceit:inDespise(at)?spine:inRetreatCave(at)?fellowshipIsland:null;
     if(here&&!at.wizardEye&&!at.vision){
       if(step.point?.name===here.name)delete step.point;
@@ -503,16 +533,6 @@ export function guideToContact(quest,locate,at,tracked){
   if(step?.point?.name===penumbra.name&&at&&atSpirituality(at)){
     delete step.point;
     step.localHint='Walk through the blue gate to the north. Find Penumbra in Moonglow.';
-    return;
-  }
-  if(step?.contact===nicodemus&&step.etherRestored&&at&&inDeceit(at)&&!at.wizardEye&&!at.vision){
-    // Keep Nicodemus on the world map. While underground, P uses the
-    // cave chart instead of the direct bearing to his house.
-    step.leaveDeceit=true;
-    step.localHint=at.y>=1099&&Math.abs(at.x-deceit.x)<6?'Walk south through the cave mouth.':
-      at.caveMarker?.name==='Cave marker'?'Clear your marker in J to follow the exit route.':
-      at.walkingRoute?'Follow the trail out of Deceit. Watch for traps.':
-        'Press P to retrace your path out of Deceit. Watch for traps.';
     return;
   }
   if(step?.contact===nicodemus&&at&&atSpirituality(at)){
@@ -775,7 +795,7 @@ function tetrahedronPrism(has,heard,packOf,nearby){
   // valid if the prism was put away. Don't displace that new lead.
   if(!loose&&(!has(0)||has(0x12d)))return;
   const place=loose?{x:loose.x,y:loose.y,name:'Tetrahedral prism'}:heard(150,'Try Dungeon Deceit.')?deceit:null;
-  const lead={...step('Recover the tetrahedral prism.',false,place),prism:true};
+  const lead={...step('Recover the tetrahedral prism.',false,place),prism:true,tetrahedral:true};
   if(loose)lead.localHint='Take the tetrahedral prism from the ground with R.';
   return lead;
 }
@@ -805,7 +825,6 @@ function sphereLead(has,heard,packOf,nearby){
       plain&&heard(102,'Repair the blinking ether')){
     const lead=visit(plain?'Ask Nicodemus to enchant the hourglass.':
       'Ask Nicodemus about the hourglass. He lives west of the forest of Yew.',nicodemus);
-    if(has(0x03))lead.etherRestored=true;
     const outer=nearby.filter(o=>o.door&&o.z===0&&
       (o.x===383&&o.y===457||o.x===377&&o.y===479));
     if(outer.length&&outer.every(o=>o.magicLock))lead.magicDoor=true;
@@ -1293,6 +1312,10 @@ export function quests(flags,hasKey=false,talks=[],packOf,nearby=[]) {
   }
   if(has(0x05)&&(has(0x08)||has(0x12)))generators.push(step(has(0x12)?
     'Use the hourglass to speak with the Time Lord again.':'Seek the Time Lord’s counsel again.',has(0x13)));
+  // The first destination after collecting the prism depends on the
+  // party's earlier conversations. It need not be Nicodemus.
+  const onward=generators.find(s=>!s.done);
+  if(has(3)&&onward&&!onward.prism)onward.etherRestored=true;
   add('generators','The Time Lord’s mission','Britannia',generators);
 
   // 061d can start before the pickup. Danag (4fb) and Sintag (4e1)

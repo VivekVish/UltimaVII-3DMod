@@ -1,4 +1,4 @@
-import {caveTerrain,caveHazard} from './atlas-caves.js';
+import {caveTerrain,caveHazard,deceitExposure} from './atlas-caves.js';
 import {passage,passageBend} from './passage.js';
 import {closedCrossings,crossingStop} from './bridge-control.js';
 import {keeperTarget,studyTarget} from './fire-isle.js';
@@ -111,7 +111,7 @@ const caveArrival=(caves,from,to)=>distance(from,to)===0||
 // Use the same corner, turn and door costs as a short walk, but search
 // the explored cave as a whole for pins. A marked passage can double back
 // well outside the active chunks and needs a complete trail.
-function cavePath(caves,from,to,avoid,advance=false){
+function cavePath(caves,from,to,gateLeaves,avoid,advance=false){
   const base={x:from.x,y:from.y,z:from.z};
   const terrain=(x,y)=>caveTerrain(caves,x,y);
   const destination=terrain(to.x,to.y);
@@ -120,6 +120,7 @@ function cavePath(caves,from,to,avoid,advance=false){
   function floor(x,y,z){
     const tile=terrain(x,y);
     if(!tile||tile==='threshold')return -1;
+    if(tile==='door'&&gateLeaves.get(key(x,y,z))?.locked&&(advance||x!==to.x||y!==to.y))return -1;
     return tile==='door'?-2:z;
   }
   // A line that misses a flame by a single square can drag the party
@@ -130,6 +131,7 @@ function cavePath(caves,from,to,avoid,advance=false){
     const k=key(x,y);
     if(costs.has(k))return costs.get(k);
     let weight=terrain(x,y)==='trail'?10:11;
+    if(deceitExposure(x,y))weight+=15;
     if(from.companions?.length>1){
       let radius=4;
       for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){
@@ -178,6 +180,7 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
   const fenceTops=new Set();
   const hingeTiles=new Set();
   const doorTiles=new Map();
+  const gateLeaves=new Map();
   let scene=[],opening;
   const usable=o=>o?.id&&hinged(o)&&!o.hidden&&!o.invisible&&!o.magicLock&&(!o.locked||o.matchingKey);
   const panels=new Set();
@@ -230,14 +233,30 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
     // Exult reports every tile across a shut door as usable. The hinge
     // remains solid after opening, so approach on the handle side.
     scene=objects;
-    hingeTiles.clear();doorTiles.clear();
+    hingeTiles.clear();doorTiles.clear();gateLeaves.clear();
+    const leaves=new Map();
     for(const o of objects)if(hinged(o)){
-      const {pivotX,pivotZ,open}=doorFrame(o,objects);
+      const {pivotX,pivotZ,open,frame}=doorFrame(o,objects);
       hingeTiles.add(key(pivotX,pivotZ,o.z));
-      if(!useDoor||open||!usable(o))continue;
+      const canUse=!!useDoor&&usable(o);
+      if(caves&&!o.hidden&&!o.invisible)leaves.set(key(frame.x,frame.y,frame.z),{frame,open,canUse});
+      if(open||!canUse)continue;
       for(let i=0;i<o.w;i++)for(let j=0;j<o.d;j++){
         if(o.x-i!==pivotX||o.y-j!==pivotZ)doorTiles.set(key(o.x-i,o.y-j,o.z),o);
       }
+    }
+    // Deceit's double gates unlock one leaf at a time. Compare the
+    // original openings even after a leaf swings against its jamb.
+    // Leave a fully locked gate in the route so P can explain the lock.
+    for(const {frame:f,open,canUse} of leaves.values()){
+      if(open)continue;
+      const x=f.x-(f.w===4?4*f.hingeSide:0),y=f.y-(f.d===4?4*f.hingeSide:0);
+      const other=leaves.get(key(x,y,f.z));
+      if(!other||other.frame.w!==f.w||other.frame.hingeSide===f.hingeSide)continue;
+      if(!other.open&&(!other.canUse||canUse))continue;
+      // A shut, usable leaf is still an option if a hazard blocks the gap.
+      const gate={locked:!canUse,axis:f.w===4?'y':'x'};
+      for(let i=0;i<f.w;i++)for(let j=0;j<f.d;j++)gateLeaves.set(key(f.x-i,f.y-j,f.z),gate);
     }
     // A passerby can open a door or close it on a previously clear path.
     if(segment.some(p=>{
@@ -359,7 +378,7 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
     if(!to||from.map||!!from.dungeon!==!!to.dungeon)return Promise.resolve(null);
     if(from.dungeon){
       if(!sameMarker(caves?.waypoint,to)||from.wizardEye||from.vision||from.ship)return Promise.resolve(null);
-      points=cavePath(caves,from,to);
+      points=cavePath(caves,from,to,gateLeaves);
       if(points)planned={from:points[0],to:{...to},cave:true,revision:from.revision,name:to.name};
       return Promise.resolve(points);
     }
@@ -424,8 +443,11 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
     return true;
   }
   function passagePath(s,plan,retry=false){
-    if(plan.turn)return cavePath(caves,s,plan.turn,avoid,true);
-    const ahead=()=>passage(caves,s,plan.yaw,avoid,plan.sideBudget,p=>doorTiles.has(key(p.x,p.y,p.z)));
+    // Rejoining from a side room may require walking away from the
+    // junction first. The chart has already confirmed a complete route.
+    if(plan.turn)return cavePath(caves,s,plan.turn,gateLeaves,avoid,!plan.turn.rejoin);
+    const ahead=()=>passage(caves,s,plan.yaw,avoid,plan.sideBudget,
+      p=>doorTiles.has(key(p.x,p.y,p.z)),p=>gateLeaves.get(key(p.x,p.y,p.z))?.axis);
     const path=ahead();
     // The chart reveals twelve tiles. Use the lane we occupied that
     // many steps ago unless we have rounded another bend since then.
@@ -476,7 +498,10 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
         o.w===1&&o.d===1&&o.x===x&&o.y===y&&o.z===a.z))
         return {x,y,z:a.z};
       if(z===-2||z===-1&&kind==='door'){
-        if(hingeTiles.has(key(x,y,a.z)))return {x,y,blocked:true};
+        const tile=key(x,y,a.z);
+        // A player can still mark the lock itself for a spell.
+        const marked=!planned.explore&&planned.to.x===x&&planned.to.y===y;
+        if(hingeTiles.has(tile)||!marked&&gateLeaves.get(tile)?.locked)return {x,y,blocked:true};
         return {x,y,z:a.z,door:true,locked:z===-1};
       }
       if(!Number.isInteger(z)||z<0||abs(z-a.z)>1)return {x,y,blocked:true};
@@ -553,7 +578,7 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
     while(next.blocked){
       if(++retries>8||avoid.has(key(next.x,next.y)))return finish('Path blocked · Check the cave map');
       avoid.add(key(next.x,next.y));
-      const revised=planned.explore?passagePath(s,planned,true):cavePath(caves,s,to,avoid);
+      const revised=planned.explore?passagePath(s,planned,true):cavePath(caves,s,to,gateLeaves,avoid);
       if(!revised?.[1])return finish('Path blocked · Check the cave map');
       points=revised;index=0;measure();planned.from=points[0];
       last=null;segment=[];updated=time;
@@ -733,5 +758,5 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
     return {dx:sign(dx),dy:sign(dy),bearing:atan2(look.x-s.x,s.y-look.y),
       remaining:Math.round(remaining),steps:segment};
   }
-  return {plan,begin,explore,update,stop,survey,arrived,reset(){stop();clear();gates=[];cages=[];magicDoors=[];bridges=[];scene=[];doorTiles.clear();hingeTiles.clear();fenceTops.clear();panels.clear();openPanel=undefined;},get running(){return active;}};
+  return {plan,begin,explore,update,stop,survey,arrived,reset(){stop();clear();gates=[];cages=[];magicDoors=[];bridges=[];scene=[];doorTiles.clear();hingeTiles.clear();gateLeaves.clear();fenceTops.clear();panels.clear();openPanel=undefined;},get running(){return active;}};
 }

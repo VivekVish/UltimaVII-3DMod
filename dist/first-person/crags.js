@@ -4,6 +4,7 @@ import {seed,texture,terrainNoise} from './terrain.js';
 import {tileKey} from './roadbed.js';
 import {onSpine,despise,spineRelief,spineMaterial,shadowMouth} from './serpent-spine.js';
 import {onIsle,westPortal,isleShore,isleStone} from './isle-shore.js';
+import {inDeceit} from './atlas-caves.js';
 
 let granite;
 function stone(){
@@ -111,7 +112,7 @@ function clearance(o,bounds,openings){
 function cragBuffers(rocks,compact,structures,state,water,neighbours=rocks){
   const basin=hasImpact(structures);
   const exterior=!state?.map&&!state?.dungeon;
-  const tiles=exterior&&ridgeTiles(neighbours,water);
+  const tiles=(exterior||state?.dungeon&&inDeceit(state))&&ridgeTiles(neighbours,water);
   const walls=structures.filter(o=>o.name==='wall'&&o.h>=3);
   const openings=rocks.filter(lintel).map(entrance);
   const isle=state?.map===0&&(openings.some(westPortal)||!state.dungeon&&rocks.some(onIsle));
@@ -125,7 +126,10 @@ function cragBuffers(rocks,compact,structures,state,water,neighbours=rocks){
     const vestibule=isle&&westPortal({east,x,z});
     // The lane in front of the four-tile jambs is open to walkers or
     // ships. Only extend the back of the tunnel under a mountain roof.
-    const roof=exterior&&tiles.get(tileKey(x+(east?-1:.5),z+(east?.5:-1)))===5;
+    // Both Deceit mouths open directly into wider halls. Their four-tile
+    // jambs stop at the threshold, even under a continuous mountain roof.
+    const hall=!east&&(x===2711.5&&z===1104||x===2695.5&&z===944);
+    const roof=exterior&&!hall&&tiles.get(tileKey(x+(east?-1:.5),z+(east?.5:-1)))===5;
     const profile=[[-2.1,-.4],[-2.22,.6],[-2.09,1.6],[-1.94,2.28],[-1.41,2.7],
       [-.78,2.91],[.12,2.97],[.92,2.78],[1.66,2.59],[2.03,2.04],[2.21,1.22],[2.07,.35],[2.18,-.4]];
     const rings=[[-4.65,1.1,.13],[-4,0,.13],[-2,0,.16],[0,0,.23],[1.1,0,.28],[2.2,0,.34],
@@ -137,7 +141,7 @@ function cragBuffers(rocks,compact,structures,state,water,neighbours=rocks){
         const [a,b]=profile[i],r=flare+random()*.26;
         const splay=vestibule?Math.min(1,Math.max(0,-depth-.58)):0;
         const across=a*(1+r*.43+splay*1.12),h=b*(1+r*.36),lip=depth+(random()-.5)*(.45+flare*.35);
-        const forward=exterior?taper(lip,roof?-Infinity:-.5,3.5):lip;
+        const forward=tiles?taper(lip,roof?-Infinity:-.5,3.5):lip;
         const k=verts.length/3;
         verts.push(x+(east?forward:across),h,z+(east?across:forward));
         if(i)u+=Math.hypot(a-profile[i-1][0],b-profile[i-1][1]);
@@ -206,7 +210,7 @@ function cragBuffers(rocks,compact,structures,state,water,neighbours=rocks){
     const h=high?(11+ridge*1.3+random()*7)*(volcanic?.84:1):4.2+ridge*.7+random()*3.8;
     const r=high?.86:.65;
     const bounds=wallBounds(o,walls);
-    if(exterior)ridgeBounds(o,bounds,tiles);
+    if(tiles)ridgeBounds(o,bounds,tiles);
     const gallery=high&&o.z===5&&o.h===1&&o.w===8&&o.d===8&&
       (o.y===2775||o.y===2783)&&(o.x===2599&&o.shape===182||
         (o.x===2583||o.x===2591)&&o.shape===969);
