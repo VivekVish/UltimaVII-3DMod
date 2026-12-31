@@ -1,6 +1,6 @@
 import {roofs,roofPlans,roofProfile} from './arch-roofs.js'
 import {bridgeRail,bridgeTimbers} from './arch-bridge.js'
-import {lycaeumGate} from './arch-lycaeum.js'
+import {gateArch} from './arch-details.js'
 
 // Work only with permanent fixtures. The near scene owns the live leaves,
 // actors, clutter and lights. Missing modules (including roads through a
@@ -103,54 +103,33 @@ function batch(capacity) {
   return {origin,face,panels,box,finish}
 }
 
-function turret({face,box},x,y,r,h,rise,lantern=false) {
+function hallLantern({face,box},x,y,r,h,rise) {
   const circle=Array.from({length:8},(_,i)=>{
     const a=(i-.5)*Math.PI/4
     return (radius,height)=>[x+radius*Math.sin(a),y+height,radius*Math.cos(a)]
   })
   for(let i=0;i<8;i++){
     const a=circle[i],b=circle[(i+1)%8]
-    face(masonry,a(r,0),b(r,0),b(r,lantern?1.98:h),a(r,lantern?1.98:h))
-    face(lantern?oak:trim,a(r*1.07,h-.19),b(r*1.07,h-.19),b(r*1.07,h),a(r*1.07,h))
+    face(masonry,a(r,0),b(r,0),b(r,1.98),a(r,1.98))
+    face(oak,a(r*1.07,h-.19),b(r*1.07,h-.19),b(r*1.07,h),a(r*1.07,h))
     face(slate,a(r*1.22,h),b(r*1.22,h),[x,y+h+rise,0])
-    if(lantern){
-      const [u,,v]=a(1.47,0)
-      box(oak,u,y+1.95,v,.184,1.87,.184)
-      continue
-    }
-    const angle=i*Math.PI/4
-    const pane=(u,v,radius)=>[x+radius*Math.sin(angle)+u*Math.cos(angle),y+v,radius*Math.cos(angle)-u*Math.sin(angle)]
-    face(beam,pane(-.24,.45,1.78),pane(.24,.45,1.78),pane(.24,1.51,1.78),pane(-.24,1.51,1.78))
-    face(glass,pane(-.14,.53,1.87),pane(.14,.53,1.87),pane(.14,1.42,1.87),pane(-.14,1.42,1.87))
+    const [u,,v]=a(1.47,0)
+    box(oak,u,y+1.95,v,.184,1.87,.184)
   }
-  if(lantern)box([.42,.207,.064],x,y+2.28,0,1.21,1.14,1.21)
-  box(oak,x,y+h+rise-.14,0,.123,lantern?1.085:.89,.123)
+  box([.42,.207,.064],x,y+2.28,0,1.21,1.14,1.21)
+  box(oak,x,y+h+rise-.14,0,.123,1.085,.123)
 }
 
-function gatehouse(b,openDeck){
+function gatehouse(b){
   for(const side of sides){
-    b.panels(trim,side*2.025,-2,.34,1.44,2.28)
-    b.panels(trim,side*2.025,-.795,.49,.15,2.39)
-    // Follow the elliptic arch of the live gateway. Keep the opening
-    // transparent from either direction, including the gallery above.
-    const arch=(j,r)=>[side*(2.13+r)*Math.sin(j*.19),(.92+r)*Math.cos(j*.19)-.82,side*2.28]
-    for(let i=-7;i<=7;i++)b.face(i%2?masonry:trim,arch(i-.5,-.21),arch(i+.5,-.21),
-      arch(i+.5,.21),arch(i-.5,.21))
+    b.panels(trim,side*2.025,-2,.34,1.8,2.2)
+    b.panels(trim,side*2.05,-.25,.44,.18,2.2)
+    gateArch((i,x,y,w,roll)=>{
+      const face=side*2.28
+      const p=(u,v)=>[x+side*u*w*Math.cos(roll),y+side*u*w*Math.sin(roll)+v,face]
+      b.face(i%2?masonry:trim,p(-.5,-.175),p(.5,-.175),p(.5,.175),p(-.5,.175))
+    })
   }
-  if(openDeck)return
-  for(const side of sides){
-    const x=side*3.55
-    b.box(masonry,x,-2,0,2.83,4.56,4.34)
-    b.box(trim,x,2.37,0,3.24,.23,4.79)
-    b.panels([.193,.032,.023],x,-.94,1.23,2.92,2.35)
-    b.panels([.56,.335,.098],x,.54,.53,.56,2.38)
-    turret(b,x,2.58,1.84,2.04,3.7)
-    const z=side*1.84
-    b.face(slate,[-side*2.36,2.56,z],[side*2.36,2.56,z],[side*2.36,3.42,0],[-side*2.36,3.42,0])
-  }
-  b.panels(beam,0,2.33,4.21,.3,1.695)
-  b.panels(oak,0,1.48,4.21,.14,1.655)
-  for(let i=-3;i<=3;i++)b.panels(oak,i*.57,1.465,.179,1.05,1.61)
 }
 
 function wallsAndTowers(b,o){
@@ -160,7 +139,7 @@ function wallsAndTowers(b,o){
   if(fortress.has(s)){
     b.box(masonry,0,0,0,w,h,d)
     b.box(trim,0,h-.21,0,w+.22,.2,d+.22)
-    if(s===257)gatehouse(b,lycaeumGate(o))
+    if(s===257)gatehouse(b)
     else if(w>=3&&d>=3&&!trinsic(x,y))b.panels(beam,0,h*.34,.29,.99,d*.5+.02)
   }else if(battlements.has(s)){
     b.box(masonry,0,0,0,w,.62,.866)
@@ -274,7 +253,7 @@ function hallRoof(b){
   }
   b.origin(1023.5,2.5,2215.5)
   pitched(b,{w:32,d:16,rise:5.8,color:0x98492f})
-  turret(b,12.56,4.73,1.66,3.63,3.42,true)
+  hallLantern(b,12.56,4.73,1.66,3.63,3.42)
   for(let i=0;i<12;i++){
     const at=j=>[16.27,2.52+Math.cos(j*Math.PI/6)*1.6,Math.sin(j*Math.PI/6)*1.6]
     b.face(glass,[16.27,2.52,0],at(i),at(i+1))

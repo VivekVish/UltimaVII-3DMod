@@ -688,8 +688,7 @@ export function planArchitecture(objects, state) {
     }
     else if (s===257) {
       b.origin(cx,z*.5,cz,f&1 ? -half : 0)
-      fortress(b,w,h,d,false)
-      gatehouse(b)
+      gatehouse(b,true)
     } else if ([191,192,260,263,352].includes(s)) {
       fortress(b,w,h,d,false)
       if (!state?.map) prisonPaving(b,o,w,d)

@@ -1,6 +1,5 @@
 import {Box3,MathUtils,Matrix4,Vector3} from 'three';
 import {gateMasonry} from './arch-details.js';
-import {lycaeumGate} from './arch-lycaeum.js';
 import {sawmillVictim} from './sawmill.js';
 import {isChristopher} from './stable-layout.js';
 import {paintingPlacement} from './arch-layout.js';
@@ -112,7 +111,7 @@ export function gateOccluders(gate) {
     const center=box.getCenter(new Vector3());
     const o={x:center.x,y:center.z,z:box.min.y*2,w:box.max.x-box.min.x,d:box.max.z-box.min.z,solid:true};
     blocks.push({o,box,active:false});
-  },lycaeumGate(gate));
+  });
   return blocks;
 }
 

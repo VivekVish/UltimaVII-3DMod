@@ -1,12 +1,12 @@
 import * as T from './lib/three.module.min.js'
-import {gateMasonry} from './arch-details.js'
+import {gatehouse} from './arch-details.js'
 
 // The gold-on-red hangings are the Retreat's 849/1 and 293/1. Repeat
 // their climbing lozenges on the gate, with a silver inverted triangle
 // drawn from the Fellowship medallion (955), rather than a town's arms.
-const sides=[-1,1], half=Math.PI/2, eighth=Math.PI/8
+const sides=[-1,1], half=Math.PI/2
 const ivory=0xe0ceb0, bronze=0xb4844a, gold=0xf5c57a
-const walnut=0x65432f, oak=0x9f6236, iron=0x413c40, tile=0xab5239
+const walnut=0x65432f, oak=0x9f6236, iron=0x413c40
 let silk
 export function retreatSilk() {
   if(silk)return silk
@@ -113,9 +113,9 @@ function pendant(b,y,z,w,yaw=0) {
   b.primitive(silver)('polished',0xced3ea,0,y,z,w,w,w,0,0,yaw)
 }
 
-function lamp(b,lights,x,y,z) {
+function lamp(b,lights,x,y,z,depth=.524) {
   b.block('flame',0xffc364,x,y,z,.226,.33,.226)
-  b.spire('forged',iron,x,y+.301,z,.524,.28,.524)
+  b.spire('forged',iron,x,y+.301,z,.524,.28,depth)
   for(const s of sides){
     b.block('forged',iron,x,y+s*.173,z,.336,.064,.336)
     b.block('brass',gold,x,y+s*.155,z,.35,.018,.35)
@@ -125,64 +125,15 @@ function lamp(b,lights,x,y,z) {
   lights.push(b.point(x,y,z))
 }
 
-// The two little glazed rooms sit on solid drums. All the eaves and
-// canopy timbers return to the masonry instead of ending in mid-air.
-function lookout(b,x) {
-  const drum=(finish,c,y,d,h)=>b.tower(finish,c,x,y,0,d,h,d,0,0,eighth)
-  drum('masonry',0xa69d8e,4.93,3.78,4.89)
-  for(const h of [4.46,4.69,6.89,7.18])drum('plaster',ivory,h,4.07,.17)
-  drum('wood',walnut,7.34,4.34,.18)
-  drum('brass',bronze,7.24,4.21,.061)
-  b.spire('shake',tile,x,9.05,0,4.74,3.31,4.74,0,0,eighth)
-  for(let i=0;i<8;i++){
-    const a=i*Math.PI/4
-    const face=(finish,c,r,h,w,t,d)=>b.block(finish,c,x+Math.sin(a)*r,h,Math.cos(a)*r,w,t,d,0,0,a)
-    face('wood',walnut,1.76,5.77,.82,1.66,.18)
-    face('glass',0xe3b879,1.86,5.79,.61,1.36,.042)
-    face('wood',walnut,1.9,5.79,.062,1.4,.06)
-    face('wood',walnut,1.9,6.09,.65,.071,.06)
-    for(const h of [5,6.54])face('plaster',ivory,1.83,h,1.03,.137,.44)
-    const r=a+eighth
-    b.block('brass',bronze,x+1.18*Math.sin(r),9.05,1.18*Math.cos(r),.061,.084,4.1,0,.95,r)
-    if(b.near)face('wood',walnut,1.88,7.06,.23,.43,.46)
-  }
-  b.tower('forged',iron,x,10.73,0,.095,.92,.095)
-  b.ball('brass',gold,x,10.84,0,.29,.33,.29)
-  b.spire('brass',gold,x,11.2,0,.17,.58,.17)
-}
-
 function gateway(b,lights) {
-  // Share the two arch reveals with gateOccluders. This 4x4 object
-  // starts at lift four, above the independently moving gate below it.
-  gateMasonry(b.box)
-  b.block('masonry',0xa09f9c,0,.25,0,4,.5,4)
+  gatehouse(b)
   b.origin(1767.5,0,2933.5)
-  for(const s of sides){
-    const x=s*3.55
-    lookout(b,x)
-    for(const t of sides){
-      b.box('plaster',ivory,x,4.41,t*1.91,3.17,.24,.72)
-      hanging(b,x,3.14,t*2.23,1.36,1.96,t<0?Math.PI:0)
-      b.block('forged',iron,s*2.37,1.5,t*2.35,.145,.118,.66)
-      lamp(b,lights,s*2.37,1.697,t*2.58)
-    }
-    b.box('wood',walnut,0,2.51,2*s,4.45,.24,.48)
-    b.block('boards',walnut,0,3.14,1.87*s,4.5,1.11,.25)
-    b.box('wood',oak,0,3.61,s*1.99,4.41,.146,.36)
-    b.block('wood',walnut,0,4.66,s*1.96,4.45,.23,.4)
-    for(let i=-3;i<=3;i++){
-      b.block('wood',walnut,i*.605,3.53,2.06*s,.098,2.14,.17)
-      if(b.near)b.block('brass',gold,i*.605,3.61,2.16*s,.083,.083,.034,.785)
-    }
-    for(let i=-3;i<3;i++){
-      b.block('wood',oak,(i+.5)*.605,3.09,2.06*s,.642,.082,.092,.72)
-      b.block('wood',oak,(i+.5)*.605,3.09,2.06*s,.642,.082,.092,-.72)
-    }
-    b.block('wood',walnut,0,4.79,2.25*s,4.56,.169,.32)
-    b.block('shake',tile,0,5.418,s*1.24,4.72,.193,2.842,0,s*.49)
+  // Mount the Fellowship hangings below the original crenellations.
+  // Keep the east pier clear for the readable plaque.
+  for(const s of sides)for(const t of sides){
+    hanging(b,s*3.04,1.28,t*2.135,1,1.72,t<0?Math.PI:0)
+    lamp(b,lights,s*2.35,1.47,t*2.07,.38)
   }
-  b.block('wood',walnut,0,6.081,0,4.81,.23,.27)
-  // Return the Retreat plaque to its stone backing on the east pier.
   for(const x of [3.86,5.14])b.block('wood',walnut,x,1.37,2.15,.16,.5,.43)
 }
 
@@ -378,7 +329,7 @@ export function retreatProp(b,o,lights) {
     // 0x81c and 0x81d preserve the style's high bits while the gate
     // unlocks (270/6 to 270/4) and turns into the passage (376/5).
     else if(z===0&&(s===270&&(f===6||f===4)||s===376&&f===5))grille(b)
-    else if(s!==896||f!==2||z!==5)return false // The gallery rail replaces the crenels.
+    else return false
   }else if(y>=2945&&x<=1779){
     if(s===367&&z===1)landing(b,o)
     else if(z===2&&(s===420&&f===7||f===2&&[378,421,422,538].includes(s)))mooring(b,o,lights)

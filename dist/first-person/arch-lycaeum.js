@@ -1,4 +1,4 @@
-import {gateMasonry} from './arch-details.js'
+import {gateArch,gatehouse} from './arch-details.js'
 
 const pi=Math.PI,half=pi/2
 const ivory=0xffe1ac,limestone=0xd9c19f,gold=0xeac069,bronze=0xa46b37
@@ -7,7 +7,7 @@ const sides=[-1,1]
 
 // Four gateway slabs form a continuous walk around the sundial at lift 5.
 // The original wall and crenellations define its outside edges.
-export function lycaeumGate(o){
+function lycaeumGate(o){
   return o.shape===257&&o.z===4&&(
     o.frame===1&&o.y===1561&&(o.x===2723||o.x===2735)||
     o.frame===0&&o.x===2729&&(o.y===1555||o.y===1567))
@@ -15,7 +15,7 @@ export function lycaeumGate(o){
 
 // Fit the carved codex to the keystone below the edge of the walkway.
 function codex(b){
-  b.tower('brass',bronze,0,2.16,2.391,.64,.12,.64,0,half)
+  b.tower('brass',bronze,0,2.16,2.391,.62,.12,.62,0,half)
   b.tower('forged',leather,0,2.16,2.456,.6,.032,.6,0,half)
   b.ring('brass',gold,0,2.16,2.477,.534,.534,.138)
   for(const s of sides){
@@ -51,30 +51,23 @@ function lamp(b,x,y,z){
 }
 
 function pier(b,s,lights){
-  const x=s*3.55
-  // Fluted columns and glazed lanterns face the court, outside the lane.
-  for(const k of [-1,1]){
-    const px=x+k*.893
-    b.cylinder('plaster',ivory,px,1.34,2.179,.342,2.272,.342)
-    for(const y of [.21,.412,2.203,2.383]){
-      b.tower('brass',y<.3||y>2.3?slate:bronze,px,y,2.18,.488,.169,.488)
-    }
+  // Recess the column and lantern into the two-tile pier. The next
+  // tile east is a walkable approach from the courtyard.
+  const px=s*2.62,lx=s*3.4
+  b.cylinder('plaster',ivory,px,1.26,2.04,.342,2.4,.342)
+  for(const y of [.085,.3,2.203,2.383]){
+    b.tower('brass',y<.2||y>2.3?slate:bronze,px,y,2.04,.43,.169,.43)
   }
-  const lx=x-s*.371
-  b.box('wood',oak,lx,1.391,2.148,.761,2.121,.158)
-  b.box('forged',slate,lx,1.391,2.244,.612,1.956,.09)
-  b.block('brass',bronze,lx,1.981,2.456,.081,.074,.462)
-  lamp(b,lx,1.559,2.642)
-  lights.push(b.point(lx,1.56,2.989))
+  b.box('wood',oak,lx,1.391,2,.761,2.121,.12)
+  b.box('forged',slate,lx,1.391,2.061,.612,1.956,.04)
+  lamp(b,lx,1.559,2.05)
+  lights.push(b.point(lx,1.56,2.46))
 }
 
 function entrance(b,o,lights){
   const x=o.x-1.5,z=o.y-1.5,yaw=o.frame?half:0
   b.origin(x,2,z,yaw)
-  gateMasonry(b.box,true)
-  // The adjoining fortress caps project .11 tiles over each end.
-  b.box('masonry',limestone,0,.16,0,4,.32,4)
-  b.box('plaster',0xc4b89e,0,.41,0,3.78,.18,4.22)
+  gatehouse(b)
   // Only the west arch leads into the library.
   if(o.x!==2723)return
   b.origin(x,0,z,yaw)
@@ -87,18 +80,16 @@ function entrance(b,o,lights){
     pier(b,s,lights)
     // Wall lamps flank the centre of the vault. Their brackets remain
     // east of the moving door's hinge and clear the full walking route.
-    b.box('forged',slate,s*1.949,1.387,0,.181,.94,.388)
-    b.block('brass',bronze,s*1.787,1.786,0,.413,.069,.08)
-    lamp(b,s*1.754,1.35,0)
+    b.box('forged',slate,s*1.996,1.387,0,.044,.94,.388)
+    b.block('brass',bronze,s*1.922,1.786,0,.15,.069,.08)
+    lamp(b,s*2.015,1.35,0)
     lights.push(b.point(s*1.36,1.349,0))
   }
-  for(let i=-7;i<=7;i++){
-    const a=i*.19
-    const w=.19*Math.hypot(2.13*Math.cos(a),1.05*Math.sin(a))
-    const roll=-Math.atan(.493*Math.tan(a))
-    b.box('brass',i%2?bronze:slate,2.13*Math.sin(a),1.08+1.05*Math.cos(a),2.307,w-.013,.177,.078,roll)
-    b.foliage('brass',gold,2.13*Math.sin(a),1.08+1.05*Math.cos(a),2.352,.097,.14,.061,roll)
-  }
+  gateArch((i,x,y,w,roll)=>{
+    b.box('brass',i%2?bronze:slate,x,2+y,2.307,w-.013,.177,.078,roll)
+    b.foliage('brass',gold,x,2+y,2.352,.097,.14,.061,roll)
+  })
+  b.origin(x,.02,z,yaw)
   codex(b)
 }
 

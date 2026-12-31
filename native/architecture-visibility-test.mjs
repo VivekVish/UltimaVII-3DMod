@@ -76,21 +76,56 @@ function bounds(batches,finish){
   return geometry.boundingBox
 }
 
-test('All four Lycaeum gateways leave the upper courtyard walk open',()=>{
-  for(const [x,y,frame] of [[2723,1561,1],[2735,1561,1],[2729,1555,0],[2729,1567,0]]){
+test('Fortress gateways leave the original wall walks and all four lanes underneath open',()=>{
+  const gates=[
+    [937,1219,0], // Castle Britannia
+    [1017,2111,0],[1091,2217,1],[1017,2323,0], // Trinsic
+    [1465,2787,0],[1769,2935,0], // Serpent’s Hold and the Meditation Retreat
+    [2723,1561,1],[2735,1561,1],[2729,1555,0],[2729,1567,0] // Lycaeum
+  ]
+  for(const [x,y,frame] of gates){
     const gate={...piece(257,4,1,4,x,y,4),frame}
     const top=(gate.z+gate.h)/2
     const objects=[gate]
     const {batches}=planArchitecture(objects,{x,y,z:5,map:0,radius:52,objects})
     assert.equal(bounds(batches,'plaster').max.y,top,'deck at lift five')
-    for(const {finish} of batches)
-      assert.ok(bounds(batches,finish).max.y<=top,`${finish} above the deck at ${x},${y}`)
+    // Sweep across the seams between tiles as well as their centers.
+    const passage=new T.Box3().setFromCenterAndSize(new T.Vector3(x-1.5,.93,y-1.5),
+      new T.Vector3(frame?6:3.6,1.86,frame?3.6:6))
+    const triangle=new T.Triangle()
+    for(const batch of batches){
+      if(batch.finish==='aura'||batch.finish==='shadow')continue
+      const geometry=batchGeometry(batch),index=geometry.index
+      geometry.computeBoundingBox()
+      assert.ok(geometry.boundingBox.max.y<=top,`${batch.finish} above the deck at ${x},${y}`)
+      for(let i=0;i<index.count;i+=3){
+        triangle.setFromAttributeAndIndices(geometry.attributes.position,index.getX(i),index.getX(i+1),index.getX(i+2))
+        if(passage.intersectsTriangle(triangle))assert.fail(`${batch.finish} in the passage at ${x},${y}`)
+      }
+      geometry.dispose()
+    }
     const arches=gateOccluders(gate)
     assert.ok(arches.some(({box})=>box.min.y<.1),'ground floor jambs')
     assert.ok(arches.every(({box})=>box.max.y<=top),'no invisible piers above the arch')
+    assert.ok(arches.every(({box})=>!box.intersectsBox(passage)),'clear sight through the outer lanes')
     const {position}=townMesh(objects)
     assert.ok(position.every((v,i)=>i%3!==1||v<=top),'distant skyline stays open')
   }
+})
+
+test('The Retreat keeps its original parapet and independently moving grille',()=>{
+  const gate=piece(257,4,1,4,1769,2935,4)
+  const parapet={...piece(896,4,3,1,1769,2935,5),frame:2}
+  const objects=[gate,parapet]
+  const {batches}=planArchitecture(objects,{x:1767,y:2933,z:5,map:0,radius:52,objects})
+  const cap=bounds(batches,'plaster').max.y
+  assert.ok(cap>3.7&&cap<4,'crenellations remain above the deck')
+  const leaf={...piece(270,4,5,1,1769,2935),frame:6,door:1}
+  const closed=planArchitecture([leaf]).batches
+  assert.ok(bounds(closed,'forged').max.y>2.4,'closed gate retains its bars')
+  const open=planArchitecture([{...leaf,shape:376,frame:5,w:1,d:4}]).batches
+  const bars=bounds(open,'forged')
+  assert.ok(bars.max.x-bars.min.x<.5&&bars.max.z-bars.min.z>3.5,'open gate swings against the pier')
 })
 
 test('The upstairs Lycaeum tapestry hangs between the west wall and the grandfather clock',()=>{

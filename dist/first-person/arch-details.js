@@ -3,7 +3,7 @@
 const signs = [-1,1]
 const half = Math.PI/2, eighth = Math.PI/8
 const brass = 0xdbad61, iron = 0x594748, oak = 0x986746, dark = 0x61452e
-const ashlar = 0xbfb49e, slate = 0x77838f
+const ashlar = 0xbfb49e
 
 export function hangingSign(b) {
   const {box, ring, cylinder, ball} = b
@@ -46,76 +46,47 @@ export function hangingSign(b) {
   }
 }
 
-export function gatehouse(b) {
-  const {box,tower,spire,cylinder,ball} = b
-  gateMasonry(box)
-  // Raised sentry rooms rest on the existing parapet edges. Leave a clear
-  // route across the battlements at lift 5 and through the original gateway.
-  for (const s of signs) {
-    const x = s*3.55
-    tower('masonry',0x989993,x,3.65,0,3.68,2.13,3.68,0,0,eighth)
-    for (const y of [2.62,4.46,4.68]) tower('plaster',ashlar,x,y,0,3.96,.164,3.96,0,0,eighth)
-    spire('shake',slate,x,6.47,0,4.48,3.7,4.48,0,0,eighth)
-    for (let i=0;i<8;i++) {
-      const a = i*Math.PI/4, dx=Math.sin(a), dz=Math.cos(a)
-      box('wood',dark,x+1.78*dx,3.56,1.78*dz,.48,1.06,.14,0,0,a)
-      box('glass',0xdab16a,x+1.87*dx,3.56,1.87*dz,.271,.89,.032,0,0,a)
-      box('wood',dark,x+1.89*dx,3.56,1.89*dz,.33,.055,.043,0,0,a)
-      for (const y of [3,4.12]) box('plaster',ashlar,x+1.78*dx,y,1.78*dz,.66,.14,.41,0,0,a)
-      box('wood',dark,x+1.75*dx,2.38,1.75*dz,.28,.47,.49,0,.42,a)
-      box('forged',iron,x+1.02*dx,6.44,1.02*dz,.059,.066,4.28,0,1.056,a)
+// All ten fortress gateways are one-lift slabs with a walk across the top.
+// The adjoining solid fortress blocks support the arch and their caps
+// project .11 tiles over each end. The map supplies any parapets.
+export function gatehouse(b,standards=false) {
+  gateMasonry(b.box)
+  b.box('masonry',0xd9c19f,0,.16,0,4,.32,4)
+  b.box('plaster',0xc4b89e,0,.41,0,3.78,.18,4.22)
+  if(!standards)return
+  // Hang the banners on the two-tile piers below the walk.
+  for(const s of signs)for(const side of signs){
+    const x=s*3
+    b.box('forged',iron,x,.23,side*2.13,1.66,.076,.09)
+    b.banner('cloth',0xffffff,x,-.68,side*2.135,1.21,1.82,.1,0,0,side>0?0:Math.PI)
+    for(const v of signs){
+      b.ball('brass',brass,x+v*.83,.23,side*2.13,.119,.119,.119)
+      b.box('forged',iron,x+v*.71,.2,side*2.045,.078,.071,.213)
     }
-    cylinder('forged',iron,x,8.36,0,.079,.83,.079)
-    ball('brass',brass,x,8.47,0,.27,.27,.27)
-    b.cone('brass',brass,x,8.84,0,.125,.46,.125)
-    for (const side of signs) {
-      box('masonry',0x99948b,x,1.42,side*1.66,2.87,2.23,1.22)
-      box('plaster',ashlar,x,2.47,side*1.83,3.15,.22,1.32)
-      box('forged',iron,x,2,side*2.3,1.94,.076,.09)
-      b.banner('cloth',0xffffff,x,.52,side*2.38,1.21,2.92,.17,0,0,side>0?0:Math.PI)
-      for (const v of signs) {
-        ball('brass',brass,x+v*.98,2,side*2.3,.127,.127,.127)
-        box('forged',iron,x+v*.71,1.97,side*2.2,.078,.071,.45)
-      }
-    }
-  }
-  for (const side of signs) {
-    box('wood',dark,0,2.48,side*1.49,4.21,.3,.41)
-    for (let i=-3;i<=3;i++) {
-      box('wood',oak,i*.57,1.99,side*1.52,.179,1.05,.18)
-      box('wood',dark,i*.57,2.3,side*1.82,.097,.14,.83,-.19)
-    }
-    box('shake',slate,0,2.97,side*.91,4.7,.16,2.04,0,.44,side>0?0:Math.PI)
   }
 }
 
-// The masonry reaches down from the overhead map tile. Keep the outer
-// piers clear of the next walkable tile and use these stones for picking.
-export function gateMasonry(box,openDeck=false) {
-  for (const side of signs) {
-    const z = side*2.04
-    // On an open wall walk the adjoining fortress blocks already support
-    // the arch. The extra tall piers belong to the sentry rooms only.
-    if(!openDeck)for(const s of signs) {
-      const x = s*3.55
-      box('masonry',0x979593,x,.3,side*1.75,2.76,4.52,.71)
-      for (const v of signs) {
-        for(let j=0;j<10;j++) {
-          box('plaster',j%2===0?0xa79b86:ashlar,x+v*1.24,-1.78+j*.44,side*2.11,j%2?.49:.36,.434,.32)
-        }
-      }
-    }
-    // Radially laid voussoirs span the full opening.
-    for (let i=-7;i<=7;i++) {
-      const a = i*.19, large=i===0
-      const x = 2.13*Math.sin(a), y = 1.05*Math.cos(a)-.92
-      const width = .19*Math.hypot(2.13*Math.cos(a),1.05*Math.sin(a))
-      box('plaster',large ? 0xdaccac : i%2 ? ashlar : 0xa49d8e,x,y,z,
-        width+.022,large?.57:.43,large?.68:.48,-Math.atan(.493*Math.tan(a)))
-    }
-    for (const v of signs) {
-      box('plaster',ashlar,2.025*v,-1.3,z,.34,1.44,.48)
-      box('plaster',0xbaab90,2.025*v,-.72,z,.49,.15,.71)
+// The first-person eye is 1.72 above the street. A shallow curve keeps
+// the outer lanes clear as well as the center. Heights are relative to
+// the underside of the deck, two units above the street.
+export function gateArch(stone){
+  for(let i=-7;i<=7;i++){
+    const x=i*.28,roll=-Math.atan(.09*x)
+    stone(i,x,.25-.045*x*x,.28/Math.cos(roll),roll)
+  }
+}
+
+// Picking and placement use these same arch stones and jambs.
+export function gateMasonry(box) {
+  for(const side of signs){
+    const z=side*2.04
+    gateArch((i,x,y,w,roll)=>{
+      box('plaster',i===0?0xdaccac:i%2?ashlar:0xa49d8e,x,y,z,
+        w+.012,i===0?.46:.35,i===0?.68:.48,roll)
+    })
+    for(const v of signs){
+      box('plaster',ashlar,2.025*v,-1.1,z,.34,1.8,.32)
+      box('plaster',0xbaab90,2.05*v,-.16,z,.44,.18,.32)
     }
   }
 }
