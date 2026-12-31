@@ -1,4 +1,4 @@
-import {beeMouth,honeyLead,hiveTurn,inBeeCave} from './bee-cave.js';
+import {beeMouth,honeyLead,hiveTurn,hiveExit,inBeeCave} from './bee-cave.js';
 import {juliusReceipt} from './journal-britain.js';
 
 const nastassia=[75,'Nastassia',{x:1461,y:1384,name:'Cove'}];
@@ -130,12 +130,13 @@ export function hermitArrival(step,at){
   delete step.point;
   delete step.contact;
   if(step.leaveHive){
+    step.caveTurn=hiveExit(at);
     step.localHint=at.y>=555&&Math.abs(at.x-392)<=4?'Walk south into the forest.':
       at.caveMarker?.name==='Cave marker'?'Clear your cave marker in J to retrace your path.':
       'Press P to retrace your path to the entrance.';
   }else if(step.hermits&&!step.hunting){
     const papa=(at.actors??at.objects)?.find(o=>o.npc===241&&Math.hypot(o.x-at.x,o.y-at.y)<8);
-    if(papa||at.x>=404&&at.y<=503){
+    if(papa||Math.max(Math.abs(at.x-408),Math.abs(at.y-502))<=3){
       step.localHint=papa?'Ask Papa about the cave, the bees and life with Mama.':'Look for Papa and Mama in this chamber.';
       step.caveTurn={pause:step.localHint,face:papa&&Math.atan2(papa.x-at.x,at.y-papa.y)};
     }else{

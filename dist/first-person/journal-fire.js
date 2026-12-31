@@ -285,7 +285,8 @@ function lovePassages({x,y,objects=[]},outbound,pick){
   if(y<1648){
     const door=Math.abs(y-1499)<=4&&closed(2441,1499);
     if(outbound){
-      if(x<2428)return via('Follow the passage south into the grove.',2423,1541,0);
+      if(x<2428)return y>=1535?pause('Walk south into the grove.',Math.PI):
+        via('Follow the passage south into the grove.',2423,1535,0);
       if(y<1525)return via(door&&y<1499?'Open the door with E.':'Head south to the crossing, then turn west.',2439,1527);
       return via('Take the west passage, then turn south into the grove.',2423,1527);
     }
@@ -314,8 +315,8 @@ function lovePassages({x,y,objects=[]},outbound,pick){
   if(!outbound){
     if(x>=2513&&y>1691)return via('Follow the tunnel north, then turn west.',2520,1689);
     if(x>2491)return via('Keep to the south wall as you head west toward the door.',2487,1689);
-    return via(y>=1695&&closed(2489,1699)?'Open the south door with E.':
-      'Go south through the doorway to the clearing.',2487,1700,0);
+    if(y>=1695)return pause('Walk south to the doorway into the clearing.',Math.PI);
+    return via('Go south to the doorway to the clearing.',2487,1695,0);
   }
   if(x<2493&&y>=1692)return via('Go north to the first crossing, then turn east.',2487,1689);
   // The east pick may already be gone. Only direct the party to the
@@ -395,10 +396,95 @@ function loveRoute(f,at){
   return ['Face the marked stone and press E to pour. '+(circle.length-uncovered.length)+' of 5 covered.',closest];
 }
 
+// Route each trial to its next interaction. The player still handles
+// the locks, exchanges and portals, including the choice of a helm.
+const truthHall={bounds:[2080,1596,2175,1695],goals:[[2118,1614]]};
+const truthPrize={bounds:truthHall.bounds,goals:[[2119,1607]]};
+const trial=(x,y)=>({bounds:[2208,1480,2383,1695],goals:[[x,y]],
+  blocked:(u,v)=>v>=1684&&v<=1685&&(u>=2233&&u<=2236||u>=2259&&u<=2262)});
+const guardDoor=trial(2216,1664),guardKey=trial(2266,1688),eastDoor=trial(2288,1671);
+const westLever=trial(2280,1639),eastLever=trial(2341,1639);
+const swordChest=trial(2288,1622),offering=trial(2248,1628),northDoor=trial(2264,1614);
+const westStand=trial(2280,1544),eastStand=trial(2344,1544);
+const dragonHall=trial(2312,1515),portal=trial(2216,1636);
+const truthEntry={bounds:truthHall.bounds,goals:[[2167,1646]]};
+const courageEntry=trial(2216,1646),courageReturn=trial(2216,1648);
+function trialPassage(step,at,place,f){
+  if(!at.dungeon||at.caveMarker||at.z!==0||!at.caveGuide)return;
+  const {x,y,objects=[]}=at;
+  function follow(route,text,face,range=2){
+    const [u,v]=route.goals[0];
+    const close=Math.max(Math.abs(x-u),Math.abs(y-v))<=range;
+    if(!close)step.caveTurn=at.caveGuide(at,route);
+    if(!step.caveTurn){
+      if(close)step.localHint=text;
+      step.caveTurn={pause:step.localHint,face:close?face:undefined};
+    }
+  }
+  // The strip directly under the stained glass is outdoors for one
+  // tile. Stop on this side instead of trying to walk across two maps.
+  const home=f.concession&&!f.bond&&(f.gem||f.bound)&&!f.released;
+  if(y<=1646&&y>=1633&&(place==='Test of Truth'&&x>=2160||place==='Test of Courage'&&x<=2223&&!home))
+    return follow(x<2200?truthEntry:courageEntry,'Walk south beneath the window, then press P again.',Math.PI,0);
+  if(place==='Test of Truth'&&!f.truth){
+    if(y<=1611||y<=1616&&x>=2115&&x<=2122&&!objects.some(truthShutter))
+      return follow(truthPrize,'Take the Talisman of Truth from its pedestal with R.',0);
+    return follow(truthHall,'Look for the lever on the west wall. Press E to pull it.',-Math.PI/2,1);
+  }
+  if(place!=='Test of Courage'||f.courage)return;
+  if(home)return y<=1646&&x<=2223?
+    follow(portal,'Walk north through the blue portal to return to the Castle of Fire.',0):
+    follow(courageReturn,'Walk north beneath the window, then press P again.',0,0);
+  if(f.released||x>=2292&&x<=2331&&y<=1517||objects.some(o=>courageLever(o)&&!(o.frame&1)&&Math.hypot(o.x-x,o.y-y)<=4)){
+    step.caveTurn={pause:step.localHint};
+    return;
+  }
+  if(f.challenge||f.westHelm&&f.eastHelm)return follow(dragonHall,'Continue north into the dragon’s hall.',0);
+  if(x<2224&&y<=1665&&objects.some(o=>o.door&&o.x===2217&&o.y===1666&&o.locked))
+    return follow(guardDoor,step.localHint,Math.PI);
+  if(y>=1666&&x<2290&&objects.some(o=>o.door&&o.x===2290&&o.y===1673&&o.locked)){
+    if(!f.hallKey)return follow(guardKey,'Search the bodies in the southern alcove for the key to the east door.',Math.PI);
+    return follow(eastDoor,'Open the east door with E.',Math.PI/2);
+  }
+  if(y>=1633&&(x>=2283||y>=1666)){
+    const shut=objects.filter(o=>courageWall(o)&&o.shape===828);
+    if(shut.length){
+      const first=shut.some(o=>o.quality===5);
+      return follow(first?westLever:eastLever,'Look down at the floor lever and pull it with E.');
+    }
+  }
+  if(!f.northKey){
+    // The sword leaves the pack before the key has been picked up.
+    // Stay in the exchange room and face the new item, not the chest.
+    const key=objects.find(exchangeKey);
+    if(x>=2241&&x<=2254&&y>=1617&&y<=1626&&(key||f.glass)){
+      const target=key??{x:2248,y:1623};
+      step.caveTurn={pause:step.localHint,face:Math.atan2(target.x-x,y-target.y)};
+      return;
+    }
+    return f.glass||key?follow(offering,'Approach the metal wall to enter the chamber.',0,1):
+      follow(swordChest,'Look for the chest by the north wall.',0);
+  }
+  if(y>=1612&&objects.some(o=>o.door&&o.x===2265&&o.y===1612&&o.locked))
+    return follow(northDoor,'Use E on the north door. The key works from your pack.',0);
+  const west=f.greatHelm&&!f.westHelm||!f.magicHelm&&!f.westHelm&&x<2312;
+  const stand=west?westStand:eastStand;
+  if(y>=1550&&y<=1554&&Math.abs(x-stand.goals[0][0])<=4&&
+    objects.some(o=>o.shape===876&&o.y===1550&&o.x===stand.goals[0][0]+1)){
+    step.caveTurn={pause:'Approach the metal wall to enter the hall.',face:0};
+    return;
+  }
+  follow(stand,courageHall(f,at)??'Inspect the pedestal in the hall to the north.',0);
+}
+
 export function fireArrival(quest,step,at){
   const {kind,f}=step.fire;
   const {x,y,objects=[]}=at;
-  const local=text=>{delete step.point;step.localHint=text;};
+  const local=text=>{
+    delete step.point;
+    step.localHint=text;
+    if(at.dungeon&&kind!=='arcadion')trialPassage(step,at,firePlace(at),f);
+  };
   const near=(p,r)=>Math.max(Math.abs(x-p.x),Math.abs(y-p.y))<=r;
   if(kind==='arcadion')return local('Ask Arcadion for help. Open the Black Sword in your inventory with I.');
   if(!step.point)return local(step.text);
@@ -421,6 +507,8 @@ export function fireArrival(quest,step,at){
     return;
   }
   const place=firePlace(at);
+  if(!at.dungeon&&!at.ship&&at.z===0&&y===1647&&(Math.abs(x-2167)<=7||Math.abs(x-2216)<=7))
+    return local(x>2200&&f.concession&&!f.bond&&(f.gem||f.bound)?'Walk north to the portal.':'Walk south into the passage.');
   const portal=portalStop(step.point);
   if(kind==='courage'&&f.concession&&!portal&&!at.ship&&place==='Castle of Fire'&&at.z>4){
     step.point.z=0;

@@ -190,6 +190,59 @@ function passageHint(step,at){
   }
 }
 
+// The hall has no dungeon ceiling east of the tapestry. Do not issue
+// an underground route across that boundary, a moving wall or a throne.
+const blood={bounds:[2592,2722,2712,2775],goals:[[2601,2736]]};
+const innerDoor={bounds:blood.bounds,goals:[[2711,2759]]};
+const chapel={bounds:[2864,2641,2911,2703],goals:[[2884,2679]]};
+const altar={bounds:chapel.bounds,goals:[[2888,2650]]};
+function gatePassage(step,at){
+  const {x,y,objects=[]}=at;
+  if(!at.dungeon||at.caveMarker||at.z>1)return;
+  const stop=(pause,face)=>{step.localHint=pause;step.caveTurn={pause,face};};
+  if(guardianHall(at)&&x<2600&&y>=2772&&y<=2782){
+    const back=objects.some(raisedGate);
+    if(back&&x===2599&&y===2777)return stop('Go east through the tapestry.',Math.PI/2);
+    if(!back&&x<=2581)return stop('Face the switch on the western wall and press E.',-Math.PI/2);
+    if(!objects.some(hallPlank)&&(back?x<2595:x>2595))
+      return stop('Find a way across the water before following the blood trail.');
+    step.caveTurn={x:back?2599:2580,y:2777,range:0};
+    return;
+  }
+  if(at.z!==0)return;
+  let route;
+  if(x>=2592&&x<2713&&y>=2722&&y<=2775){
+    if(x<=2606&&y<2734&&!step.innerKey){
+      if(Math.max(Math.abs(x-2596),Math.abs(y-2726))<=4)
+        return stop('Search the body at the end of the blood trail with E.',Math.atan2(2596-x,y-2726));
+      step.caveTurn={x:2597,y:2727,range:1};
+      return;
+    }
+    if(!step.innerKey&&y>=2734&&y<=2738&&x>=2600&&x<=2603){
+      if(objects.some(o=>o.shape===845&&o.x===2603&&o.y===2734))
+        return stop('Follow the blood trail. Examine the wall to the north.',0);
+      step.caveTurn={x:2601,y:2731,range:1};
+      return;
+    }
+    if(step.innerKey&&x>=2709&&y>=2756&&y<=2763){
+      const door=objects.find(o=>o.door&&o.x===2713&&o.y===2761&&o.z===0);
+      return stop(door?.locked?'Use the key on the east door.':
+        door&&door.shape===376?'Open the east door with E.':'Continue east through the doorway.',Math.PI/2);
+    }
+    if(y<=2737&&x>=2656&&x<=2671)return stop(step.localHint,0);
+    route=step.innerKey?innerDoor:blood;
+  }else if(step.clue&&x>=2868&&x<=2907&&y>=2641&&y<=2699){
+    if(y>=2673&&objects.some(o=>o.shape===876&&o.x===2889&&o.y===2673)){
+      if(x<=2885&&x>=2882&&Math.abs(y-2679)<=3)return stop('Face the western switch and press E.',-Math.PI/2);
+      route=chapel;
+    }else{
+      if(Math.abs(x-2888)<=3&&y<=2651)return stop(step.localHint,0);
+      route=altar;
+    }
+  }
+  if(route&&at.caveGuide)step.caveTurn=at.caveGuide(at,route)??{pause:step.localHint};
+}
+
 export function gateArrival(step,at){
   const entrance=at.y>=2785&&at.y<=2801&&at.x>=2630&&at.x<=2654;
   const shrine=atCodex(at);
@@ -207,13 +260,18 @@ export function gateArrival(step,at){
   if(door){
     delete step.point;
     step.localHint=door;
+    if(at.dungeon&&!at.caveMarker)step.caveTurn={pause:door,face:-Math.PI/2};
     return;
   }
   if(inIsleDungeon(at)){
     delete step.point;
-    step.localHint=chamberHint(step,at)||passageHint(step,at)||(at.dungeon?
+    const action=chamberHint(step,at)||passageHint(step,at);
+    step.localHint=action||(at.dungeon?
       'Search the dungeon for the Black Gate. J shows the passages you have explored.':
       'Search for a way deeper into the complex.');
+    gatePassage(step,at);
+    if(!step.caveTurn&&at.dungeon&&!at.caveMarker&&(throneRooms(at)||step.threshold||action))
+      step.caveTurn={pause:step.localHint};
     return;
   }
   if(step.workshop){

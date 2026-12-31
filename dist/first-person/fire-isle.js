@@ -162,7 +162,7 @@ export function firePlace({map,x,y,dungeon}){
     // The three passages share the mountain range. 06f9 sends the
     // player to (2168,1637), (2216,1637) or (2439,1495). Courage
     // continues north past the two pedestals into the dragon's hall.
-    if(x>=2096&&x<2176&&y>=1584&&y<1696)return 'Test of Truth';
+    if(x>=2080&&x<2176&&y>=1584&&y<1696)return 'Test of Truth';
     if(x>=2400&&x<2496&&y>=1472&&y<1616)return 'Test of Love';
     if(x>=2208&&x<2384&&y>=1584&&y<1696||
        x>=2240&&x<2384&&y>=1440&&y<1584)return 'Test of Courage';

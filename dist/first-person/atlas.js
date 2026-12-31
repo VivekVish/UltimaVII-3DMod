@@ -35,8 +35,9 @@ const size=3072;
 export const atSpirituality=({x,y,dungeon,map})=>map===0&&!dungeon&&x>=2912&&x<=2927&&y>=2400&&y<=2415;
 // The northern edge shares a ridge with the neighbouring caves. Restrict
 // the label to the sections reached from the south mouth at (631,1040).
-export const inDespise=({x,y,map,dungeon})=>map===0&&!!dungeon&&x>=512&&x<768&&y>=912&&y<1216&&
-  (y>=1024||x<720)&&(y>=944||x>=576);
+export const inDespise=({x,y,map,dungeon})=>map===0&&!!dungeon&&(
+  x>=512&&x<768&&y>=912&&y<1216&&(y>=1024||x<720)&&(y>=944||x>=576)||
+  x>=560&&x<592&&y>=880&&y<912&&!inDespiseMirrors({x,y,map,dungeon}));
 // The tower drops the party into a sealed gallery beside the main caves.
 export const inDespiseMirrors=({x,y,map,dungeon})=>map===0&&!!dungeon&&x>=562&&x<=574&&y>=900&&y<=940;
 // The enclosed meadow is open to the sky. Its only way out on foot

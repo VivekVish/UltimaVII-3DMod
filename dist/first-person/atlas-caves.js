@@ -57,6 +57,8 @@ function hiddenCrossing(x,y){
     x>=707&&x<=715&&y>=1027&&y<=1035;  // return to the west passage
 }
 
+export const unsafePassage=(x,y)=>despiseTrap(x,y)||hiddenCrossing(x,y);
+
 // Route planning is limited to what this adventure has charted. Gates
 // and cave mouths are useful destinations, never intermediate steps.
 export function caveTerrain(map,x,y,origin=false){
@@ -139,7 +141,7 @@ export function createCaveMap(){
   }
   // Search the notebook only. Straight-line distance can point through
   // a rock wall to a different cave. Don't cross gates or hidden terrain.
-  function connected(from,match){
+  function connected(from,match,span=Infinity){
     const {x,y}=from;
     if(!tile(x,y))return;
     const queue=[index(x,y)],visited=new Set(queue);
@@ -151,6 +153,7 @@ export function createCaveMap(){
       if(kind!==FLOOR&&kind!==TRAIL&&kind!==DOOR&&kind!==STAIRS&&(i!==0||!underLeaf(from)))continue;
       for(const d of [1,-1,4096,-4096]){
         const next=key+d;
+        if(Math.abs((next&4095)-x)>span||Math.abs((next>>12)-y)>span)continue;
         if(seen.has(next)&&!visited.has(next)){visited.add(next);queue.push(next);}
       }
     }
@@ -293,7 +296,15 @@ export function createCaveMap(){
   }
   // A quest can request a temporary return route. Keep the player's own
   // saved marker (possibly in a different dungeon) intact.
-  function retrace(from){trace=from?entrance(from,true):undefined;}
+  function retrace(from){
+    trace=from?entrance(from,true):undefined;
+    // Quest returns here all use south-facing arches. A marker chosen
+    // in J is independent and keeps its normal approach from any side.
+    if(trace){
+      trace.turn=Math.PI;
+      trace.instruction='Cave mouth · Walk south to leave the cave.';
+    }
+  }
   function detail(x,y){
     if(!scene||!insideCube(scene)||!inCube(x,y))return;
     const kind=tile(x,y);

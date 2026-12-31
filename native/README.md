@@ -81,6 +81,25 @@ After changing shaders, the translator or `bun.lock`, rebuild the library with `
 
 Device and engine tests cover shader compilation, textures, depth, hardware animation, resizing, the stereo mixer, quicksave, resume and the exclusive save lock. For graphics diagnostics on systems with the Windows Graphics Tools installed, set `$env:U7_DX12_DEBUG=1` before running a test.
 
+### Checking cave routes
+
+Run `node --test native/cave-sampling-test.mjs` with the game installed. Each stage samples ten distinct safe starting tiles by default. A walk starts with a blank cave map and follows the journal and walker to the next objective, crossing or required action. The test checks steps for hazards and rejects missing directions, loops and stops in the wrong place. It models passable doors and fixed scenery. The dedicated route tests cover locks, moving doors and switches separately.
+
+For a larger repeatable run, use these settings in PowerShell. Change the seed to sample different starts.
+
+```powershell
+$env:U7_CAVE_SAMPLES='100'
+$env:U7_CAVE_SEED='314159265'
+node --test native/cave-sampling-test.mjs
+```
+
+To check the first bend from every eligible Ambrosia tile in both directions, run the following in a separate PowerShell session. This avoids repeating the entire walk through shared passages.
+
+```powershell
+$env:U7_CAVE_BENDS='1'
+node --test --test-name-pattern='Hydra|Garden' native/cave-sampling-test.mjs
+```
+
 ### Checking for flicker
 
 Run the native tests above before comparing screenshots. Use `& $bun native/cast-test.mjs` separately for the full set of fitted appearances. The following checks isolate short flashes that can be hard to catch in a still image.

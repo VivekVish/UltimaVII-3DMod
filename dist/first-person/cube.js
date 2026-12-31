@@ -3,7 +3,7 @@
 // location must not trigger a warning or advance a journal entry.
 export const insideCube=({map,x,y,z})=>map===0&&z===1&&x>=1836&&x<=1874&&y>=2796&&y<=2847;
 export const inRetreatCave=({map,x,y,dungeon})=>map===0&&!!dungeon&&
-  x>=1712&&x<1808&&y>=2752&&y<2880;
+  x>=1712&&x<1808&&y>=2736&&y<2896;
 export const inAmbrosia=({map,x,y})=>map===0&&x>=2660&&x<2864&&y>=128&&y<416;
 
 // The six hidden 275/0 records in 7f and 8b place 0x37f fire fields.

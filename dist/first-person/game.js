@@ -45,6 +45,7 @@ import {inBeeCave,hiveTarget} from './bee-cave.js';
 import {findQuestItem,forestFocus} from './forest-items.js';
 import {canEat,canTreat,helmetReport} from './party-state.js';
 import {reachedNoise,inRetreatCave,inAmbrosia,insideCube} from './cube.js';
+import {createCaveGuide} from './cave-guide.js';
 import {watchSpans,bridgeMessage} from './cube-spans.js';
 import {putStake,wagerBalance,wagerPrompt,gamePrompt,settlement,gamingDoor} from './den-games.js';
 import {caveTerrain} from './atlas-caves.js';
@@ -135,7 +136,7 @@ const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 let readingSign=0,inspecting=0,deskViewer,shopDialog;
 const options='123456789abcdefghijklmnopqrstuvwxyz';
 let atlas,autoWalk=false,lastStep=0,region='',arrivalTimer,sound;
-let walker,journey=0,planning=false,routeStep,manualLook=0,greeting,talkOnArrival,waypointTurn,menuRoute;
+let walker,caveGuide,journey=0,planning=false,routeStep,manualLook=0,greeting,talkOnArrival,waypointTurn,menuRoute;
 let inventory=null,inventoryAction='',openingItem=false,targeting=false,tryingLock=false;
 let usingOrb=false,usingWand=false,usingWool=false,crossing=null;
 let carpetUse=null,vehicleRoute=null,planSailing,travelLabel='';
@@ -227,7 +228,7 @@ const reading=()=>reader.open||tablet.open||cloth.open;
 const journal=createJournal(engine,{
   clean,snapshot:packOf,
   location:()=>state&&{x:state.x,y:state.y,z:state.z,map:state.map,dungeon:state.dungeon,ship:state.ship,
-    walkingRoute:!!walker?.running,combat:state.combat,
+    walkingRoute:!!walker?.running,combat:state.combat,caveGuide,
     get canUseOrb(){return !engine._u7_fp_flag(4)&&!!carriedOrb();},
     etherealRing:state.etherealRing,objects:lastScene?.objects,actors:state.objects,weapon:state.weapon,
     companions:state.companions,hour:state.hour,difficulty:state.difficulty,weather:state.weather,wizardEye:state.wizardEye,vision:state.vision},
@@ -608,7 +609,7 @@ async function followRoute(findGround=false,speakTo=null,continuation=null){
       inDeceit(state)&&journal.leavingDeceit||inRetreatCave(state)&&journal.leavingRetreat||
       state.dungeon&&inAmbrosia(state)&&journal.leavingAmbrosia)){
     journal.caves.retrace(state);
-    if(!destination()&&!(journal.leavingDeceit&&journal.caveTurn))
+    if(!destination()&&!journal.caveTurn)
       return notice('No connected trail to the entrance · J for cave map');
   }
   if(!findGround&&!speakTo&&!state.dungeon&&!state.ship){
@@ -657,6 +658,7 @@ async function followRoute(findGround=false,speakTo=null,continuation=null){
     release();
     if(dest.instruction||dest.turn!=null){
       pointCamera(dest.turn,0,{range:0});
+      if(dest.instruction)notice(dest.instruction);
       return;
     }
     const keeper=keeperTarget(dest);
@@ -3774,6 +3776,7 @@ $('start').onclick=()=>{
     const signs=readInscriptions(scripts);
     spellWords=incantations(scripts);
     const surface=terrainReader(engine.FS);
+    caveGuide=createCaveGuide(surface,engine.FS);
     planSailing=(from,to)=>shipRoute(from,to,elapsed,surface,engine.FS,lastScene?.objects);
     startup.step('Starting WebGL 2');
     view=createView(canvas,surface,signs,doorSwing,engine.FS,cinematics,$('resolution').value);

@@ -1,5 +1,6 @@
 import {towns,atSpirituality,inDespise,inDespiseMirrors,inDeceit,deceitMeadow,insideSphere,inDenCaves} from './atlas.js';
 import {mountedPrism,gateArrival} from './journal-gate.js';
+import {retreatPassage,denPassage} from './retreat-trail.js';
 import {prismGuarded} from './object-use.js';
 import {fireFlags,fireSteps,fireArrival} from './journal-fire.js';
 import {ankhQuest,ankhArrival} from './journal-ankh.js';
@@ -8,6 +9,7 @@ import {courtFlags,courtQuests} from './journal-court.js';
 import {jobFlags,jobQuests} from './journal-jobs.js';
 import {destard,destardArrival} from './journal-destard.js';
 import {mirrorPassage,rejoinSphere,spherePassage} from './despise-trail.js';
+import {sphereReturn} from './despise-return.js';
 import {westonQuests,westonArrival,royalArrival} from './journal-weston.js';
 import {britainQuests,pattersonArrival} from './journal-britain.js';
 import {theatreQuest} from './journal-theatre.js';
@@ -23,6 +25,7 @@ import {jhelomFlags,jhelomQuests} from './journal-jhelom.js';
 import {locketFlags,locketQuest} from './journal-locket.js';
 import {denFlags,denQuests} from './journal-den.js';
 import {sistersFlags,sistersQuest,sistersArrival,leaveMeadow} from './journal-sisters.js';
+import {ambrosiaPassage} from './ambrosia-trail.js';
 import {deceit,deceitApproach,deceitPassage} from './deceit-trail.js';
 import {caveFlags,caveQuests,caveArrival} from './journal-caves.js';
 import {honeyLead,honeyArrival} from './bee-cave.js';
@@ -245,6 +248,7 @@ function tetrahedronArrival(step,at){
       step.text='Approach the enclosed prism inside the Tetrahedron.';
       step.localHint=step.text+' Press E to reach for it.';
     }
+    if(!at.caveMarker)step.caveTurn={pause:step.localHint};
     return;
   }
   if(step.lostRing){
@@ -296,6 +300,7 @@ function sphereArrival(step,at){
       else if(objects.some(o=>o.shape===231))step.localHint=
         'Watch the lights after the yellow flash. Follow their pattern through the moongates.';
       else step.localHint='Look for a pattern among the moongates inside the Sphere.';
+      if(!at.caveMarker)step.caveTurn={pause:step.localHint};
       return;
     }
   }
@@ -317,7 +322,7 @@ function sphereArrival(step,at){
     return;
   }
   delete step.point;
-  const passage=spherePassage(at,step.enchanted);
+  const passage=spherePassage(at,step.enchanted,step.prism);
   if(passage)return Object.assign(step,passage);
   const approach=Math.abs(x-535)<=6&&y>=1119&&y<=1138;
   if(at.caveMap&&!at.ship&&!at.caveMarker&&z===0&&!(approach&&y<=1126))
@@ -334,40 +339,42 @@ function sphereArrival(step,at){
   else step.localHint='Carry the enchanted hourglass through the Sphere’s moongate. J shows explored passages.';
 }
 
+const inCrater=({x,y,z})=>x>=2707&&x<=2732&&y>=368&&y<=396&&z<=2;
 function ambrosiaArrival(step,at){
-  delete step.point;
-  const {x,y,z,objects=[]}=at;
-  const gate=objects.find(o=>o.door&&o.magicLock&&o.z===0&&z===0&&
-    (o.x===2728&&o.y===254||o.x===2697&&o.y===319)&&
-    Math.abs(x-(o.x-1.5))<=4.5&&Math.abs(y-o.y)<=4);
-  let hint;
-  if(gate){
-    step.magicDoor=true;
-    hint=at.weather===3?'Move out of the storm before casting Unlock Magic.':
-      'Aim at the door and press U to cast Unlock Magic. E to open.';
-  }else if(at.dungeon){
-    if(step.hydra)hint='Find the Hydra. Speak to the brothers before taking Caddellite.';
-    else if(step.pit)hint='Find the Hydra’s pit and ask about Caddellite.';
-  }else if(!at.ship&&x>=2780&&x<=2830&&y>=191&&y<=224&&!step.metHydra){
-    // The pit is described in 0497's Caddellite answer, before the
-    // optional warning about the three brothers. Stop pointing back to
-    // the garden as soon as the party goes under the arch.
-    if(step.pit||step.hydra){
-      const entering=x>=2806&&x<=2809&&y<=201;
-      if(!entering||y>=199)step.point={name:'Ambrosia Caverns',x:2807,y:199};
-      hint=entering?'Walk north through the ruined arch into Ambrosia Caverns.':
-        'Kissme says to ask the Hydra. Press P to approach the ruined arch, then walk north.';
-    }else{
-      const fairy=(at.actors??objects).find(o=>o.actor&&o.npc===151&&!o.remains&&!o.body&&
-        !o.hostile&&!o.asleep&&(o.hp??1)>0&&Math.hypot(x-o.x,y-o.y)<=24);
-      if(fairy){
-        step.point={name:'Kissme',x:fairy.x,y:fairy.y};
-        step.contact=[151,'Kissme',step.point];
-        hint='Ask Kissme about her job, then Ambrosia and the lost isle.';
-      }
+  if(at.ship)return;
+  delete step.localHint;
+  const {x,y,objects=[]}=at;
+  if(at.dungeon){
+    delete step.point;
+    ambrosiaPassage(step,at,false);
+  }else if(inCrater(at)){
+    delete step.point;
+    const distance=o=>Math.hypot(o.x-x,o.y-y);
+    const ore=objects.filter(o=>o.shape===728&&o.movable&&!o.hidden&&!o.invisible&&inCrater(o))
+      .sort((a,b)=>distance(a)-distance(b))[0];
+    if(ore){
+      step.point={name:'Caddellite',x:ore.x,y:ore.y};
+      step.approach={...step.point,z:ore.z,range:2,focus:{id:ore.id,x:ore.x,y:ore.y,height:.2}};
+      step.localHint='Press P to face a chunk of Caddellite and R to take it.';
+    }
+  }else if(step.pit||step.hydra||step.metHydra){
+    // Keep the arch ahead of the party, even between the ruins and
+    // the cave threshold. A repeat visit can already know the Hydra.
+    const entering=x>=2806&&x<=2809&&y>=192&&y<=201;
+    step.point={name:'Ambrosia Caverns',x:2807,y:entering&&y<199?192:199};
+    step.localHint=entering?'Walk north through the ruined arch into Ambrosia Caverns.':
+      'Press P to approach the ruined arch, then walk north.';
+  }else{
+    const fairy=(at.actors??objects).find(o=>o.actor&&o.npc===151&&!o.remains&&!o.body&&
+      !o.hostile&&!o.asleep&&(o.hp??1)>0&&Math.hypot(x-o.x,y-o.y)<=24);
+    if(fairy){
+      step.point={name:'Kissme',x:fairy.x,y:fairy.y};
+      step.contact=[151,'Kissme',step.point];
+      step.localHint='Ask Kissme about her job, then Ambrosia and the lost isle.';
     }
   }
-  step.localHint=hint?hint+(step.tally?' '+step.tally:''):step.gather||'Search Ambrosia for signs of the meteorites.';
+  if(step.localHint&&step.tally)step.localHint+=' '+step.tally;
+  step.localHint??=step.gather||'Search Ambrosia for signs of the meteorites.';
 }
 
 // The actor's name here is the title learned from the lead, even if a
@@ -416,7 +423,10 @@ export function guideToContact(quest,locate,at,tracked){
   if(step&&quest.id==='weston'&&tracked==='weston'&&at?.map===0&&!at.wizardEye&&!at.vision)westonArrival(step,at);
   if(step?.royalStore&&tracked===quest.id&&at?.map===0&&!at.wizardEye&&!at.vision)royalArrival(step,at);
   if(step?.fire&&at?.map===0&&!at.wizardEye&&!at.vision)return fireArrival(quest,step,at);
-  if(step?.blackGate&&at?.map===0&&!at.wizardEye&&!at.vision)return gateArrival(step,at);
+  if(step?.blackGate&&at?.map===0&&!at.wizardEye&&!at.vision){
+    gateArrival(step,at);
+    return denPassage(step,at);
+  }
   if(step?.contact===denBranch&&at?.map===0&&!at.wizardEye&&!at.vision){
     step.denVoyage=true;
     if(inRetreatCave(at)){
@@ -427,6 +437,7 @@ export function guideToContact(quest,locate,at,tracked){
         at.caveMarker?.name==='Cave marker'?'Clear your marker in J to follow the exit route.':
         at.walkingRoute?'Follow the trail back to the Meditation Retreat.':
           step.text+' Press P to retrace your steps out of the cave.';
+      retreatPassage(step,at);
     }
   }
   if(step?.contact===gamesGuard&&at?.map===0&&!at.dungeon&&!at.wizardEye&&!at.vision&&
@@ -446,17 +457,18 @@ export function guideToContact(quest,locate,at,tracked){
   }
   if(step?.quarters&&at&&!at.wizardEye&&!at.vision&&inDenCaves(at)){
     delete step.point;
-    const nearChest=Math.abs(at.x-1474)<=6&&at.y>=2017&&at.y<=2026;
+    const nearChest=at.x>=1473&&at.x<=1480&&at.y>=2017&&at.y<=2026;
     const chest=nearChest&&at.objects?.find(o=>[522,800].includes(o.shape)&&o.x===1474&&o.y===2018);
     step.localHint=chest?.locked?(step.picks?
       'Aim at the chest and press U to try a lockpick.':
       'You need a lockpick. Search the adjoining room for supplies.'):
       chest?'Search the chest for the key and two scrolls. Space takes all three.':
       'Search the catacombs for Hook’s quarters. J shows the passages you have explored.';
-    return;
+    return denPassage(step,at);
   }
   if(step?.tetrahedron&&at)return tetrahedronArrival(step,at);
   if(step?.cube&&at?.map===0&&!at.wizardEye&&!at.vision){
+    if(step.search&&inDespise(at))return sphereReturn(step,at);
     if(inRetreatCave(at)&&step.contact?.[0]===248){
       step.leaveRetreat=true;
       step.localHint=at.y>=2859&&Math.abs(at.x-1783)<6?'Walk south through the cave mouth.':
@@ -465,16 +477,16 @@ export function guideToContact(quest,locate,at,tracked){
           'Ask Brion about Caddellite. Press P to retrace your steps to the exit.';
     }
     if(inAmbrosia(at)&&step.contact?.[0]===87&&!at.ship){
-      const {x,y,caveMarker}=at;
       const errand='Bring the Caddellite to Zorn in Minoc. ';
       if(at.dungeon){
         step.leaveAmbrosia=true;
-        step.localHint=errand+(x>=2806&&x<=2809&&y>=188&&y<=192?'Walk south through the ruined arch.':
-          caveMarker&&(caveMarker.x!==2807||caveMarker.y!==192)?'Clear your marker in J to follow the exit route.':
-          at.walkingRoute?'Follow the trail back to the ruined arch.':
-          'Press P to retrace the passage to the ruined arch.');
-      }else if(x>=2707&&x<=2732&&y>=368&&y<=396&&at.z<=2){
+        ambrosiaPassage(step,at,true);
+        step.localHint=errand+(step.localHint??'Follow the trail back to the ruined arch.');
+      }else if(inCrater(at)){
+        delete step.contact;
+        step.point={name:'Ambrosia Caverns',x:2711,y:368};
         step.localHint=errand+'Leave the crater through the passage to the north.';
+        return;
       }
     }
     if(insideCube(at)){
@@ -488,6 +500,7 @@ export function guideToContact(quest,locate,at,tracked){
         fire&&at.difficulty<2?'Glowing grates erupt in flame. Sprint and jump from the edge with Shift + W + Space.':
         fire?'Watch for glowing grates. Keep moving through the flames.':
         'Find the small Cube. Watch for bridges opening behind you at dead ends. J shows your trail.';
+      if(!at.caveMarker&&(core||fire))step.caveTurn={pause:step.localHint};
       return;
     }
     if(step.point?.name===ambrosia.name&&inAmbrosia(at)&&(at.dungeon||at.z<=2))return ambrosiaArrival(step,at);
@@ -505,8 +518,20 @@ export function guideToContact(quest,locate,at,tracked){
         else if(!step.leaveRetreat)step.localHint='Keep back from the Cube’s noise. '+step.text;
       }
     }
+    if(inRetreatCave(at))retreatPassage(step,at);
+    if(inRetreatCave(at)&&!at.caveMarker&&!step.caveTurn&&(step.noise||step.fit))
+      step.caveTurn={pause:step.localHint||step.text};
   }
   if(step?.prism&&at){
+    if(!step.cube&&!step.tetrahedral&&inDespise(at)&&!at.wizardEye&&!at.vision&&!at.ship&&!at.caveMarker){
+      const gem=at.objects?.find(o=>o.shape===981&&o.frame===0&&!o.actor);
+      if(gem&&Math.max(Math.abs(at.x-gem.x),Math.abs(at.y-gem.y))<=3){
+        step.localHint='Take the spherical prism from the ground with R.';
+        step.caveTurn={pause:step.localHint,focus:{id:gem.id,x:gem.x,y:gem.y,height:gem.z*.5+.2}};
+      }else if(gem&&at.caveMap?.connects(at,gem)){
+        step.caveTurn={x:gem.x,y:gem.y,range:2,rejoin:true};
+      }else sphereArrival(step,at);
+    }
     if(step.tetrahedral&&!at.wizardEye&&!at.vision){
       if(step.point?.name===deceit.name)deceitApproach(step,at);
       const route=deceitPassage(at,'prism');

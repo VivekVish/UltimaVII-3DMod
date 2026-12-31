@@ -61,7 +61,7 @@ const fromTower=[
 // poison and sleep fields in the last north passage.
 const hall=[[580,1207],[536,1207],[536,1191],[544,1191],[544,1174],[536,1174],[536,1127]];
 
-export function spherePassage({x,y,z,ship,caveMarker},enchanted){
+export function spherePassage({x,y,z,ship,caveMarker},enchanted,prism=false){
   if(z!==0||ship||caveMarker)return;
   // The key door is at the end of a blind side passage. Come back
   // south and enter the first crossing from the west, well north of
@@ -128,7 +128,7 @@ export function spherePassage({x,y,z,ship,caveMarker},enchanted){
   if(x>=716&&x<=721&&y>=1146&&y<=1147)
     return via(714,1143,'Go around the west end of the door to rejoin the passage.');
   if(x===583&&y>=1205&&y<=1210)return stop(-Math.PI/2,'Jump west over the caltrops. Hold Shift + W and tap Space, then press P.');
-  if(x>=534&&x<=537&&y===1127)return stop(0,enchanted?
+  if(x>=534&&x<=537&&y===1127)return stop(0,prism?'Look for the spherical prism where the Sphere stood.':enchanted?
     'Walk north through the red moongate. The hourglass works from your pack.':
     'Walk north through the red moongate to investigate the Sphere.');
   if(x<=580)return y>=1127?corridor(x,y,hall):undefined;
@@ -138,11 +138,17 @@ export function spherePassage({x,y,z,ship,caveMarker},enchanted){
 // A start off the trail must not turn a quest into a walk in the
 // camera direction. Rejoin on connected, surveyed floor. The chart
 // also visits boundary walls when it searches for exits.
+const junctions={bounds:[512,880,767,1215],goals:[
+  [586,960],[569,983],[586,996],[616,984],[616,1013],[632,1013],
+  [616,951],[647,935],[679,983],[695,1006],[696,1064],[728,1064],
+  [727,1095],[712,1143],[648,1175],[583,1207],[536,1131],[536,1191]
+],blocked:(x,y)=>x>=580&&x<=583&&y>=1204&&y<=1211||
+  y===1164&&x>=628&&x<=635||y===1126&&x>=534&&x<=537};
 export function rejoinSphere(chart,at,enchanted){
   const bend=chart.connected(at,(x,y)=>{
     const tile=caveTerrain(chart,x,y);
     if((tile==='trail'||tile==='floor')&&spherePassage({x,y,z:0},enchanted))return {x,y,range:0};
-  });
+  })??at.caveGuide?.(at,junctions);
   const localHint=bend?'Rejoin the passage to the Sphere.':'No connected passage to the Sphere here. Check the cave map with J.';
   return {localHint,caveTurn:bend??{pause:localHint}};
 }
@@ -163,10 +169,6 @@ export function despiseLeg(chart,at,returning=false){
   }
   if(returning){
     for(let x=639;x<=655;x++)crossing(back,x,1008,0);
-    // First return from the Sphere. Retrace the trail to the last
-    // known landing. Beyond it the west branch must be explored.
-    if(!stops.size&&(at.y>1036||at.x>701||at.x>=695&&at.y>=1031)&&walked(695,1031))
-      add(695,1031,'Last crossing',-Math.PI/2,'The crossing was one-way. Explore the passage west.');
   }else{
     // The north approach (616,958) connects back to its own landing
     // around the upper loop. Only use it locally via spherePassage.

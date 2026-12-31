@@ -44,7 +44,9 @@ export function hiveTurn({x,y},east){
   // the long gallery before turning along it in either direction.
   if(x>=228&&x<308&&y>=468&&(y<484||y>=492))return {x,y:487,range:1};
   if(x>=212&&x<220&&y>=460&&y<476)return {x:216,y:457,range:1};
-  if(x<188&&y>=460&&east)return {x:176,y:457,range:1};
+  // The east edge of the west honey chamber extends one tile farther
+  // at its southern end. Round the divider on the north side first.
+  if(x<=188&&y>=460&&east)return {x:176,y:457,range:1};
   if(x<196||y<460&&x>=204)return east?trail[0]:undefined;
   // Snap to the nearest straight leg. At a shared endpoint prefer the
   // outgoing leg, including when resuming after combat at a corner.
@@ -58,6 +60,13 @@ export function hiveTurn({x,y},east){
   return turn;
 }
 
+const entrance={bounds:[164,451,427,559],goals:[[392,559]]};
+export function hiveExit(at){
+  if(at.caveMarker)return;
+  if(at.y===559&&at.x>=390&&at.x<=393)return {pause:'Walk south into the forest.',face:Math.PI};
+  return at.caveGuide?.(at,entrance);
+}
+
 export function honeyArrival(step,at){
   if(!inBeeCave(at)){
     if(step.honey==='search'&&!at.dungeon&&!at.ship&&Math.abs(at.x-beeMouth.x)<=8&&at.y>=560&&at.y<=570)
@@ -69,6 +78,7 @@ export function honeyArrival(step,at){
   delete step.point;
   delete step.contact;
   if(step.honey==='return'){
+    step.caveTurn=hiveExit(at);
     step.localHint=at.y>=555&&Math.abs(at.x-392)<=4?'Walk south into the forest.':
       at.caveMarker?.name==='Cave marker'?'Honey collected. Clear your marker in J to follow the exit route.':
       'Honey collected. Press P to retrace your path to the entrance.';
@@ -86,7 +96,7 @@ export function honeyArrival(step,at){
     // Both honey chambers are visible to the engine from the fork.
     // If the nearer one is empty, take the western passage instead.
     let goal={x:228,y:457};
-    if(at.x<188)goal=at.y<460?{x:176,y:468}:{x:171,y:468};
+    if(at.x<=188)goal=at.y<460?{x:176,y:468}:{x:171,y:468};
     else if(!honey?.some(o=>o.x>=224)&&honey?.some(o=>o.x<176))goal={x:176,y:457};
     if(goal.x===at.x&&goal.y===at.y){
       step.localHint='Search this chamber for loose honey.';

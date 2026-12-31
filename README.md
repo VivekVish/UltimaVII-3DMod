@@ -110,7 +110,9 @@ Green arches mark discovered cave exits on the map and the round minimap. On **J
 
 On the surface, anyone in the party can carry a **sextant** to reveal your position, compass bearings, distances and routes. Gargan sells them for 80 gold at the Trinsic shipyard. Beverlea sells one for 20 gold at the House of Items in Paws. If you paid her in an older version and still need to collect it, aim at the sextant between the mirror and the bell on the north table and press **R**. You don’t need to pay again. Cave navigation works without one.
 
-In a cave, face down a passage and press **P** to follow it around bends. A marker you place on **J** takes priority. At a fork, **P** follows any available directions from your tracked quest. If you're exploring without directions, face the passage you want and press **P** again.
+In a cave, press **P** to follow your tracked quest around bends and through forks. The route can rejoin the main passage from a side room, even on a save with an empty cave map. A marker you place on **J** takes priority. When exploring without quest directions, face the passage you want and press **P**.
+
+On Ambrosia, **P** leads from the ruined arch toward the Hydra and the crater. After a lock, panel or conversation, press **P** again to continue. Once you have enough Caddellite for the party, the route leads back through the caverns to the garden.
 
 In Bee Cave, tracking the honey or hermit quest guides you through the forks. In Dungeon Despise, the Sphere route takes both hidden teleporters automatically and continues on the other side. You still jump the caltrops and enter the red moongate yourself.
 

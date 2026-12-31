@@ -18,6 +18,13 @@ export const inDestard=({x,y,map,dungeon})=>map===0&&!!dungeon&&(
 
 export const fellowshipChest=o=>o.shape===800&&o.x===770&&o.y===1942&&o.z===0;
 
+// The eastern galleries double back on both sides of the chest. Use
+// corridor distance to rejoin the main path after a fight or a detour.
+const junctions={bounds:[640,1792,863,2175],goals:[[665,1833],[760,1943],[760,1928],[767,1943]],
+  // The large debris pile and the caltrops are separate from the masonry.
+  blocked:(x,y)=>x>=804&&x<=808&&y>=1925&&y<=1929||x>=820&&x<=827&&y>=1952&&y<=1961};
+export const destardRejoin=at=>at.caveGuide?.(at,junctions);
+
 // Give P just the next bend. The cave walker still has to find floor
 // around the rocks and the party as each stretch comes into view.
 // An occupied bend can be rounded from the next tile. Keep the final
@@ -84,7 +91,6 @@ function passages({x,y,z,objects=[],destardSearched},report){
       return via('Look just northwest of the Fellowship staff for the chest.',767,1943,0);
     if(x<766)return via('Look east for the chest. The north passage leads back out.',767,1943,0);
   }
-  // Elsewhere in Destard leave ordinary passage following available.
   return {localHint:report?'Return to Batlin. Mark the exit on the cave map (J) and press P to follow the trail.':
     'Look for the chest marked by a Fellowship staff. J shows explored passages.'};
 }
@@ -93,6 +99,10 @@ export function destardArrival(step,at){
   if(inDestard(at)){
     delete step.point;
     Object.assign(step,passages(at,step.destard==='report'));
+    if(!step.caveTurn){
+      step.caveTurn=destardRejoin(at);
+      if(step.caveTurn)step.localHint='Rejoin the passage between the Fellowship chest and the north entrance.';
+    }
     return true;
   }
   if(step.destard==='seek'&&!at.dungeon&&!at.ship&&at.z<=1&&

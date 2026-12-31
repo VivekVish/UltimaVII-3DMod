@@ -1,9 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {resolve} from 'node:path';
-import {readPackage} from './engine-package.mjs';
-import {locationData} from './cinematic-world.mjs';
+import {installedCaves,surveyAt} from './cave-world.mjs';
 import {createCaveMap,caveTerrain,deceitExposure} from '../dist/first-person/atlas-caves.js';
 import {caveDestination,deceitMeadow} from '../dist/first-person/atlas.js';
 import {walkingRoute} from '../dist/first-person/footpath.js';
@@ -14,23 +11,7 @@ import {sistersTrail} from '../dist/first-person/journal-sisters.js';
 // door or throwing the switch, never change the installation or a save.
 let region;
 function dungeon(t){
-  if(region)return region;
-  const dir=resolve(import.meta.dirname,'../dist/engine-3d');
-  let data;
-  try{data=readPackage(dir,process.env.U7_TEST_GAME_DIR);}
-  catch(e){
-    if(!e.message.startsWith('Black Gate installation required'))throw e;
-    t.skip(e.message);
-    return;
-  }
-  const loader=readFileSync(resolve(dir,'exult.js'),'utf8');
-  const {files}=JSON.parse(loader.match(/loadPackage\((\{"files":.*?\})\);/)[1]);
-  const source=locationData({readFile(name){
-    const {start,end}=files.find(f=>f.filename===name);
-    return new Uint8Array(data.subarray(start,end));
-  }});
-  region=source.region(2700,984,156);
-  return region;
+  return region??=installedCaves(t)?.region(2700,984,156);
 }
 
 const near=(a,b)=>Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y));
@@ -67,12 +48,8 @@ function run(base,x,y,opened=false){
   });
   function survey(force=false){
     if(force||!scene||near(scene,at)>=8){
-      at.objects=objects.filter(o=>near(at,o)<=52);
-      // Centre the notebook on the Avatar, not the test region.
-      const radius=20,side=2*base.radius+1,cells=[];
-      for(let j=-radius;j<=radius;j++)for(let i=-radius;i<=radius;i++)
-        cells.push(base.cells[(at.y+j-base.y+base.radius)*side+at.x+i-base.x+base.radius]);
-      scene={...at,radius,cells};
+      scene=surveyAt({...base,objects},at);
+      at.objects=scene.objects;
       map.survey(scene);
       walker.survey(at.objects);
     }

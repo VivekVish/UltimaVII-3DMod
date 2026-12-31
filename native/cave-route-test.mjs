@@ -531,3 +531,49 @@ test('Destard and Love round an occupied turn without relaxing the final approac
   destardArrival(exit,{...destard.at,x:695,y:1838});
   assert.equal(exit.caveTurn.range,0);
 });
+
+test('A quest return faces south without changing a saved marker or revealing an unvisited passage',async()=>{
+  const arch={shape:931,x:2810,y:192,z:5,w:4,d:1,h:1};
+  const {map,at,walker}=cave(2806,190,(x,y)=>x>=2806&&x<=2809&&y<=192,[arch]);
+  assert.ok(map.mark(2808,189));
+  const saved=map.save();
+  map.retrace(at);
+  const archPin=map.waypoint;
+  assert.deepEqual([archPin.x,archPin.y,archPin.turn],[2807,192,Math.PI]);
+  assert.ok(await walker.plan(at,archPin));
+  assert.ok(walker.begin(at,archPin,0));
+  const step=walker.update(at,archPin,.15);
+  const end=walker.update({...at,x:at.x+step.dx,y:at.y+step.dy},archPin,.3);
+  assert.equal(end.turn,Math.PI);
+  map.retrace(null);
+  assert.deepEqual(map.save(),saved);
+  assert.equal(map.waypoint.name,'Cave marker');
+});
+
+test('Trial guidance stops at the surface strip and stays with the key after the sword exchange',()=>{
+  function trial(x,y,objects=[],f={}){
+    const step={fire:{kind:'courage',f},point:{name:'Portal of Courage'}};
+    const at={x,y,z:0,dungeon:true,map:0,objects,caveGuide:()=>assert.fail('Already at the interaction')};
+    fireArrival({},step,at);
+    return step.caveTurn;
+  }
+  for(const x of [2167,2216])assert.equal(trial(x,1646).face,Math.PI);
+  assert.equal(trial(2216,1648,[],{concession:true,gem:true}).face,0);
+  const key={x:2248,y:1619,z:2,shape:641,frame:30};
+  const here=trial(2248,1623,[key]);
+  assert.match(here.pause,/key from the pedestal/);
+  assert.equal(here.face,0);
+});
+
+test('The Black Gate route respects the missing plank and the current state of the east door',()=>{
+  function turn(x,y,objects){
+    const step={blackGate:true,innerKey:true};
+    guideToContact({id:'black-gate',steps:[step]},()=>-1,{x,y,z:0,dungeon:true,map:0,objects},'black-gate');
+    return step.caveTurn;
+  }
+  assert.match(turn(2597,2777,[]).pause,/water/);
+  const door={door:true,shape:376,z:0,x:2713,y:2761,locked:true};
+  assert.match(turn(2711,2759,[door]).pause,/key/);
+  assert.match(turn(2711,2759,[{...door,locked:false}]).pause,/Open/);
+  assert.match(turn(2711,2759,[]).pause,/Continue east/);
+});
