@@ -26,7 +26,7 @@ async function cross({gate:[x,y],mode,dy,east,open=false,locked=true,both=false,
     const door=doors.find(o=>a<=o.x&&a>o.x-o.w&&b<=o.y&&b>o.y-o.d);
     return !door?0:!door.door||door.magicLock||door.d===4?-1:-2;
   }
-  const walker=walkingRoute(null,footing,undefined,undefined,map,id=>{
+  const walker=walkingRoute(null,footing,undefined,map,id=>{
     calls.push(id);
     assert.equal(id,usable.id);
     return true;

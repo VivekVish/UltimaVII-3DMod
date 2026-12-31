@@ -16,7 +16,7 @@ import {sistersTrail} from '../dist/first-person/journal-sisters.js';
 function cave(x,y,floor,objects=[],blocked=()=>false){
   const map=createCaveMap();
   const footing=(i,j)=>floor(i,j)&&!blocked(i,j)?0:-1;
-  const walker=walkingRoute(null,footing,undefined,undefined,map);
+  const walker=walkingRoute(null,footing,undefined,map);
   let state={x,y,z:0,map:0,dungeon:true,hp:20,revision:1,objects},scene,time=0;
   function survey(){
     if(!scene||Math.max(Math.abs(state.x-scene.x),Math.abs(state.y-scene.y))>=8){
@@ -98,7 +98,7 @@ test('A shallow recess opposite a through passage does not make a fork',()=>{
   }
 });
 
-test('Unmarked P pauses at a fork and respects a real obstruction, a field and danger',()=>{
+test('Unmarked P pauses at forks, obstructions and fields but passes nearby enemies',()=>{
   const floor=(x,y)=>x===400&&y>=520||y===520;
   const fork=cave(400,540,floor);
   assert.match(fork.follow(0).message,/Choose a passage/);
@@ -109,9 +109,9 @@ test('Unmarked P pauses at a fork and respects a real obstruction, a field and d
   const field=cave(400,540,floor,[{x:400,y:530,z:0,w:1,d:1,h:1,shape:895}]);
   field.follow(0);
   assert.equal(field.at.y,531);
-  const danger=cave(400,540,floor,[{x:400,y:521,z:0,hostile:true,hp:5}]);
-  assert.match(danger.follow(0).message,/Danger/);
-  assert.ok(danger.at.y>521);
+  const danger=cave(400,540,floor,[{x:401,y:520,z:0,hostile:true,hp:5,schedule:0,incomingMs:100}]);
+  assert.match(danger.follow(0).message,/Choose a passage/);
+  assert.equal(danger.at.y,520);
 });
 
 // Simplified corridors with two competing branches at the entrance,

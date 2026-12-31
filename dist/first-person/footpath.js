@@ -168,7 +168,7 @@ function caveHeading(s,steps){
   return atan2(dx,-dy);
 }
 
-export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,caves,useDoor,vehicles){
+export function walkingRoute(roads,checkTile,visible=()=>true,caves,useDoor,vehicles){
   // A person on the other side of a wall may be just one tile away.
   // Use the same check for the map, the compass and the last few steps.
   const arrived=(from,to)=>from.dungeon&&caves?
@@ -350,7 +350,7 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
     }
     return first.length?first:retry??first;
   }
-  let active=false,updated=0,progress=0,history=[],stuck=0,health;
+  let active=false,updated=0,progress=0,history=[],stuck=0;
   let sampled,probed=0;
   function clear(){
     cancel?.abort();
@@ -439,7 +439,7 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
     // The atlas may have previewed this path before tracking started.
     planned.quest=quest;
     measure();
-    stop();active=true;index=0;progress=Infinity;updated=time;health=s.hp;
+    stop();active=true;index=0;progress=Infinity;updated=time;
     return true;
   }
   function passagePath(s,plan,retry=false){
@@ -469,7 +469,7 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
     return ahead();
   }
   function explore(s,yaw,time,turn){
-    if(!caves||!s.dungeon||s.map||s.wizardEye||s.vision||s.ship||s.combat||s.locked||s.jump||s.loot)return false;
+    if(!caves||!s.dungeon||s.map||s.wizardEye||s.vision||s.ship||s.locked||s.jump||s.loot)return false;
     stop();clear();
     const plan={cave:true,explore:true,revision:s.revision,yaw,turn,
       axis:abs(Math.sin(yaw))>abs(Math.cos(yaw))?'x':'y',sideBudget:2,bends:new Set()};
@@ -477,7 +477,7 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
     if(!points?.[1]&&!plan.fork)return false;
     planned={...plan,from:points[0],to:points.at(-1)};
     measure();
-    active=true;index=0;progress=Infinity;updated=time;health=s.hp;
+    active=true;index=0;progress=Infinity;updated=time;
     return true;
   }
 
@@ -639,25 +639,6 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
     }
     if(s.map||!!s.dungeon!==!!planned.cave||s.ship||s.locked||s.jump||s.wizardEye||s.loot||last&&distance(last,s)>4)
       return finish('Route paused');
-    // Exult restricts running for a while after a battle, even when
-    // nearby enemies are down. Respect the slower pace, but only break
-    // the route for combat, an active threat or actual damage.
-    const hurt=s.hp<health;
-    health=s.hp;
-    let threat,nearest=s.sprintDanger||s.sprintLimited?24:12;
-    for(const o of s.objects??[]){
-      if(!o.hostile||o.fleeing||!(o.hp>0)||abs(o.z-s.z)>=5)continue;
-      const d=distance(o,s);
-      // A gazer in a tunnel can still trigger the engine's slowdown
-      // on the road above it. Keep moving past distant, screened foes.
-      if(d<nearest&&(d<=4||exposed(o,s))){nearest=d;threat=o;}
-    }
-    if(threat||s.combat||hurt)
-      return {...finish('Danger nearby · Route paused'),threat};
-    // A follower under a disabling spell can be left several hundred
-    // tiles behind before it wears off. Ordinary stragglers can catch up.
-    const stranded=s.companions?.find(p=>p.id&&(p.hp<=0||p.paralyzed||p.asleep||p.charmed));
-    if(stranded)return finish(stranded.name+' cannot follow · Route paused · K for party');
     if(opening){
       if(!opened){
         if(time-opening.time>2)return {...finish('Door still closed · Try E',opening.wait.bearing),door:true};
@@ -667,8 +648,7 @@ export function walkingRoute(roads,checkTile,visible=()=>true,exposed=()=>true,c
       updated=time;sampled=null;segment=[];
     }
     if(planned.cave)return followCave(s,to,time,finish);
-    // Continue across a guided bend only after the ordinary safety and
-    // party checks. A manual map mark still cancels the current walk.
+    // Continue across a guided bend. A manual map mark still cancels the walk.
     if(replan){
       stop();
       return {replan:true};

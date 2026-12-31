@@ -234,11 +234,7 @@ export function dockingRoute(start,scene,time,footing,use){
   let braking=!!start.ship.blocked,nextStep,recheck=0;
   function update(state,now,world){
     const h=state.ship;
-    if(state.map||state.combat||state.locked||state.boarding||state.revision!==start.revision||
-      state.hp<previous.hp||state.fireFrom!=null||h&&h.id!==start.ship.id||
-      state.companions?.some(p=>p.hp<previous.companions?.find(q=>q.id===p.id)?.hp)||
-      state.objects?.some(o=>o.hostile&&!o.fleeing&&o.hp>0&&!o.party&&
-        (o.aboard||max(abs(o.x-state.x),abs(o.y-state.y))<=12)))
+    if(state.map||state.locked||state.boarding||state.revision!==start.revision||h&&h.id!==start.ship.id)
       return stop('Docking interrupted');
     if(!same(previous,state)){lastMove=now;nextStep=null;}
     previous=state;

@@ -77,7 +77,7 @@ import {boardingTile} from './carpet-marker.js';
 import {createRoads} from './roads.js';
 import {walkingRoute} from './footpath.js';
 import {arrivalAction,lastDirections} from './arrival.js';
-import {createCombatHud,dangerWarning} from './combat.js';
+import {createCombatHud} from './combat.js';
 import {createParty} from './party.js';
 import {orbBearing,orbRoute,forestCarpetGate,orbPrompt,stepOrb,gateSpot,watchCrossing,caveCrossing} from './orb.js';
 import {createOrbCompass} from './orb-compass.js';
@@ -592,28 +592,32 @@ function disembark(){
   manualLook=0;
   showTravel(vehicleRoute.label);
 }
-async function followRoute(findGround=false,speakTo=null,resumeFast=false){
+async function followRoute(findGround=false,speakTo=null,continuing=false){
   if(followingRoute()){release();return;}
   if(!state?.ready||state.locked||state.boarding||state.wizardEye||paused||native||jumping||
     dialogue.active||placing||waiting||opening||targeting)return;
   if(state.map)return notice('Return to the surface to follow a route.');
   if(findGround!==true&&!canNavigate(state))return notice(sextantHint);
+  // Following the next bend is still the same trip, even if combat
+  // started without a hit. Only a new route requires leaving combat.
+  if(state.combat&&!continuing)return notice('Leave combat to follow a route.');
+  const resumeFast=continuing&&travel.active;
   // An immediate P after a jump or a crossing must plan from this side,
   // even when the regular journal refresh is still a few frames away.
-  if(state.dungeon&&!state.combat&&!destination())journal.update(performance.now(),state,true);
-  if(!state.combat&&!destination()&&(inBeeCave(state)&&journal.leavingBeeCave||state.dungeon&&journal.leavingMine||
+  if(state.dungeon&&!destination())journal.update(performance.now(),state,true);
+  if(!destination()&&(inBeeCave(state)&&journal.leavingBeeCave||state.dungeon&&journal.leavingMine||
       inDeceit(state)&&journal.leavingDeceit||inRetreatCave(state)&&journal.leavingRetreat||
       state.dungeon&&inAmbrosia(state)&&journal.leavingAmbrosia)){
     journal.caves.retrace(state);
     if(!destination()&&!(journal.leavingDeceit&&journal.caveTurn))
       return notice('No connected trail to the entrance · J for cave map');
   }
-  if(!findGround&&!speakTo&&!state.dungeon&&!state.ship&&!state.combat){
+  if(!findGround&&!speakTo&&!state.dungeon&&!state.ship){
     journal.update(performance.now(),state,true);
     journal.routeToCarpet(state);
   }
   const dest=findGround===true?null:destination()??(state.dungeon?journal.caveLeg:null);
-  if(state.dungeon&&!dest&&!state.combat&&!state.ship){
+  if(state.dungeon&&!dest&&!state.ship){
     const turn=journal.caveTurn;
     const sprint=['ShiftLeft','ShiftRight'].find(code=>input.has(code));
     release();
@@ -629,7 +633,7 @@ async function followRoute(findGround=false,speakTo=null,resumeFast=false){
     showTravel(turn?'Following quest · P to stop':'Following passage · P to stop');
     return;
   }
-  if(!dest&&!findGround&&!state.ship&&!state.combat&&journal.shrine&&atSpirituality(state)){
+  if(!dest&&!findGround&&!state.ship&&journal.shrine&&atSpirituality(state)){
     const cell=lastScene?.objects.find(timeBarrier);
     if(cell){
       // The glowing cylinder is centred one tile west and north of
@@ -640,7 +644,6 @@ async function followRoute(findGround=false,speakTo=null,resumeFast=false){
       return;
     }
   }
-  if(state.combat)return notice('Leave combat to follow a route.');
   if(!dest&&findGround!==true)return notice('Choose a destination with M or track a quest with N.');
   if(routeDoor!=null)notice('');
   if(!state.ship&&!(dest?.focus?.id&&journal.routeQuest)&&walker.arrived(state,dest)&&(state.dungeon||!journal.contact||dest.channel)){
@@ -2153,7 +2156,7 @@ function gameKeyDown(event) {
     return;
   }
   if(travelling()&&!dialogue.active&&!waiting){
-    if(code==='KeyT'&&!state.combat){
+    if(code==='KeyT'&&(!state.combat||travel.active)){
       if(travel.active)travel.stop();
       else travel.start(state);
       showTravel();
@@ -2486,13 +2489,6 @@ function jump() {
   hover=null;
 }
 function control(dt) {
-  if(travel.active){
-    const stop=travel.check(state,view.clearTo,vehicleRoute?.sailing);
-    if(stop){
-      release();
-      return notice(stop.threat?dangerWarning(stop.threat,state,view.yaw):stop.message);
-    }
-  }
   if(!state||state.recovery||native||paused||inventory||company.advancing||!state.wizardEye&&!targeting&&(state.locked||waiting))return;
   const turnTime=dt*(input.has('KeyZ')?.4:1);
   view.look(axis('ArrowRight','ArrowLeft')*turnTime*1.9,axis('ArrowDown','ArrowUp')*turnTime*1.25);
@@ -2514,7 +2510,7 @@ function control(dt) {
     if([...input].some(code=>code.startsWith('Arrow')||code==='KeyZ'))manualLook=elapsed+2.3;
     const next=vehicleRoute?vehicleRoute.update(state,elapsed,vehicleRoute.docking?lastScene:lastScene?.objects):
       walker.update(state,destination(),elapsed,journal.routeQuest);
-    if(next?.replan){followRoute(false,talkOnArrival,travel.active);return;}
+    if(next?.replan){followRoute(false,talkOnArrival,true);return;}
     if(!next||next.message){
       const fastWalk=travel.active&&!state.ship;
       const requested=talkOnArrival,contact=state.dungeon||destination()?.channel?null:journal.contact;
@@ -2552,8 +2548,7 @@ function control(dt) {
       }
       const landing=next?.arrived&&landingHint(state,lastScene,engine._u7_fp_footing);
       if(landing)notice(landing+' · L to disembark');
-      else if(next?.message&&next.message!==journal.caveLeg?.instruction)
-        notice(next.threat?dangerWarning(next.threat,state,view.yaw):next.message,doorId);
+      else if(next?.message&&next.message!==journal.caveLeg?.instruction)notice(next.message,doorId);
       return;
     }
     routeStep=next;
@@ -3491,6 +3486,13 @@ function sample(now,light) {
       refresh=1;
     }
   }
+  if(travelling()){
+    const stop=travel.check(light,{before:state,sailing:vehicleRoute?.sailing});
+    if(stop){
+      release();
+      notice(stop.message);
+    }
+  }
   state=light;
   const hint=galleryHint(light);
   if(hint)showBark(hint.line,hint.npc,hint.shape,hint);
@@ -3685,13 +3687,8 @@ function frame(now,prepared) {
         if(canvas.dataset.view!==mode)canvas.dataset.view=mode;
         hud();
         if(entering)startup.done(canvas);
-        if(travel.active){
-          if(state.deathBolt!=null||state.wallArrows!=null||state.incomingFire!=null){
-            release();notice('Incoming attack · Route paused');
-          }else if(!document.hidden&&!planning&&!quickPending&&!waiting&&(autoWalk||routeStep?.dx||routeStep?.dy)){
-            travel.advance(now,view.strideRemaining);
-          }
-        }
+        if(travel.active&&!document.hidden&&!planning&&!quickPending&&!waiting&&(autoWalk||routeStep?.dx||routeStep?.dy))
+          travel.advance(now,view.strideRemaining);
         if(pumping)workBellows();
         // Capture the first frame on land or aboard the ship, after
         // installing the new camera and finishing any pending action.
@@ -3766,7 +3763,7 @@ $('start').onclick=()=>{
     $('difficulty').onchange();
     const roads=createRoads(surface,engine.FS);
     const makeWalker=()=>walkingRoute(roads,(x,y,z)=>engine._u7_fp_footing(x,y,z),
-      (from,to)=>view.canApproach(from,to,state?.dungeon||to.toward?null:journal.contact),view.clearTo,journal.caves,
+      (from,to)=>view.canApproach(from,to,state?.dungeon||to.toward?null:journal.contact),journal.caves,
       id=>engine._u7_fp_use(id),journal.vehicles);
     walker=makeWalker();
     // Planning replaces a walker's current path. Keep the live walk (and

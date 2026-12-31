@@ -60,7 +60,7 @@ function run(base,x,y,opened=false){
     return leaf?leaf.locked||(leaf.frame&3)===1?-1:-2:0;
   };
   let swung,scene,time=0;
-  const walker=walkingRoute(null,footing,undefined,undefined,map,id=>{
+  const walker=walkingRoute(null,footing,undefined,map,id=>{
     swung=doors.find(o=>o.id===id);
     assert.ok(swung&&!swung.locked);
     return true;

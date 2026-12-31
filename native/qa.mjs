@@ -307,6 +307,33 @@ export async function createTest({engine,hud,window}){
         yield;
       }
     }
+    // Show a fire warning for a full step, then lower HP in the next
+    // snapshot. Exercise the real route controls without injuring the party.
+    function* hitOnRoute(companion){
+      const ccall=engine.ccall;
+      let hit=false;
+      try{
+        engine.ccall=(name,...args)=>{
+          const result=ccall(name,...args);
+          if(name!=='u7_fp_state')return result;
+          const s=JSON.parse(result);
+          s.fireFrom=0;
+          if(hit){
+            if(companion)s.companions[1].hp--;
+            else s.hp--;
+          }
+          return JSON.stringify(s);
+        };
+        yield* advance(1);
+        hit=true;
+        const since=performance.now();
+        while(!$('travel').hidden){
+          assert.ok(performance.now()-since<2000,'Travel continued after damage');
+          yield;
+        }
+        assert.match($('notice').textContent,companion?/Iolo took damage/:/You took damage/);
+      }finally{engine.ccall=ccall;}
+    }
     try{
       while(!sampled)yield;
       yield* start();
@@ -315,7 +342,10 @@ export async function createTest({engine,hud,window}){
         press(code);following();
       }
       // Move beyond the planner's two-tile cache before previewing the route.
-      yield* advance(3);
+      yield* advance(2);
+      yield* hitOnRoute(true);
+      press('KeyP');yield;
+      following();
       press('KeyT');
       for(const [code,panel] of [['KeyI','.inventory'],['KeyN','#journal'],['KeyM','#atlas'],['KeyK','#company'],['KeyH','#help']]){
         press(code);yield;
@@ -330,6 +360,11 @@ export async function createTest({engine,hud,window}){
         assert.match($('travel').textContent,/Passing time/);
       }
       press('KeyT');
+      assert.doesNotMatch($('travel').textContent,/Passing time/);
+      press('KeyT');
+      yield* hitOnRoute(false);
+      press('KeyP');yield;
+      following();
       for(const code of ['KeyW','KeyP','Escape']){
         press(code);yield;
         assert.ok($('travel').hidden,code+' did not stop travel');

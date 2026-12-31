@@ -338,7 +338,7 @@ export async function shipRoute(start,to,time,read,fs,scene){
     const hull=state.ship;
     const current=hull&&heads[hull.dir];
     if(!current||!inside(state)||hull.id!==id||hull.carpet||hull.w!==current.w||hull.d!==current.d||
-        state.map||state.locked||state.boarding||state.combat||state.revision!==start.revision)
+        state.map||state.locked||state.boarding||state.revision!==start.revision)
       return stop('Voyage interrupted');
     // A slow frame can contain several confirmed steps. Only accept a
     // position on the current leg, never skip ahead across a bend.

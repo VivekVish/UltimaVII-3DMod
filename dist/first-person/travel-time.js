@@ -24,33 +24,32 @@ export function travelTime(engine){
       nextPulse=0;
     },
     stop,
-    check(state,exposed,sailing=false){
-      if(!previous)return;
-      const before=previous;
-      previous=state;
-      if(state.x!==before.x||state.y!==before.y)stationary=0;
-      if(!state.ready||state.locked||state.boarding||state.recovery||state.loot||state.dialog||
-         state.gump||state.waitHours||state.vision||state.wizardEye||state.map!==before.map||
-         state.revision!==before.revision||state.ship?.id!==before.ship?.id)
-        return {message:'Travel interrupted'};
-      // A charted voyage can try another approach. Keep checking danger
-      // during the maneuver, even while the helm is stopped.
-      if(state.ship?.blocked&&(!sailing||state.ship.carpet))
-        return {message:state.ship.carpet?'Flight blocked · Change course':'Passage blocked · Change course'};
-      if(state.combat||state.hp<before.hp||state.fireFrom!=null||
-         state.companions?.some(p=>p.hp<=0||p.paralyzed||p.asleep||p.charmed||
-           p.hp<before.companions?.find(q=>q.id===p.id)?.hp))
-        return {message:'Party in danger · Route paused'};
-      // Fly over hostiles unless the party is actually hurt or in combat.
-      if(state.ship?.carpet)return;
-      // Schedule 0 is combat. Hostile includes neutral actors who have
-      // turned on the party, even before the first blow connects.
-      for(const o of state.objects??[]){
-        if(!o.hostile||o.party||o.fleeing||!(o.hp>0))continue;
-        const d=Math.max(Math.abs(o.x-state.x),Math.abs(o.y-state.y));
-        if(Number.isFinite(o.incomingMs)&&o.incomingMs>=0||o.aboard||o.schedule===0&&d<=24||
-           d<=12&&(state.ship||Math.abs(o.z-state.z)<5&&(d<=4||exposed(o,state))))
-          return {threat:o};
+    check(state,{before=previous,sailing=false}={}){
+      if(!before)return;
+      if(previous){
+        previous=state;
+        if(state.x!==before.x||state.y!==before.y)stationary=0;
+        if(!state.ready||state.locked||state.boarding||state.recovery||state.loot||state.dialog||
+           state.gump||state.waitHours||state.vision||state.wizardEye||state.map!==before.map||
+           state.revision!==before.revision||state.ship?.id!==before.ship?.id)
+          return {message:'Travel interrupted'};
+        // A charted voyage can try another approach while the helm is stopped.
+        if(state.ship?.blocked&&(!sailing||state.ship.carpet))
+          return {message:state.ship.carpet?'Flight blocked · Change course':'Passage blocked · Change course'};
+      }
+      // Compare consecutive engine samples at either speed. A warning can
+      // precede a miss or linger after the player resumes the route.
+      if(state.hp<before.hp)return {message:'You took damage · Route paused'};
+      for(const member of before.companions??[]){
+        if(!member.id)continue; // The Avatar is also first in the roster.
+        const current=state.companions?.find(p=>p.id===member.id);
+        if(current){
+          if(current.hp<member.hp)return {message:member.name+' took damage · Route paused'};
+        }else{
+          // A lethal hit can remove a companion before we see their last HP.
+          const npc=before.objects?.find(o=>o.party&&o.id===member.id)?.npc;
+          if(npc>0&&engine._u7_fp_dead(npc))return {message:member.name+' died · Route paused'};
+        }
       }
     },
     advance(now,remaining=0){

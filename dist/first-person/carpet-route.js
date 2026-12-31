@@ -192,8 +192,8 @@ export function carpetRoute(start, destination, findLanding, time) {
   const range=(from,to)=>Math.max(Math.abs(to.x-from.x),Math.abs(to.y-from.y));
   const stop=message=>({message});
   function update(state,now,objects) {
-    if(!state.ship?.carpet||state.ship.id!==id||state.locked||state.boarding||
-        state.map||state.combat)return stop('Flight interrupted');
+    if(!state.ship?.carpet||state.ship.id!==id||state.locked||state.boarding||state.map)
+      return stop('Flight interrupted');
     const moved=last.x!==state.x||last.y!==state.y;
     if(moved)lastMove=now;
     last=state;

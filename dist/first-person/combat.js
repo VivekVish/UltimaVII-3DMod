@@ -17,12 +17,6 @@ export function fireSource(state,yaw){
   return {bearing,direction:directionFor(bearing)};
 }
 
-export function dangerWarning(threat, state, yaw) {
-  const angle = Math.atan2(threat.x - state.x, state.y - threat.y) - yaw;
-  const where = directionFor(Math.atan2(Math.sin(angle), Math.cos(angle)));
-  return (threat.name || 'Danger') + ' · ' + where + ' · Route paused';
-}
-
 // Exult supplies a deadline only while an NPC is actually winding up
 // against the Avatar. Do not infer attacks from proximity or sprite frames.
 export function incomingAttack(state,yaw) {
