@@ -1,5 +1,6 @@
 import {inIsleDungeon,atCodex,guardianHall,throneRooms} from './atlas.js';
 import {caveTerrain,hallPlank} from './atlas-caves.js';
+import {inPrison,prisonPassage} from './gate-cells.js';
 
 // 03d5 places a specific prism on a specific socket. 082e checks the
 // coordinates, two lifts of separation, and the frame, then removes
@@ -90,6 +91,17 @@ export function shrineApproach(at){
 }
 
 const raisedGate=o=>o.shape===935&&o.z===0&&o.y===2776&&(o.x===2615||o.x===2619);
+// The open hall uses the surface walker. Face the passable tapestry
+// before the switch is pulled, then line up with the lowered gate.
+function hallApproach({x,y,z,objects=[],dungeon,ship}){
+  if(dungeon||ship||z>1||x<2600||y<=2776)return;
+  const gate=objects.find(raisedGate);
+  if(gate)return {name:'Open gates',x:gate.x-2,y:2777,z:0,range:0,turn:0};
+  if(objects.some(o=>o.shape===876&&o.z===0&&o.y===2776&&(o.x===2615||o.x===2619))&&
+    objects.some(o=>o.shape===293&&o.z===0&&o.x===2600&&o.y===2781))
+    return {name:'Tapestry by the bloodstains',x:2602,y:2779,z:0,range:0,turn:-Math.PI/2};
+}
+
 // The curtain on the eastern bank is the edge of the underground
 // chart. Only offer a return once both approaches have been walked.
 export function hallReturn(chart,at,step){
@@ -116,33 +128,13 @@ function hallHint({x,y,objects=[]}){
     return objects.some(hallPlank)?'Follow the blood trail back east across the plank.':
       'Find a way back across the water to the east.';
   }
-  if(!shut||y<2773||y>2786)return;
+  if(!shut||y<2773)return;
   if(x<=2582&&objects.some(o=>o.shape===788&&o.x===2577&&o.y===2776&&o.frame===2))
     return 'Face the switch on the western wall and press E.';
   if(x<2593)return 'Follow the traces of blood west.';
-  if(x<=2605&&objects.some(o=>o.shape===912&&o.x===2601&&o.y===2780))
-    return 'Follow the blood past the tapestry. Watch your footing on the plank.';
-  return 'The twin gates are shut. Search the west side of the hall, near the tapestries.';
-}
-
-function mechanismHint({x,y,z,objects=[]}){
-  if(z!==0)return;
-  // Only the approach, and only when aligned with the four open lanes.
-  // The moving wall is still solid until its native shape has changed.
-  for(const [a,b] of [[2665,2734],[2665,2721],[2649,2702]]){
-    if(x<a-3||x>a||y<=b||y>b+3)continue;
-    const gate=objects.find(o=>o.x===a&&o.y===b&&o.z===0&&(o.shape===876||o.shape===935));
-    if(!gate)return;
-    if(gate.shape===935)return 'The passage north is open.';
-    return gate.frame===4&&y>b+1?'Step closer to the metal gate.':'Wait for the metal gate to clear the passage.';
-  }
-  if(x<2642||x>2653||y<2692||y>2701)return;
-  const winches=objects.filter(o=>o.shape===949&&o.z===0&&o.y===2691&&[2644,2648,2652].includes(o.x));
-  if(winches.length!==3)return;
-  const selected=winches.find(o=>o.engaged);
-  if(!selected)return 'Watch the lights above the winches as you move the levers.';
-  const name=selected.x===2644?'western':selected.x===2648?'middle':'eastern';
-  return 'The '+name+' winch is '+(selected.frame===2?'engaged.':'lit.');
+  if(x<=2605&&y<=2782&&objects.some(o=>o.shape===912&&o.x===2601&&o.y===2780))
+    return 'Walk west through the tapestry beside the bloodstains. Cross the plank.';
+  return 'The twin gates are shut. Look for blood by the tapestry in the northwest corner of the hall.';
 }
 
 function passageHint(step,at){
@@ -150,8 +142,6 @@ function passageHint(step,at){
   const close=(a,b,r=5)=>Math.abs(x-a)<=r&&Math.abs(y-b)<=r;
   const seen=(shape,a,b)=>close(a,b)&&objects.some(o=>o.shape===shape&&o.x===a&&o.y===b);
   if(guardianHall(at))return hallHint(at);
-  const mechanism=mechanismHint(at);
-  if(mechanism)return mechanism;
   if(!step.innerKey&&seen(400,2596,2726))return 'Search the body at the end of the blood trail with E.';
   if(!step.northKey&&seen(801,2604,2550))return 'Check the backpack near the southern wall.';
   if(objects.some(o=>o.door&&o.locked&&o.z===0&&close(o.x,o.y)&&
@@ -192,8 +182,20 @@ function passageHint(step,at){
 
 // The hall has no dungeon ceiling east of the tapestry. Do not issue
 // an underground route across that boundary, a moving wall or a throne.
-const blood={bounds:[2592,2722,2712,2775],goals:[[2601,2736]]};
-const innerDoor={bounds:blood.bounds,goals:[[2711,2759]]};
+const barracks={bounds:[2612,2808,2683,2891],goals:[[2614,2808],[2617,2808]]};
+// A short turn can end on the closed half of a double door before
+// the room beyond comes into view. Aim at the open half if charted.
+function barracksTurn(at){
+  const turn=at.caveGuide?.(at,barracks);
+  if(!turn||!at.caveMap||caveTerrain(at.caveMap,turn.x,turn.y)!=='door')return turn;
+  const {x,y}=turn;
+  const lanes=y===2810?[[2614,y],[2617,y]]:y===2847?[[2630,y],[2633,y]]:x===2639?[[x,2838],[x,2841]]:[];
+  for(const [u,v] of lanes){
+    const kind=caveTerrain(at.caveMap,u,v);
+    if(kind==='trail'||kind==='floor')return {...turn,x:u,y:v};
+  }
+  return turn;
+}
 const chapel={bounds:[2864,2641,2911,2703],goals:[[2884,2679]]};
 const altar={bounds:chapel.bounds,goals:[[2888,2650]]};
 function gatePassage(step,at){
@@ -203,35 +205,31 @@ function gatePassage(step,at){
   if(guardianHall(at)&&x<2600&&y>=2772&&y<=2782){
     const back=objects.some(raisedGate);
     if(back&&x===2599&&y===2777)return stop('Go east through the tapestry.',Math.PI/2);
-    if(!back&&x<=2581)return stop('Face the switch on the western wall and press E.',-Math.PI/2);
+    if(!back&&x<=2581&&Math.abs(y-2776)<=2){
+      stop('Press E on the wall switch to open the twin gates.',-Math.PI/2);
+      const button=objects.find(o=>o.shape===788&&o.x===2577&&o.y===2776);
+      if(button)step.caveTurn.focus={id:button.id,x:button.x,y:button.y,height:.8};
+      return;
+    }
     if(!objects.some(hallPlank)&&(back?x<2595:x>2595))
       return stop('Find a way across the water before following the blood trail.');
     step.caveTurn={x:back?2599:2580,y:2777,range:0};
     return;
   }
+  if(inPrison(at))return prisonPassage(step,at);
   if(at.z!==0)return;
+  if(x>=2612&&x<=2683&&y>=2808&&y<=2891&&!at.ship){
+    if(y<=2809&&x<=2619)return stop(objects.some(raisedGate)?
+      'Go north around the throne and through the open gates.':
+      'Go north around the left side of the throne. Look for blood by the far tapestry.',0);
+    step.caveTurn=barracksTurn(at);
+    if(!step.caveTurn)return stop('Check the passage back to the barracks on the local map with J.');
+    step.localHint=at.walkingRoute?'Returning through the barracks to the throne room.':
+      'Press P to return through the barracks to the Guardian’s throne room.';
+    return;
+  }
   let route;
-  if(x>=2592&&x<2713&&y>=2722&&y<=2775){
-    if(x<=2606&&y<2734&&!step.innerKey){
-      if(Math.max(Math.abs(x-2596),Math.abs(y-2726))<=4)
-        return stop('Search the body at the end of the blood trail with E.',Math.atan2(2596-x,y-2726));
-      step.caveTurn={x:2597,y:2727,range:1};
-      return;
-    }
-    if(!step.innerKey&&y>=2734&&y<=2738&&x>=2600&&x<=2603){
-      if(objects.some(o=>o.shape===845&&o.x===2603&&o.y===2734))
-        return stop('Follow the blood trail. Examine the wall to the north.',0);
-      step.caveTurn={x:2601,y:2731,range:1};
-      return;
-    }
-    if(step.innerKey&&x>=2709&&y>=2756&&y<=2763){
-      const door=objects.find(o=>o.door&&o.x===2713&&o.y===2761&&o.z===0);
-      return stop(door?.locked?'Use the key on the east door.':
-        door&&door.shape===376?'Open the east door with E.':'Continue east through the doorway.',Math.PI/2);
-    }
-    if(y<=2737&&x>=2656&&x<=2671)return stop(step.localHint,0);
-    route=step.innerKey?innerDoor:blood;
-  }else if(step.clue&&x>=2868&&x<=2907&&y>=2641&&y<=2699){
+  if(step.clue&&x>=2868&&x<=2907&&y>=2641&&y<=2699){
     if(y>=2673&&objects.some(o=>o.shape===876&&o.x===2889&&o.y===2673)){
       if(x<=2885&&x>=2882&&Math.abs(y-2679)<=3)return stop('Face the western switch and press E.',-Math.PI/2);
       route=chapel;
@@ -266,6 +264,15 @@ export function gateArrival(step,at){
   if(inIsleDungeon(at)){
     delete step.point;
     const action=chamberHint(step,at)||passageHint(step,at);
+    const hall=guardianHall(at)&&hallApproach(at);
+    if(hall){
+      step.approach=hall;
+      const {x,y,name}=hall;
+      step.point={x,y,name};
+      step.localHint=at.x===x&&at.y===y?action:
+        (at.walkingRoute?'Walking to the ':'Press P to reach the ')+name.toLowerCase()+'.';
+      return;
+    }
     step.localHint=action||(at.dungeon?
       'Search the dungeon for the Black Gate. J shows the passages you have explored.':
       'Search for a way deeper into the complex.');

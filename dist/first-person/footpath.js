@@ -473,6 +473,12 @@ export function walkingRoute(roads,checkTile,visible=()=>true,caves,useDoor,vehi
     stop();clear();
     const plan={cave:true,explore:true,revision:s.revision,yaw,turn,
       axis:abs(Math.sin(yaw))>abs(Math.cos(yaw))?'x':'y',sideBudget:2,bends:new Set()};
+    if(turn?.waitForGate){
+      if(s.z!==0||distance(s,turn))return false;
+      planned={...plan,from:turn,to:turn};
+      active=true;updated=time;
+      return true;
+    }
     if(turn?.crossing){
       // Only the final, cardinal step may enter the trigger. Never add
       // a teleport edge to the ordinary pathfinder or its detours.
@@ -659,6 +665,18 @@ export function walkingRoute(roads,checkTile,visible=()=>true,caves,useDoor,vehi
     }
     if(s.map||!!s.dungeon!==!!planned.cave||s.ship||s.locked||s.jump||s.wizardEye||s.loot||last&&distance(last,s)>4)
       return finish('Route paused');
+    if(planned.turn?.waitForGate){
+      // Stay on the pressure plate until the moving wall has actually
+      // become a lowered grate. Replan against the refreshed cave chart.
+      const {x,y}=planned.turn.waitForGate;
+      if(s.z!==0||distance(s,planned.from))return finish('Route paused');
+      if(scene.some(o=>o.shape===935&&o.x===x&&o.y===y&&o.z===0)){
+        stop();
+        return {replan:true};
+      }
+      if(time-updated>5)return finish('Gate still closed · Step back and approach the centre',planned.turn.face);
+      return {dx:0,dy:0,bearing:planned.turn.face,remaining:1,steps:[],sliding:true};
+    }
     if(planned.entry){
       if(crossed(s)){stop();return {replan:true,crossed:true};}
       if(s.z!==0||distance(s,planned.from))return finish('Route paused · Check the crossing');

@@ -577,3 +577,83 @@ test('The Black Gate route respects the missing plank and the current state of t
   assert.match(turn(2711,2759,[{...door,locked:false}]).pause,/Open/);
   assert.match(turn(2711,2759,[]).pause,/Continue east/);
 });
+
+test('The Guardian hall leads to the bloody tapestry, the hidden switch, then the open gate',()=>{
+  function hint(x,y,dungeon,shape){
+    const step={blackGate:true,point:{name:'Isle of the Avatar'}};
+    const objects=[{x:2619,y:2776,z:0,shape},{x:2600,y:2781,z:0,shape:293},
+      {x:2601,y:2780,z:0,shape:912},{x:2577,y:2776,z:1,shape:788,id:8}];
+    guideToContact({id:'black-gate',steps:[step]},()=>-1,{x,y,z:0,dungeon,map:0,objects},'black-gate');
+    return step;
+  }
+  const first=hint(2617,2807,false,876);
+  assert.deepEqual(first.point,{name:'Tapestry by the bloodstains',x:2602,y:2779});
+  assert.equal(first.approach.turn,-Math.PI/2);
+  assert.match(hint(2602,2779,false,876).localHint,/west through the tapestry/);
+  assert.equal(hint(2580,2777,true,876).caveTurn.focus.id,8);
+  const back=hint(2601,2777,false,935);
+  assert.deepEqual(back.point,{name:'Open gates',x:2617,y:2777});
+  assert.equal(back.approach.turn,0);
+});
+
+test('The prison gate holds the route on its plate until the matching grate is down',()=>{
+  const gate={shape:876,x:2665,y:2721,z:0,frame:2,w:4,d:1,h:3,solid:true};
+  const {at,walker}=cave(2663,2722,()=>true,[gate]);
+  const step={blackGate:true};
+  guideToContact({id:'black-gate',steps:[step]},()=>-1,at,'black-gate');
+  const start=time=>assert.ok(walker.explore(at,0,time,step.caveTurn));
+  start(0);
+  walker.survey([{...gate,frame:0},{...gate,y:2734,shape:935}]);
+  const hold=walker.update(at,undefined,2);
+  assert.deepEqual([hold.dx,hold.dy,hold.sliding],[0,0,true]);
+  walker.survey([{...gate,shape:935}]);
+  assert.ok(walker.update(at,undefined,3).replan);
+  assert.equal(walker.running,false);
+  walker.survey([gate]);
+  start(4);
+  assert.match(walker.update(at,undefined,10).message,/still closed/);
+  assert.equal(walker.running,false);
+  start(11);
+  assert.match(walker.update(at,{dungeon:true},12).message,/changed/);
+});
+
+test('The lit winch determines which lever P faces for the western cell',()=>{
+  for(const [lit,x,y] of [[2648,2644,2698],[2652,2650,2698],[2644,2647,2694]]){
+    const objects=[{shape:949,x:lit,y:2691,z:0,engaged:1},{shape:787,x,y,z:2,id:23}];
+    const step={blackGate:true};
+    guideToContact({id:'black-gate',steps:[step]},()=>-1,{x,y:y+2,z:0,map:0,dungeon:true,objects},'black-gate');
+    assert.equal(step.caveTurn.focus.id,23);
+    assert.equal(step.caveTurn.face,0);
+    assert.match(step.caveTurn.pause,/Press E/);
+  }
+});
+
+test('The sealed cell points to the body before the key and the inside lever after it',()=>{
+  const objects=[
+    {shape:845,frame:4,quality:2,z:0,x:2603,y:2734},
+    {shape:400,frame:14,z:0,x:2596,y:2726},
+    {shape:787,frame:2,quality:2,z:0,x:2602,y:2722}
+  ];
+  function action(x,y,innerKey){
+    const step={blackGate:true,innerKey};
+    guideToContact({id:'black-gate',steps:[step]},()=>-1,{x,y,z:0,dungeon:true,map:0,objects},'black-gate');
+    return step.caveTurn;
+  }
+  assert.match(action(2597,2727,false).pause,/body/i);
+  assert.match(action(2602,2723,true).pause,/lever/i);
+});
+
+test('The southern dining room belongs to the dungeon only underground and a cave marker takes priority',()=>{
+  const room={x:2646,y:2888,z:0,map:0,dungeon:true,objects:[]};
+  for(const [x,y] of [[2624,2848],[2646,2888],[2687,2895]])
+    assert.equal(placeAt({...room,x,y}),'Isle of the Avatar dungeon');
+  assert.equal(placeAt({...room,dungeon:false}),'Isle of the Avatar');
+  for(const [x,y] of [[2623,2888],[2688,2888],[2646,2896]])
+    assert.equal(placeAt({...room,x,y}),'Underground');
+  const step={blackGate:true,point:{name:'Shrine of the Codex'}};
+  const caveMarker={name:'Cave marker',x:2648,y:2888,dungeon:true};
+  guideToContact({id:'black-gate',steps:[step]},()=>-1,
+    {...room,caveMarker,caveGuide:()=>assert.fail('A manual marker already has priority')},'black-gate');
+  assert.equal(step.point,undefined);
+  assert.equal(step.caveTurn,undefined);
+});

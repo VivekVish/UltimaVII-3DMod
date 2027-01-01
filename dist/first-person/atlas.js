@@ -57,6 +57,7 @@ export const throneRooms=({x,y,z,map})=>map===0&&!(z>4)&&(
   x>=2704&&x<2752&&y>=2256&&y<2304||x>=2736&&x<2784&&y>=2176&&y<2256);
 export const inIsleDungeon=at=>guardianHall(at)||gateChamber(at)||throneRooms(at)||
   at.map===0&&!!at.dungeon&&(at.x>=2576&&at.x<2912&&at.y>=2560&&at.y<2848||
+    at.x>=2624&&at.x<2688&&at.y>=2848&&at.y<2896||
     at.x>=2752&&at.x<2864&&at.y>=2848&&at.y<2928||
     at.x>=2688&&at.x<2720&&at.y>=2368&&at.y<2528);
 export const onAvatarIsle=({x,y,map,dungeon})=>map===0&&!dungeon&&

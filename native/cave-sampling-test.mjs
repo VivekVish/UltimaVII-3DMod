@@ -23,7 +23,10 @@ const gap=(a,b)=>Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y));
 function follow(base,start,goal,caveGuide,firstBend=false){
   const map=createCaveMap();
   let at={...start,map:0,z:0,dungeon:true,revision:1,hp:30,caveMap:map,caveGuide,etherealRing:true,...goal.state};
-  const footing=(x,y)=>caveTerrain(map,x,y)?0:-1;
+  const footing=(x,y)=>{
+    const tile=caveTerrain(map,x,y);
+    return goal.checkDoors&&tile==='door'?-2:tile?0:-1;
+  };
   const walker=walkingRoute(null,footing,undefined,map);
   let scene,turn;
   function fail(why){throw Error([start.x,start.y]+' -> '+[at.x,at.y]+' '+why+' '+JSON.stringify(turn));}
@@ -40,9 +43,9 @@ function follow(base,start,goal,caveGuide,firstBend=false){
       guideToContact({id,steps:[step]},goal.locate??(()=>-1),at,id);
       turn=step.caveTurn;
       if(!turn)fail('missing guidance');
-      if(turn.pause){
+      if(turn.pause||turn.waitForGate){
         if(!goal.done(at,turn))fail('unexpected stop');
-        return;
+        return {x:at.x,y:at.y};
       }
       const yaw=(start.x+start.y*3)%8*Math.PI/4;
       if(!walker.explore(at,yaw,i*.15,turn))fail('stalled');
@@ -55,6 +58,7 @@ function follow(base,start,goal,caveGuide,firstBend=false){
       }
       continue;
     }
+    if(next.door&&goal.checkDoors&&goal.done(at,next))return;
     if(next.message)fail(next.message);
     const {dx,dy}=next;
     if(turn.crossing){
@@ -66,7 +70,7 @@ function follow(base,start,goal,caveGuide,firstBend=false){
       if(!goal.done(at,turn)||caveTerrain(map,at.x+dx,at.y+dy)!=='threshold')fail('wrong crossing');
       return;
     }
-    const safe=(x,y)=>['trail','floor','door'].includes(caveTerrain(map,x,y));
+    const safe=(x,y)=>footing(x,y)===0&&caveTerrain(map,x,y)!=='threshold';
     if(Math.max(Math.abs(dx),Math.abs(dy))!==1||!safe(at.x+dx,at.y+dy)||
        dx&&dy&&(!safe(at.x+dx,at.y)||!safe(at.x,at.y+dy)))fail('unsafe step');
     at={...at,x:at.x+dx,y:at.y+dy};
@@ -78,6 +82,9 @@ const hive=[290,508,150],destard=[743,1980,218],despise=[633,1060,190],deceit=[2
 const ambrosia=[2752,280,168],retreat=[1759,2816,105],den=[1488,2024,85];
 const mine=[2030,996,177],unicorn=[830,2216,60],north=[859,841,190],isle=[2234,1580,160];
 const guardian=[2616,2776,60],gate=[2660,2748,112],chapel=[2880,2672,72];
+// The cells and the chamber beyond the first portcullis are separate
+// quest stages. Start these trials on the south side of both mechanisms.
+const southPassage=(x,y)=>x>=2592&&x<2713&&y>2734&&y<=2775;
 const sphere={point:{name:'Serpent’s Spine'}};
 const back={cube:true,search:true};
 const fire=f=>({fire:{kind:'love',f},point:{name:'Portal of Love'}});
@@ -132,8 +139,11 @@ const cases=[
   ['Den exit',den,[1511,1969],{id:'black-gate',step:{blackGate:true,point:{name:'Isle of the Avatar'}},done:near(1511,1969,1)}],
   ['Hall switch',guardian,[2588,2777],{step:{blackGate:true},done:near(2577,2776,5)}],
   ['Tapestry',guardian,[2588,2777],{step:{blackGate:true},raised:true,done:near(2599,2777,0)}],
-  ['Blood trail',gate,[2615,2773],{step:{blackGate:true},allow:(x,y)=>x<2713&&(y>=2738||x<2656),done:near(2601,2736,2)}],
-  ['Inner key',gate,[2615,2773],{step:{blackGate:true,innerKey:true},allow:(x,y)=>x<2713&&(y>=2738||x<2656),done:near(2711,2759,4)}],
+  ['First portcullis closed',gate,[2615,2773],{id:'black-gate',step:{blackGate:true},allow:southPassage,firstClosed:true,
+    check:[[2601,2736],[2603,2736],[2615,2773],[2660,2736],[2709,2759]],
+    done:({x,y},t)=>x>=2662&&x<=2665&&y===2735&&t.waitForGate?.y===2734&&t.face===0}],
+  ['Inner key',gate,[2615,2773],{id:'black-gate',step:{blackGate:true,innerKey:true},allow:southPassage,
+    check:[[2603,2736],[2663,2736]],done:near(2711,2759,4)}],
   ['Chapel',chapel,[2887,2676],{step:{blackGate:true,clue:true},done:near(2881,2679,4)}],
   ['Altar',chapel,[2887,2647],{step:{blackGate:true,clue:true},done:near(2888,2647,6)}],
 ];
@@ -146,6 +156,8 @@ for(const [name,region,origin,goal] of cases)test('Cave starts · '+name,t=>{
   for(const o of base.objects){
     if(o.shape===772)o.movable=true;
     if(goal.raised&&o.shape===876&&o.y===2776){o.shape=935;o.h=0;}
+    if(goal.firstClosed&&o.shape===935&&o.x===2665&&o.y===2734)
+      Object.assign(o,{shape:876,frame:4,h:5,solid:1});
     if(o.shape===845&&o.x===2697&&o.y===293)Object.assign(o,{shape:828,w:1,d:4});
     if(o.shape===788&&o.x===2707&&o.y===921)o.frame=2;
     if(o.shape===876&&o.y===915){o.shape=935;o.h=0;}
@@ -167,4 +179,73 @@ for(const [name,region,origin,goal] of cases)test('Cave starts · '+name,t=>{
   assert.equal(failures.length,0,failures.join('\n'));
   t.diagnostic(bends?'First bend from all '+starts.length+' tiles':
     Math.min(count,starts.length)+' starts sampled from '+starts.length+' tiles, seed '+seed);
+});
+
+test('The Black Gate route continues from the false wall through three open gates to the left lever',t=>{
+  const world=installedCaves(t);if(!world)return;
+  const base=world.region(...gate),guide=createCaveGuide(world.read,world.fs);
+  for(const [x,y] of [[2665,2734],[2665,2721],[2649,2702]]){
+    const wall=base.objects.find(o=>o.x===x&&o.y===y&&(o.shape===876||o.shape===935));
+    assert.ok(wall);
+    Object.assign(wall,{shape:935,frame:0,h:0});
+  }
+  follow(base,{x:2603,y:2736},{id:'black-gate',step:{blackGate:true},
+    done:(at,t)=>at.y<2702&&near(2644,2698,3)(at)&&t.focus?.x===2644&&t.focus.y===2698},guide);
+});
+
+test('The winch room route enters the western cell and finds the floor lever after taking the key',t=>{
+  const world=installedCaves(t);if(!world)return;
+  const base=world.region(...gate),guide=createCaveGuide(world.read,world.fs);
+  const find=(shape,x,y)=>base.objects.find(o=>o.shape===shape&&o.x===x&&o.y===y&&o.z===0);
+  Object.assign(find(876,2649,2702),{shape:935,frame:0,h:0});
+  Object.assign(find(845,2601,2721),{shape:828,w:1,d:4});
+  const body=find(400,2596,2726),lever=find(787,2602,2722);
+  // Try both the center winch and the blind corner behind the turned panel.
+  for(const [x,y] of [[2647,2696],[2602,2720]]){
+    const search=follow(base,{x,y},{id:'black-gate',step:{blackGate:true},
+      done:(at,t)=>at.y>2721&&gap(at,body)<=3&&t.focus?.id===body.id},guide);
+    follow(base,search,{id:'black-gate',step:{blackGate:true,innerKey:true},
+      done:(at,t)=>at.y>lever.y&&gap(at,lever)<=3&&t.focus?.id===lever.id},guide);
+  }
+});
+
+test('The open shortcut leads to the body and lets the party return with the inner key',t=>{
+  const world=installedCaves(t);if(!world)return;
+  const base=world.region(...gate),guide=createCaveGuide(world.read,world.fs);
+  const panel=base.objects.find(o=>o.shape===845&&o.x===2603&&o.y===2734);
+  assert.ok(panel);
+  Object.assign(panel,{shape:828,w:1,d:4});
+  const quest={id:'black-gate',step:{blackGate:true}};
+  follow(base,{x:2601,y:2736},{...quest,done:(at,t)=>near(2596,2726,4)(at)&&/body/i.test(t.pause)},guide);
+  follow(base,{x:2597,y:2727},{...quest,step:{blackGate:true,innerKey:true},done:near(2711,2759,4)},guide);
+});
+
+// Start with no chart. Recreate the swung leaves, including the displaced
+// north and west hinges. The walker has no key or door-opening callback.
+for(const [name,hall,south,east] of [
+  ['open return from the dining room','east','both','both'],
+  ['west and north leaves open','west','west','north'],
+  ['east and south leaves open','east','east','south'],
+  ['closed hall doors','closed','both','both']
+])test('Black Gate barracks · '+name,t=>{
+  const world=installedCaves(t);if(!world)return;
+  const base=world.region(2646,2852,60);
+  for(const o of base.objects){
+    if(!o.door||o.z!==0)continue;
+    const pair=o.y===2810?hall:o.y===2847?south:o.x===2639?east:null;
+    if(!pair)continue;
+    const side={270:'east',432:'west',376:'south',433:'north'}[o.shape];
+    if(pair!=='both'&&pair!==side)continue;
+    o.frame=(o.frame&~3)+1;
+    if(side==='west')o.x-=3;
+    if(side==='north')o.y-=3;
+    o.shape={270:376,432:433,376:270,433:432}[o.shape];
+    [o.w,o.d]=[o.d,o.w];
+  }
+  const guide=createCaveGuide(world.read,world.fs);
+  const goal={id:'black-gate',step:{blackGate:true,point:{name:'Shrine of the Codex'}},checkDoors:true,
+    done:({x,y},turn)=>x>=2612&&x<=2619&&(hall==='closed'?
+      y>2810&&y<=2815&&/\b(door|lock)/i.test(turn.pause??turn.message):
+      y>=2808&&y<=2809&&turn.face===0)};
+  for(const [x,y] of [[2646,2888],[2657,2841],[2618,2823]])follow(base,{x,y},goal,guide);
 });
