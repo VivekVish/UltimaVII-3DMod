@@ -108,7 +108,9 @@ function nextTurn(at,back){
 
 export function ambrosiaPassage(step,at,back){
   const {x,y,z,objects=[]}=at;
-  if(z!==0||at.ship)return;
+  // A body or low prop can raise the party one lift at a fork. Keep
+  // the same quest turn and let the walker check the step down.
+  if(at.ship||(z!==0&&z!==1))return;
   if(at.caveMarker){
     if(back&&at.caveMarker.x===2807&&at.caveMarker.y===192){
       if(x>=2806&&x<=2809&&y>=188)step.localHint='Walk south through the ruined arch.';

@@ -62,6 +62,43 @@ test('A pin or a remote view never supplies an Ambrosia turn',()=>{
   assert.equal(lead(here,2).caveTurn.face,Math.PI);
 });
 
+test('A south-facing restart on a corpse at the Ambrosia fork steps down and takes the east bend',t=>{
+  const world=installedCaves(t);if(!world)return;
+  const base=world.region(2775,175,48),map=createCaveMap();
+  const raised=base.objects.filter(o=>o.solid&&!o.door&&o.z===0&&o.h===1);
+  function footing(x,y){
+    if(!caveTerrain(map,x,y))return -1;
+    return raised.some(o=>x>o.x-o.w&&x<=o.x&&y>o.y-o.d&&y<=o.y)?1:0;
+  }
+  const walker=walkingRoute(null,footing,undefined,map);
+  let at={x:2769,y:170,z:1,map:0,dungeon:true,revision:1,hp:30,caveMap:map};
+  let bends=0;
+  for(let i=0;i<36;i++){
+    const scene=surveyAt(base,at);
+    at.objects=scene.objects;
+    map.survey(scene);
+    walker.survey(scene.objects);
+    assert.equal(footing(at.x,at.y),at.z);
+    if(!walker.running){
+      const turn=lead(at).caveTurn;
+      assert.ok(walker.explore(at,Math.PI,i*.15,turn));
+    }
+    const next=walker.update(at,undefined,(i+1)*.15);
+    assert.ok(!next.message,next.message);
+    if(next.replan){
+      assert.equal(at.z,0);
+      assert.ok(Math.abs(at.x-2775)<=1);
+      assert.ok(Math.abs(at.y-(bends?183:168))<=1);
+      if(++bends===2)return;
+      continue;
+    }
+    const x=at.x+next.dx,y=at.y+next.dy,z=footing(x,y);
+    assert.ok(z>=0&&Math.abs(at.z-z)<=1);
+    at={...at,x,y,z};
+  }
+  assert.fail('Did not round the east bend into the south passage');
+});
+
 // Walk one bend at a time with a fresh notebook. Simulate only the
 // player's explicit U/E actions and the corresponding scenery changes.
 function walk(base,x,y,back){
