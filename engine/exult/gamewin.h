@@ -91,6 +91,10 @@ using Game_object_map_xy = std::map<Game_object*, Position2d>;
  *  The main game window:
  */
 class Game_window {
+#ifdef U7_FIRST_PERSON
+	friend class U7_guest_scope;
+#endif
+	void switch_online_actor(Main_actor*, Online_player_state*, Online_player_state&);
 	static Game_window* game_window;    // There's just one.
 	// Game component classes:
 	Dragging_info*         dragging;     // Dragging info:

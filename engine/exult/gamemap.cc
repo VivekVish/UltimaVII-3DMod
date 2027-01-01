@@ -949,6 +949,12 @@ void Read_special_ireg(
 			scr->start(scr->get_delay());
 		}
 	} else if (type == IREG_ATTS) {    // Attribute/value pairs?
+#ifdef U7_FIRST_PERSON
+		extern bool u7_fp_read_held_item(Game_object*, const unsigned char*, int);
+		if (u7_fp_read_held_item(obj, buf, len)) {
+			return;
+		}
+#endif
 		obj->read_attributes(buf, len);
 	} else if (type == IREG_STRING) {    // IE, Usecode egg function name?
 		if (obj->is_egg()) {

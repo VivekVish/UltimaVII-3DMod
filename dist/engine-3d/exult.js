@@ -10601,101 +10601,101 @@ function checkIncomingModuleAPI() {
   ignoredModuleProp('fetchSettings');
 }
 var ASM_CONSTS = {
-  391380: () => { return Module.u7Paused ? 1 : 0; },
- 391416: () => { return Module.fpMusic.length(); },
- 391452: () => { return Module.fpMusic.position(); },
- 391490: ($0, $1, $2, $3, $4) => { return Module.fpMusic && Module.fpMusic.play( HEAPU8.subarray($0, $0 + $1), !!$2, $3, UTF8ToString($4)) ? 1 : 0; },
- 391607: () => { Module.fpMusic.stop(); },
- 391634: ($0) => { Module.fpMusic.repeat(!!$0); },
- 391667: ($0) => { Module.fpMusic.volume($0); },
- 391698: () => { return Module.fpMusic.playing() ? 1 : 0; },
- 391743: ($0, $1, $2) => { Module.fpBark(UTF8ToString($0), $1, $2); },
- 391788: ($0) => { Module.fpBark(UTF8ToString($0)); },
- 391825: ($0, $1, $2, $3, $4) => { if (Module.fpSpark) Module.fpSpark($0,$1,$2,$3,$4); },
- 391881: ($0, $1, $2, $3) => { if (Module.fpSpark) Module.fpSpark($0,$1,$2,$3,0); },
- 391936: ($0, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) => { if (Module.fpLaunch) Module.fpLaunch($0,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13); },
- 392025: ($0, $1, $2, $3, $4, $5) => { if (Module.fpAdvance) Module.fpAdvance($0,$1,$2,$3,$4,$5); },
- 392088: ($0) => { if (Module.fpContact) Module.fpContact($0); },
- 392136: ($0) => { if (Module.fpContact) Module.fpContact($0); },
- 392184: ($0) => { return Module.fpQuake && Module.fpQuake($0) ? 1 : 0; },
- 392241: () => { return Module.fpHurry ? 1 : 0; },
- 392276: ($0) => { Module.u7Paused = !!$0; },
- 392304: ($0) => { if (Module.fpMusic) Module.fpMusic.pause(!!$0); },
- 392356: () => { return Module.fpRoyalGift ? 1 : 0; },
- 392395: () => { Module.fpFileDone(false, true); },
- 392431: ($0) => { Module.fpFileDone(!!$0); },
- 392460: () => { return Module.fpSeedFiles() ? 1 : 0; },
- 392501: () => { return Module.fpRestoreFiles(true) ? 1 : 0; },
- 392549: () => { return Module.fpRestoreFiles() ? 1 : 0; },
- 392593: ($0) => { return Module.fpStoreArchive($0) ? 1 : 0; },
- 392639: ($0, $1, $2) => { Module.fpBark($0 ? '!defend-toddler' : '!defend-child', $1, $2); },
- 392708: ($0, $1, $2, $3, $4, $5, $6, $7, $8, $9) => { Module.fpStatement?.($0, UTF8ToString($1), UTF8ToString($2), $3, $4, $5, $6, $7, $8, $9); },
- 392802: () => { Module.fpConversationEnded?.(); },
- 392838: ($0, $1, $2) => { Module.fpSpellShop = ({offers: [], gold: $0, avatarGold: $1, hasBook: !!$2}); },
- 392920: ($0, $1, $2) => { Module.fpSpellShop.offers.push({id: $0, price: $1, owned: !!$2}); },
- 392990: ($0) => { const order = Module.fpSpellShop.order; Module.fpSpellShop = null; if (!Array.isArray(order) || order.length > 32) return 0; for (const id of order) if (!Number.isInteger(id) || id < 8 || id >= 72) return 0; HEAP32.set(order, $0 >> 2); return order.length; },
- 393251: ($0, $1) => { Module.fpSpellPurchase?.($0, $1); },
- 393289: ($0, $1, $2) => { Module.fpReagentShop = ({offers: [], gold: $0, avatarGold: $1, canHaggle: !!$2}); },
- 393375: ($0, $1, $2, $3) => { Module.fpReagentShop.offers.push({frame: $0, price: $1, owned: $2, max: $3}); },
- 393457: ($0, $1) => { const order = Module.fpReagentShop.order; Module.fpReagentShop = null; if (order === 'haggle') return -1; if (!Array.isArray(order) || order.length > 8) return 0; const amounts = Array(8).fill(0); let count = 0; for (const row of order) { if (!row || !Number.isInteger(row.frame) || row.frame < 0 || row.frame >= 8 || amounts[row.frame] || !Number.isInteger(row.quantity) || row.quantity < 1 || row.quantity > $1) return 0; amounts[row.frame] = row.quantity; count += row.quantity; } HEAP32.set(amounts, $0 >> 2); return count; },
- 393989: ($0, $1) => { Module.fpReagentPurchase?.($0, $1); },
- 394029: () => { Module.fpCast(-1); },
- 394052: () => { Module.fpCast(-1); },
- 394075: () => { Module.fpCast(-1); },
- 394098: ($0) => { return Module.fpAimSpell($0); },
- 394132: ($0) => { Module.fpCast($0); },
- 394155: ($0, $1) => { Module.fpSceneProps = HEAP32.subarray($0 >> 2, ($0 >> 2) + $1); },
- 394223: ($0, $1) => { Module.fpGround = HEAPU16.slice($0 >> 1, ($0 >> 1) + $1); },
- 394285: () => { Module.fpCast(-1); },
- 394308: ($0, $1, $2, $3, $4, $5, $6, $7, $8) => { Module.fpLeftItem?.($0, $1, $2, $3, $4, $5, $6, $7, $8); },
- 394369: () => { Module.u7OnlineInputOwner = 0; },
- 394404: ($0) => { Module.u7OnlineInputOwner = $0; },
- 394440: () => { const mask = Module.u7OnlineFrameMask; return typeof mask === 'number' ? mask : 14; },
- 394528: ($0, $1, $2, $3, $4) => { if (Module.u7OnlinePixels) Module.u7OnlinePixels($0, $1, $2, $3, new Uint8ClampedArray(HEAPU8.slice($4, $4 + $2 * $3 * 4))); },
- 394657: () => { Module.u7Exited = true; if (Module.onGameExit) Module.onGameExit(); },
- 394729: ($0, $1, $2, $3, $4, $5) => { Module.fpWaiting(true, !!$0, $1, $2, $3, $4, !!$5); },
- 394785: () => { Module.fpWaiting(false, false); },
- 394821: ($0) => { stringToUTF8(Module.fpName || 'Avatar', $0, 17); },
- 394874: () => { return Module.fpFemale ? 1 : 0; },
- 394910: ($0) => { stringToUTF8(Module.fpName || 'Avatar', $0, 17); },
- 394963: ($0) => { if (Module.fpEnding) Module.fpEnding(!!$0); },
- 395011: ($0, $1) => { if (!Module.fpFilmStart || !Module.fpFilmTick || !Module.fpFilmClose) return 0; try { return Module.fpFilmStart(!!$0, !!$1) === true ? 1 : -1; } catch (error) { console.warn("Ending setup failed", error); return -1; } },
- 395233: ($0) => { try { const stage = Module.fpFilmTick($0 / 1000); return Number.isInteger(stage) && stage >= 0 && stage <= 4 ? stage : -1; } catch (error) { console.warn("Ending playback failed", error); return -1; } },
- 395438: () => { try { Module.fpFilmClose(); } catch (error) { console.warn("Ending cleanup failed", error); } },
- 395536: ($0, $1, $2, $3) => { return Module.fpNumber($0, $1, $2, $3); },
- 395580: () => { return Module.fpFinishNumber(); },
- 395616: () => { return stringToNewUTF8(Module.fpWriteChronicle?.() || ""); },
- 395679: ($0) => { Module.fpReadChronicle?.(UTF8ToString($0)); },
- 395727: ($0, $1, $2, $3, $4, $5) => { return Module.fpRead && Module.fpRead(UTF8ToString($0), !!$1, $2, $3, $4, $5); },
- 395810: ($0, $1) => { Module.fpQuestion = UTF8ToString($0); Module.fpPortraitFrame = $1; },
- 395881: ($0, $1) => { Module.fpLine($0, UTF8ToString($1)); },
- 395922: ($0, $1) => { Module.fpLine($0, UTF8ToString($1)); },
- 395963: ($0, $1) => { if (Module.fpInscription) Module.fpInscription($0, UTF8ToString($1)); },
- 396037: ($0, $1, $2) => { Module.fpClothMap?.($0, $1, !!$2); },
- 396076: ($0, $1) => { Module.fpGuardian?.(UTF8ToString($0), $1); },
- 396123: () => { Module.fpAnswers = []; },
- 396150: ($0) => { Module.fpAnswers.push(UTF8ToString($0)); },
- 396195: () => { const n = Module.fpReply; Module.fpReply = undefined; return Number.isInteger(n) ? n : -1; },
- 396290: () => { Module.fpAnswers = []; },
- 396317: ($0) => { Module.fpReplyAccepted?.(UTF8ToString($0)); },
- 396365: () => { return Module.fpHeardIskander?.() ? 1 : 0; },
- 396412: ($0) => { var str = UTF8ToString($0) + '\n\n' + 'Abort/Retry/Ignore/AlwaysIgnore? [ariA] :'; var reply = window.prompt(str, "i"); if (reply === null) { reply = "i"; } return reply.length === 1 ? reply.charCodeAt(0) : -1; },
- 396627: () => { if (typeof(AudioContext) !== 'undefined') { return true; } else if (typeof(webkitAudioContext) !== 'undefined') { return true; } return false; },
- 396774: () => { if ((typeof(navigator.mediaDevices) !== 'undefined') && (typeof(navigator.mediaDevices.getUserMedia) !== 'undefined')) { return true; } else if (typeof(navigator.webkitGetUserMedia) !== 'undefined') { return true; } return false; },
- 397008: ($0) => { if(typeof(Module['SDL2']) === 'undefined') { Module['SDL2'] = {}; } var SDL2 = Module['SDL2']; if (!$0) { SDL2.audio = {}; } else { SDL2.capture = {}; } if (!SDL2.audioContext) { if (typeof(AudioContext) !== 'undefined') { SDL2.audioContext = new AudioContext(); } else if (typeof(webkitAudioContext) !== 'undefined') { SDL2.audioContext = new webkitAudioContext(); } if (SDL2.audioContext) { if ((typeof navigator.userActivation) === 'undefined') { autoResumeAudioContext(SDL2.audioContext); } } } return SDL2.audioContext === undefined ? -1 : 0; },
- 397560: () => { var SDL2 = Module['SDL2']; return SDL2.audioContext.sampleRate; },
- 397628: ($0, $1, $2, $3) => { var SDL2 = Module['SDL2']; var have_microphone = function(stream) { if (SDL2.capture.silenceTimer !== undefined) { clearInterval(SDL2.capture.silenceTimer); SDL2.capture.silenceTimer = undefined; SDL2.capture.silenceBuffer = undefined } SDL2.capture.mediaStreamNode = SDL2.audioContext.createMediaStreamSource(stream); SDL2.capture.scriptProcessorNode = SDL2.audioContext.createScriptProcessor($1, $0, 1); SDL2.capture.scriptProcessorNode.onaudioprocess = function(audioProcessingEvent) { if ((SDL2 === undefined) || (SDL2.capture === undefined)) { return; } audioProcessingEvent.outputBuffer.getChannelData(0).fill(0.0); SDL2.capture.currentCaptureBuffer = audioProcessingEvent.inputBuffer; dynCall('vp', $2, [$3]); }; SDL2.capture.mediaStreamNode.connect(SDL2.capture.scriptProcessorNode); SDL2.capture.scriptProcessorNode.connect(SDL2.audioContext.destination); SDL2.capture.stream = stream; }; var no_microphone = function(error) { }; SDL2.capture.silenceBuffer = SDL2.audioContext.createBuffer($0, $1, SDL2.audioContext.sampleRate); SDL2.capture.silenceBuffer.getChannelData(0).fill(0.0); var silence_callback = function() { SDL2.capture.currentCaptureBuffer = SDL2.capture.silenceBuffer; dynCall('vp', $2, [$3]); }; SDL2.capture.silenceTimer = setInterval(silence_callback, ($1 / SDL2.audioContext.sampleRate) * 1000); if ((navigator.mediaDevices !== undefined) && (navigator.mediaDevices.getUserMedia !== undefined)) { navigator.mediaDevices.getUserMedia({ audio: true, video: false }).then(have_microphone).catch(no_microphone); } else if (navigator.webkitGetUserMedia !== undefined) { navigator.webkitGetUserMedia({ audio: true, video: false }, have_microphone, no_microphone); } },
- 399321: ($0, $1, $2, $3) => { var SDL2 = Module['SDL2']; SDL2.audio.scriptProcessorNode = SDL2.audioContext['createScriptProcessor']($1, 0, $0); SDL2.audio.scriptProcessorNode['onaudioprocess'] = function (e) { if ((SDL2 === undefined) || (SDL2.audio === undefined)) { return; } if (SDL2.audio.silenceTimer !== undefined) { clearInterval(SDL2.audio.silenceTimer); SDL2.audio.silenceTimer = undefined; SDL2.audio.silenceBuffer = undefined; } SDL2.audio.currentOutputBuffer = e['outputBuffer']; dynCall('vp', $2, [$3]); }; SDL2.audio.scriptProcessorNode['connect'](SDL2.audioContext['destination']); if (SDL2.audioContext.state === 'suspended') { SDL2.audio.silenceBuffer = SDL2.audioContext.createBuffer($0, $1, SDL2.audioContext.sampleRate); SDL2.audio.silenceBuffer.getChannelData(0).fill(0.0); var silence_callback = function() { if ((typeof navigator.userActivation) !== 'undefined') { if (navigator.userActivation.hasBeenActive) { SDL2.audioContext.resume(); } } SDL2.audio.currentOutputBuffer = SDL2.audio.silenceBuffer; dynCall('vp', $2, [$3]); SDL2.audio.currentOutputBuffer = undefined; }; SDL2.audio.silenceTimer = setInterval(silence_callback, ($1 / SDL2.audioContext.sampleRate) * 1000); } },
- 400496: ($0, $1) => { var SDL2 = Module['SDL2']; var numChannels = SDL2.capture.currentCaptureBuffer.numberOfChannels; for (var c = 0; c < numChannels; ++c) { var channelData = SDL2.capture.currentCaptureBuffer.getChannelData(c); if (channelData.length != $1) { throw 'Web Audio capture buffer length mismatch! Destination size: ' + channelData.length + ' samples vs expected ' + $1 + ' samples!'; } if (numChannels == 1) { for (var j = 0; j < $1; ++j) { setValue($0 + (j * 4), channelData[j], 'float'); } } else { for (var j = 0; j < $1; ++j) { setValue($0 + (((j * numChannels) + c) * 4), channelData[j], 'float'); } } } },
- 401101: ($0, $1) => { var SDL2 = Module['SDL2']; var buf = $0 >>> 2; var numChannels = SDL2.audio.currentOutputBuffer['numberOfChannels']; for (var c = 0; c < numChannels; ++c) { var channelData = SDL2.audio.currentOutputBuffer['getChannelData'](c); if (channelData.length != $1) { throw 'Web Audio output buffer length mismatch! Destination size: ' + channelData.length + ' samples vs expected ' + $1 + ' samples!'; } for (var j = 0; j < $1; ++j) { channelData[j] = HEAPF32[buf + (j*numChannels + c)]; } } },
- 401590: ($0) => { var SDL2 = Module['SDL2']; if ($0) { if (SDL2.capture.silenceTimer !== undefined) { clearInterval(SDL2.capture.silenceTimer); } if (SDL2.capture.stream !== undefined) { var tracks = SDL2.capture.stream.getAudioTracks(); for (var i = 0; i < tracks.length; i++) { SDL2.capture.stream.removeTrack(tracks[i]); } } if (SDL2.capture.scriptProcessorNode !== undefined) { SDL2.capture.scriptProcessorNode.onaudioprocess = function(audioProcessingEvent) {}; SDL2.capture.scriptProcessorNode.disconnect(); } if (SDL2.capture.mediaStreamNode !== undefined) { SDL2.capture.mediaStreamNode.disconnect(); } SDL2.capture = undefined; } else { if (SDL2.audio.scriptProcessorNode != undefined) { SDL2.audio.scriptProcessorNode.disconnect(); } if (SDL2.audio.silenceTimer !== undefined) { clearInterval(SDL2.audio.silenceTimer); } SDL2.audio = undefined; } if ((SDL2.audioContext !== undefined) && (SDL2.audio === undefined) && (SDL2.capture === undefined)) { SDL2.audioContext.close(); SDL2.audioContext = undefined; } },
- 402596: ($0) => { window.open(UTF8ToString($0), "_blank") },
- 402636: ($0, $1, $2) => { var w = $0; var h = $1; var pixels = $2; if (!Module['SDL2']) Module['SDL2'] = {}; var SDL2 = Module['SDL2']; if (SDL2.ctxCanvas !== Module['canvas']) { SDL2.ctx = Browser.createContext(Module['canvas'], false, true); SDL2.ctxCanvas = Module['canvas']; } if (SDL2.w !== w || SDL2.h !== h || SDL2.imageCtx !== SDL2.ctx) { SDL2.image = SDL2.ctx.createImageData(w, h); SDL2.w = w; SDL2.h = h; SDL2.imageCtx = SDL2.ctx; } var data = SDL2.image.data; var src = pixels / 4; var dst = 0; var num; if (typeof CanvasPixelArray !== 'undefined' && data instanceof CanvasPixelArray) { num = data.length; while (dst < num) { var val = HEAP32[src]; data[dst ] = val & 0xff; data[dst+1] = (val >> 8) & 0xff; data[dst+2] = (val >> 16) & 0xff; data[dst+3] = 0xff; src++; dst += 4; } } else { if (SDL2.data32Data !== data) { SDL2.data32 = new Int32Array(data.buffer); SDL2.data8 = new Uint8Array(data.buffer); SDL2.data32Data = data; } var data32 = SDL2.data32; num = data32.length; data32.set(HEAP32.subarray(src, src + num)); var data8 = SDL2.data8; var i = 3; var j = i + 4*num; if (num % 8 == 0) { while (i < j) { data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; } } else { while (i < j) { data8[i] = 0xff; i = i + 4 | 0; } } } SDL2.ctx.putImageData(SDL2.image, 0, 0); },
- 404102: ($0, $1, $2, $3, $4) => { var w = $0; var h = $1; var hot_x = $2; var hot_y = $3; var pixels = $4; var canvas = document.createElement("canvas"); canvas.width = w; canvas.height = h; var ctx = canvas.getContext("2d"); var image = ctx.createImageData(w, h); var data = image.data; var src = pixels / 4; var dst = 0; var num; if (typeof CanvasPixelArray !== 'undefined' && data instanceof CanvasPixelArray) { num = data.length; while (dst < num) { var val = HEAP32[src]; data[dst ] = val & 0xff; data[dst+1] = (val >> 8) & 0xff; data[dst+2] = (val >> 16) & 0xff; data[dst+3] = (val >> 24) & 0xff; src++; dst += 4; } } else { var data32 = new Int32Array(data.buffer); num = data32.length; data32.set(HEAP32.subarray(src, src + num)); } ctx.putImageData(image, 0, 0); var url = hot_x === 0 && hot_y === 0 ? "url(" + canvas.toDataURL() + "), auto" : "url(" + canvas.toDataURL() + ") " + hot_x + " " + hot_y + ", auto"; var urlBuf = _malloc(url.length + 1); stringToUTF8(url, urlBuf, url.length + 1); return urlBuf; },
- 405090: ($0) => { if (Module['canvas']) { Module['canvas'].style['cursor'] = UTF8ToString($0); } },
- 405173: () => { if (Module['canvas']) { Module['canvas'].style['cursor'] = 'none'; } },
- 405242: () => { return window.innerWidth; },
- 405272: () => { return window.innerHeight; }
+  391444: () => { return Module.u7Paused ? 1 : 0; },
+ 391480: () => { return Module.fpMusic.length(); },
+ 391516: () => { return Module.fpMusic.position(); },
+ 391554: ($0, $1, $2, $3, $4) => { return Module.fpMusic && Module.fpMusic.play( HEAPU8.subarray($0, $0 + $1), !!$2, $3, UTF8ToString($4)) ? 1 : 0; },
+ 391671: () => { Module.fpMusic.stop(); },
+ 391698: ($0) => { Module.fpMusic.repeat(!!$0); },
+ 391731: ($0) => { Module.fpMusic.volume($0); },
+ 391762: () => { return Module.fpMusic.playing() ? 1 : 0; },
+ 391807: ($0, $1, $2) => { Module.fpBark(UTF8ToString($0), $1, $2); },
+ 391852: ($0) => { Module.fpBark(UTF8ToString($0)); },
+ 391889: ($0, $1, $2, $3, $4) => { if (Module.fpSpark) Module.fpSpark($0,$1,$2,$3,$4); },
+ 391945: ($0, $1, $2, $3) => { if (Module.fpSpark) Module.fpSpark($0,$1,$2,$3,0); },
+ 392000: ($0, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) => { if (Module.fpLaunch) Module.fpLaunch($0,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13); },
+ 392089: ($0, $1, $2, $3, $4, $5) => { if (Module.fpAdvance) Module.fpAdvance($0,$1,$2,$3,$4,$5); },
+ 392152: ($0) => { if (Module.fpContact) Module.fpContact($0); },
+ 392200: ($0) => { if (Module.fpContact) Module.fpContact($0); },
+ 392248: ($0) => { return Module.fpQuake && Module.fpQuake($0) ? 1 : 0; },
+ 392305: () => { return Module.fpHurry ? 1 : 0; },
+ 392340: ($0) => { Module.u7Paused = !!$0; },
+ 392368: ($0) => { if (Module.fpMusic) Module.fpMusic.pause(!!$0); },
+ 392420: () => { return Module.fpRoyalGift ? 1 : 0; },
+ 392459: () => { Module.fpFileDone(false, true); },
+ 392495: ($0) => { Module.fpFileDone(!!$0); },
+ 392524: () => { return Module.fpSeedFiles() ? 1 : 0; },
+ 392565: () => { return Module.fpRestoreFiles(true) ? 1 : 0; },
+ 392613: () => { return Module.fpRestoreFiles() ? 1 : 0; },
+ 392657: ($0) => { return Module.fpStoreArchive($0) ? 1 : 0; },
+ 392703: ($0, $1, $2) => { Module.fpBark($0 ? '!defend-toddler' : '!defend-child', $1, $2); },
+ 392772: ($0, $1, $2, $3, $4, $5, $6, $7, $8, $9) => { Module.fpStatement?.($0, UTF8ToString($1), UTF8ToString($2), $3, $4, $5, $6, $7, $8, $9); },
+ 392866: () => { Module.fpConversationEnded?.(); },
+ 392902: ($0, $1, $2) => { Module.fpSpellShop = ({offers: [], gold: $0, avatarGold: $1, hasBook: !!$2}); },
+ 392984: ($0, $1, $2) => { Module.fpSpellShop.offers.push({id: $0, price: $1, owned: !!$2}); },
+ 393054: ($0) => { const order = Module.fpSpellShop.order; Module.fpSpellShop = null; if (!Array.isArray(order) || order.length > 32) return 0; for (const id of order) if (!Number.isInteger(id) || id < 8 || id >= 72) return 0; HEAP32.set(order, $0 >> 2); return order.length; },
+ 393315: ($0, $1) => { Module.fpSpellPurchase?.($0, $1); },
+ 393353: ($0, $1, $2) => { Module.fpReagentShop = ({offers: [], gold: $0, avatarGold: $1, canHaggle: !!$2}); },
+ 393439: ($0, $1, $2, $3) => { Module.fpReagentShop.offers.push({frame: $0, price: $1, owned: $2, max: $3}); },
+ 393521: ($0, $1) => { const order = Module.fpReagentShop.order; Module.fpReagentShop = null; if (order === 'haggle') return -1; if (!Array.isArray(order) || order.length > 8) return 0; const amounts = Array(8).fill(0); let count = 0; for (const row of order) { if (!row || !Number.isInteger(row.frame) || row.frame < 0 || row.frame >= 8 || amounts[row.frame] || !Number.isInteger(row.quantity) || row.quantity < 1 || row.quantity > $1) return 0; amounts[row.frame] = row.quantity; count += row.quantity; } HEAP32.set(amounts, $0 >> 2); return count; },
+ 394053: ($0, $1) => { Module.fpReagentPurchase?.($0, $1); },
+ 394093: () => { Module.fpCast(-1); },
+ 394116: () => { Module.fpCast(-1); },
+ 394139: ($0, $1) => { Module.fpSceneProps = HEAP32.subarray($0 >> 2, ($0 >> 2) + $1); },
+ 394207: ($0, $1) => { Module.fpGround = HEAPU16.slice($0 >> 1, ($0 >> 1) + $1); },
+ 394269: () => { Module.fpCast(-1); },
+ 394292: () => { Module.fpCast(-1); },
+ 394315: ($0) => { return Module.fpAimSpell($0); },
+ 394349: ($0) => { Module.fpCast($0); },
+ 394372: ($0, $1, $2, $3, $4, $5, $6, $7, $8) => { Module.fpLeftItem?.($0, $1, $2, $3, $4, $5, $6, $7, $8); },
+ 394433: () => { Module.u7OnlineInputOwner = 0; },
+ 394468: ($0) => { Module.u7OnlineInputOwner = $0; },
+ 394504: () => { const mask = Module.u7OnlineFrameMask; return typeof mask === 'number' ? mask : 14; },
+ 394592: ($0, $1, $2, $3, $4) => { if (Module.u7OnlinePixels) Module.u7OnlinePixels($0, $1, $2, $3, new Uint8ClampedArray(HEAPU8.slice($4, $4 + $2 * $3 * 4))); },
+ 394721: () => { Module.u7Exited = true; if (Module.onGameExit) Module.onGameExit(); },
+ 394793: ($0, $1, $2, $3, $4, $5) => { Module.fpWaiting(true, !!$0, $1, $2, $3, $4, !!$5); },
+ 394849: () => { Module.fpWaiting(false, false); },
+ 394885: ($0) => { stringToUTF8(Module.fpName || 'Avatar', $0, 17); },
+ 394938: () => { return Module.fpFemale ? 1 : 0; },
+ 394974: ($0) => { stringToUTF8(Module.fpName || 'Avatar', $0, 17); },
+ 395027: ($0) => { if (Module.fpEnding) Module.fpEnding(!!$0); },
+ 395075: ($0, $1) => { if (!Module.fpFilmStart || !Module.fpFilmTick || !Module.fpFilmClose) return 0; try { return Module.fpFilmStart(!!$0, !!$1) === true ? 1 : -1; } catch (error) { console.warn("Ending setup failed", error); return -1; } },
+ 395297: ($0) => { try { const stage = Module.fpFilmTick($0 / 1000); return Number.isInteger(stage) && stage >= 0 && stage <= 4 ? stage : -1; } catch (error) { console.warn("Ending playback failed", error); return -1; } },
+ 395502: () => { try { Module.fpFilmClose(); } catch (error) { console.warn("Ending cleanup failed", error); } },
+ 395600: ($0, $1, $2, $3) => { return Module.fpNumber($0, $1, $2, $3); },
+ 395644: () => { return Module.fpFinishNumber(); },
+ 395680: () => { return stringToNewUTF8(Module.fpWriteChronicle?.() || ""); },
+ 395743: ($0) => { Module.fpReadChronicle?.(UTF8ToString($0)); },
+ 395791: ($0, $1, $2, $3, $4, $5) => { return Module.fpRead && Module.fpRead(UTF8ToString($0), !!$1, $2, $3, $4, $5); },
+ 395874: ($0, $1) => { Module.fpQuestion = UTF8ToString($0); Module.fpPortraitFrame = $1; },
+ 395945: ($0, $1) => { Module.fpLine($0, UTF8ToString($1)); },
+ 395986: ($0, $1) => { Module.fpLine($0, UTF8ToString($1)); },
+ 396027: ($0, $1) => { if (Module.fpInscription) Module.fpInscription($0, UTF8ToString($1)); },
+ 396101: ($0, $1, $2) => { Module.fpClothMap?.($0, $1, !!$2); },
+ 396140: ($0, $1) => { Module.fpGuardian?.(UTF8ToString($0), $1); },
+ 396187: () => { Module.fpAnswers = []; },
+ 396214: ($0) => { Module.fpAnswers.push(UTF8ToString($0)); },
+ 396259: () => { const n = Module.fpReply; Module.fpReply = undefined; return Number.isInteger(n) ? n : -1; },
+ 396354: () => { Module.fpAnswers = []; },
+ 396381: ($0) => { Module.fpReplyAccepted?.(UTF8ToString($0)); },
+ 396429: () => { return Module.fpHeardIskander?.() ? 1 : 0; },
+ 396476: ($0) => { var str = UTF8ToString($0) + '\n\n' + 'Abort/Retry/Ignore/AlwaysIgnore? [ariA] :'; var reply = window.prompt(str, "i"); if (reply === null) { reply = "i"; } return reply.length === 1 ? reply.charCodeAt(0) : -1; },
+ 396691: () => { if (typeof(AudioContext) !== 'undefined') { return true; } else if (typeof(webkitAudioContext) !== 'undefined') { return true; } return false; },
+ 396838: () => { if ((typeof(navigator.mediaDevices) !== 'undefined') && (typeof(navigator.mediaDevices.getUserMedia) !== 'undefined')) { return true; } else if (typeof(navigator.webkitGetUserMedia) !== 'undefined') { return true; } return false; },
+ 397072: ($0) => { if(typeof(Module['SDL2']) === 'undefined') { Module['SDL2'] = {}; } var SDL2 = Module['SDL2']; if (!$0) { SDL2.audio = {}; } else { SDL2.capture = {}; } if (!SDL2.audioContext) { if (typeof(AudioContext) !== 'undefined') { SDL2.audioContext = new AudioContext(); } else if (typeof(webkitAudioContext) !== 'undefined') { SDL2.audioContext = new webkitAudioContext(); } if (SDL2.audioContext) { if ((typeof navigator.userActivation) === 'undefined') { autoResumeAudioContext(SDL2.audioContext); } } } return SDL2.audioContext === undefined ? -1 : 0; },
+ 397624: () => { var SDL2 = Module['SDL2']; return SDL2.audioContext.sampleRate; },
+ 397692: ($0, $1, $2, $3) => { var SDL2 = Module['SDL2']; var have_microphone = function(stream) { if (SDL2.capture.silenceTimer !== undefined) { clearInterval(SDL2.capture.silenceTimer); SDL2.capture.silenceTimer = undefined; SDL2.capture.silenceBuffer = undefined } SDL2.capture.mediaStreamNode = SDL2.audioContext.createMediaStreamSource(stream); SDL2.capture.scriptProcessorNode = SDL2.audioContext.createScriptProcessor($1, $0, 1); SDL2.capture.scriptProcessorNode.onaudioprocess = function(audioProcessingEvent) { if ((SDL2 === undefined) || (SDL2.capture === undefined)) { return; } audioProcessingEvent.outputBuffer.getChannelData(0).fill(0.0); SDL2.capture.currentCaptureBuffer = audioProcessingEvent.inputBuffer; dynCall('vp', $2, [$3]); }; SDL2.capture.mediaStreamNode.connect(SDL2.capture.scriptProcessorNode); SDL2.capture.scriptProcessorNode.connect(SDL2.audioContext.destination); SDL2.capture.stream = stream; }; var no_microphone = function(error) { }; SDL2.capture.silenceBuffer = SDL2.audioContext.createBuffer($0, $1, SDL2.audioContext.sampleRate); SDL2.capture.silenceBuffer.getChannelData(0).fill(0.0); var silence_callback = function() { SDL2.capture.currentCaptureBuffer = SDL2.capture.silenceBuffer; dynCall('vp', $2, [$3]); }; SDL2.capture.silenceTimer = setInterval(silence_callback, ($1 / SDL2.audioContext.sampleRate) * 1000); if ((navigator.mediaDevices !== undefined) && (navigator.mediaDevices.getUserMedia !== undefined)) { navigator.mediaDevices.getUserMedia({ audio: true, video: false }).then(have_microphone).catch(no_microphone); } else if (navigator.webkitGetUserMedia !== undefined) { navigator.webkitGetUserMedia({ audio: true, video: false }, have_microphone, no_microphone); } },
+ 399385: ($0, $1, $2, $3) => { var SDL2 = Module['SDL2']; SDL2.audio.scriptProcessorNode = SDL2.audioContext['createScriptProcessor']($1, 0, $0); SDL2.audio.scriptProcessorNode['onaudioprocess'] = function (e) { if ((SDL2 === undefined) || (SDL2.audio === undefined)) { return; } if (SDL2.audio.silenceTimer !== undefined) { clearInterval(SDL2.audio.silenceTimer); SDL2.audio.silenceTimer = undefined; SDL2.audio.silenceBuffer = undefined; } SDL2.audio.currentOutputBuffer = e['outputBuffer']; dynCall('vp', $2, [$3]); }; SDL2.audio.scriptProcessorNode['connect'](SDL2.audioContext['destination']); if (SDL2.audioContext.state === 'suspended') { SDL2.audio.silenceBuffer = SDL2.audioContext.createBuffer($0, $1, SDL2.audioContext.sampleRate); SDL2.audio.silenceBuffer.getChannelData(0).fill(0.0); var silence_callback = function() { if ((typeof navigator.userActivation) !== 'undefined') { if (navigator.userActivation.hasBeenActive) { SDL2.audioContext.resume(); } } SDL2.audio.currentOutputBuffer = SDL2.audio.silenceBuffer; dynCall('vp', $2, [$3]); SDL2.audio.currentOutputBuffer = undefined; }; SDL2.audio.silenceTimer = setInterval(silence_callback, ($1 / SDL2.audioContext.sampleRate) * 1000); } },
+ 400560: ($0, $1) => { var SDL2 = Module['SDL2']; var numChannels = SDL2.capture.currentCaptureBuffer.numberOfChannels; for (var c = 0; c < numChannels; ++c) { var channelData = SDL2.capture.currentCaptureBuffer.getChannelData(c); if (channelData.length != $1) { throw 'Web Audio capture buffer length mismatch! Destination size: ' + channelData.length + ' samples vs expected ' + $1 + ' samples!'; } if (numChannels == 1) { for (var j = 0; j < $1; ++j) { setValue($0 + (j * 4), channelData[j], 'float'); } } else { for (var j = 0; j < $1; ++j) { setValue($0 + (((j * numChannels) + c) * 4), channelData[j], 'float'); } } } },
+ 401165: ($0, $1) => { var SDL2 = Module['SDL2']; var buf = $0 >>> 2; var numChannels = SDL2.audio.currentOutputBuffer['numberOfChannels']; for (var c = 0; c < numChannels; ++c) { var channelData = SDL2.audio.currentOutputBuffer['getChannelData'](c); if (channelData.length != $1) { throw 'Web Audio output buffer length mismatch! Destination size: ' + channelData.length + ' samples vs expected ' + $1 + ' samples!'; } for (var j = 0; j < $1; ++j) { channelData[j] = HEAPF32[buf + (j*numChannels + c)]; } } },
+ 401654: ($0) => { var SDL2 = Module['SDL2']; if ($0) { if (SDL2.capture.silenceTimer !== undefined) { clearInterval(SDL2.capture.silenceTimer); } if (SDL2.capture.stream !== undefined) { var tracks = SDL2.capture.stream.getAudioTracks(); for (var i = 0; i < tracks.length; i++) { SDL2.capture.stream.removeTrack(tracks[i]); } } if (SDL2.capture.scriptProcessorNode !== undefined) { SDL2.capture.scriptProcessorNode.onaudioprocess = function(audioProcessingEvent) {}; SDL2.capture.scriptProcessorNode.disconnect(); } if (SDL2.capture.mediaStreamNode !== undefined) { SDL2.capture.mediaStreamNode.disconnect(); } SDL2.capture = undefined; } else { if (SDL2.audio.scriptProcessorNode != undefined) { SDL2.audio.scriptProcessorNode.disconnect(); } if (SDL2.audio.silenceTimer !== undefined) { clearInterval(SDL2.audio.silenceTimer); } SDL2.audio = undefined; } if ((SDL2.audioContext !== undefined) && (SDL2.audio === undefined) && (SDL2.capture === undefined)) { SDL2.audioContext.close(); SDL2.audioContext = undefined; } },
+ 402660: ($0) => { window.open(UTF8ToString($0), "_blank") },
+ 402700: ($0, $1, $2) => { var w = $0; var h = $1; var pixels = $2; if (!Module['SDL2']) Module['SDL2'] = {}; var SDL2 = Module['SDL2']; if (SDL2.ctxCanvas !== Module['canvas']) { SDL2.ctx = Browser.createContext(Module['canvas'], false, true); SDL2.ctxCanvas = Module['canvas']; } if (SDL2.w !== w || SDL2.h !== h || SDL2.imageCtx !== SDL2.ctx) { SDL2.image = SDL2.ctx.createImageData(w, h); SDL2.w = w; SDL2.h = h; SDL2.imageCtx = SDL2.ctx; } var data = SDL2.image.data; var src = pixels / 4; var dst = 0; var num; if (typeof CanvasPixelArray !== 'undefined' && data instanceof CanvasPixelArray) { num = data.length; while (dst < num) { var val = HEAP32[src]; data[dst ] = val & 0xff; data[dst+1] = (val >> 8) & 0xff; data[dst+2] = (val >> 16) & 0xff; data[dst+3] = 0xff; src++; dst += 4; } } else { if (SDL2.data32Data !== data) { SDL2.data32 = new Int32Array(data.buffer); SDL2.data8 = new Uint8Array(data.buffer); SDL2.data32Data = data; } var data32 = SDL2.data32; num = data32.length; data32.set(HEAP32.subarray(src, src + num)); var data8 = SDL2.data8; var i = 3; var j = i + 4*num; if (num % 8 == 0) { while (i < j) { data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; } } else { while (i < j) { data8[i] = 0xff; i = i + 4 | 0; } } } SDL2.ctx.putImageData(SDL2.image, 0, 0); },
+ 404166: ($0, $1, $2, $3, $4) => { var w = $0; var h = $1; var hot_x = $2; var hot_y = $3; var pixels = $4; var canvas = document.createElement("canvas"); canvas.width = w; canvas.height = h; var ctx = canvas.getContext("2d"); var image = ctx.createImageData(w, h); var data = image.data; var src = pixels / 4; var dst = 0; var num; if (typeof CanvasPixelArray !== 'undefined' && data instanceof CanvasPixelArray) { num = data.length; while (dst < num) { var val = HEAP32[src]; data[dst ] = val & 0xff; data[dst+1] = (val >> 8) & 0xff; data[dst+2] = (val >> 16) & 0xff; data[dst+3] = (val >> 24) & 0xff; src++; dst += 4; } } else { var data32 = new Int32Array(data.buffer); num = data32.length; data32.set(HEAP32.subarray(src, src + num)); } ctx.putImageData(image, 0, 0); var url = hot_x === 0 && hot_y === 0 ? "url(" + canvas.toDataURL() + "), auto" : "url(" + canvas.toDataURL() + ") " + hot_x + " " + hot_y + ", auto"; var urlBuf = _malloc(url.length + 1); stringToUTF8(url, urlBuf, url.length + 1); return urlBuf; },
+ 405154: ($0) => { if (Module['canvas']) { Module['canvas'].style['cursor'] = UTF8ToString($0); } },
+ 405237: () => { if (Module['canvas']) { Module['canvas'].style['cursor'] = 'none'; } },
+ 405306: () => { return window.innerWidth; },
+ 405336: () => { return window.innerHeight; }
 };
 function __asyncjs__u7_fp_protect_previous() { return Asyncify.handleAsync(async () => { return (await Module.fpProtectArchive()) ? 1 : 0; }); }
 function __asyncjs__u7_fp_queue_recovery(first) { return Asyncify.handleAsync(async () => { return (await Module.fpQueueRecovery(!!first)) ? 1 : 0; }); }
@@ -10711,6 +10711,8 @@ var _u7_fp_key = Module['_u7_fp_key'] = makeInvalidEarlyAccess('_u7_fp_key');
 var _u7_fp_supplies = Module['_u7_fp_supplies'] = makeInvalidEarlyAccess('_u7_fp_supplies');
 var _u7_fp_stakes = Module['_u7_fp_stakes'] = makeInvalidEarlyAccess('_u7_fp_stakes');
 var _u7_fp_pack = Module['_u7_fp_pack'] = makeInvalidEarlyAccess('_u7_fp_pack');
+var _u7_fp_guest_pack = Module['_u7_fp_guest_pack'] = makeInvalidEarlyAccess('_u7_fp_guest_pack');
+var _u7_fp_guest_owner = Module['_u7_fp_guest_owner'] = makeInvalidEarlyAccess('_u7_fp_guest_owner');
 var _u7_fp_inventory = Module['_u7_fp_inventory'] = makeInvalidEarlyAccess('_u7_fp_inventory');
 var _u7_fp_jump = Module['_u7_fp_jump'] = makeInvalidEarlyAccess('_u7_fp_jump');
 var _u7_fp_file = Module['_u7_fp_file'] = makeInvalidEarlyAccess('_u7_fp_file');
@@ -10726,6 +10728,8 @@ var _u7_fp_party_count = Module['_u7_fp_party_count'] = makeInvalidEarlyAccess('
 var _u7_fp_party_has = Module['_u7_fp_party_has'] = makeInvalidEarlyAccess('_u7_fp_party_has');
 var _u7_fp_stable_key = Module['_u7_fp_stable_key'] = makeInvalidEarlyAccess('_u7_fp_stable_key');
 var _u7_fp_state = Module['_u7_fp_state'] = makeInvalidEarlyAccess('_u7_fp_state');
+var _u7_fp_guest_name = Module['_u7_fp_guest_name'] = makeInvalidEarlyAccess('_u7_fp_guest_name');
+var _u7_fp_guest_request = Module['_u7_fp_guest_request'] = makeInvalidEarlyAccess('_u7_fp_guest_request');
 var _u7_fp_guest = Module['_u7_fp_guest'] = makeInvalidEarlyAccess('_u7_fp_guest');
 var _u7_fp_scene = Module['_u7_fp_scene'] = makeInvalidEarlyAccess('_u7_fp_scene');
 var _u7_fp_guest_state = Module['_u7_fp_guest_state'] = makeInvalidEarlyAccess('_u7_fp_guest_state');
@@ -10744,6 +10748,7 @@ var _u7_fp_cast_favorite = Module['_u7_fp_cast_favorite'] = makeInvalidEarlyAcce
 var _u7_fp_quick_item = Module['_u7_fp_quick_item'] = makeInvalidEarlyAccess('_u7_fp_quick_item');
 var _u7_fp_use_tool = Module['_u7_fp_use_tool'] = makeInvalidEarlyAccess('_u7_fp_use_tool');
 var _u7_fp_grimoire = Module['_u7_fp_grimoire'] = makeInvalidEarlyAccess('_u7_fp_grimoire');
+var _u7_fp_guest_grimoire = Module['_u7_fp_guest_grimoire'] = makeInvalidEarlyAccess('_u7_fp_guest_grimoire');
 var _u7_fp_finish_book = Module['_u7_fp_finish_book'] = makeInvalidEarlyAccess('_u7_fp_finish_book');
 var _u7_fp_dismiss_book = Module['_u7_fp_dismiss_book'] = makeInvalidEarlyAccess('_u7_fp_dismiss_book');
 var _u7_fp_take = Module['_u7_fp_take'] = makeInvalidEarlyAccess('_u7_fp_take');
@@ -10860,6 +10865,8 @@ function assignWasmExports(wasmExports) {
   Module['_u7_fp_supplies'] = _u7_fp_supplies = createExportWrapper('u7_fp_supplies', 0);
   Module['_u7_fp_stakes'] = _u7_fp_stakes = createExportWrapper('u7_fp_stakes', 0);
   Module['_u7_fp_pack'] = _u7_fp_pack = createExportWrapper('u7_fp_pack', 1);
+  Module['_u7_fp_guest_pack'] = _u7_fp_guest_pack = createExportWrapper('u7_fp_guest_pack', 1);
+  Module['_u7_fp_guest_owner'] = _u7_fp_guest_owner = createExportWrapper('u7_fp_guest_owner', 0);
   Module['_u7_fp_inventory'] = _u7_fp_inventory = createExportWrapper('u7_fp_inventory', 0);
   Module['_u7_fp_jump'] = _u7_fp_jump = createExportWrapper('u7_fp_jump', 3);
   Module['_u7_fp_file'] = _u7_fp_file = createExportWrapper('u7_fp_file', 3);
@@ -10875,6 +10882,8 @@ function assignWasmExports(wasmExports) {
   Module['_u7_fp_party_has'] = _u7_fp_party_has = createExportWrapper('u7_fp_party_has', 3);
   Module['_u7_fp_stable_key'] = _u7_fp_stable_key = createExportWrapper('u7_fp_stable_key', 0);
   Module['_u7_fp_state'] = _u7_fp_state = createExportWrapper('u7_fp_state', 1);
+  Module['_u7_fp_guest_name'] = _u7_fp_guest_name = createExportWrapper('u7_fp_guest_name', 3);
+  Module['_u7_fp_guest_request'] = _u7_fp_guest_request = createExportWrapper('u7_fp_guest_request', 8);
   Module['_u7_fp_guest'] = _u7_fp_guest = createExportWrapper('u7_fp_guest', 6);
   Module['_u7_fp_scene'] = _u7_fp_scene = createExportWrapper('u7_fp_scene', 0);
   Module['_u7_fp_guest_state'] = _u7_fp_guest_state = createExportWrapper('u7_fp_guest_state', 2);
@@ -10893,6 +10902,7 @@ function assignWasmExports(wasmExports) {
   Module['_u7_fp_quick_item'] = _u7_fp_quick_item = createExportWrapper('u7_fp_quick_item', 2);
   Module['_u7_fp_use_tool'] = _u7_fp_use_tool = createExportWrapper('u7_fp_use_tool', 2);
   Module['_u7_fp_grimoire'] = _u7_fp_grimoire = createExportWrapper('u7_fp_grimoire', 1);
+  Module['_u7_fp_guest_grimoire'] = _u7_fp_guest_grimoire = createExportWrapper('u7_fp_guest_grimoire', 2);
   Module['_u7_fp_finish_book'] = _u7_fp_finish_book = createExportWrapper('u7_fp_finish_book', 3);
   Module['_u7_fp_dismiss_book'] = _u7_fp_dismiss_book = createExportWrapper('u7_fp_dismiss_book', 0);
   Module['_u7_fp_take'] = _u7_fp_take = createExportWrapper('u7_fp_take', 1);
@@ -11728,6 +11738,17 @@ function invoke_viiiii(index,a1,a2,a3,a4,a5) {
   }
 }
 
+function invoke_vi(index,a1) {
+  var sp = stackSave();
+  try {
+    dynCall_vi(index,a1);
+  } catch(e) {
+    stackRestore(sp);
+    if (!(e instanceof EmscriptenEH)) throw e;
+    _setThrew(1, 0);
+  }
+}
+
 function invoke_iiiiiiii(index,a1,a2,a3,a4,a5,a6,a7) {
   var sp = stackSave();
   try {
@@ -11754,17 +11775,6 @@ function invoke_viii(index,a1,a2,a3) {
   var sp = stackSave();
   try {
     dynCall_viii(index,a1,a2,a3);
-  } catch(e) {
-    stackRestore(sp);
-    if (!(e instanceof EmscriptenEH)) throw e;
-    _setThrew(1, 0);
-  }
-}
-
-function invoke_vi(index,a1) {
-  var sp = stackSave();
-  try {
-    dynCall_vi(index,a1);
   } catch(e) {
     stackRestore(sp);
     if (!(e instanceof EmscriptenEH)) throw e;

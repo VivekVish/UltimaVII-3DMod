@@ -139,7 +139,10 @@ bool Party_manager::add_to_party(Actor* npc    // (Should not be the Avatar.)
 	remove_from_dead_party(npc);
 	if (!resurrecting || companion_leaders.count(npc->get_npc_num()) == 0) {
 		Actor* avatar = gwin->get_main_actor();
-		companion_leaders[npc->get_npc_num()] = avatar ? avatar->get_npc_num() : 0;
+		// A temporary co-op traveller has no persistent NPC number.
+		// Recruit into the shared campaign without writing an invalid
+		// leader to online.dat when the host saves.
+		companion_leaders[npc->get_npc_num()] = avatar && avatar->get_npc_num() >= 0 ? avatar->get_npc_num() : 0;
 	}
 	npc->set_alignment(Actor::good);
 	npc->set_party_id(party_count);

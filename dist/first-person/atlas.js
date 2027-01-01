@@ -182,7 +182,7 @@ export function destinations(storage) {
     if(keepLevel&&Number.isInteger(p.z)&&p.z>=0&&p.z<=31)dest.z=p.z;
     return dest;
   }
-  try{manual=point(JSON.parse(storage.getItem(key)),true);}catch{}
+  if(storage)try{manual=point(JSON.parse(storage.getItem(key)),true);}catch{}
   return {
     get selected(){return local?undefined:overlay??manual;},
     get manual(){return manual;},
@@ -198,6 +198,7 @@ export function destinations(storage) {
       local=false;
       overlay=undefined;
       manual=point(p,true);
+      if(!storage)return;
       try {
         if(!manual)storage.removeItem(key);
         else {
@@ -210,11 +211,19 @@ export function destinations(storage) {
 }
 
 export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute,caves,carpet,carpetCrossing,planSailing,vehicles) {
+  return atlasPages(fs,inscriptions,{onManualMark,walker,onFollow,noRoute,caves,carpet,carpetCrossing,planSailing,vehicles});
+}
+// Guests survey only the neighbourhood supplied by the host. Keep their
+// markers in the room and leave the single-player destination untouched.
+export function createGuestAtlas(fs,inscriptions,caves) {
+  return atlasPages(fs,inscriptions,{caves,guest:true});
+}
+function atlasPages(fs,inscriptions,{onManualMark,walker,onFollow,noRoute,caves,carpet,carpetCrossing,planSailing,vehicles,guest}) {
   const $=id=>document.getElementById(id);
   const dialog=$('atlas'),map=$('chart'),canvas=$('geography'),cursor=$('you'),pin=$('pin');
   const surface=prepareChart(canvas,fs),read=surface.read;
   let storage;
-  try{storage=window.localStorage;}catch{}
+  if(!guest)try{storage=window.localStorage;}catch{}
   const marks=destinations(storage),details=createSurvey(inscriptions,fs.readFile('/blackgate/static/tfa.dat'));
   const local=document.createElement('canvas'),toggle=document.createElement('button');
   const boards=document.createElement('div'),scale=document.createElement('span');
@@ -466,7 +475,8 @@ export function createAtlas(fs,inscriptions,onManualMark,walker,onFollow,noRoute
     dialog.querySelector('h2').textContent=below?'Underground':'Britannia';
     dialog.setAttribute('aria-label',below?'Cave map':isLocal?'Local map':'World atlas');
     local.setAttribute('aria-label',below?'Explored passages, exits and footsteps':'Nearby buildings, streets and entrances');
-    hint.textContent=below&&insideCube(state)?'Blue bridges can vanish. Red marks fire grates. Dots show your steps. Click a path and press P to follow it.':
+    hint.textContent=below&&guest?'Dots show your steps. Click an explored passage to mark it.':
+      below&&insideCube(state)?'Blue bridges can vanish. Red marks fire grates. Dots show your steps. Click a path and press P to follow it.':
       below?'Exits are green, doors gold, gates blue and hazards red. Click a passage and press P to follow it.':
       isLocal?'Gold bars mark doorways. Choose a sign or click the map to set a waypoint.':intro;
     cursor.hidden=!located();

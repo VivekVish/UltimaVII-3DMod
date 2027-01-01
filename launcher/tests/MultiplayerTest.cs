@@ -92,7 +92,7 @@ internal static class MultiplayerTest
             return next;
         }
 
-        internal void Room(int slot, params int[] slots)
+        internal string Room(int slot, params int[] slots)
         {
             var response = Get("room");
             var members = ((object[])response["players"]).Cast<Dictionary<string, object>>().ToArray();
@@ -101,6 +101,13 @@ internal static class MultiplayerTest
             Check(members.Select(x => (int)x["slot"]).SequenceEqual(slots), "Wrong roster");
             Check(members.Any(x => (int)x["slot"] == slot && (string)x["name"] == name), "Name missing from roster");
             Check(!response.ContainsKey("password"), "Roster leaked a password");
+            if (slot != 0)
+                Check(members.All(p => p["identity"] == null), "Player profile sent to a guest");
+            var ids = members.Skip(1).Select(p => (string)p["identity"]).ToArray();
+            if (slot == 0)
+                Check(ids.Distinct().Count() == ids.Length && ids.All(id => Regex.IsMatch(id, "^[0-9a-f]{32}$")),
+                    "Each guest needs a separate pack");
+            return ids.FirstOrDefault();
         }
 
         public void Dispose() { game.Dispose(); }
@@ -212,7 +219,7 @@ internal static class MultiplayerTest
             Check(((string)first.Get("closed")["message"]).Contains("password"), "Incorrect password");
             Devices(0);
             first.Start(key, false);
-            host.Room(0, 0, 1);
+            var firstPack = host.Room(0, 0, 1);
             first.Room(1, 0, 1);
             Devices(0);
             second.Start(key);
@@ -262,7 +269,7 @@ internal static class MultiplayerTest
             second.Room(2, 0, 2, 3);
             third.Room(3, 0, 2, 3);
             fourth.Start(key, false);
-            host.Room(0, 0, 1, 2, 3);
+            Check(host.Room(0, 0, 1, 2, 3) != firstPack, "Reused slot inherited the previous player's pack");
             fourth.Room(1, 0, 1, 2, 3);
             second.Room(2, 0, 1, 2, 3);
             third.Room(3, 0, 1, 2, 3);
@@ -275,7 +282,7 @@ internal static class MultiplayerTest
             host.Room(0, 0);
             first.Start("");
             first.Room(1, 0, 1);
-            host.Room(0, 0, 1);
+            Check(host.Room(0, 0, 1) == firstPack, "New session lost the returning player's pack");
             Devices(0);
             host.Send(new { type = "voice", enabled = true });
             host.Room(0, 0, 1);

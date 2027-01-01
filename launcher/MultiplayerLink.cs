@@ -20,7 +20,7 @@ internal sealed class MultiplayerLink : IDisposable
     internal const byte Ping = 0, Room = 1, Input = 2, State = 3, Toggle = 4, Full = 5, Voice = 8;
     internal static readonly Encoding Utf8 = new UTF8Encoding(false, true);
     private const int TimeoutMs = 20000;
-    private const byte ProtocolVersion = 2;
+    private const byte ProtocolVersion = 3;
     private readonly TcpClient client;
     private readonly Queue<Frame> pending = new Queue<Frame>();
     private SslStream tls;
@@ -28,6 +28,7 @@ internal sealed class MultiplayerLink : IDisposable
     private bool closed;
     internal int Slot = -1;
     internal string Name;
+    internal string Identity;
     internal bool Speaking;
 
     internal MultiplayerLink(TcpClient socket)
@@ -74,20 +75,24 @@ internal sealed class MultiplayerLink : IDisposable
         return difference == 0;
     }
 
-    internal void Accept(X509Certificate2 certificate, byte[] proof)
+    internal void Accept(X509Certificate2 certificate, byte[] proof, byte[] profile)
     {
         tls = new SslStream(client.GetStream());
         tls.AuthenticateAsServer(certificate, false, SslProtocols.Tls12, false);
         tls.WriteByte(ProtocolVersion);
         tls.Write(proof, 0, 32);
         if (!Verify(proof, 32)) throw new AuthenticationException();
+        // Only exchange a host-specific pack tag after authenticating.
+        // The local profile itself never leaves either player's machine.
+        using (var sha = SHA256.Create()) tls.Write(sha.ComputeHash(profile), 0, 16);
+        Identity = new Guid(Read(16)).ToString("N");
         int size = tls.ReadByte();
         if (size < 1 || size > 24) throw new InvalidDataException();
         Name = Multiplayer.PlayerName(Utf8.GetString(Read(size)));
         Speaking = Read(1)[0] == 1;
     }
 
-    internal void Connect(IPEndPoint endpoint, string password, string name, bool voice)
+    internal void Connect(IPEndPoint endpoint, string password, string name, bool voice, byte[] profile)
     {
         if (endpoint != null) client.Connect(endpoint); // Relay sockets are already paired.
         // No public CA or server name is needed. Provisionally accept a
@@ -99,6 +104,7 @@ internal sealed class MultiplayerLink : IDisposable
         byte[] proof = Proof(password, tls.RemoteCertificate);
         if (!Verify(proof, 0)) throw new RoomError("Incorrect password. Check the invitation and password.");
         tls.Write(proof, 32, 32);
+        using (var hash = new HMACSHA256(profile)) tls.Write(hash.ComputeHash(Read(16)), 0, 16);
         var bytes = Utf8.GetBytes(name);
         tls.WriteByte((byte)bytes.Length);
         tls.Write(bytes, 0, bytes.Length);

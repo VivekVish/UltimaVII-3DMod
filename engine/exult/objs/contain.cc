@@ -94,6 +94,14 @@ void Container_game_object::remove(Game_object* obj) {
 	if (objects.is_empty()) {
 		return;
 	}
+#ifdef U7_FIRST_PERSON
+	// An absent player's stored item changes hands. No later reconnect
+	// should reclaim it after a drop, equipment change, trade or use.
+	if (as_actor() && as_actor()->get_npc_num() == 0) {
+		extern void u7_fp_release_held_item(Game_object*);
+		u7_fp_release_held_item(obj);
+	}
+#endif
 	const int shapenum = obj->get_shapenum();
 	volume_used -= obj->get_volume();
 	obj->set_owner(nullptr);

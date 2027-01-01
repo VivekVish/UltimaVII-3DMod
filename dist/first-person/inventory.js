@@ -122,24 +122,27 @@ export function transferRows(selection) {
   });
 }
 
-// The pack and the search window use the same nearby party handles.
-// Show carry weights in the picker before committing the whole stack.
-export function giveControl(party,member,name,give,steal=false) {
-  const others=party.filter(p=>p.id!==member);
+// Players are transfer targets only. Never add them to the party tabs,
+// which would also make their inventories selectable.
+export function giveControl(party,member,name,give,steal=false,recipients=[]) {
+  const others=party.filter(p=>p.id!==member).concat(recipients);
   if(!others.length)return null;
   const title=steal?'Steal for':'Give to';
-  const details=p=>p.name+' · '+weight(p.weight)+' / '+p.capacity+' st';
+  const details=p=>p.name+(recipients.includes(p)?' · Player':'')+
+    (p.weight!=null&&p.capacity!=null?' · '+weight(p.weight)+' / '+p.capacity+' st':'');
+  const choose=p=>give(p.id,recipients.includes(p)?'givePlayer':'give');
   const one=others.length===1;
   const control=one?el('button','',title+' '+others[0].name):el('select','inv-give');
   control.dataset.action='give';
   if(one){
     control.title=details(others[0]);
-    control.onclick=()=>give(others[0].id);
+    control.onclick=()=>choose(others[0]);
   }else{
-    control.setAttribute('aria-label',(steal?'Steal ':'Give ')+name+(steal?' for':' to')+' a party member');
+    control.setAttribute('aria-label',(steal?'Steal ':'Give ')+name+(steal?' for':' to')+
+      (recipients.length?' a nearby recipient':' a party member'));
     control.append(new Option(title+'…',''));
     for(const p of others)control.append(new Option(details(p),p.id));
-    control.onchange=()=>{if(control.value!=='')give(Number(control.value));};
+    control.onchange=()=>{if(control.selectedIndex>0)choose(others[control.selectedIndex-1]);};
   }
   return control;
 }
@@ -182,6 +185,7 @@ function properties(item, comparison) {
 
 function itemStats(row) {
   const info=[properties(row.item,row.comparison)];
+  if(row.item.heldForGuest)info.push(el('span','inv-note','Held for a guest until moved.'));
   if(row.comparison)info.push(el('span','inv-compare','Replaces '+row.comparison.replaced.map(label).join(' + ')));
   return info;
 }
@@ -310,7 +314,7 @@ const markup = `
     <span class="fit-message" role="status" hidden></span>
   </div>`;
 
-export function openInventory({snapshot, action, close, targeting = false, member = 0, initialItem, atlas, signedContract=false, companions = [], bearings, shortcuts, partyPanel, advised = false, canUse = item=>item.usable===true}) {
+export function openInventory({snapshot, action, close, targeting = false, member = 0, initialItem, atlas, signedContract=false, companions = [], recipients = [], bearings, shortcuts, partyPanel, advised = false, canUse = item=>item.usable===true}) {
   const dialog = el('dialog', 'inventory');
   dialog.setAttribute('aria-labelledby', 'inventory-heading');
   dialog.innerHTML = markup;
@@ -337,11 +341,12 @@ export function openInventory({snapshot, action, close, targeting = false, membe
   function send(verb, id, slot = -1) {
     if (pending || !dialog.open) return;
     pending = true;
-    recipient = verb === 'give' ? avatar.party.find(p => p.id === slot)?.name : '';
+    recipient = verb === 'givePlayer' ? recipients.find(p => p.id === slot)?.name :
+      verb === 'give' ? avatar.party.find(p => p.id === slot)?.name : '';
     restoreFocus = !!document.activeElement?.matches('.inventory [data-action]');
     dialog.setAttribute('aria-busy', 'true');
     for (const button of dialog.querySelectorAll('[data-action],.inv-give')) button.disabled = true;
-    if (selection.length > 1 && (verb === 'give' || verb === 'drop')) {
+    if (selection.length > 1 && (verb === 'give' || verb === 'givePlayer' || verb === 'drop')) {
       const ids = transferRows(selection).map(row => row.item.id);
       batch = {ids, verb, slot, index: 0, moved: 0};
       search.disabled = sort.disabled = true;
@@ -499,7 +504,8 @@ export function openInventory({snapshot, action, close, targeting = false, membe
       details.append(el('h3', '', items.length + ' selected'), el('span', 'inv-location', weight(total) + ' st total'));
       if (moving.some(r => r.item.contents?.length)) details.append(el('p', 'inv-note', 'Bags include all their contents.'));
       const actions = el('div', 'inv-actions');
-      const give = giveControl(avatar.party || [], member, items.length + ' items', id => send('give', selected.item.id, id));
+      const give = giveControl(avatar.party || [], member, items.length + ' items',
+        (id,verb) => send(verb,selected.item.id,id), false, recipients);
       if (give) actions.append(give);
       const drop = el('button', '', 'Drop');
       drop.dataset.action = 'drop';
@@ -598,10 +604,8 @@ export function openInventory({snapshot, action, close, targeting = false, membe
         && !honorFlag(item) && !bettingMarker(item) && !goldLocket(item.shape,item.frame)
         && !(bond?.verb==='use'&&bond.item===item)) option('use', item.shape===707?'Speak to Arcadion':
           item.shape===730?'Check on':item.shape===761?'Open spellbook':sealed?'Break seal':item.locked ? 'Open' : 'Use');
-      if (!party.hidden) {
-        const give=giveControl(avatar.party,member,name,id=>send('give',item.id,id));
-        if(give){give.disabled=pending;actions.append(give);}
-      }
+      const give=giveControl(avatar.party||[],member,name,(id,verb)=>send(verb,item.id,id),false,recipients);
+      if(give){give.disabled=pending;actions.append(give);}
       if (item.movable !== false) {
         if (item.quantity > 1) {
           option('place', 'Place one', 1);

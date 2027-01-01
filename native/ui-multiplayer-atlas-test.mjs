@@ -1,0 +1,85 @@
+// Exercise the guest's actual atlas, notebook and native overlay without
+// starting Exult or reading any game data, controls or existing saves.
+import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import test from 'node:test';
+import {setupDom} from './dom.mjs';
+import {createHud} from './hud.mjs';
+import {registerModules} from './modules.mjs';
+
+const dist=resolve(import.meta.dirname,'../dist');
+registerModules(dist);
+const {createGuestAtlas}=await import('../dist/first-person/atlas.js');
+const {createJournal}=await import('../dist/first-person/journal.js');
+
+test('guest survey, private pins, conversations and notes never touch a campaign',async t=>{
+  const saveDir=mkdtempSync(join(tmpdir(),'guest-atlas-'));
+  const w=setupDom({saveDir,dist,width:1280,height:720});
+  t.after(async()=>{await w.happyDOM.close();rmSync(saveDir,{recursive:true,force:true});});
+  await w.titleArt;
+  const $=q=>document.querySelector(q);
+  $('#title').hidden=true;
+  const hud=createHud(),draw=()=>{w.invalidateOverlay();hud.draw();};
+  const profile='{"x":10,"y":20,"name":"Local campaign"}';
+  w.localStorage.setItem('u7.3d.destination',profile);
+  const done=[];
+  const journal=createJournal({},{clean:s=>s,paper(){},finish:save=>done.push(save)});
+  const fs={readFile:()=>new Uint8Array(2*192*192)};
+  const map=createGuestAtlas(fs,[],journal.caves),pages=journal.join(map);
+  const here={x:1076,y:2214,z:0,dungeon:0,map:0,day:2,hour:11,minute:20,sextant:1,radius:16,objects:[]};
+  assert.equal(map.manual,undefined);
+  map.survey(here);
+  map.open({...here,sextant:0},0);
+  draw();
+  assert.ok($('#you').hidden);
+  $('#atlas').close();
+  map.open(here,0,true);
+  draw();
+  assert.ok(!$('#you').hidden&&$('#atlas').classList.contains('local'));
+  assert.equal($('#you').style.left,'50%');
+  map.showPage(false);
+  $('#chart button').click();
+  draw();
+  assert.ok(map.manual&&$('#followRoute').hidden);
+  $('#atlas').close();
+  const cave={...here,dungeon:1,sextant:0};
+  map.survey(cave);
+  map.open(cave,0,true);
+  draw();
+  assert.ok(!$('#you').hidden&&journal.caves.tile(cave.x,cave.y));
+  assert.doesNotMatch($('#atlas p').textContent,/press P/i);
+  $('#atlas').close();
+
+  const prompt={kind:'speech',serial:1,face:74,lineId:6,text:'Good day.',speaker:'Rudyom'};
+  pages.observe({...here,prompt},true);
+  pages.observe({...here,prompt},true);
+  const menu={...prompt,serial:2,choosing:true,choices:[{text:'reagents'}]};
+  pages.observe({...here,prompt:menu},true);
+  pages.reply(menu,{serial:2,choice:0});
+  pages.observe({...here,prompt:{...prompt,serial:3,lineId:7,text:'Ten gold.'}},true);
+  pages.observe(here,false);
+  journal.open(here);
+  draw();
+  assert.equal($('#journal [data-tab="0"]'),null);
+  assert.equal(document.querySelectorAll('.journal-row').length,1);
+  assert.deepEqual([...document.querySelectorAll('.journal-text p')].map(p=>p.textContent),
+    ['Good day.','reagents','Ten gold.']);
+  $('#journal [data-cmd="pin"]').click();
+  assert.deepEqual(map.manual,{x:here.x,y:here.y,name:'Rudyom'});
+  const key=code=>$('#journal').dispatchEvent(new w.KeyboardEvent('keydown',{code,bubbles:true}));
+  key('ArrowRight');
+  $('#journal [data-cmd="add"]').click();
+  $('#journal textarea').value='Look for a sextant';
+  $('#journal [data-cmd="keep"]').click();
+  draw();
+  assert.match($('.journal-text').textContent,/sextant/);
+  key('ArrowRight');
+  assert.match($('.journal-text').textContent,/Ten gold/);
+  key('F5');
+  assert.deepEqual(done,[false]);
+  pages.reset();
+  assert.ok(!pages.talks.length&&!pages.notes.length&&!map.manual);
+  assert.equal(w.localStorage.getItem('u7.3d.destination'),profile);
+});

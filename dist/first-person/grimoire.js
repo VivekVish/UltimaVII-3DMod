@@ -59,7 +59,7 @@ export function createGrimoire({finish,paper,shortcuts}) {
   const list=find('.spell-list'),pages=find('.circle-pages'),detail=find('.spell-detail');
   const mark=find('[data-action=mark]'),cast=find('[data-action=cast]');
   let book,words,current,bookmark,page,group;
-  const quick=shortcuts?.editor(detail);
+  let quick;
   const available=i=>book.spells.filter(s=>Math.floor(s.id/8)===i);
   function choose(s,focus=false) {
     current=s;
@@ -174,7 +174,8 @@ export function createGrimoire({finish,paper,shortcuts}) {
   },true);
   return {
     get open(){return dialog.open;},
-    show(data,incantations) {
+    show(data,incantations,guest=false) {
+      if(!guest)quick??=shortcuts?.editor(detail);
       quick?.reset();
       book=data;words=incantations;page=null;
       bookmark=book.spells.some(s=>s.id===book.mark)?book.mark:-1;

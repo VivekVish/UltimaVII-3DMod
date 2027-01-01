@@ -41,11 +41,21 @@ Choose **Multiplayer** on the title screen in DirectX 12 or WebGL. Up to **four 
 - **Join a game** from the title screen. Enter your name, the code and the password. The code accepts either case, with or without the dash. The password is case-sensitive. Leave it blank for an open game. If you join before the host enters the world, wait for them to start.
 - **Voice chat** is on by default. Clear the checkbox before connecting or press **F7** during play to switch your microphone and incoming voice together. The game remembers your choice. Voice uses the Windows communications devices when at least two players have voice on. Headphones help prevent echo. If a device fails, check Windows microphone access and turn voice back on.
 
-Guests start near the Avatar and can head in different directions across Britannia. There is no distance limit. Each player sees their own surroundings in the same world. Use **WASD** to move, **Shift** to run, the mouse to look, **V** to change camera, **E** to use an unlocked door and **left-click** to strike a nearby enemy. Press **R** or choose **Regroup with host** to return to the Avatar. You can stay ashore while the host sails, or regroup to ride along.
+Guests start near the Avatar and can explore Britannia independently with no distance limit. Use **WASD** to move, **Shift** to run, the mouse to look, **V** to change camera and **left-click** to strike a nearby enemy. Press **Shift + R** or choose **Regroup with host** to return to the Avatar. You can stay ashore while the host sails, or regroup to ride along.
 
-The host controls the Avatar, conversations, inventory, quest triggers, vehicles and saves. Story sequences and the host’s pause menu can pause everyone. Normal collision, locked doors and travel requirements still apply.
+| Guest action | Controls |
+| --- | --- |
+| Talk, shop, read, open a container or use an object | Aim and press **E**. The player who starts a conversation chooses the replies and pays from their own purse. |
+| Take a loose item or move it | **R** to take. **G** to move, then **E** to place or **Esc** to cancel. |
+| Manage your own pack and equipment | **I** to open or close. Select an item to use, equip, drop or give it to a nearby player. |
+| Pick a lock or cast a spell | **U** with a lockpick or **B** with a spellbook. **F** bookmarks a spell and **L** casts it. Each caster uses their own mana and reagents. |
+| View maps or your journal | **M** for the atlas, **J** for the local map, **N** for conversations and notes. Guest notes and pins last until leaving or loading a save. |
 
-Guests can press **Esc → Leave game** to return to the title screen. **Stop hosting** disconnects the guests and lets the host continue solo. Save on the host’s PC to keep changes to the world. Guest characters disappear when they leave and joining does not replace a guest’s own adventure.
+Everyone shares the world and story. The game runs one conversation at a time. Some scenes and the host’s menus pause everyone. The host controls the Avatar, companions, vehicles, Avatar-specific story triggers and saving or loading the adventure.
+
+**Only the host needs to save.** That save includes guest belongings. When a guest leaves or the host loads a save, the Avatar holds their gear until they return. Rejoin from the same Windows profile with the same host to reclaim it automatically, even with a different name or game code. Held items count toward the Avatar’s carry weight. The host can use or move them if needed. Moving an item releases it from the guest’s pack.
+
+Guests can press **Esc → Leave game** to return to the title screen. **Stop hosting** lets the host continue solo. Joining leaves your own single-player adventure intact.
 
 ### Connections and privacy
 
@@ -222,9 +232,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launcher\checkout-upda
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\native\launcher-test.ps1 -Launch
 . .\native\runtime.ps1
 $bun = Get-PlayerRuntime
-& $bun test --timeout 60000 ./scripts/multiplayer.test.mjs ./native/ui-multiplayer-test.mjs
+& $bun test --timeout 60000 ./scripts/multiplayer.test.mjs ./native/ui-multiplayer-test.mjs ./native/ui-multiplayer-dialog-test.mjs ./native/ui-multiplayer-atlas-test.mjs
 & $bun --no-env-file --no-install native/main.mjs --test-multiplayer
-node --test native/multiplayer-engine-test.mjs
+node --test native/multiplayer-engine-test.mjs native/guest-conversation-test.mjs native/guest-inventory-test.mjs
 # Optional live relay check with synthetic messages and voice off
 node scripts/check-online-game.mjs
 & $bun test --timeout 60000 ./scripts/updates.test.mjs ./native/ui-title-test.mjs

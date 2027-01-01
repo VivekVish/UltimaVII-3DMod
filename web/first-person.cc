@@ -26,6 +26,7 @@
 #include "npcdollinf.h"
 #include "npctime.h"
 #include "objiter.h"
+#include "online.h"
 #include "party.h"
 #include "paths.h"
 #include "ready.h"
@@ -48,6 +49,10 @@
 #include <vector>
 
 extern int u7_fp_transfer(int, Game_object*, Game_object*, int);
+extern void u7_fp_stow_guest(int, Actor*, Actor*);
+extern void u7_fp_restore_guest(int, Actor*, Actor*);
+extern void u7_fp_clear_guest_items();
+Container_game_object* u7_fp_guest_loot(int);
 extern bool u7_fp_can_read_scroll(Actor*, Game_object*, Game_object*);
 extern int u7_fp_gear_slot(Game_object*);
 extern int u7_fp_place_transfer(Game_object*, const Tile_coord&, bool, bool, Game_object_shared&, int);
@@ -1151,15 +1156,53 @@ std::vector<int> scene_props;
 // Guests belong to this session only. An unnumbered actor is neither in
 // npc.dat nor the monster list, and Actor::write_ireg writes nothing. Never
 // issue a companion schedule or let a script give one the Avatar's pack.
-class Guest_actor final : public Npc_actor {
+class Guest_actor final : public Main_actor {
 public:
-    explicit Guest_actor(int shape) : Npc_actor("Traveller", shape) {}
-    void handle_event(unsigned long, uintptr) override {}
+    explicit Guest_actor(int shape) : Main_actor("Traveller", shape) {}
+    void move(int x, int y, int z, int map = -1) override { Actor::move(x, y, z, map); }
+    void handle_event(unsigned long t, uintptr user) override {
+        if (get_action()) {
+            U7_guest_scope scope(this);
+            Main_actor::handle_event(t, user);
+        }
+    }
     void activate(int) override {}
     void die(Game_object*) override { set_property(health, 0); }
 };
+static bool needs_food(Actor* actor) {
+    return !actor->get_info().does_not_eat() && !actor->check_gear_powers(Frame_flags::doesnt_eat);
+}
+
+static void recover_mana(Game_window* window, Actor* avatar, ManaRecovery& recovery) {
+    if (combat_level == 2 || classic || hours_left || eye.active || wait_depth
+        || window->is_online() || window->get_moving_barge() || Combat::is_paused()
+        || window->is_time_stopped() || !window->have_focus() || locked(window)
+        || !loot.expired() || !open_book.expired() || avatar->is_dead()
+        || avatar->get_property(Actor::health) <= 0 || avatar->get_flag(Obj_flags::freeze)
+        || avatar->get_flag(Obj_flags::poisoned) || avatar->get_flag(Obj_flags::no_spell_casting)
+        || (avatar->get_property(Actor::food_level) <= 9 && needs_food(avatar))
+        || window->get_effects()->get_weather() == 3) {
+        recovery = {};
+        return;
+    }
+    const int mana = avatar->get_property(Actor::mana);
+    if (recovery.tick(Game::get_ticks(), mana, avatar->get_property(Actor::magic), combat_level))
+        avatar->set_property(Actor::mana, mana + 1);
+}
+
+struct Guest_request {
+    int serial = 0, verb = 0;
+    unsigned id = 0;
+    int arg = -1, x = 0, y = 0, z = 0;
+};
 struct Guest {
     std::shared_ptr<Guest_actor> actor;
+    std::string name, identity, next_identity;
+    Game_object_weak container, book;
+    Guest_request request;
+    ManaRecovery mana;
+    int ack = 0, result = 0;
+    bool retire = false;
     int heading = -1, facing = 4;
     bool connected = false, running = false, left = false;
     unsigned received = 0, step = 0, attack = 0, respawn = 0, target = 0;
@@ -1167,7 +1210,10 @@ struct Guest {
     void dismount() {
         if (!actor || !actor->get_chunk()) return;
         auto* ship = Game_window::get_instance()->get_moving_barge();
-        actor->remove_this();
+        // Keep the actor and its entire pack intact while riding aboard.
+        actor->set_action(nullptr);
+        Game_object_shared keep;
+        actor->remove_this(&keep);
         // A barge keeps its own shared references to deck occupants.
         // Drop the guest here so the next step cannot put it back.
         if (ship && ship->contains(actor.get())) ship->gather();
@@ -1175,10 +1221,22 @@ struct Guest {
     void detach() {
         dismount();
         actor.reset();
+        container.reset();
+        book.reset();
+        request = {};
+        mana = {};
+        retire = false;
+        ack = result = action = 0;
     }
 };
 Guest guests[4];
 constexpr int guest_weapon = 599;
+int guest_interact(Game_window*, Guest&, const Guest_request&);
+int guest_weapon_shape(Actor* actor) {
+    int shape = -1;
+    equipped(actor, shape);
+    return shape > 0 ? shape : guest_weapon;
+}
 
 // The 2D viewport only scrolls with the Avatar. Page in the scenery and
 // collision data at each other player's viewpoint during an engine tick,
@@ -1214,16 +1272,24 @@ void guest_tick(Game_window* window, Actor* host) {
     const unsigned now = Game::get_ticks();
     for (int slot = 1; slot <= 3; ++slot) {
         auto& g = guests[slot];
-        if (!g.connected) {
+        if (g.retire || !g.connected) {
+            if (g.actor) u7_fp_stow_guest(slot, g.actor.get(), host);
             g.detach();
-            continue;
+            g.respawn = g.step = g.attack = 0;
+            if (!g.connected) continue;
         }
         if (g.actor && g.actor->get_property(Actor::health) <= 0) {
+            u7_fp_stow_guest(slot, g.actor.get(), host);
             g.detach();
             g.respawn = now + 10000;
         }
         if (guest_locked(window, host) || g.respawn > now) {
             g.action = 0;
+            if (g.request.serial) {
+                g.ack = g.request.serial;
+                g.result = -5;
+                g.request = {};
+            }
             continue;
         }
         auto* ship = sailing_ship(window, host);
@@ -1236,21 +1302,37 @@ void guest_tick(Game_window* window, Actor* host) {
             if (!g.actor) {
                 g.actor = std::make_shared<Guest_actor>(shapes[slot]);
                 auto& a = *g.actor;
+                g.identity = g.next_identity;
+                if (!g.name.empty()) a.set_npc_name(g.name.c_str());
                 a.set_type_flag(Actor::tf_walk);
                 a.set_flag(Obj_flags::in_party);
                 a.set_alignment(Actor::good);
                 a.set_attack_mode(Actor::manual);
-                for (int prop : {Actor::strength, Actor::dexterity, Actor::intelligence, Actor::combat})
+                for (int prop : {Actor::strength, Actor::dexterity, Actor::intelligence, Actor::combat, Actor::magic, Actor::exp})
                     a.set_property(prop, host->get_property(prop));
                 a.set_property(Actor::health, a.get_property(Actor::strength));
+                a.set_property(Actor::mana, a.get_property(Actor::magic));
                 a.set_property(Actor::food_level, 24);
+                a.move(pos.tx, pos.ty, pos.tz, host->get_map_num());
+                u7_fp_restore_guest(slot, &a, host);
+            } else {
+                g.actor->move(pos.tx, pos.ty, pos.tz, host->get_map_num());
             }
-            g.actor->move(pos.tx, pos.ty, pos.tz, host->get_map_num());
             g.action = 0;
         }
         auto& a = *g.actor;
         load_guest_area(a.get_map(), a.get_tile());
+        recover_mana(window, &a, g.mana);
         const int action = std::exchange(g.action, 0);
+        if (g.request.serial) {
+            const auto request = std::exchange(g.request, Guest_request{});
+            g.heading = -1;
+            g.result = a.can_act() && !a.in_usecode_control() && !pending.id
+                ? guest_interact(window, g, request) : -5;
+            g.ack = request.serial;
+            // Usecode can yield and change the world.
+            return;
+        }
         if (!a.can_act() || a.in_usecode_control()) continue;
         if (action && now >= g.attack && now - g.received < 500) {
             if (action == 3) {
@@ -1275,18 +1357,25 @@ void guest_tick(Game_window* window, Actor* host) {
             auto target = resolve(g.target);
             if (target && target->get_chunk() && target->get_map() == a.get_map()
                 && !target->get_owner() && visible(target.get(), &a)
-                && a.distance(target.get()) <= 2 && std::abs(a.get_lift()-target->get_lift()) < 5) {
+                && std::abs(a.get_lift()-target->get_lift()) < 5) {
+                const int weapon = guest_weapon_shape(&a);
+                const auto* info = ShapeID::get_info(weapon).get_weapon_info();
+                const int distance = a.distance(target.get());
+                const bool ranged = info && ranged_attack(info, distance);
                 if (action == 1 && enemy(target->as_actor(), &a)
-                    && clear_strike(&a, target.get(), false, Tile_coord(-1,-1,-1))) {
+                    && distance <= a.get_effective_range(info)
+                    && clear_strike(&a, target.get(), ranged, Tile_coord(-1,-1,-1))) {
+                    U7_guest_scope scope(&a);
                     g.facing = a.get_direction(target.get());
                     a.change_frame(a.get_dir_framenum(g.facing, Actor::strike1_frame));
                     g.attack = now + 600;
                     g.step = now + 210;
-                    Combat_schedule::attack_target(&a, target.get(), target->get_tile(), guest_weapon, true);
+                    Combat_schedule::attack_target(&a, target.get(), target->get_tile(), weapon, true);
                     return; // A hit can run usecode.
                 }
-                if (action == 2 && target->get_info().is_door() && !is_locked(target.get())
+                if (action == 2 && distance <= 2 && target->get_info().is_door() && !is_locked(target.get())
                     && Fast_pathfinder_client::is_grabable(&a, target.get())) {
+                    U7_guest_scope scope(&a);
                     g.attack = now + 400;
                     target->activate();
                     return;
@@ -1430,10 +1519,11 @@ void append_object(Game_object* obj, int x, int y, bool aboard, bool bulk = fals
                 field("obstructed", !clear_strike(avatar, actor, ranged, contact));
             }
         }
-        if ((origin || actor != avatar) && actor->is_in_party() && Game_window::get_instance()->in_combat()) {
+        const bool guest = dynamic_cast<Guest_actor*>(actor) != nullptr;
+        if ((origin || actor != avatar) && actor->is_in_party() && (guest || Game_window::get_instance()->in_combat())) {
             int shape = 0;
             const auto* weapon = equipped(actor, shape);
-            field("weapon", dynamic_cast<Guest_actor*>(actor) ? guest_weapon : std::max(0, shape));
+            field("weapon", guest ? guest_weapon_shape(actor) : std::max(0, shape));
             field("ranged", weapon && weapon->get_uses() == Weapon_info::ranged);
             field("shield", shield(actor));
         }
@@ -1736,6 +1826,41 @@ bool unlock(Game_window* window, Actor* avatar, Game_object* target) {
     return true;
 }
 } // namespace
+
+Actor* u7_fp_guest_actor(int slot) {
+    return slot > 0 && slot <= 3 ? guests[slot].actor.get() : nullptr;
+}
+
+// A nearby player may receive a gift, never browse or take from the
+// sender's pack. Resolve the current actor handle, not a reusable seat.
+Actor* u7_fp_gift_recipient(Actor* sender, unsigned id) {
+    if (!sender || !sender->get_chunk()) return nullptr;
+    const auto item = resolve(id);
+    auto* recipient = item ? dynamic_cast<Main_actor*>(item.get()) : nullptr;
+    if (!recipient || recipient == sender || !recipient->get_chunk() || recipient->is_dead()
+        || recipient->get_map() != sender->get_map() || sender->distance(recipient) > 4
+        || !visible(recipient, sender) || !Fast_pathfinder_client::is_grabable(sender, recipient)) return nullptr;
+    if (recipient == Game_window::get_instance()->get_npc(0)) return recipient;
+    for (const auto& g : guests)
+        if (g.connected && !g.retire && g.actor.get() == recipient) return recipient;
+    return nullptr;
+}
+
+const std::string& u7_fp_guest_identity(int slot) {
+    return guests[slot > 0 && slot <= 3 ? slot : 0].identity;
+}
+
+Container_game_object* u7_fp_guest_loot(int slot) {
+    auto* actor = u7_fp_guest_actor(slot);
+    if (!actor || !actor->get_chunk()) return nullptr;
+    auto item = guests[slot].container.lock();
+    if (!item || is_locked(item.get()) || item->inside_locked()) return nullptr;
+    auto* outer = item->get_outermost();
+    if (outer != actor && (outer->as_actor() || !outer->get_chunk()
+        || outer->get_map() != actor->get_map() || actor->distance(outer) > 10
+        || !Fast_pathfinder_client::is_grabable(actor, outer))) return nullptr;
+    return item->as_container();
+}
 
 // Called when any player crosses a chunk boundary. The moving player's
 // destination is already the first anchor. Include the other viewpoints
@@ -2352,6 +2477,10 @@ bool u7_fp_followup(Actor* from, Actor* to) {
 // companion's bag, and a world double-click can open a loose book.
 bool u7_fp_open_spellbook(Spellbook_object* book) {
     if (!ready || classic || wait_depth || gumps_open(Game_window::get_instance())) return false;
+    if (const int slot = u7_fp_guest_owner()) {
+        guests[slot].book = book->weak_from_this();
+        return true;
+    }
     open_book = book->weak_from_this();
     desired = {};
     return true;
@@ -2446,6 +2575,7 @@ std::vector<std::pair<unsigned, Actor*>> u7_fp_party(Game_window* window) {
     auto* avatar = window ? window->get_main_actor() : nullptr;
     if (!avatar || !avatar->get_chunk() || avatar->is_dead()) return {};
     std::vector<std::pair<unsigned, Actor*>> result{{0, avatar}};
+    if (u7_fp_guest_owner()) return result;
     Actor* party[EXULT_PARTY_MAX];
     const int count = window->get_party(party, 0);
     auto* ship = sailing_ship(window, avatar);
@@ -2554,27 +2684,6 @@ int u7_fp_reagent(Actor* caster, int frame, bool consume) {
 
 // A companion can fall behind. Keep their position in the roster stable,
 // but only offer inventory and click targets within the usual reach.
-static bool needs_food(Actor* actor) {
-    return !actor->get_info().does_not_eat() && !actor->check_gear_powers(Frame_flags::doesnt_eat);
-}
-
-static void recover_mana(Game_window* window, Actor* avatar) {
-    if (combat_level == 2 || classic || hours_left || eye.active || wait_depth
-        || window->is_online() || window->get_moving_barge() || Combat::is_paused()
-        || window->is_time_stopped() || !window->have_focus() || locked(window)
-        || !loot.expired() || !open_book.expired() || avatar->is_dead()
-        || avatar->get_property(Actor::health) <= 0 || avatar->get_flag(Obj_flags::freeze)
-        || avatar->get_flag(Obj_flags::poisoned) || avatar->get_flag(Obj_flags::no_spell_casting)
-        || (avatar->get_property(Actor::food_level) <= 9 && needs_food(avatar))
-        || window->get_effects()->get_weather() == 3) {
-        recovery = {};
-        return;
-    }
-    const int mana = avatar->get_property(Actor::mana);
-    if (recovery.tick(Game::get_ticks(), mana, avatar->get_property(Actor::magic), combat_level))
-        avatar->set_property(Actor::mana, mana + 1);
-}
-
 static void append_health(Actor* actor) {
     field("hp", actor->get_property(Actor::health));
     field("maxHp", actor->get_property(Actor::strength));
@@ -2656,12 +2765,17 @@ bool u7_fp_open_container(Game_object* item) {
         || item->inside_locked() || is_locked(item)) return false;
     auto* actor = item->get_outermost()->as_actor();
     if (actor && actor != Game_window::get_instance()->get_main_actor()) return false;
+    if (const int slot = u7_fp_guest_owner()) {
+        guests[slot].container = item->weak_from_this();
+        return true;
+    }
     loot = item->weak_from_this();
     desired = {};
     return true;
 }
 
 Game_object* u7_fp_loot() {
+    if (const int slot = u7_fp_guest_owner()) return u7_fp_guest_loot(slot);
     const auto item = loot.lock();
     if (!item || is_locked(item.get()) || item->inside_locked()) return nullptr;
     auto* root = item->get_outermost();
@@ -2794,6 +2908,123 @@ static void aim_potion(Game_window* window, const Game_object_shared& potion) {
         potion->activate();
     }
 }
+
+// All 72 Black Gate spells call the same usecode check (0906). It
+// fizzles under sparkle weather, after Exult has charged the caster.
+static bool magic_suppressed() {
+    return Game_window::get_instance()->get_effects()->get_weather() == 3;
+}
+
+// Use the same casting rules for hosts and guests. Get the target before
+// do_spell spends the caster's mana and consumes reagents.
+static int cast_spell(Actor* avatar, Spellbook_object* book, int spell) {
+    if (magic_suppressed() || needs_stone(avatar, spell) || !book->can_do_spell(avatar, spell)) {
+        EM_ASM({ Module.fpCast(-1); });
+        return -13;
+    }
+    if (EM_ASM_INT({ return Module.fpAimSpell($0); }, spell) || stone_spell(spell)) {
+        const int function = BaseSpellsUsecode + spell;
+        int x = 0, y = 0;
+        if (!u7_fp_click_on_item(function, x, y) || !selection.resolved
+                || (stone_spell(spell) && !usable_stone(avatar, spell, selection.object.lock().get()))) {
+            selection = {};
+            return 0;
+        }
+        selection.spell_function = function;
+    }
+    EM_ASM({ Module.fpCast($0); }, spell);
+    book->do_spell(avatar, spell, true);
+    selection = {};
+    return 1;
+}
+
+namespace {
+// Only the room owner resolves object handles. Never trust a guest's idea
+// of where an object is, who owns it or whether its container is still open.
+int guest_interact(Game_window* window, Guest& g, const Guest_request& r) {
+    auto* actor = g.actor.get();
+    U7_guest_scope scope(actor);
+    const int slot = u7_fp_guest_owner();
+    if (!slot || window->get_main_actor() != actor || !window->main_actor_can_act()) return -5;
+    if (r.verb == 22 || r.verb == 23) {
+        g.container.reset();
+        return 1;
+    }
+    if (r.verb == 26) {
+        auto* book = actor->find_item(761, c_any_qual, c_any_framenum);
+        if (!book || book->inside_locked() || !book->as_spellbook()) return -12;
+        return u7_fp_open_spellbook(book->as_spellbook()) ? 1 : -5;
+    }
+    const auto item = resolve(r.id);
+    if (!item || item->inside_locked() || dynamic_cast<Main_actor*>(item.get()) || item->as_egg()) return -1;
+    auto* chest = u7_fp_guest_loot(slot);
+    if ((r.verb >= 1 && r.verb <= 6) || r.verb == 8) {
+        if (r.verb == 4 && (r.arg < -2 || r.arg > 18)) return -4;
+        if (r.verb == 6 && (r.arg < 0 || r.arg > 7)) return -5;
+        return u7_fp_transfer(r.verb, item.get(), chest, r.arg);
+    }
+    const bool mine = item->get_outermost() == actor;
+    if (r.verb == 27) {
+        auto* book = item->as_spellbook();
+        if (!book || g.book.lock() != item) return -1;
+        g.book.reset();
+        if (!mine && (item->get_owner() || !item->get_chunk() || item->get_map() != actor->get_map()
+            || actor->distance(item.get()) > 10 || !Fast_pathfinder_client::is_grabable(actor, item.get()))) return -5;
+        const auto valid = [book](int n){return n == -1 || (n >= 0 && n < 72 && book->has_spell(n));};
+        if (!valid(r.arg) || !valid(r.x)) return -13;
+        book->fp_bookmark(r.arg);
+        return r.x < 0 ? 1 : cast_spell(actor, book, r.x);
+    }
+    if (r.verb == 7) {
+        if (item->get_shapenum() == 641 || (!mine && (!chest ||
+            !u7_fp_can_read_scroll(actor, item.get(), chest)))) return -1;
+        g.container.reset();
+        window->get_usecode()->init_conversation();
+        if (item->get_shapenum() == 340) aim_potion(window, item);
+        else if (item->get_shapenum() == 377) {
+            const ScriptSelection selected(window->get_usecode(), actor);
+            item->activate();
+        } else if (!is_locked(item.get()) || unlock(window, actor, item.get())) item->activate();
+        return 1;
+    }
+    if (r.verb == 24 || r.verb == 25) {
+        const bool world = r.verb == 25;
+        if (world ? item->get_owner() != nullptr : !mine) return -1;
+        if (r.x < -c_num_tiles || r.x >= 2*c_num_tiles || r.y < -c_num_tiles ||
+            r.y >= 2*c_num_tiles || r.z < 0 || r.z > 255) return -5;
+        Tile_coord dest(r.x,r.y,r.z);
+        dest.fixme();
+        Game_object_shared pedestal;
+        const int amount = r.arg == 1 ? 1 : 0;
+        const int check = u7_fp_place_transfer(item.get(), dest, world, false, pedestal, amount);
+        if (check != 1) return check;
+        return u7_fp_place_transfer(item.get(), dest, world, true, pedestal, amount);
+    }
+    if (item->get_owner() || !item->get_chunk() || item->get_map() != actor->get_map()
+        || actor->distance(item.get()) > 10 || !visible(item.get(), actor)
+        || item->get_lift() >= window->get_render_skip_lift()) return -5;
+    g.container.reset();
+    if (r.verb == 21) return u7_fp_transfer(1, item.get(), nullptr, -1);
+    if (!item->as_actor() && !Fast_pathfinder_client::is_grabable(actor, item.get())) return -5;
+    if (r.verb == 12) {
+        Game_object* pick = nullptr;
+        if (!accepts_pick(item.get()) || !carried_picks(actor, &pick)) return -9;
+        window->get_usecode()->init_conversation();
+        const ScriptSelection selected(window->get_usecode(), item.get());
+        pick->activate();
+        return is_locked(item.get()) ? -10 : 1;
+    }
+    if (r.verb != 20) return -1;
+    // The shared vessel is steered from the host's viewport.
+    if (item->get_shapenum() == 251 || item->get_shapenum() == 840) return -11;
+    window->get_usecode()->init_conversation();
+    const auto previous = key_result;
+    const bool activate = !is_locked(item.get()) || unlock(window, actor, item.get());
+    key_result = previous;
+    if (activate) item->activate();
+    return 1;
+}
+} // namespace
 
 // Keep a record of the dialogue heard on this adventure. Scripted scenes
 // can run before the first rendered frame or before a full object snapshot.
@@ -3227,12 +3458,33 @@ static const char* read_state(int detailed, bool bulk) {
 }
 
 EMSCRIPTEN_KEEPALIVE const char* u7_fp_state(int detailed) {
+    U7_guest_scope host(u7_fp_guest_owner() ? Game_window::get_instance()->get_npc(0) : nullptr);
     return read_state(detailed, false);
+}
+
+EMSCRIPTEN_KEEPALIVE void u7_fp_guest_name(int slot, const char* name, const char* identity) {
+    if (slot < 1 || slot > 3 || !name || !identity) return;
+    auto& g = guests[slot];
+    g.name = std::string(name).substr(0, 24);
+    g.next_identity = std::string(identity).substr(0, 32);
+    if (g.actor && g.identity != g.next_identity) g.retire = true;
+}
+
+// Commands may arrive inside an Asyncify yield. Only queue the request
+// here. The next simulation tick rechecks ownership and reach.
+EMSCRIPTEN_KEEPALIVE int u7_fp_guest_request(int slot, int serial, int verb, unsigned id,
+        int arg, int x, int y, int z) {
+    if (slot < 1 || slot > 3 || serial < 1 || wait_depth || !ready || u7_fp_guest_owner()) return 0;
+    auto& g = guests[slot];
+    if (!g.connected || g.retire || !g.actor || !g.actor->get_chunk() || g.request.serial || g.ack == serial) return 0;
+    g.request = {serial, verb, id, arg, x, y, z};
+    return 1;
 }
 
 EMSCRIPTEN_KEEPALIVE void u7_fp_guest(int slot, int connected, int heading, int sprint, int action, unsigned target) {
     if (slot < 1 || slot > 3) return;
     auto& g = guests[slot];
+    if (!connected && g.actor) g.retire = true;
     g.connected = connected != 0;
     g.heading = heading >= 0 && heading < 8 ? heading : -1;
     g.running = sprint != 0;
@@ -3246,6 +3498,7 @@ EMSCRIPTEN_KEEPALIVE void u7_fp_guest(int slot, int connected, int heading, int 
 // The view consumes this borrowed array synchronously before its next
 // engine call. The normal state API retains its JSON for tools and saves.
 EMSCRIPTEN_KEEPALIVE const char* u7_fp_scene() {
+    U7_guest_scope host(u7_fp_guest_owner() ? Game_window::get_instance()->get_npc(0) : nullptr);
     return read_state(2, true);
 }
 
@@ -3255,8 +3508,9 @@ EMSCRIPTEN_KEEPALIVE const char* u7_fp_scene() {
 // the same compact arrays as u7_fp_scene.
 EMSCRIPTEN_KEEPALIVE const char* u7_fp_guest_state(int slot, int detailed) {
     auto* window = Game_window::get_instance();
+    U7_guest_scope host_view(u7_fp_guest_owner() ? window->get_npc(0) : nullptr);
     auto* host = window ? window->get_main_actor() : nullptr;
-    auto* guest = slot >= 1 && slot <= 3 && guests[slot].connected ? guests[slot].actor.get() : nullptr;
+    auto* guest = slot >= 1 && slot <= 3 && guests[slot].connected && !guests[slot].retire ? guests[slot].actor.get() : nullptr;
     if (!ready || !host || !host->get_chunk() || !guest || !guest->get_chunk())
         return "{\"ready\":0}";
     auto* chunk = guest->get_chunk();
@@ -3279,8 +3533,20 @@ EMSCRIPTEN_KEEPALIVE const char* u7_fp_guest_state(int slot, int detailed) {
     field("moving", (guest->get_framenum() & 15) == Actor::step_left_frame
         || (guest->get_framenum() & 15) == Actor::step_right_frame);
     field("combat", (guest->get_framenum() & 15) == Actor::strike1_frame);
-    field("weapon", guest_weapon);
-    field("shield", 0);
+    field("weapon", guest_weapon_shape(guest));
+    field("shield", shield(guest));
+    int shape = 0;
+    const auto* info = equipped(guest, shape);
+    field("reach", guest->get_effective_range(info));
+    field("ranged", info && info->get_uses() == Weapon_info::ranged);
+    field("sextant", guest->find_item(650, c_any_qual, c_any_framenum) != nullptr);
+    field("mana", guest->get_property(Actor::mana));
+    field("maxMana", guest->get_property(Actor::magic));
+    if (const auto book = guests[slot].book.lock()) field("spellbook", identify(book.get()));
+    field("ack", guests[slot].ack);
+    field("result", guests[slot].result);
+    auto* chest = u7_fp_guest_loot(slot);
+    field("loot", chest ? identify(chest) : 0);
     append_health(guest);
     append_outfit(guest);
     state += ",\"hero\":";
@@ -3402,12 +3668,6 @@ static Spellbook_object* carried_book() {
 
 EMSCRIPTEN_KEEPALIVE int u7_fp_has_book() { return carried_book() != nullptr; }
 
-// All 72 Black Gate spells call the same usecode check (0906). It
-// fizzles under sparkle weather, after Exult has charged the caster.
-static bool magic_suppressed() {
-    return Game_window::get_instance()->get_effects()->get_weather() == 3;
-}
-
 // A read-only preparation check. Request -1 for the actual bookmarked
 // spell, or a specific spell the Avatar has been told to bring.
 EMSCRIPTEN_KEEPALIVE const char* u7_fp_spell_status(int requested) {
@@ -3523,7 +3783,8 @@ EMSCRIPTEN_KEEPALIVE int u7_fp_use_tool(unsigned id, unsigned on) {
 // Query only while the book is open. No second table of costs or list of
 // learned spells in the UI. The caster is always the Avatar for this panel.
 EMSCRIPTEN_KEEPALIVE const char* u7_fp_grimoire(unsigned id) {
-    const auto owner = open_book.lock();
+    const int slot = u7_fp_guest_owner();
+    const auto owner = (slot ? guests[slot].book : open_book).lock();
     auto* book = owner ? owner->as_spellbook() : nullptr;
     if (!book || !ready || classic || identify(book) != id) return "null";
     auto* actor = Game_window::get_instance()->get_main_actor();
@@ -3558,6 +3819,12 @@ EMSCRIPTEN_KEEPALIVE const char* u7_fp_grimoire(unsigned id) {
     }
     state += "]}";
     return state.c_str();
+}
+
+EMSCRIPTEN_KEEPALIVE const char* u7_fp_guest_grimoire(int slot, unsigned id) {
+    if (!u7_fp_guest_actor(slot)) return "null";
+    U7_guest_scope scope(u7_fp_guest_actor(slot));
+    return u7_fp_guest_owner() == slot ? u7_fp_grimoire(id) : "null";
 }
 
 EMSCRIPTEN_KEEPALIVE int u7_fp_finish_book(unsigned id, int mark, int spell) {
@@ -3961,6 +4228,7 @@ void u7_fp_ready() {
 }
 
 void u7_fp_clear() {
+    u7_fp_clear_guest_items();
     for (auto& g : guests) {
         g.detach();
         g = {};
@@ -4114,7 +4382,7 @@ static void note_forest_item(Game_window* window, Game_object* item) {
 }
 
 void u7_fp_tick() {
-    if (!ready) return;
+    if (!ready || u7_fp_guest_owner()) return;
     auto* window = Game_window::get_instance();
     auto* avatar = window ? window->get_main_actor() : nullptr;
     if (!avatar || !avatar->get_chunk()) return;
@@ -4129,7 +4397,7 @@ void u7_fp_tick() {
         if (pos.tx >= 2660 && pos.tx < 2864 && pos.ty >= 128 && pos.ty < 416)
             window->get_effects()->remove_weather_effects(32);
     }
-    recover_mana(window, avatar);
+    recover_mana(window, avatar, recovery);
     if (hours_left) {
         const auto now = Game::get_ticks();
         if (locked(window) || window->in_combat() || now >= next_hour) {
@@ -4243,25 +4511,7 @@ void u7_fp_tick() {
         }
         if (!action.shortcut) book->fp_bookmark(action.bookmark);
         if (action.slot < 0) return;
-        if (magic_suppressed() || needs_stone(avatar, action.slot) || !book->can_do_spell(avatar, action.slot)) {
-            EM_ASM({ Module.fpCast(-1); });
-            return;
-        }
-        // do_spell spends mana and can remove the last reagent in a
-        // companion's pack. Get the player's decision before that point.
-        if (EM_ASM_INT({ return Module.fpAimSpell($0); }, action.slot) || stone_spell(action.slot)) {
-            const int function = BaseSpellsUsecode + action.slot;
-            int x = 0, y = 0;
-            if (!u7_fp_click_on_item(function, x, y) || !selection.resolved
-                    || (stone_spell(action.slot) && !usable_stone(avatar, action.slot, selection.object.lock().get()))) {
-                selection = {};
-                return;
-            }
-            selection.spell_function = function;
-        }
-        EM_ASM({ Module.fpCast($0); }, action.slot);
-        book->do_spell(avatar, action.slot, true);
-        selection = {};
+        cast_spell(avatar, book, action.slot);
         return;
     }
     if (ship && action.world && !action.verb && target && window->get_moving_barge() == ship

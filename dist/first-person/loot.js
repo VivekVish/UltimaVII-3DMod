@@ -19,7 +19,7 @@ function sourceName(source) {
   return label(source);
 }
 
-export function openLoot({snapshot,action,close,atlas}) {
+export function openLoot({snapshot,action,close,atlas,recipients=[]}) {
   const dialog = el('dialog','inventory loot-window');
   dialog.setAttribute('aria-labelledby','loot-title');
   dialog.innerHTML = `
@@ -73,7 +73,8 @@ export function openLoot({snapshot,action,close,atlas}) {
     // Remember the preceding tile in display order, including items inside bags.
     const index = verb === 'take' ? found.findIndex(row=>row.item.id===id) : -1;
     previousId = index > 0 ? found[index-1].item.id : undefined;
-    recipient = verb==='give' ? avatar.party.find(p=>p.id===slot)?.name : '';
+    recipient = verb==='givePlayer' ? recipients.find(p=>p.id===slot)?.name :
+      verb==='give' ? avatar.party.find(p=>p.id===slot)?.name : '';
     dialog.setAttribute('aria-busy','true');
     for (const b of dialog.querySelectorAll('[data-action]')) b.disabled = true;
     action(verb,id,slot);
@@ -120,7 +121,7 @@ export function openLoot({snapshot,action,close,atlas}) {
     }else summary.append(button);
     if(taking && item.movable!==false){
       const options=el('div','loot-options');
-      const give=giveControl(avatar.party||[],0,row.name,id=>send('give',item.id,id),item.theft);
+      const give=giveControl(avatar.party||[],0,row.name,(id,verb)=>send(verb,item.id,id),item.theft,recipients);
       if(give)options.append(give);
       const drop=el('button','','Drop on floor');
       drop.dataset.action='drop';

@@ -45,6 +45,12 @@ using std::ios;
 using std::istream;
 using std::ostream;
 
+#ifdef U7_FIRST_PERSON
+extern bool u7_fp_guest_has_items(const Actor*);
+extern void u7_fp_write_guest_items(ODataSource*);
+extern void u7_fp_write_held_item(ODataSource*, Game_object*);
+#endif
+
 /*
  *  Read in actor from a given file.
  */
@@ -595,6 +601,11 @@ void Actor::write(ODataSource* nfile    // Generally 'npc.dat'.
 	//   by ES, so use it instead.
 	// iflag1:4 == Extended skin number
 	int iflag1 = objects.is_empty() ? 0 : 1;
+#ifdef U7_FIRST_PERSON
+	if (u7_fp_guest_has_items(this)) {
+		iflag1 |= 1;
+	}
+#endif
 	iflag1 |= 2;               // We're always doing write_scheduled()
 	if (usecode_assigned) {    // # assigned by EStudio?
 		// If we have a name, use it instead of the usecode #.
@@ -839,7 +850,11 @@ void Monster_actor::write(ODataSource* nfile    // Generally 'npc.dat'.
  */
 
 void Actor::write_contents(ODataSource* out) {
-	if (!objects.is_empty()) {    // Now write out what's inside.
+	bool include_guests = false;
+#ifdef U7_FIRST_PERSON
+	include_guests = u7_fp_guest_has_items(this);
+#endif
+	if (!objects.is_empty() || include_guests) {
 		for (size_t i = 0; i < spots.size(); ++i) {
 			// Spot Increment
 			if (spots[i]) {
@@ -860,8 +875,18 @@ void Actor::write_contents(ODataSource* out) {
 				out->write1(0x02);
 				out->write2(0xff);
 				obj->write_ireg(out);
+#ifdef U7_FIRST_PERSON
+				if (npc_num == 0) {
+					u7_fp_write_held_item(out, obj);
+				}
+#endif
 			}
 		}
+#ifdef U7_FIRST_PERSON
+		if (include_guests) {
+			u7_fp_write_guest_items(out);
+		}
+#endif
 		out->write1(0x01);    // A 01 terminates the list.
 	}
 }

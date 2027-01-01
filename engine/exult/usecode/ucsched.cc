@@ -81,6 +81,10 @@ Usecode_script::Usecode_script(
 	if (gwin && gwin->is_online()) {
 		online_initiator = gwin->get_online_slot(gwin->get_main_actor());
 	}
+#ifdef U7_FIRST_PERSON
+	guest_slot = u7_fp_guest_owner();
+	if (guest_slot) guest_initiator = weak_from_obj(gwin->get_main_actor());
+#endif
 	if (!code) {    // Empty?
 		code = new Usecode_value(0, nullptr);
 	} else {
@@ -393,6 +397,17 @@ int Usecode_script::exec(
 ) {
 	// purge() can execute must-finish scripts directly, outside handle_event.
 	Online_actor_scope online_scope(context_actor());
+#ifdef U7_FIRST_PERSON
+	// The original action may have returned or the player may have left.
+	// A delayed purchase, spell or teleport must never target the host or
+	// another player who took over this guest's seat.
+	const auto guest = guest_initiator.lock();
+	if (guest_slot && (!guest || !guest->get_chunk() || guest.get() != u7_fp_guest_actor(guest_slot))) {
+		i = cnt;
+		return 0;
+	}
+	U7_guest_scope guest_scope(guest ? guest->as_actor() : nullptr);
+#endif
 	Game_window* gwin  = Usecode_internal::gwin;
 	int          delay = gwin->get_std_delay();    // Start with default delay.
 	bool         do_another = true;                // Flag to keep going.
@@ -816,6 +831,11 @@ void Usecode_script::step(
  */
 
 int Usecode_script::save(ODataSource* out) const {
+#ifdef U7_FIRST_PERSON
+	// Guest actors do not have a persistent reference in npc.dat. Saving
+	// their pending callbacks would let a restore replay them as the host.
+	if (guest_slot) return 0;
+#endif
 	// Get delay to when due.
 	const long when = Game_window::get_instance()->get_tqueue()->find_delay(
 			this, SDL_GetTicks());

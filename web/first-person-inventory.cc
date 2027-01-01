@@ -3,10 +3,13 @@
 #include <emscripten.h>
 #include "actors.h"
 #include "cheat.h"
+#include "databuf.h"
+#include "gamemap.h"
 #include "gamewin.h"
 #include "ibuf8.h"
 #include "npcdollinf.h"
 #include "objiter.h"
+#include "online.h"
 #include "palette.h"
 #include "ready.h"
 #include "theft_status.h"
@@ -15,6 +18,7 @@
 #include <algorithm>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -24,6 +28,8 @@ extern std::string u7_fp_stone_destination(Game_object*);
 extern int u7_fp_gear_slot(Game_object*);
 extern std::vector<int> u7_fp_swap_slots(Actor*, Game_object*);
 extern Game_object* u7_fp_loot();
+extern Container_game_object* u7_fp_guest_loot(int slot);
+extern const std::string& u7_fp_guest_identity(int slot);
 extern std::vector<std::pair<unsigned, Actor*>> u7_fp_party(Game_window*);
 
 // The resurrection script identifies the two stone bodies by these
@@ -52,6 +58,11 @@ bool u7_fp_okay_to_take(Game_object* item) {
 
 namespace {
 std::string inventory;
+struct Held_item {
+    std::string identity;
+    int spot;
+};
+std::unordered_map<Game_object*, Held_item> held_items;
 
 void name_field(std::ostringstream& out, const std::string& name) {
     out << "\"name\":\"";
@@ -93,7 +104,8 @@ void shortcut_fields(std::ostringstream& out, Game_object* item) {
     if (slot >= 0) out << ",\"gearSlot\":" << slot;
 }
 
-void contents(std::ostringstream& out, Container_game_object* owner, Actor* wearer, bool loot = false) {
+void contents(std::ostringstream& out, Container_game_object* owner, Actor* wearer, bool loot = false,
+              bool local_art = true) {
     Object_iterator next(owner->get_objects());
     bool comma = false;
     out << '[';
@@ -116,10 +128,11 @@ void contents(std::ostringstream& out, Container_game_object* owner, Actor* wear
                 out << ",\"locked\":true";
             } else {
                 out << ",\"contents\":";
-                contents(out, bag, wearer, loot);
+                contents(out, bag, wearer, loot, local_art);
             }
         }
         if (!wearer) { out << '}'; continue; } // Compact shortcut refresh
+        if (local_art && held_items.find(item) != held_items.end()) out << ",\"heldForGuest\":true";
         // Use exactly the same destinations as Equip, even for items in
         // a nested bag or a chest. The recipient is the selected member.
         const auto slots = u7_fp_swap_slots(wearer, item);
@@ -166,7 +179,7 @@ void contents(std::ostringstream& out, Container_game_object* owner, Actor* wear
         // Exult stores object weights in tenths of a stone. Container
         // weights already include contents, except for magical storage.
         out << ",\"weight\":" << item->get_weight();
-        icon(out, item);
+        if (local_art) icon(out, item);
         out << '}';
     }
     out << ']';
@@ -209,12 +222,13 @@ extern "C" EMSCRIPTEN_KEEPALIVE const char* u7_fp_stakes() {
     return inventory.c_str();
 }
 
-extern "C" EMSCRIPTEN_KEEPALIVE const char* u7_fp_pack(unsigned id) {
+static const char* pack(unsigned id, int guest_slot) {
     auto* window = Game_window::get_instance();
     Actor* member = nullptr;
     std::ostringstream out;
     out << "{\"id\":" << id << ",\"party\":[";
     for (auto [handle, actor] : u7_fp_party(window)) {
+        if (guest_slot && actor != u7_fp_guest_actor(guest_slot)) continue;
         if (handle == id) member = actor;
         if (handle) out << ','; // The Avatar is always first, with handle 0.
         out << "{\"id\":" << handle << ',';
@@ -248,22 +262,24 @@ extern "C" EMSCRIPTEN_KEEPALIVE const char* u7_fp_pack(unsigned id) {
         << ",\"palette\":[";
     const auto* pal = window->get_pal();
     const int max = std::max(1, pal->get_max_val());
-    for (int i = 0; i < 255; ++i) {
+    // Other players render the equipment on their own installation.
+    // No decoded sprites or game palette travel over the network.
+    for (int i = 0; !guest_slot && i < 255; ++i) {
         if (i) out << ',';
         out << pal->get_red(i) * 255 / max << ','
             << pal->get_green(i) * 255 / max << ','
             << pal->get_blue(i) * 255 / max;
     }
     out << "],\"items\":";
-    contents(out, member, member);
-    if (auto* loot = id ? nullptr : u7_fp_loot()) {
+    contents(out, member, member, false, !guest_slot);
+    if (auto* loot = id ? nullptr : guest_slot ? u7_fp_guest_loot(guest_slot) : u7_fp_loot()) {
         out << ",\"loot\":{\"id\":" << u7_fp_object_handle(loot) << ',';
         name_field(out, loot->get_name());
         out << ",\"body\":" << (loot->get_info().is_body_shape() ? "true" : "false")
             << ",\"shape\":" << loot->get_shapenum() << ",\"frame\":" << loot->get_framenum()
             << ",\"x\":" << loot->get_tile().tx << ",\"y\":" << loot->get_tile().ty
             << ",\"weight\":" << loot->get_weight() << ",\"items\":";
-        contents(out, loot->as_container(), member, true);
+        contents(out, loot->as_container(), member, true, !guest_slot);
         out << '}';
     }
     out << '}';
@@ -271,6 +287,123 @@ extern "C" EMSCRIPTEN_KEEPALIVE const char* u7_fp_pack(unsigned id) {
     return inventory.c_str();
 }
 
+extern "C" EMSCRIPTEN_KEEPALIVE const char* u7_fp_pack(unsigned id) {
+    return pack(id, 0);
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE const char* u7_fp_guest_pack(int slot) {
+    auto* guest = slot >= 1 && slot <= 3 ? u7_fp_guest_actor(slot) : nullptr;
+    if (!guest || !guest->get_chunk() || guest->is_dead()) return "null";
+    U7_guest_scope scope(guest);
+    return u7_fp_guest_owner() == slot ? pack(0, slot) : "null";
+}
+
 extern "C" EMSCRIPTEN_KEEPALIVE const char* u7_fp_inventory() {
     return u7_fp_pack(0);
+}
+
+// Unnumbered guests have no NPC_DAT record. Save their top-level items
+// exactly once as loose inventory on the Avatar, with an IREG attribute
+// on each root. Exult still writes the real nested contents, quantities,
+// effects and scheduled scripts. A save never moves live items or runs
+// equipment scripts. Offline, the Avatar can recover even a quest item
+// carried by a player who never rejoins.
+namespace {
+constexpr char owner_prefix[] = "u7fp-owner/";
+constexpr size_t prefix_size = sizeof(owner_prefix) - 1;
+
+bool known_player(const std::string& identity) {
+    return identity.size() == 32 && identity.find_first_not_of("0123456789abcdefABCDEF") == std::string::npos;
+}
+
+void write_owner(ODataSource* out, const std::string& identity, int spot) {
+    if (!known_player(identity)) return;
+    const std::string key = owner_prefix + identity;
+    Actor::Atts_vector attrs{{key.c_str(), spot + 1}};
+    Game_map::write_attributes(out, attrs);
+}
+
+// Release the Exult list iterator before changing ownership.
+Game_object_shared_vector roots(Actor* actor) {
+    Game_object_shared_vector items;
+    Object_iterator next(actor->get_objects());
+    while (auto* item = next.get_next()) items.push_back(item->shared_from_this());
+    return items;
+}
+} // namespace
+
+void u7_fp_clear_guest_items() { held_items.clear(); }
+
+bool u7_fp_guest_has_items(const Actor* actor) {
+    if (actor->get_npc_num() != 0) return false;
+    for (int slot = 1; slot <= 3; ++slot) {
+        auto* guest = u7_fp_guest_actor(slot);
+        if (guest && !guest->get_objects().is_empty()) return true;
+    }
+    return false;
+}
+
+void u7_fp_write_guest_items(ODataSource* out) {
+    for (int slot = 1; slot <= 3; ++slot) {
+        auto* guest = u7_fp_guest_actor(slot);
+        if (!guest) continue;
+        Object_iterator next(guest->get_objects());
+        while (auto* item = next.get_next()) {
+            out->write1(0x02);
+            out->write2(0xff); // loose in the saved Avatar pack
+            item->write_ireg(out);
+            write_owner(out, u7_fp_guest_identity(slot), guest->find_readied(item));
+        }
+    }
+}
+
+void u7_fp_write_held_item(ODataSource* out, Game_object* item) {
+    const auto it = held_items.find(item);
+    if (it != held_items.end()) write_owner(out, it->second.identity, it->second.spot);
+}
+
+bool u7_fp_read_held_item(Game_object* item, const unsigned char* data, int len) {
+    // One NUL-terminated key followed by a little-endian equipment index.
+    if (len != prefix_size + 32 + 3 || data[len-3] || data[len-1] || data[len-2] > ucont + 1
+        || !item->get_owner() || !item->get_owner()->as_actor()
+        || item->get_owner()->as_actor()->get_npc_num() != 0) return false;
+    const std::string key(reinterpret_cast<const char*>(data), len - 3);
+    if (key.compare(0, prefix_size, owner_prefix) != 0) return false;
+    const auto identity = key.substr(prefix_size);
+    if (!known_player(identity)) return false;
+    held_items[item] = {identity, data[len-2] - 1};
+    return true;
+}
+
+void u7_fp_release_held_item(Game_object* item) { held_items.erase(item); }
+
+void u7_fp_stow_guest(int slot, Actor* guest, Actor* host) {
+    const auto& identity = u7_fp_guest_identity(slot);
+    for (const auto& object : roots(guest)) {
+        auto* item = object.get();
+        const int spot = guest->find_readied(item);
+        // The actor is being retired. Avoid firing unreadied scripts on
+        // the host and never merge these items into other players' stacks.
+        guest->Container_game_object::remove(item);
+        if (host->Container_game_object::add(item, true, false)) {
+            if (known_player(identity)) held_items[item] = {identity, spot};
+        } else item->move(host->get_tile());
+    }
+}
+
+void u7_fp_restore_guest(int slot, Actor* guest, Actor* host) {
+    const auto& identity = u7_fp_guest_identity(slot);
+    if (!known_player(identity) || held_items.empty()) return;
+    for (const auto& object : roots(host)) {
+        auto* item = object.get();
+        const auto it = held_items.find(item);
+        if (it == held_items.end() || it->second.identity != identity || host->find_readied(item) >= 0) continue;
+        const int spot = it->second.spot;
+        host->Container_game_object::remove(item); // also clears the ownership tag
+        if (spot >= 0 && !guest->get_readied(spot) && guest->add_readied(item, spot, true, true, true))
+            continue;
+        if (guest->Container_game_object::add(item, true, false)) continue;
+        if (host->Container_game_object::add(item, true, false)) held_items[item] = {identity, spot};
+        else item->move(host->get_tile());
+    }
 }

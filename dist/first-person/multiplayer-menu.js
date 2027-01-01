@@ -14,7 +14,7 @@ export function multiplayerMenu({send,playing,available,onOpen,onClose,onRegroup
   const relay=field('Relay'),regroup=field('Regroup');
   const password=field('Password'),key=field('Key'),hint=field('Hint'),feedback=field('Feedback');
   const connect=field('Connect'),leave=field('Leave'),back=field('Back'),status=field('Status');
-  const guestControls='Explore independently. WASD to move, Shift to run, E for doors, click to attack, R to regroup with the host.';
+  const guestControls='WASD to move, E to talk or use, R to take, I for inventory. Click an enemy to attack. B for spells, M for map, N for journal. Only the host can save.';
   const tags=Array.from({length:4},()=>{
     const tag=document.createElement('span');
     tag.hidden=true;

@@ -203,6 +203,70 @@ test('Equipping the first carried item keeps focus in the pack until it is empty
   assert.equal(document.activeElement.dataset.id,'12');
 });
 
+test('The host sees a held item note and can give it to a companion or player',t=>{
+  const {paint}=harness();
+  const state=pack(2),calls=[];
+  state.items[0].heldForGuest=true;
+  const inventory=openInventory({snapshot:()=>state,recipients:[{id:91,name:'Robin'}],
+    action:(verb,id,slot)=>calls.push([verb,id,slot]),close(){}});
+  t.after(()=>inventory.dismiss());
+  paint();
+  assert.match(find('.inv-details .inv-note').textContent,/Held for a guest/);
+  assert.equal(find('.inv-party [data-member="91"]'),null);
+  for(const [id,verb] of [[1,'give'],[91,'givePlayer']]){
+    const give=find('.inv-actions .inv-give');
+    give.value=String(id);
+    give.dispatchEvent(new window.Event('change'));
+    assert.deepEqual(calls.pop(),[verb,1,id]);
+    inventory.refresh('Out of reach',-1);
+  }
+});
+
+test('A solo guest can give a selection to a nearby player without opening their inventory',t=>{
+  const {paint,click}=harness();
+  const state=pack(4),calls=[];
+  state.party.length=1;
+  const inventory=openInventory({snapshot:()=>state,recipients:[{id:91,name:'Robin'}],
+    action:(verb,id,slot)=>calls.push([verb,id,slot]),close(){}});
+  t.after(()=>inventory.dismiss());
+  paint();
+  assert.equal(find('.inv-party').hidden,true);
+  const give=()=>find('.inv-actions [data-action=give]');
+  assert.equal(give().textContent,'Give to Robin');
+  click(find('.inv-grid [data-id="1"]'));
+  click(find('.inv-grid [data-id="2"]'),{shiftKey:true});
+  paint();
+  click(give());
+  for(const id of [1,2]){
+    assert.deepEqual(calls.pop(),['givePlayer',id,91]);
+    state.items=state.items.filter(o=>o.id!==id);
+    inventory.refresh('Transferred',1);
+  }
+  assert.equal(find('.inv-message').textContent,'Given to Robin · 2 of 2');
+});
+
+test('Loot offers players alongside party members, with distinct transfer routes',t=>{
+  const {paint}=harness();
+  const state={...pack(4),loot:{...item(555,'Chest'),items:[item(560,'Torch')]}};
+  const calls=[];
+  const loot=openLoot({snapshot:()=>state,recipients:[{id:91,name:'Robin'}],
+    action:(...args)=>calls.push(args),close(){}});
+  t.after(()=>loot.dismiss());
+  for(const [id,verb] of [[1,'give'],[91,'givePlayer']]){
+    paint();
+    const give=find('.loot-source .inv-give');
+    assert.ok(give.nativeRect.width>0);
+    assert.match(give.textContent,/Iolo/);
+    assert.match(give.textContent,/Robin · Player/);
+    assert.doesNotMatch(give.textContent,/NaN|undefined/);
+    give.value=String(id);
+    give.dispatchEvent(new window.Event('change'));
+    assert.deepEqual(calls.pop(),[verb,560,id]);
+    loot.refresh('Transferred');
+  }
+  assert.equal(find('.inv-message').textContent,'Given to Robin');
+});
+
 test('Loot has separate source and pack controls with working transfer buttons',t=>{
   const {paint,click}=harness();
   const state={...pack(12),loot:{...item(555,'Chest'),items:[item(560,'Torch'),item(561,'Cup'),item(562,'Key')]}};

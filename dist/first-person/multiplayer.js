@@ -4,7 +4,8 @@ import {sceneSnapshot} from './scene-snapshot.js';
 // never the campaign, installation files or engine heap.
 const fields=('x y z map revision radius inside dungeon skipLift day hour minute weather lightning fog overcast '+
   'hero ship moving hp maxHp weapon shield outfit outfitFrames combat torch magicLight locked vision '+
-  'wizardEye boarding workItems lastFallenBody reunited').split(' ');
+  'wizardEye boarding workItems lastFallenBody reunited reach ranged mana maxMana sextant flags').split(' ');
+const itemFlags=[3,4,5,0x12b,0x1af,0x317,0x32f,0x330,0x333,0x338];
 function environment(state){
   const data={};
   for(const key of fields)if(state[key]!==undefined)data[key]=state[key];
@@ -25,10 +26,11 @@ function delta(objects,previous){
   return {next,changed,order};
 }
 
-export function worldHost(engine,send){
+export function worldHost(engine,send,remote,changed){
   let players=[],revision;
   const controls=new Map(),views=new Map();
   function roster(next){
+    remote?.roster(next);
     for(const {slot} of players)if(slot&&!next.some(p=>p.slot===slot)){
       views.delete(slot);
       controls.delete(slot);
@@ -40,6 +42,22 @@ export function worldHost(engine,send){
     if(!slot||!players.some(p=>p.slot===slot))return;
     let event;
     try{event=JSON.parse(data);}catch{return;}
+    if(event?.type==='reply')return remote?.reply(slot,event);
+    if(event?.type==='packClosed'){
+      const view=views.get(slot);
+      if(view)view.openPack=null;
+      return;
+    }
+    if(event?.type==='act'){
+      const view=views.get(slot),{serial,verb,id,arg,x,y,z}=event;
+      if(!view||view.work||![serial,verb,id,arg,x,y,z].every(n=>Number.isInteger(n)&&Math.abs(n)<=0x7fffffff)||
+          ![1,2,3,4,5,6,7,8,12,20,21,22,23,24,25,26,27].includes(verb)||serial<1||id<0||
+          serial<=view.lastRequest||view.follow)return;
+      view.lastRequest=serial;
+      view.work={serial,verb,id,arg,x,y,z,now};
+      controls.delete(slot);
+      return;
+    }
     if(!Array.isArray(event)||event.length!==4||!event.every(Number.isInteger))return;
     const [heading,run,action,target]=event;
     if(heading< -1||heading>7||run<0||run>1||action<0||action>3||target<0||target>0x7fffffff)return;
@@ -50,10 +68,7 @@ export function worldHost(engine,send){
   function identify(objects){
     for(const o of objects)if(o.guest||o.host){
       o.name=players.find(p=>p.slot===(o.guest||0))?.name||'Traveller';
-      if(o.guest){
-        o.weapon=599;
-        if(o.outfit)o.outfit[3]=o.weapon;
-      }
+      if(o.guest&&o.outfit)o.outfit[3]=o.weapon;
     }
   }
   function sample(slot,view,now,state,scene,paused,line){
@@ -61,7 +76,52 @@ export function worldHost(engine,send){
     if(guest.ready&&guest.revision!==state.revision)return;
     // Before spawning, while recovering or aboard ship, spectate the host.
     const follow=!guest.ready,live=follow?state:guest;
-    if(!follow)identify(live.objects);
+    const prompt=remote?.snapshot();
+    let receipt,pack;
+    const readPack=()=>engine.ccall('u7_fp_guest_pack','string',['number'],[slot]);
+    if(follow||prompt?.slot===slot)view.openPack=null;
+    if(view.work){
+      const {serial,verb,id,arg,x,y,z,queued}=view.work;
+      if(!queued&&!follow&&!paused&&!guest.locked&&now-view.work.now<2000){
+        view.work.queued=!!engine._u7_fp_guest_request(slot,serial,verb,id,arg,x,y,z);
+      }
+      if(!view.work.queued||follow||guest.ack===serial){
+        const result=!follow&&guest.ack===serial?guest.result:-5;
+        receipt={serial,verb,result};
+        if(!follow&&(verb<=8||verb===22||guest.loot)){
+          const contents=readPack();
+          receipt.pack=JSON.parse(contents);
+          if(view.openPack||result>0&&(verb===22||receipt.pack?.loot)){
+            view.openPack=contents;
+            view.checked=now;
+          }
+        }
+        if(verb===23||verb===7&&!receipt.pack?.loot)view.openPack=null;
+        if(!follow&&result>0&&guest.spellbook&&[7,20,26].includes(verb)){
+          receipt.book=JSON.parse(engine.ccall('u7_fp_guest_grimoire','string',['number','number'],[slot,guest.spellbook]));
+          if(verb===26&&arg===1)receipt.bookmark=true;
+        }
+        if(verb===27)receipt.spell=x;
+        if(result>0&&verb!==22&&verb!==23){
+          changed?.();
+          for(const v of views.values())v.poll=-Infinity;
+        }
+        view.work=null;
+      }
+    }else if(view.openPack&&!guest.locked&&now-view.checked>=600){
+      // A gift, a shared chest or another player's script may change an
+      // open pack. Send only the changed contents to its owner.
+      view.checked=now;
+      const contents=readPack();
+      if(contents!==view.openPack){
+        view.openPack=contents;
+        pack=JSON.parse(contents);
+      }
+    }
+    if(!follow){
+      identify(live.objects);
+      if(engine._u7_fp_flag)live.flags=Object.fromEntries(itemFlags.map(id=>[id,engine._u7_fp_flag(id)]));
+    }
     const old=view.survey;
     const reset=!old||view.follow!==follow||old.map!==live.map;
     const moved=reset||old.dungeon!==live.dungeon||old.inside!==live.inside||
@@ -75,7 +135,8 @@ export function worldHost(engine,send){
       survey.cells=engine.fpGround;
     }
     const actors=delta(live.objects,reset?null:view.actors);
-    const packet={world:environment(live),follow,objects:actors.changed,order:actors.order,paused,line};
+    const packet={world:environment(live),follow,objects:actors.changed,order:actors.order,paused,line,receipt,pack,
+      prompt:prompt?.slot===slot?prompt:undefined};
     if(survey){
       const scenery=delta(survey.objects.filter(o=>!o.actor),reset?null:view.items);
       const cells=reset||survey.x!==old.x||survey.y!==old.y||
@@ -100,9 +161,13 @@ export function worldHost(engine,send){
       views.clear();
       revision=state.revision;
     }
-    for(const {slot} of players)if(slot){
+    for(const {slot,name,identity} of players)if(slot){
       let view=views.get(slot);
-      if(!view){view={};views.set(slot,view);}
+      if(!view){
+        view={lastRequest:0};
+        views.set(slot,view);
+        if(engine._u7_fp_guest_name)engine.ccall('u7_fp_guest_name',null,['number','string','string'],[slot,name,identity||'']);
+      }
       if(paused===view.paused&&now>=view.sent&&now-view.sent<(paused?500:70))continue;
       view.sent=now;
       view.paused=paused;
@@ -137,11 +202,26 @@ function merge(previous,changed,order){
 // ordered delta even when the renderer skips an intermediate frame.
 export function worldGuest(slot,send){
   let items=new Map(),actors=new Map(),cells,scene,light,last,previous='',sent=-Infinity;
+  let serial=0,pending=0,receipt,pack;
+  function command(message){
+    send({type:'input',data:JSON.stringify(message)});
+  }
+  function request(verb,id=0,arg=-1,x=0,y=0,z=0){
+    if(pending)return false;
+    pending=++serial;
+    command({type:'act',serial,verb,id,arg,x,y,z});
+    return true;
+  }
   function receive(data){
     const packet=JSON.parse(data);
     const {world,paused,line,follow}=packet;
     if(!world||!Number.isInteger(world.revision)||!Number.isFinite(world.x)||!Number.isFinite(world.y)||
         (!follow&&world.hero?.guest!==slot))throw Error('Invalid multiplayer frame');
+    if(last&&(world.revision!==last.revision||follow&&!last.follow)){
+      pending=0;
+      receipt=null;
+      pack=null;
+    }
     if(packet.scene){
       const {base,reset,changed,order}=packet.scene;
       if(base.radius!==52||base.revision!==world.revision||base.map!==world.map)throw Error('Invalid scene');
@@ -155,6 +235,12 @@ export function worldGuest(slot,send){
       items=merge(items,changed,order);
     }
     if(!cells)return;
+    if(pending&&packet.receipt?.serial===pending){
+      receipt=packet.receipt;
+      pack=null;
+      pending=0;
+    }
+    if(!pending&&packet.pack)pack=packet.pack;
     actors=merge(actors,packet.objects,packet.order);
     const objects=Array.from(actors.values());
     if(packet.scene){
@@ -162,11 +248,11 @@ export function worldGuest(slot,send){
       scene={...packet.scene.base,terrain:[],cells,objects:scenery.concat(objects.filter(o=>o.actor))};
       scene.spikes=scenery.filter(o=>o.shape===756);
     }
-    const state={...world,ready:1,terrain:[],objects,paused:!!paused,follow:!!follow,
+    const state={...world,ready:1,terrain:[],objects,paused:!!paused,follow:!!follow,prompt:packet.prompt??null,
       caption:typeof line==='string'?line.slice(0,1000):''};
     if(!follow){
       const self=world.hero,strike=(self.frame&15)===6;
-      Object.assign(state,{hero:{...self,portrait:'classic'},reach:1,
+      Object.assign(state,{hero:{...self,portrait:'classic'},reach:world.reach||1,
         moving:!!last&&(self.x!==last.x||self.y!==last.y),
         swing:((last?.swing||0)+Number(strike&&(last?.hero?.frame&15)!==6)),
         attackDuration:600,attackMs:strike?420:0,impactMs:180});
@@ -175,7 +261,8 @@ export function worldGuest(slot,send){
   }
   function read(){
     if(!light)return;
-    const sample={scene,light};
+    const sample={scene,light,receipt,pack};
+    receipt=pack=null;
     scene=light=null;
     return sample;
   }
@@ -186,5 +273,5 @@ export function worldGuest(slot,send){
     sent=now;
     send({type:'input',data:JSON.stringify([heading,+run,action,target])});
   }
-  return {receive,read,drive};
+  return {receive,read,drive,request,command,get pending(){return !!pending;}};
 }

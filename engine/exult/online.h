@@ -2,6 +2,7 @@
 #ifndef EXULT_ONLINE_H
 #define EXULT_ONLINE_H
 class Actor;
+class Main_actor;
 class Game_window;
 class Barge_object;
 class Dragging_info;
@@ -35,4 +36,20 @@ public:
     Online_actor_scope(const Online_actor_scope&) = delete;
     Online_actor_scope& operator=(const Online_actor_scope&) = delete;
 };
+#ifdef U7_FIRST_PERSON
+// An unnumbered traveller only temporarily stands in for the Avatar.
+// The scope may span an Asyncify wait. Host snapshot calls nested inside
+// that wait select NPC 0 for the duration of the read, then return here.
+class U7_guest_scope {
+    Main_actor* previous = nullptr;
+    int prior_slot = 0;
+public:
+    explicit U7_guest_scope(Actor* actor);
+    ~U7_guest_scope();
+    U7_guest_scope(const U7_guest_scope&) = delete;
+    U7_guest_scope& operator=(const U7_guest_scope&) = delete;
+};
+extern "C" int u7_fp_guest_owner();
+extern Actor* u7_fp_guest_actor(int slot);
+#endif
 #endif

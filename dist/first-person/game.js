@@ -64,7 +64,7 @@ import {openLoot} from './loot.js';
 import {mouseLook} from './mouse-look.js';
 import {showWalkArrow} from './walk-arrow.js';
 import {createConversationPortraits} from './conversation-portraits.js';
-import {createAtlas,placeAt,localPlace,route,terrainReader,caveDestination,atSpirituality,inDeceit,canNavigate,sextantHint} from './atlas.js';
+import {createAtlas,createGuestAtlas,placeAt,localPlace,route,terrainReader,caveDestination,atSpirituality,inDeceit,canNavigate,sextantHint} from './atlas.js';
 import {createCaveDial} from './cave-dial.js';
 import {timeBarrier} from './arch-shrine.js';
 import {createAmbience} from './ambience.js';
@@ -94,6 +94,7 @@ import {workshopVictim,workshopFocus,sceneCrystal} from './arch-workshop.js';
 import {sawmillVictim,sawmillDetail} from './sawmill.js';
 import {fieldWarning,spikeJump} from './field-effects.js';
 import {multiplayerMenu} from './multiplayer-menu.js';
+import {multiplayerDialog} from './multiplayer-dialog.js';
 import {worldHost,worldGuest} from './multiplayer.js';
 
 const $=id=>document.getElementById(id), canvas=$('world'), engine=window.Module;
@@ -131,7 +132,7 @@ function stateFromEngine(detail){
 }
 const key=(code,ctrl=false)=>engine._u7_fp_key(code,Number(ctrl));
 let view,playing=false,paused=false,classic=false,native=false,waiting=false;
-let host,guest,returning=false;
+let host,guest,guestJournal,returning=false;
 let state,lastScene,hover,take,canUse,refresh=0,barkTimer,noticeTimer,ready=false;
 let selection=0,spaceChoice=-1,dialogSerial=0,firstTime=0,intro=false,lastTick=0,lastRead=0,lastWorld=0;
 let opening=false,skipping=false,advanceTimer,submitted=-1,unlockedAt=0;
@@ -215,8 +216,9 @@ const gallery=createSaveGallery(saves,{
     }
   }
 });
-const reader=createReader(()=>engine._u7_fp_continue(),(opening,level)=>sound.paper(opening,level));
+const reader=createReader(()=>guest?remote.readDone():engine._u7_fp_continue(),(opening,level)=>sound.paper(opening,level));
 const tablet=inscriptionReader(()=>{
+  if(guest)return remote.readDone();
   // The first correct offering cuts to the companion behind us. Wait for
   // the next clue to close before returning to the player's actual aim.
   if(plaquePose?.reading&&state.x===plaquePose.x&&state.y===plaquePose.y){
@@ -227,8 +229,9 @@ const tablet=inscriptionReader(()=>{
 });
 let atlasAfterMap=false;
 const cloth=createClothMap(action=>{
-  if(action==='save')saveWhenReady=true;
   atlasAfterMap=action==='atlas'||action==='local'?action:false;
+  if(guest)return remote.readDone();
+  if(action==='save')saveWhenReady=true;
   engine._u7_fp_continue();
 },()=>sound.paper(true,Number($('volume').value)));
 const reading=()=>reader.open||tablet.open||cloth.open;
@@ -241,6 +244,7 @@ const journal=createJournal(engine,{
     companions:state.companions,hour:state.hour,difficulty:state.difficulty,weather:state.weather,wizardEye:state.wizardEye,vision:state.vision},
   paper:opening=>sound.paper(opening,Number($('volume').value)),
   finish(save,selection){
+    if(guest)return returnToWorld();
     resume();
     canvas.focus({preventScroll:true});
     if(selection)openPack(selection.owner,selection.id);
@@ -257,6 +261,11 @@ const grimoire=createGrimoire({
   shortcuts,
   paper:opening=>sound.paper(opening,Number($('volume').value)),
   finish(id,mark,spell,save) {
+    if(guest){
+      if(!guest.request(27,id,mark,spell))return false;
+      engine.canvas.focus({preventScroll:true});
+      return true;
+    }
     if(!engine._u7_fp_finish_book(id,mark,spell)) {
       if(spell>=0)return false;
       engine._u7_fp_dismiss_book();
@@ -315,8 +324,8 @@ function toggleFocus(){
   if(!view.focus(state,hover))notice(message);
   else if($('notice').textContent===message)notice('');
 }
-const verbs={take:1,takeAll:2,store:3,equip:4,unequip:5,drop:6,use:7,give:8,fitParty:13};
-const completed={take:'Taken',takeAll:'Taken all',store:'Stored',equip:'Equipped',unequip:'Unequipped',drop:'Dropped',give:'Transferred',unseal:'Seal broken'};
+const verbs={take:1,takeAll:2,store:3,equip:4,unequip:5,drop:6,use:7,give:8,givePlayer:8,fitParty:13};
+const completed={take:'Taken',takeAll:'Taken all',store:'Stored',equip:'Equipped',unequip:'Unequipped',drop:'Dropped',give:'Transferred',givePlayer:'Transferred',unseal:'Seal broken'};
 const errors=['','This item is no longer available.','Too heavy to carry.','No room in that container.',
   'No free compatible equipment slot.','Out of reach or blocked.','This item cannot be moved.','Nothing to take.',
   'This prism does not fit here.'];
@@ -756,7 +765,7 @@ function snapshot() {
     level:pack.level,party:pack.party.map(p=>p.name),shortcuts:shortcuts.snapshot()};
 }
 function canLoad(){
-  return state?.ready&&!state.locked&&!state.loot&&!state.boarding&&!carpetUse&&!opening&&!dialogue.active&&!company.advancing&&
+  return !guest&&state?.ready&&!state.locked&&!state.loot&&!state.boarding&&!carpetUse&&!opening&&!dialogue.active&&!company.advancing&&
     !waiting&&!jumping&&!placementPending&&!quickPending&&!take&&!inventoryAction&&!targeting&&!saves.blocking&&
     (!state.recovery||state.recovery==='down');
 }
@@ -876,7 +885,7 @@ function help() {
 }
 function returnToWorld(){
   if(document.querySelector('dialog[open]'))return;
-  if(paused)resume();
+  if(paused&&!guest)resume();
   if(playing)engine.canvas.focus({preventScroll:true});
 }
 function sendMultiplayer(command){
@@ -895,6 +904,8 @@ const multiplayer=multiplayerMenu({
 function leaveGuest(message){
   if(returning)return;
   returning=true;
+  remote.close();
+  dialogue.voice?.stop();
   mouse.stop();
   sound?.update(null);
   if($('multiplayer').open)$('multiplayer').close();
@@ -925,7 +936,7 @@ function receiveMultiplayer(event){
   if((event.type==='warning'||event.type==='relayStatus')&&playing&&event.message)notice(event.message);
   if(event.type!=='room')return;
   if(event.slot===0){
-    host??=worldHost(engine,sendMultiplayer);
+    host??=worldHost(engine,sendMultiplayer,remote,()=>{refresh=1;});
     host.roster(event.players);
   }else guest??=worldGuest(event.slot,sendMultiplayer);
   if(!playing&&!multiplayer.active)$('start').click();
@@ -937,7 +948,21 @@ else if(window.ultimaMultiplayer)player.addEventListener('message',({data})=>{
 // Resume before the one-shot Save or Follow listener in either renderer.
 $('help').addEventListener('close',returnToWorld);
 $('atlas').addEventListener('close',returnToWorld);
+const guestBrowsing=()=>guest&&(grimoire.open||$('atlas').open||$('journal').open);
+function openGuestPages(panel,nearby){
+  if(!ready||returning||multiplayer.active||remote.active||guest.pending||inventory||placing||
+     document.querySelector('dialog[open]'))return;
+  freeMouse();
+  try{
+    if(panel==='atlas')atlas.open(state,view.yaw,nearby);
+    else journal.open(state);
+  }catch(error){
+    $(panel).close();returnToWorld();
+    console.error(error);notice('Unable to open the '+panel+'.');
+  }
+}
 function openAtlas(nearby=false) {
+  if(guest)return openGuestPages('atlas',nearby);
   if(paused||native||!state?.ready||state.locked||state.recovery||waiting||opening||jumping)return;
   cancelPlacement();
   pauseForMenu();
@@ -948,6 +973,7 @@ function openAtlas(nearby=false) {
 $('mapKey').onclick=()=>openAtlas();
 $('localKey').onclick=()=>openAtlas(true);
 function openJournal(){
+  if(guest)return openGuestPages('journal');
   if(paused||native||!canSave())return;
   cancelPlacement();pauseForMenu();
   try{journal.open(state);}
@@ -999,6 +1025,7 @@ function stopAdvance(finished=false) {
   $('hud').classList.remove('skipping');
 }
 function continuePage() {
+  if(guest)return remote.advance();
   if(dialogue.active&&!dialogue.choosing&&!native&&!paused)answer(0);
 }
 function advanceOpening(all=false) {
@@ -1045,10 +1072,24 @@ function clean(str) {
   return (str||'').replace(/@/g,'').replace(/\^(.)/g,(_,c)=>c.toUpperCase())
     .replace(/\s+/g,' ').trim().replace(/\*$/,'');
 }
-const numbers=numberPrompt(key);
+const numbers=numberPrompt(code=>guest?remote.number(code):key(code));
+const remote=multiplayerDialog({
+  engine,dialogue,key,answer,options,highlight,thumbnail,numbers,reader,tablet,cloth,atlas:()=>atlas,notice,openInventory,
+  send(command){
+    guestJournal?.reply(state.prompt,command);
+    guest.command(command);
+  },release:freeMouse,
+  aim(self){
+    if(self)return [0,0,0];
+    if(hover?.id)return [hover.id,0,0];
+    const tile=view.groundTarget(state);
+    if(tile)return [0,tile.dx,tile.dy];
+  }
+});
 engine.fpClothMap=(x,y,sextant)=>{
   if(classic||!playing||!atlas)return;
   gallery.yieldToPrompt();
+  if(host&&remote.request({kind:'map',x,y,sextant}))return;
   // The cloth map runs inside Exult's own paused click loop.
   beginBrowsing();
   try{cloth.show(atlas,x,y,sextant);}
@@ -1063,15 +1104,19 @@ engine.fpInscription=(shape,raw)=>{
   if(classic||!playing)return;
   const content=inscription(shape,raw);
   if(!content)return;
+  const record=()=>{
+    // Only the original stone reader supplies this epitaph. Walking
+    // past the grave or drawing the letters on its mesh is not a read.
+    if(content.material==='stone'&&content.lines.join(' ')==='Julius May His Spirit Rest Forever')
+      journal.openedDocument(715,0,3);
+  };
+  if(host&&remote.request({kind:'sign',content},record))return;
   gallery.yieldToPrompt();
   menuCursor();
   if(plaquePose)plaquePose.reading=shape===51;
   try {
     tablet.show(content);
-    // Only the original stone reader supplies this epitaph. Walking
-    // past the grave or drawing the letters on its mesh is not a read.
-    if(content.material==='stone'&&content.lines.join(' ')==='Julius May His Spirit Rest Forever')
-      journal.openedDocument(715,0,3);
+    record();
   } catch(error) {
     tablet.dismiss();
     console.error(error);
@@ -1086,11 +1131,14 @@ engine.fpRead=(text,scroll,level,shape,frame,quality)=>{
     const clue=scroll&&shape===797&&quality===1;
     // The description of the Emps is at the end of Taylor's book.
     const forest=!scroll&&shape===642&&quality===58;
-    reader.show(text,scroll,level,clue?{motley:true,onLastPage:record}:
-      forest?{onLastPage:record}:
+    const art=clue?{motley:true}:
       scroll&&foldedNote({shape,frame,quality})?{folded:true}:
       scroll&&shape===797&&quality===11?{narwhal:true}:
-      scroll&&shape===797&&quality===3?{silverleaf:true}:undefined);
+      scroll&&shape===797&&quality===3?{silverleaf:true}:{};
+    if(host&&remote.request({kind:'book',text,scroll,level,art},lastPage=>{
+      if(lastPage||(!clue&&!forest))record();
+    }))return 1;
+    reader.show(text,scroll,level,clue||forest?{...art,onLastPage:record}:art);
     if(!clue&&!forest)record();
     return 1;
   } catch(error) {
@@ -1107,10 +1155,11 @@ engine.fpNumber=(min,max,step,value)=>{
   const question=clean(engine.fpQuestion)||dialogue.line;
   const order=foodOrder(dialogue,question);
   dialogue.foodOffer=null;
+  if(host&&remote.request({kind:'number',question:correctSpelling(question),min,max,step,value,order}))return 1;
   numbers.show(correctSpelling(question),min,max,step,value,n=>foodSummary(order,n));
   return 1;
 };
-engine.fpFinishNumber=()=>numbers.finish();
+engine.fpFinishNumber=()=>remote.owned?remote.finishNumber():numbers.finish();
 const openingLines=openingBarks(showBark);
 engine.fpBark=(str,npc,shape)=>{
   if(dialogue.active||skipping)return;
@@ -1218,6 +1267,14 @@ engine.fpReagentPurchase=(count,paid)=>{
 };
 engine.fpWaiting=(active,conversation,x,y,w,h,selecting=false)=>{
   const shop=engine.fpReagentShop??engine.fpSpellShop;
+  if(!active&&remote.owned){
+    if(shop)dialogue.shopResult=engine.fpReagentShop?'No reagents purchased.':'No spells purchased.';
+    remote.finish();
+  }
+  if(active&&selecting&&host&&remote.request({kind:'target',spell:aimedSpell})){
+    selecting=false;
+    aimedSpell=-1;
+  }
   if(!active&&shopDialog){
     shopDialog.dismiss();
     shopDialog=null;
@@ -1293,6 +1350,7 @@ engine.fpWaiting=(active,conversation,x,y,w,h,selecting=false)=>{
       const open=engine.fpReagentShop?openReagentShop:openSpellShop,serial=dialogSerial;
       dialogue.voice?.stop();
       $('speech').hidden=true;
+      if(host&&remote.request({kind:engine.fpReagentShop?'reagent':'spell',shop,seller:$('speaker').textContent}))return;
       shopDialog=open({...shop,thumbnail,seller:$('speaker').textContent,submit(order){
         if(serial!==dialogSerial||submitted===serial)return;
         submitted=serial;
@@ -1310,6 +1368,7 @@ engine.fpWaiting=(active,conversation,x,y,w,h,selecting=false)=>{
       dialogue.voice?.stop();
     }
     showChoices();
+    if(host)remote.speech(spaceChoice);
     if(!partner)playPage();
     if(skipping) {
       const serial=dialogSerial;
@@ -1328,7 +1387,8 @@ function highlight(n) {
   for(let i=0;i<buttons.length;i++)buttons[i].classList.toggle('active',i===selection);
   buttons[selection].scrollIntoView({block:'nearest'});
 }
-function answer(i) {
+function answer(i,fromGuest=false) {
+  if(guest||remote.owned&&!fromGuest)return;
   if(!dialogue.active||shopDialog||submitted===dialogSerial)return;
   // Keep Forsythe in the world through the vault. Never buffer a topic choice.
   if(!engine.fpAnswers.length&&cinematics.vaulting){
@@ -1489,6 +1549,7 @@ engine.fpAimSpell=id=>{
 };
 engine.fpCast=id=>{
   aimedSpell=-1;
+  if(engine._u7_fp_guest_owner?.())return;
   directSpell=null;
   shortcuts.invalidate();
   if(dialogue.barkText&&spellWords?.includes(dialogue.barkText)) {
@@ -1540,6 +1601,7 @@ engine.fpContact=id=>{
   confirm?.animate([{opacity:1},{opacity:1,offset:.25},{opacity:0}],260);
 };
 function closePack() {
+  if(guest)return closeGuestPack();
   lastTarget='';
   shortcuts.invalidate();
   inventory?.dismiss();
@@ -1630,7 +1692,14 @@ function packAction(verb,id,slot=-1,item) {
   inventoryAction=verb;
   resume();
 }
+function nearbyPlayers(){
+  if(!(host||guest)||!state)return [];
+  return state.objects.filter(o=>(o.host||o.guest)&&o.id!==state.hero?.id&&
+      Math.max(Math.abs(o.x-state.x),Math.abs(o.y-state.y))<=4)
+    .map(({id,name})=>({id,name}));
+}
 function openPack(member=0,initialItem,plaque=null) {
+  if(guest)return guestAction(22);
   if(inventory||paused||native||!state?.ready||(!targeting&&(state.locked||state.recovery||waiting||quickPending))||opening||jumping||placementPending)return;
   cancelPlacement();
   if(plaque||targeting||state.loot)release();
@@ -1653,6 +1722,7 @@ function openPack(member=0,initialItem,plaque=null) {
     }
     const open=state.loot&&!targeting?openLoot:openInventory;
     inventory=open({
+      recipients:nearbyPlayers(),
       targeting,member,initialItem,atlas,signedContract:!!engine._u7_fp_flag(0x12b),companions:state.companions,bearings:canNavigate(state),shortcuts,
       canUse:(item,parent)=>canUse(item,state,{carried:true,nested:!!parent}),
       advised:!!engine._u7_fp_flag(0x338)&&!engine._u7_fp_flag(0x330),
@@ -2100,15 +2170,50 @@ function gameKeyDown(event) {
     return;
   }
   if(multiplayer.active||returning)return;
+  if(remote.owned){
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    return;
+  }
   if(guest){
     if(event.metaKey||event.altKey)return;
+    if(remote.active)return remote.key(event);
+    if(guestBrowsing()){
+      event.stopImmediatePropagation();
+      if(event.code==='F5'||event.code==='F9')event.preventDefault();
+      if($('atlas').open&&!event.repeat&&(event.code==='KeyJ'||event.code==='KeyM')){
+        event.preventDefault();
+        const nearby=event.code==='KeyJ';
+        if(nearby!==$('atlas').classList.contains('local')&&!$('localMap').disabled)
+          return atlas.showPage(nearby);
+        $('atlas').close();returnToWorld();
+      }
+      return;
+    }
+    if(inventory)return;
     event.preventDefault();
     event.stopImmediatePropagation();
     if(event.repeat)return;
-    if(event.code==='Escape'||event.code==='KeyH')return multiplayer.open();
     if(event.code==='KeyV'&&ready)return view.togglePerson();
-    if(event.code==='KeyR')return guestAction(3);
-    if(event.code==='KeyE')return guestAction(2);
+    if(placing){
+      if(event.code==='Escape')cancelPlacement();
+      else if(event.code==='KeyE')guestPlace();
+      return;
+    }
+    if(event.code==='Escape'||event.code==='KeyH')return multiplayer.open();
+    if(event.code==='KeyB'||event.code==='KeyL')return guestAction(26,event.code==='KeyL');
+    if(event.code==='KeyM'&&event.shiftKey){
+      showCaveMap=!showCaveMap;
+      return notice('Underground map · '+(showCaveMap?'On':'Off'));
+    }
+    if(event.code==='KeyJ'||event.code==='KeyM')return openAtlas(event.code==='KeyJ');
+    if(event.code==='KeyN')return openJournal();
+    if(event.code==='KeyI')return guestAction(22);
+    if(event.code==='KeyR')return guestAction(event.shiftKey?3:21);
+    if(event.code==='KeyE')return guestAction(20);
+    if(event.code==='KeyU')return guestAction(12);
+    if(event.code==='KeyG')return guestAction(25);
+    if(event.code==='F5'||event.code==='F9')return notice('Only the host can save or load the game.');
     if(event.code==='KeyX')return guestAction(1);
     input.add(event.code);
     return;
@@ -2479,7 +2584,9 @@ window.addEventListener('keyup',event=>{
   if(playing&&!native&&!paused)event.stopImmediatePropagation();
 },true);
 function canMouseWalk(){
-  return mouse.active&&view?.isometric&&view.reticle&&canFight()&&!state.combat&&!state.vision&&
+  const available=guest?ready&&!guestBrowsing()&&!inventory&&!remote.active&&!multiplayer.active&&!placing&&
+    !guest.pending&&!state.follow&&!state.locked&&!state.paused:canFight();
+  return mouse.active&&view?.isometric&&view.reticle&&available&&!state.combat&&!state.vision&&
     !state.boarding&&!state.loot&&!document.hidden&&!cinematics.active&&!input.has('KeyZ')&&
     !input.has('KeyW')&&!input.has('KeyA')&&!input.has('KeyS')&&!input.has('KeyD');
 }
@@ -2511,7 +2618,7 @@ const mouse=mouseLook(canvas,{
   // Some browsers consume Esc to unlock the pointer before it reaches the game.
   escape:()=>gameKeyDown(new KeyboardEvent('keydown',{code:'Escape',key:'Escape'})),
   dragStart(button){if(button===0)fight.cancelPress('left');},
-  enabled:()=>playing&&ready&&!multiplayer.active&&!returning&&!inventory&&!paused&&!native&&!reading()&&!engine.u7Exited&&!skipping&&!company.advancing&&$('failure').hidden,
+  enabled:()=>playing&&ready&&!multiplayer.active&&!guestBrowsing()&&!returning&&!inventory&&!paused&&!native&&!reading()&&!engine.u7Exited&&!skipping&&!company.advancing&&$('failure').hidden,
   turn(dx,dy) {
     if(finishers.active||!dx&&!dy)return;
     waypointTurn=null;
@@ -2525,7 +2632,9 @@ const mouse=mouseLook(canvas,{
     view.look(dx*speed,dy*speed*(!view.reticle&&$('invert').checked?-1:1));
   },
   click(event) {
-    if(guest)return guestAction(hover?.door?2:1);
+    if(remote.owned)return;
+    if(guest&&remote.active)return remote.advance(event.shiftKey);
+    if(guest)return placing?guestPlace():guestAction(hover?.hostile?1:20);
     if(state?.vision)return engine._u7_fp_continue();
     if(followingRoute()&&!canMouseWalk()){release();return;}
     if(combatClick){
@@ -2830,6 +2939,12 @@ function compass(){
   compassHeading=degrees;
   return degrees;
 }
+function pointMarker(marker,info,degrees){
+  const offset=(info.bearing*180/PI-degrees+540)%360-180;
+  const left=50+Math.max(-39,Math.min(39,offset*.93))+'%';
+  if(marker.style.left!==left)marker.style.left=left;
+  setHudText(marker,offset<-42?'‹':offset>42?'›':'◆');
+}
 function hud() {
   if(host)multiplayer.labels(view,state);
   const conversing=inConversation();
@@ -2911,10 +3026,7 @@ function hud() {
   if(crossing){
     setHudText(guidance,crossing+(dest?.channel&&crossing.includes('Shore to')&&!dest.focus?' · P Disembark':''));
   }else if(info){
-    const offset=(info.bearing*180/PI-degrees+540)%360-180;
-    const left=50+Math.max(-39,Math.min(39,offset*.93))+'%';
-    if(marker.style.left!==left)marker.style.left=left;
-    setHudText(marker,offset<-42?'‹':offset>42?'›':'◆');
+    pointMarker(marker,info,degrees);
     const walking=routeStep&&!vehicleRoute;
     const tiles=walking?routeStep.remaining:info.distance;
     const distance=tiles+(tiles===1?' tile':' tiles')+(walking?' on foot':'');
@@ -3803,7 +3915,7 @@ function sample(now,light) {
   if(light.transfer){tryingLock=usingOrb=usingWand=usingWool=false;picksBefore=undefined;}
   // The 3D answer field still uses Exult's modal slider event loop.
   // Keep that backing panel off screen and focus on the number field.
-  const needsNative=!light.vision&&!targeting&&!dialogue.active&&!numbers.open&&!!(light.gump||waiting);
+  const needsNative=!remote.owned&&!light.vision&&!targeting&&!dialogue.active&&!numbers.open&&!!(light.gump||waiting);
   if(inventory&&(needsNative||targeting||dialogue.active))closePack();
   else if(inventoryAction&&light.transfer) {
     engine._u7_web_pause(1);paused=true;
@@ -3843,27 +3955,129 @@ function sample(now,light) {
   }
 }
 const worldFrames=renderFrames();
-function guestAction(action){
-  if(!ready||multiplayer.active)return;
+let guestPack;
+function closeGuestPack(){
+  if(inventory)guest.command({type:'packClosed'});
+  inventory?.dismiss();
+  inventory=null;
+  inventoryAction='';
+  guestPack=null;
+  if(!remote.active&&!multiplayer.active)engine.canvas.focus({preventScroll:true});
+}
+function guestPlacement(item,world,single=false){
+  if(!item?.movable)return notice('Aim at a loose item to move it.');
+  release();
+  hover=null;
+  placing={item,world,single};
+  // Only preview the distance here. Exult on the host checks the actual
+  // support, reach, ownership and collision at the instant of placement.
+  view.setPlacement(single?{...item,quantity:1}:item,(x,y)=>
+    Math.max(Math.abs(x-state.x),Math.abs(y-state.y))<=10?1:-5);
+}
+function guestPlace(){
+  if(!hover||hover.result!==1)return notice('Choose a nearer spot.');
+  const {item,world,single}=placing;
+  guest.request(world?25:24,item.id,+single,hover.x,hover.y,hover.z);
+  cancelPlacement();
+}
+function guestPackAction(verb,id,arg=-1,item){
+  if(verb==='place'){
+    closeGuestPack();
+    return guestPlacement(item,false,arg===1);
+  }
+  if(verb==='drop')arg=(round(view.yaw*4/PI)+8)%8;
+  if(!verbs[verb]||!guest.request(verbs[verb],id,arg))return inventory?.refresh('Finish the current action first.',-5);
+  if(verb==='use')closeGuestPack();
+  else inventoryAction=verb;
+}
+function guestResult({verb,pack,result,book,spell,bookmark}){
+  if(book&&!state.follow&&!remote.active){
+    if(bookmark){
+      const learned=book.spells.find(s=>s.id===book.mark);
+      if(learned?.ready){
+        guest.request(27,book.id,book.mark,book.mark);
+        return;
+      }
+      notice(learned?'Cannot cast that spell now.':'Choose a spell and press F to bookmark it.');
+    }
+    freeMouse();
+    grimoire.show(book,spellWords,true);
+    return;
+  }
+  if(verb===27&&result===1&&spell>=0)view.cast?.(spell,elapsed);
+  const message=result<0?errors[-result]||({9:'A lockpick is needed.',10:'The lock held.',11:'The host controls the vessel.',
+    12:'You are not carrying a spellbook.',13:'Cannot cast that spell.'})[-result]||'Cannot do that here.':
+    result===2?'Some items could not be taken.':completed[inventoryAction]||
+    ({21:'Taken',12:'Unlocked',24:'Placed',25:'Placed'})[verb]||'';
+  inventoryAction='';
+  if(inventory){
+    if(pack)guestPack=pack;
+    inventory.refresh(message,result);
+  }else if(pack&&result>0&&(verb===22||pack.loot)&&!state.follow&&!remote.active){
+    freeMouse();
+    guestPack=pack;
+    const open=pack.loot?openLoot:openInventory;
+    inventory=open({snapshot:()=>guestPack,action:guestPackAction,atlas,
+      recipients:nearbyPlayers(),bearings:canNavigate(state),signedContract:!!state.flags?.[0x12b],
+      advised:!!state.flags?.[0x338]&&!state.flags?.[0x330],
+      canUse:(item,parent)=>canUse(item,state,{carried:true,nested:!!parent}),
+      close:()=>{
+        if(inventoryAction)return;
+        if(guestPack?.loot)guest.request(23);
+        closeGuestPack();
+      }});
+  }else if(message)notice(message);
+}
+function guestAction(action,bookmark=false){
+  if(guestBrowsing())return;
+  if(!ready||multiplayer.active||remote.active||inventory||guest.pending)return;
   if(state.follow||state.locked||state.paused)return notice('Waiting for the host.');
   if(action===3){
     guest.drive(performance.now(),-1,false,3);
     return;
   }
-  if(action===1&&!hover?.hostile)return notice('Aim at a nearby enemy to strike.');
-  if(action===2&&!hover?.door)return notice('Aim at a door to open it. The host handles conversations and items.');
-  if(action===2&&hover.locked)return notice('Locked · The host carries the keys.');
-  if(Math.max(Math.abs(hover.x-state.x),Math.abs(hover.y-state.y))>Math.max(hover.w,hover.d)+1)
-    return notice('Move closer.');
-  guestDrive(performance.now(),action,hover.id);
+  if(action===22||action===26){releaseControls();return guest.request(action,0,bookmark?1:-1);}
+  if(action===25)return guestPlacement(hover,true);
+  if(!hover?.id||hover.host||hover.guest)return notice('Aim at a person or object nearby.');
+  if(action===1){
+    if(!hover.hostile)return notice('Aim at a nearby enemy to strike.');
+    return guestDrive(performance.now(),action,hover.id);
+  }
+  if(action===21&&!hover.movable)return notice('This cannot be picked up.');
+  releaseControls();
+  guest.request(action,hover.id);
 }
 function guestDrive(now,action,target){
+  if(guestBrowsing())return;
+  if(mouseWalk?.held){
+    if(!canMouseWalk())stopMouseWalk();
+    else{
+      // A held arrow gives the host a direction, never a local path.
+      const [dx,dy,pace]=mouseMovement(Number(sprintHeld()));
+      const heading=dx||dy?(round(Math.atan2(dx,-dy)*4/PI)+8)&7:-1;
+      return guest.drive(now,heading,pace>0,action,target);
+    }
+  }
   const forward=axis('KeyW','KeyS'),right=axis('KeyD','KeyA');
-  const walk=(forward||right)&&!multiplayer.active&&!state.follow&&!state.locked&&!state.paused;
+  const walk=(forward||right)&&!inventory&&!guest.pending&&!remote.active&&!multiplayer.active&&!state.follow&&!state.locked&&!state.paused;
   const heading=walk?(round((view.heading+Math.atan2(right,forward))*4/PI)+8)&7:-1;
   guest.drive(now,heading,sprintHeld(),action,target);
 }
-// Guest mode owns no local simulation, save timer, scripts or story input.
+function guestCompass(){
+  const degrees=compass(),marker=$('marker'),guidance=$('guidance');
+  const visible=!remote.active&&!state.locked&&!placing;
+  caveDial(state,view.heading,showCaveMap&&visible);
+  const dest=visible&&canNavigate(state)&&(state.dungeon?
+    caveDestination(state,journal.caves.waypoint,journal.caves):atlas.destination);
+  const info=route(state,dest);
+  marker.toggleAttribute('hidden',!info||info.arrived);
+  guidance.toggleAttribute('hidden',!info);
+  if(info){
+    pointMarker(marker,info,degrees);
+    setHudText(guidance,dest.name+' · '+(info.arrived?'Arrived':info.distance+' tiles'));
+  }
+}
+// The guest renders locally. Only the host runs game scripts and saves.
 // Draw the host's live world with a separate camera and local game assets.
 function guestFrame(now){
   if(returning)return;
@@ -3871,15 +4085,46 @@ function guestFrame(now){
   lastTick=now;
   const update=guest.read();
   if(update){
+    const restored=state&&state.revision!==update.light.revision;
+    if(guestBrowsing()&&(restored||update.light.prompt)){
+      $('atlas').close();
+      $('journal').close();
+    }
+    if(restored){
+      guestJournal.reset();
+      atlas.resetSurvey();
+      journal.caves.load();
+    }
     if(state&&(state.revision!==update.light.revision||state.map!==update.light.map||
         Math.max(Math.abs(state.x-update.light.x),Math.abs(state.y-update.light.y))>24))view.reset();
+    if(state?.revision!==update.light.revision||update.light.follow||update.light.prompt){
+      if(grimoire.open)grimoire.dismiss();
+      if(inventory)closeGuestPack();
+      if(placing)cancelPlacement();
+    }
     state=update.light;
+    guestJournal.observe(state,guest.pending);
+    remote.receive(state.prompt);
+    if(update.receipt)guestResult(update.receipt);
+    if(inventory&&update.pack&&!guest.pending&&!inventoryAction){
+      guestPack=update.pack;
+      inventory.refresh();
+    }
+    if(atlasAfterMap&&!remote.active&&!guest.pending){
+      const nearby=atlasAfterMap==='local';
+      atlasAfterMap=false;
+      openAtlas(nearby);
+    }
     if(update.scene){
       lastScene=update.scene;
+      if(!lastScene.vision)atlas.survey(lastScene);
       view.rebuild(lastScene,null,elapsed);
     }
+    if(state.dungeon)journal.caves.walk(state);
     view.updatePeople(state);
     setMeter(healthMeter,'Health '+state.hp+' / '+state.maxHp,state.hp,state.maxHp);
+    manaMeter.hidden=!state.maxMana;
+    if(state.maxMana)setMeter(manaMeter,'Mana '+state.mana+' / '+state.maxMana,state.mana,state.maxMana);
     setHudText($('location'),localPlace(state));
   }
   if(state&&lastScene){
@@ -3889,29 +4134,37 @@ function guestFrame(now){
     state.sky=climate(state,elapsed,reducedMotion.matches);
     state.rain=state.sky.rain;
     state.wetness=state.sky.wetness;
-    hover=view.render(state,elapsed,dt,dialogue,0,input.has('KeyZ'));
+    hover=view.render(remote.targeting?{...state,locked:false,targeting:true}:state,elapsed,dt,dialogue,0,input.has('KeyZ'));
     if(!ready&&!view.waitingForCast){
       ready=true;
       $('title').hidden=true;$('hud').hidden=false;
-      $('packKey').hidden=$('journalKey').hidden=$('mapKey').hidden=$('localKey').hidden=manaMeter.hidden=true;
       $('keys').querySelector('[data-help]').lastChild.textContent=' Multiplayer';
       if(!multiplayer.active)engine.canvas.focus({preventScroll:true});
       startup.done(canvas);
     }
     if(ready){
-      compass();
+      guestCompass();
       multiplayer.labels(view,state);
       const point=view.reticle;
+      showWalkArrow($('reticle'),state.combat||remote.active||placing?null:point,sprintHeld());
       canvas.dataset.view=point?'isometric':view.shoulder?'third':'first';
       $('reticle').style.left=point?point.x+'%':'';
       $('reticle').style.top=point?point.y+'%':'';
-      setHudText($('bark'),state.caption);
-      const prompt=state.paused?'The host paused the game':state.follow?'Following the host':
-        state.locked?'Waiting for the host':hover?.door?(hover.locked?'Locked':'E · Use door'):
+      setHudClass($('hud'),'cinematic',dialogue.active);
+      dialoguePortraits();
+      if(dialogue.active&&!dialogue.choosing&&!document.hidden&&dialogue.voice?.pageRead(dialogue.lineId))
+        remote.advance();
+      setHudText($('bark'),remote.active?'':state.caption);
+      const prompt=remote.targeting?'E · Choose target   Shift + E · Self   I · Pack   Esc · Cancel':remote.active?'':
+        state.paused?'The host paused the game':state.follow?'Following the host':
+        state.locked?'Waiting for the host':placing?'E · Place here   Esc · Cancel':
+        hover?.door?(hover.locked?'E · Try key   U · Pick lock':'E · Use door'):
         hover?.hostile?'Click · Attack '+hover.name:
-        hover?.host||hover?.guest?'':hover?.name||'';
+        !hover?'':hover.host||hover.guest?'I · Give an item to '+hover.name:hover.actor?'E · Talk to '+hover.name:
+        'E · '+(hover.container?'Open ':'Use ')+(hover.name||'object')+
+          (hover.movable?'   R · Take   G · Move'+(hover.theft?' · theft risk':''):'');
       setHudText($('target'),prompt);
-      mouse.update(!multiplayer.active);
+      mouse.update(!guestBrowsing()&&!inventory&&!multiplayer.active&&(!remote.active||remote.targeting));
       sound.update(state,lastScene,state.paused?0:Number($('ambience').value)/100,view.hearthSound,view.heading);
     }
   }
@@ -3960,7 +4213,7 @@ function frame(now,prepared) {
         if(pendingPage!=null&&!cinematics.vaulting){
           const pending=pendingPage;
           pendingPage=null;
-          if(dialogSerial===pending)continuePage();
+          if(dialogSerial===pending)answer(0,remote.owned);
         }
         // Use Continue only. Space can also select a topic on a reply menu.
         if(dialogue.active&&!dialogue.choosing&&!skipping&&!classic&&!document.hidden&&
@@ -4072,9 +4325,20 @@ $('start').onclick=()=>{
   try {
     const scripts=engine.FS.readFile('/blackgate/static/usecode');
     if(guest){
+      spellWords=incantations(scripts);
+      canUse=readObjectUses(scripts,id=>state?.flags?.[id],()=>{
+        const supplies=[];
+        function visit(items){for(const i of items){supplies.push(i);if(i.contents)visit(i.contents);}}
+        visit(guestPack?.items||[]);
+        return supplies;
+      });
       const surface=terrainReader(engine.FS);
+      const signs=readInscriptions(scripts);
+      atlas=createGuestAtlas(engine.FS,signs,journal.caves);
+      guestJournal=journal.join(atlas);
       sound=createAmbience(engine.FS);
-      view=createView(canvas,surface,readInscriptions(scripts),doorSwing,engine.FS,null,$('resolution').value);
+      dialogue.voice=sound.voice;
+      view=createView(canvas,surface,signs,doorSwing,engine.FS,null,$('resolution').value);
       view.setFov(Number($('fov').value));
       view.setFixedCamera($('thirdCamera').value==='fixed');
       playing=true;

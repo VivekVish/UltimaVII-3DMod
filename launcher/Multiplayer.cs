@@ -17,6 +17,7 @@ internal sealed class Multiplayer : IDisposable
 {
     private readonly Action<string> emit;
     private readonly IPEndPoint bind;
+    private readonly byte[] profile;
     private readonly object gate = new object();
     private Session session;
     private bool disposed;
@@ -27,6 +28,30 @@ internal sealed class Multiplayer : IDisposable
     {
         this.emit = emit;
         this.bind = bind;
+        profile = IPAddress.IsLoopback(bind.Address) ? Guid.NewGuid().ToByteArray() : LocalProfile();
+    }
+
+    // A local random identifier survives save restores, room changes and
+    // renderer switches. Neither a Windows user name nor a machine ID is used.
+    private static byte[] LocalProfile()
+    {
+        var id = Guid.NewGuid();
+        try
+        {
+            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "UltimaVII-3DMod");
+            Directory.CreateDirectory(dir);
+            var file = Path.Combine(dir, "player-id.txt");
+            if (!File.Exists(file))
+            {
+                using (var stream = new FileStream(file, FileMode.CreateNew, FileAccess.Write))
+                using (var writer = new StreamWriter(stream)) writer.Write(id.ToString("N"));
+            }
+            Guid saved;
+            if (Guid.TryParseExact(File.ReadAllText(file), "N", out saved)) id = saved;
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        return id.ToByteArray();
     }
 
     private sealed class Command
@@ -67,7 +92,7 @@ internal sealed class Multiplayer : IDisposable
                     case "host":
                     case "join":
                         if (session != null) session.Close(null);
-                        session = new Session(emit, command, bind);
+                        session = new Session(emit, command, bind, profile);
                         break;
                     case "leave":
                         if (session != null) session.Close("");
@@ -103,6 +128,7 @@ internal sealed class Multiplayer : IDisposable
         public int slot;
         public string name;
         public bool voice;
+        public string identity;
     }
 
     private sealed class Session
@@ -110,6 +136,7 @@ internal sealed class Multiplayer : IDisposable
         private readonly Action<string> emit;
         private readonly object sync = new object();
         private readonly bool hosting;
+        private readonly byte[] profile;
         private readonly MultiplayerRelay relay;
         private readonly int port;
         private readonly Player self;
@@ -121,9 +148,10 @@ internal sealed class Multiplayer : IDisposable
         private string address;
         private bool closed;
 
-        internal Session(Action<string> emit, Command command, IPEndPoint bind)
+        internal Session(Action<string> emit, Command command, IPEndPoint bind, byte[] profile)
         {
             this.emit = emit;
+            this.profile = profile;
             hosting = command.type == "host";
             port = bind.Port;
             self = new Player { name = PlayerName(command.name), slot = hosting ? 0 : -1, voice = command.voice ?? true };
@@ -173,7 +201,7 @@ internal sealed class Multiplayer : IDisposable
                 }
                 Run(link, () =>
                 {
-                    link.Connect(endpoint, password, self.name, self.voice);
+                    link.Connect(endpoint, password, self.name, self.voice, profile);
                     password = null;
                 });
             }
@@ -257,7 +285,7 @@ internal sealed class Multiplayer : IDisposable
                 connecting.Add(link);
                 new Thread(() => Run(link, () =>
                 {
-                    link.Accept(certificate, proof);
+                    link.Accept(certificate, proof, profile);
                     if (!Admit(link))
                     {
                         link.RejectFull();
@@ -277,7 +305,9 @@ internal sealed class Multiplayer : IDisposable
                 connecting.Remove(link);
                 link.Slot = slot;
                 links[slot] = link;
-                players[slot] = new Player { slot = slot, name = link.Name, voice = link.Speaking };
+                players[slot] = new Player { slot = slot, name = link.Name, voice = link.Speaking,
+                    identity = players.Any(p => p != null && p.identity == link.Identity)
+                        ? Guid.NewGuid().ToString("N") : link.Identity };
                 Publish();
                 return true;
             }

@@ -15,11 +15,23 @@ export async function createTest({window,engine,hud}){
   const deadline=Date.now()+100000;
   const receive=window.onMultiplayer;
   const additional=[];
+  const observer=joining?worldGuest(1,window.ultimaMultiplayer):null;
+  let sample,settled,aimed,asked,job,answered,replySerial,lastAction=0,sawGuestTalk=false;
+  let sendGiftAt,giftSent=false,receivedGift=false;
   let room,quit,error,world,started,first,walk,stopped,previous,choices=0,voice=0;
   window.onMultiplayer=event=>{
     if(event.type==='room')room=event;
     if(event.type==='closed'&&event.message)error=event.message;
-    if(event.type==='state')world=JSON.parse(event.data);
+    if(event.type==='state'){
+      world=JSON.parse(event.data);
+      if(world.receipt){
+        lastAction=world.receipt.serial;
+        console.log('Guest action',world.receipt.verb,'result',world.receipt.result);
+      }
+      if(world.pack?.items.some(item=>item.shape===594))receivedGift=true;
+      observer.receive(event.data);
+      sample=observer.read()?.light;
+    }
     receive(event);
   };
   function lateJoin(name){
@@ -73,7 +85,13 @@ export async function createTest({window,engine,hud}){
     }
     if(!window.ultimaStartup.finished)return;
     if(!$('skip').hidden&&!$('hud').classList.contains('skipping'))$('skip').click();
-    if(!$('speech').hidden){
+    if(!$('speech').hidden&&engine._u7_fp_guest_owner()===1){
+      assert.match($('speaker').textContent,/Guest’s turn/);
+      if(!sawGuestTalk){
+        sawGuestTalk=true;
+        console.log('Host sees the guest speaking');
+      }
+    }else if(!$('speech').hidden){
       const replies=$('answers');
       if(replies.firstElementChild&&previous!==replies.firstElementChild){
         previous=replies.firstElementChild;
@@ -87,6 +105,19 @@ export async function createTest({window,engine,hud}){
     const live=JSON.parse(engine.ccall('u7_fp_state','string',['number'],[0]));
     const actor=live.objects?.find(o=>o.guest===1);
     if(actor){
+      // Wait for the initial empty pack, then hand over an actual item
+      // while the recipient is looking at the inventory.
+      if(!sendGiftAt&&JSON.parse(engine.ccall('u7_fp_guest_state','string',['number','number'],[1,0])).ack)
+        sendGiftAt=now+1200;
+      if(!giftSent&&now>=sendGiftAt&&!live.locked){
+        const distance=Math.max(Math.abs(actor.x-live.x),Math.abs(actor.y-live.y));
+        assert.ok(distance<=4,'Guest must be within reach to trade');
+        const pack=JSON.parse(engine.ccall('u7_fp_pack','string',['number'],[0]));
+        const dagger=pack.items.find(item=>item.shape===594);
+        assert.ok(dagger);
+        assert.equal(engine._u7_fp_item(8,dagger.id,actor.id),1);
+        giftSent=true;
+      }else if(giftSent&&live.transfer<0)assert.fail('Host gift rejected with result '+live.transfer);
       first??=[actor.x,actor.y];
       if(!walk&&(actor.x!==first[0]||actor.y!==first[1])){
         walk=now;
@@ -100,6 +131,7 @@ export async function createTest({window,engine,hud}){
     }
     if(quit===0&&!actor&&room.players.length===1){
       assert.ok(walk,'host never saw movement');
+      assert.ok(sawGuestTalk,'host never saw the guest conversation');
       if(!stopped){
         press('KeyH','h');
         $('openMultiplayer').click();
@@ -112,9 +144,132 @@ export async function createTest({window,engine,hud}){
       }
     }
   }
+  function speakToIolo(now){
+    const p=sample?.prompt;
+    if(p?.kind==='speech'){
+      if(replySerial===p.serial||$('speech').hidden)return;
+      const buttons=[...$('answers').children];
+      if(!buttons[0]?.nativeRect)return;
+      if(!p.choosing){
+        replySerial=p.serial;
+        press('Space',' ');
+        return;
+      }
+      const topic=buttons.find(button=>(job?/bye$/i:/job$/i).test(button.textContent));
+      assert.ok(topic,'Iolo should offer '+(job?'goodbye':'a job topic'));
+      if(!hud.reachable(topic)){
+        topic.scrollIntoView({block:'nearest'});
+        return;
+      }
+      replySerial=p.serial;
+      const {left,top,width,height}=topic.nativeRect;
+      for(const type of ['mousedown','mouseup'])hud.event({type,x:left+width/2,y:top+height/2,button:0});
+      if(!job){
+        job=true;
+        return 'guest-conversation';
+      }
+      answered=true;
+      console.log('Guest asked Iolo about his job and said goodbye');
+      return;
+    }
+    if(!sample||sample.locked||sample.follow){settled=undefined;return;}
+    if(answered)return 'done';
+    if(asked){
+      assert.ok(now-asked<12000,'Iolo did not answer the guest');
+      return;
+    }
+    settled??=now;
+    if(now-settled<700||!hud.capture())return;
+    const npc=sample.objects.find(o=>o.npc===1);
+    assert.ok(npc,'Iolo near the Avatar');
+    if(!aimed){
+      const marks=[...$('scale').children],i=marks.findIndex(el=>!el.hidden);
+      const heading=i*5-(parseFloat(marks[i].style.left)-50)/.93;
+      const bearing=Math.atan2(npc.x-sample.x,sample.y-npc.y)*180/Math.PI;
+      const speed=Number($('speed').value)*.00022;
+      const dx=Math.round(((bearing-heading+540)%360-180)*Math.PI/180/speed);
+      hud.event({type:'mousemove',movementX:dx,movementY:Math.round(.19/speed),
+        x:window.innerWidth/2,y:window.innerHeight/2});
+      aimed=now;
+      return;
+    }
+    if(now-aimed<150)return;
+    asked=now;
+    // A random party spawn can place another traveller under the reticle.
+    if(/Iolo/i.test($('target').textContent)){
+      press('KeyE','e');
+      console.log('Guest used E to talk to Iolo');
+    }else{
+      observer.command({type:'act',serial:lastAction+1,verb:20,id:npc.id,arg:-1,x:0,y:0,z:0});
+    }
+  }
+  let spoke=false,packAt,packReady,packShown=false,packChecked=false,equipping=false;
   function guestStep(now){
     if(!window.ultimaStartup.finished)return;
     assert.equal(engine.resume,false);
+    if(!packChecked){
+      if(!sample||sample.locked||sample.follow||sample.paused){settled=undefined;return;}
+      settled??=now;
+      if(now-settled<1200)return;
+      if(!packAt){
+        const avatar=sample.objects.find(o=>o.host);
+        if(!avatar||Math.max(Math.abs(avatar.x-sample.x),Math.abs(avatar.y-sample.y))>4){
+          observer.drive(now,-1,false,3);
+          settled=now;
+          return;
+        }
+        for(const code of ['F5','F9']){
+          press(code,code);
+          assert.match($('notice').textContent,/Only the host/);
+        }
+        press('KeyM','m');
+        assert.ok($('atlas').open,'Guest world map');
+        press('KeyM','m');
+        assert.ok(!$('atlas').open);
+        packAt=now;
+        press('KeyI','i');
+        return;
+      }
+      const pack=window.document.querySelector('.inventory[open]');
+      assert.ok(now-packAt<12000,!pack?'Guest inventory did not open':
+        !receivedGift?'Guest pack did not refresh after the gift':'Guest inventory did not show the equipped dagger');
+      if(!pack)return;
+      assert.equal(pack.querySelector('.inv-profile h3').textContent,'Guest');
+      const gear=pack.querySelector('.inv-equipment [data-id]');
+      if(!gear){
+        const item=pack.querySelector('.inv-pack [data-id]');
+        if(item&&!equipping){
+          assert.ok(receivedGift,'Gift must arrive after opening the pack');
+          item.click();
+          pack.querySelector('[data-action=equip]').click();
+          equipping=true;
+        }
+        return;
+      }
+      assert.match(gear.textContent+' '+gear.getAttribute('aria-label'),/dagger/i);
+      packReady??=now;
+      if(now-packReady<400)return; // Allow the 3D character preview to draw.
+      if(!packShown){
+        packShown=true;
+        return 'guest-inventory';
+      }
+      press('KeyI','i');
+      assert.ok(!pack.open,'Guest inventory did not close');
+      console.log('Guest received the host’s dagger in their open inventory and equipped it');
+      packChecked=true;
+      settled=now;
+      return;
+    }
+    if(!spoke){
+      const mark=speakToIolo(now);
+      if(mark!=='done')return mark;
+      press('KeyN','n');
+      assert.ok($('journal').open,'Guest journal');
+      assert.ok($('journal').querySelector('.journal-row'),'Guest recorded the conversation');
+      press('KeyN','n');
+      assert.ok(!$('journal').open);
+      spoke=true;
+    }
     const actor=world?.world.hero?.guest===1&&world.world.hero;
     if(!actor||world.world.locked)return;
     if(!first){
@@ -155,7 +310,7 @@ export async function createTest({window,engine,hud}){
   connect();
   return {step({now}){
     if(error)throw Error(error);
-    if(Date.now()>deadline)throw Error('Multiplayer timeout '+JSON.stringify({joining,choices,first,walk,quit}));
+    if(Date.now()>deadline)throw Error('Multiplayer timeout '+JSON.stringify({joining,choices,packChecked,asked,job,answered,first,walk,quit}));
     if(room)return joining?guestStep(now):hostStep(now);
   }};
 }

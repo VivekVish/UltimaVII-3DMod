@@ -36,8 +36,55 @@ const noteTitle=entry=>entry.text.trim().split('\n')[0].slice(0,90)||'Note';
 const waypoint=(entry,title)=>({x:entry.x,y:entry.y,name:[...title].slice(0,32).join('').trim()});
 const normalized=text=>text.toLocaleLowerCase().replaceAll('’',"'");
 
+// A guest never loads a local campaign. Keep a private record of the
+// prompts addressed to this player and the replies they actually chose.
+function guestJournal(atlas){
+  const talks=[],notes=[];
+  let current,serial,lineId,nextNote=0;
+  const place=({x,y,map,dungeon,day,hour,minute})=>({x,y,map,dungeon,day,hour,minute});
+  return {
+    atlas,talks,notes,
+    reset(){
+      talks.length=notes.length=0;
+      current=serial=lineId=undefined;
+      atlas.markSurface(null);
+    },
+    observe(state,pending){
+      const p=state.prompt;
+      if(!p&&!pending)current=null;
+      if(p?.kind!=='speech'||p.serial===serial||!p.text)return;
+      serial=p.serial;
+      if(!current){
+        current={...place(state),lines:[]};
+        talks.push(current);
+        if(talks.length>200)talks.shift();
+      }
+      // The topic menu can repeat the last displayed page.
+      if(lineId===p.lineId&&current.lines.at(-1)?.text===p.text)return;
+      lineId=p.lineId;
+      current.lines.push({speaker:p.speaker||'Stranger',face:p.face,text:p.text});
+    },
+    reply(prompt,command){
+      if(!current||!prompt?.choosing||command.serial!==serial||command.cancel)return;
+      const text=prompt.choices[command.choice]?.text;
+      if(text)current.lines.push({reply:true,speaker:'You',text});
+    },
+    commit(id,body,state){
+      if(id<0)notes.push({...place(state),surface:!state.map&&!state.dungeon,gflag:-1,id:++nextNote,text:body});
+      else {
+        const i=notes.findIndex(n=>n.id===id);
+        if(i<0)return false;
+        if(body)notes[i].text=body;
+        else notes.splice(i,1);
+      }
+      return true;
+    }
+  };
+}
+
 export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>null}){
   const history=createChronicle(engine,clean);
+  let session;
   const dialog=el('dialog');
   dialog.id='journal';
   dialog.setAttribute('aria-label','Journal');
@@ -204,9 +251,11 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
     }
   }
   function readNotes(){
+    if(session)return session.notes;
     return JSON.parse(engine.ccall('u7_fp_notes','string',[],[]));
   }
   function commitNote(id,body){
+    if(session)return session.commit(id,body,clock);
     const ok=engine.ccall('u7_fp_note','number',['number','string'],[id,body]);
     if(!ok)status.textContent='Unable to change the note. Close any other notebook and try again.';
     return !!ok;
@@ -217,7 +266,7 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
       content:q.steps.map(step=>step.text).join(' '),
       state:q.complete?'Complete':history.track===q.id?'Tracking':'In progress'
     })).sort((a,b)=>Number(a.record.complete)-Number(b.record.complete));
-    if(tab===1)return history.talks.map((talk,id)=>({
+    if(tab===1)return (session?.talks??history.talks).map((talk,id)=>({
       id,record:talk,title:participants(talk),meta:atTime(talk),
       state:talk.lines.some(cubeReaction)?'Cube':undefined,
       content:talk.lines.map(line=>correctSpelling(line.text)).join(' ')
@@ -371,16 +420,17 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
     return clock.sextant?'Marked on the compass and atlas.':'Destination saved. Carry a sextant for directions.';
   }
   function pin(item,point,{label,cmd='pin',primary=true}={}){
-    const selected=!history.track&&samePoint(history.point,point);
+    const selected=session?samePoint(session.atlas.manual,point):!history.track&&samePoint(history.point,point);
     const caption=point.npc?(selected?'Stop following':'Find '+point.name):
       label?(selected?'Clear ':'Mark ')+label:selected?'Remove marker':clock.sextant?'Mark on compass':'Set destination';
     button(cmd,caption,()=>{
       const top=text.scrollTop;
-      tracker.togglePlace(point);
+      if(session)session.atlas.markSurface(selected?null:point);
+      else tracker.togglePlace(point);
       select(item);
       text.scrollTop=top;
       cmds.querySelector('[data-cmd="'+cmd+'"]').focus({preventScroll:true});
-      status.textContent=selected?'Journal marker cleared.':markerStatus();
+      status.textContent=selected?'Journal marker cleared.':session?'Marked in your atlas.':markerStatus();
     },primary?'primary':'');
   }
   function removeNote(item){
@@ -391,10 +441,11 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
     button('cancel','Cancel',()=>select(item)).focus();
     button('confirm','Delete',()=>{
       if(!commitNote(item.id,''))return;
-      if(!history.track&&samePoint(history.point,waypoint(item.record,item.title)))
+      if(session&&samePoint(session.atlas.manual,waypoint(item.record,item.title)))session.atlas.markSurface(null);
+      else if(!session&&!history.track&&samePoint(history.point,waypoint(item.record,item.title)))
         tracker.togglePlace(history.point);
       renderIndex(true);
-      status.textContent='Note deleted. Save the game to keep this change.';
+      status.textContent=session?'Note deleted.':'Note deleted. Save the game to keep this change.';
     },'primary');
   }
   function select(item,focus=false){
@@ -477,7 +528,7 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
         who=line.speaker;
       }
       const destination=conversationDestination(record);
-      const person=locateSpeaker(knownSpeaker(record,history.talks),speakerGuide);
+      const person=!session&&locateSpeaker(knownSpeaker(record,history.talks),speakerGuide);
       if(!record.dungeon&&!record.map)
         pin(item,waypoint(record,item.title),destination||person?{label:'meeting',primary:false}:undefined);
       if(person)pin(item,person,{cmd:'find-speaker',primary:!destination});
@@ -504,7 +555,7 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
   }
   function edit(note){
     editing(true);
-    status.textContent='Esc keeps your note. F5 saves the game.';
+    status.textContent=session?'Esc keeps your note for this session.':'Esc keeps your note. F5 saves the game.';
     cmds.replaceChildren();
     label.textContent=note?atTime(note):atTime(clock);
     heading.textContent=note?'Edit note':'New note';
@@ -520,7 +571,7 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
       if(!keep())return;
       search.value='';
       renderIndex(true);
-      status.textContent='In your journal. Press F5 to save the game.';
+      status.textContent=session?'Kept for this session.':'In your journal. Press F5 to save the game.';
     },'primary');
     field.focus();
     field.setSelectionRange(field.textLength,field.textLength);
@@ -530,7 +581,9 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
     const {id,note,field}=editor;
     if(field.value.trim()){
       if(!commitNote(id,field.value))return false;
-      if(note&&!history.track&&samePoint(history.point,waypoint(note,noteTitle(note)))){
+      if(session&&note&&samePoint(session.atlas.manual,waypoint(note,noteTitle(note))))
+        session.atlas.markSurface(waypoint(note,noteTitle({text:field.value})));
+      if(!session&&note&&!history.track&&samePoint(history.point,waypoint(note,noteTitle(note)))){
         const renamed=waypoint(note,noteTitle({text:field.value}));
         if(!samePoint(history.point,renamed))tracker.togglePlace(renamed);
       }
@@ -558,7 +611,7 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
     if(removing){renderIndex(true);return;}
     if(!keep())return;
     dialog.close();
-    finish(save);
+    finish(!session&&save);
   }
   find('[data-cmd=return]').onclick=find('[data-cmd=back]').onclick=()=>back();
   dialog.oncancel=e=>{e.preventDefault();back();};
@@ -582,7 +635,7 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
     }
     if(typing&&code!=='ArrowDown')return;
     if(code==='ArrowLeft'||code==='ArrowRight'){
-      event.preventDefault();paper(false);section((tab+(code==='ArrowLeft'?2:1))%3,true);
+      event.preventDefault();paper(false);section(session?3-tab:(tab+(code==='ArrowLeft'?2:1))%3,true);
     }else if(entries.length&&(code==='ArrowDown'||code==='ArrowUp')&&event.target!==text){
       event.preventDefault();
       const i=entries.findIndex(item=>item.id===picks[tab]);
@@ -607,6 +660,14 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
     completedTopic:(face,answers)=>completedTopic(face,answers,history.talks),
     nextTopic:history.nextTopic,
     connect(atlas){tracker=createTracker(history,atlas,readQuests,notify,speakerGuide);},
+    join(atlas){
+      // The quest index depends on the host's flags and quest inventory.
+      tabs[0].remove();
+      tabs[2].textContent='Session notes';
+      tab=1;
+      session=guestJournal(atlas);
+      return session;
+    },
     decisionPrompt:history.decisionPrompt,
     spellQuote:history.spellQuote,
     sextantSale:history.sextantSale,
@@ -652,7 +713,7 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
     get contact(){return history.carpet.detour?undefined:activeStep(tracker.tracked)?.contact?.[0]??history.point?.npc??supplier;},
     open(state){
       clock=state;
-      tracker.update(performance.now(),true);
+      if(!session)tracker.update(performance.now(),true);
       dialog.showModal();paint();paper(true);
       if(tab===1)picks[1]=undefined;
       section(tab,true);

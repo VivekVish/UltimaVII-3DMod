@@ -21,6 +21,7 @@ extern std::vector<std::pair<unsigned, Actor*>> u7_fp_party(Game_window*);
 extern void u7_fp_activate_on(Game_object*, Game_object*);
 extern bool u7_fp_okay_to_take(Game_object*);
 extern bool u7_fp_golem_identity(Game_object*);
+extern Actor* u7_fp_gift_recipient(Actor*, unsigned);
 
 // Most objects in Black Gate can be held. A shortcut should activate a
 // potion, scroll or tool, not put it in the player's primary hand.
@@ -246,6 +247,8 @@ Actor* recipient(Game_window* window, Actor* sender, int verb, int slot) {
         if (actor == sender) present = true;
         else if (verb == Give && slot >= 0 && id == static_cast<unsigned>(slot)) result = actor;
     }
+    if (present && !result && verb == Give && slot > 0)
+        result = u7_fp_gift_recipient(sender, static_cast<unsigned>(slot));
     return present ? result : nullptr;
 }
 

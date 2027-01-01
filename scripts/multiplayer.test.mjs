@@ -118,3 +118,109 @@ test('the host bounds guest input, preserves clicks, stops stale walks and relea
   assert.deepEqual(commands.at(-1),[1,0,-1,0,0,0]);
   assert.ok(commands.every(([slot])=>slot===1));
 });
+
+test('the host executes each guest request once and returns private results even across skipped renders',()=>{
+  const {guest,host,packets,engine}=party();
+  guest.receive(JSON.stringify(packets.shift()));
+  guest.read();
+  host.roster(players);
+  const requests=[],ccall=engine.ccall;
+  engine._u7_fp_guest_request=(...args)=>{requests.push(args);return 1;};
+  engine.ccall=(name,type,args,values)=>{
+    const [slot]=values;
+    if(name==='u7_fp_guest_pack'){
+      assert.equal(slot,1);
+      return '{"items":[{"id":43}]}';
+    }
+    if(name==='u7_fp_guest_grimoire'){
+      assert.deepEqual(values,[1,72]);
+      return '{"id":72,"spells":[]}';
+    }
+    const state=JSON.parse(ccall(name,type,args,values));
+    if(requests.length&&slot===1)Object.assign(state,{ack:requests.at(-1)[1],result:1,spellbook:72});
+    return JSON.stringify(state);
+  };
+  function tick(now){
+    host.update(now,live,scene,false,'');
+    for(const p of packets.splice(0)){
+      if(p.slot===1)guest.receive(JSON.stringify(p));
+      else assert.equal(p.receipt,undefined);
+    }
+  }
+  const action={type:'act',serial:1,slot:2,verb:22,id:0,arg:-1,x:0,y:0,z:0};
+  for(const bad of [{type:'save'},{verb:99},{arg:1.5},{id:-1},{x:2**32}]){
+    host.input(1,JSON.stringify({...action,...bad}),101);
+  }
+  tick(200);
+  assert.equal(requests.length,0);
+  assert.equal(guest.request(22),true);
+  assert.equal(guest.request(21,12),false);
+  tick(300);
+  tick(400);
+  host.input(1,JSON.stringify(action),450);
+  tick(500);
+  assert.deepEqual(requests,[[1,1,22,0,-1,0,0,0]]);
+  assert.deepEqual(guest.read().receipt.pack.items,[{id:43}]);
+  assert.equal(guest.pending,false);
+  guest.request(26,0,1);
+  tick(600);
+  tick(700);
+  const receipt=guest.read().receipt;
+  assert.equal(receipt.book.id,72);
+  assert.ok(receipt.bookmark);
+  guest.request(27,72,4,4);
+  tick(800);
+  tick(900);
+  assert.equal(guest.read().receipt.spell,4);
+});
+
+test('recovery and reloading a save cancel requests for the previous character',()=>{
+  const {guest,host,packets,engine,reload}=party();
+  const receive=()=>guest.receive(JSON.stringify(packets.at(-1)));
+  receive();
+  guest.request(22);
+  engine.follow=true;
+  host.update(200,live,scene,false,'');
+  receive();
+  assert.equal(guest.pending,false);
+  engine.follow=false;
+  host.update(300,live,scene,false,'');
+  receive();
+  guest.request(21,12);
+  reload();
+  host.update(400,{...live,revision:2},{...scene,revision:2},false,'');
+  receive();
+  assert.equal(guest.read().receipt,null);
+  assert.equal(guest.request(22),true);
+});
+
+test('a gift refreshes the receiving player’s open pack and stops polling when closed',()=>{
+  const {guest,host,packets,engine}=party();
+  const ccall=engine.ccall,items=[];
+  let reads=0,ack;
+  engine._u7_fp_guest_request=(slot,serial)=>{ack=serial;return 1;};
+  engine.ccall=(name,...args)=>{
+    if(name==='u7_fp_guest_pack'){
+      reads++;
+      return JSON.stringify({items});
+    }
+    return JSON.stringify({...JSON.parse(ccall(name,...args)),ack,result:1});
+  };
+  const tick=now=>{
+    host.update(now,live,scene,false,'');
+    for(const packet of packets.splice(0))guest.receive(JSON.stringify(packet));
+  };
+  tick(100);
+  guest.request(22);
+  tick(200);
+  tick(300);
+  assert.deepEqual(guest.read().receipt.pack.items,[]);
+  items.push({id:7});
+  tick(1100);
+  tick(1200);
+  assert.deepEqual(guest.read().pack.items,items);
+  assert.equal(reads,2);
+  guest.command({type:'packClosed'});
+  tick(2000);
+  assert.equal(reads,2);
+});

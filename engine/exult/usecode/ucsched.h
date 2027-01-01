@@ -52,6 +52,11 @@ class Usecode_script : public Time_sensitive {
 	// The player who created the script remains its initiator across ticks,
 	// camera changes, follower reassignment and save/load. -1 is a legacy script.
 	int online_initiator = -1;
+#ifdef U7_FIRST_PERSON
+	// A slot can be reused before the callback fires. Check actor identity too.
+	int guest_slot = 0;
+	Game_object_weak guest_initiator;
+#endif
 	Actor* context_actor() const;
 	// For restore:
 	Usecode_script(

@@ -3184,6 +3184,10 @@ void Game_window::emulate_cache(Map_chunk* olist, Map_chunk* nlist) {
 #ifdef U7_FIRST_PERSON
 	extern void u7_fp_guest_anchors(std::vector<Map_chunk*>&, std::vector<Tile_coord>&);
 	u7_fp_guest_anchors(anchors, players);
+	if (auto* host = get_npc(0); host && host != main_actor && host->get_chunk()) {
+		anchors.push_back(host->get_chunk());
+		players.push_back(host->get_tile());
+	}
 #endif
 	if (online_enabled) {
 		const int mover = get_online_slot(main_actor);

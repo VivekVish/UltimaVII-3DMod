@@ -16,6 +16,9 @@
 #include <fstream>
 #include <limits>
 #include <set>
+#ifdef U7_FIRST_PERSON
+#include <emscripten/emscripten.h>
+#endif
 
 Main_actor* Game_window::get_online_avatar(int slot) const {
     if (slot < 0 || slot >= 4) return nullptr;
@@ -76,8 +79,11 @@ void Game_window::select_online_avatar(int slot) {
         return;
     }
     const int previous = get_online_slot(main_actor);
-    if (previous >= 0) {
-        auto& state = online_states[previous];
+    switch_online_actor(avatar, previous >= 0 ? &online_states[previous] : nullptr, online_states[slot]);
+}
+void Game_window::switch_online_actor(Main_actor* avatar, Online_player_state* previous, Online_player_state& next) {
+    if (previous) {
+        auto& state = *previous;
         state.camera = camera_actor;
         state.barge = moving_barge;
         state.dragging = dragging;
@@ -91,14 +97,14 @@ void Game_window::select_online_avatar(int slot) {
         state.theft_cy = theft_cy;
         state.initialized = true;
     }
-    auto& state = online_states[slot];
+    auto& state = next;
     main_actor = avatar;
     camera_actor = state.camera && !state.camera->is_pos_invalid()
         && state.camera->get_map() == avatar->get_map() ? state.camera : avatar;
     // The map singleton belongs to the executing actor, not the host's camera.
     set_map(avatar->get_map_num());
     moving_barge = state.barge;
-    if (previous >= 0) {
+    if (previous) {
         // Exactly one owner for each drag: the live field or its parked slot.
         dragging = state.dragging;
         state.dragging = nullptr;
@@ -118,6 +124,56 @@ void Game_window::select_online_avatar(int slot) {
     // screen twice. u7_online_frames applies each view's palette instead.
     center_view(camera_actor->get_tile());
 }
+
+#ifdef U7_FIRST_PERSON
+namespace {
+    int guest_owner = 0;
+    // Session players are never registered in npc.dat or online.dat.
+    // Reusing a slot with a new actor must not inherit the old actor's
+    // personal light, theft warnings, camera or vehicle.
+    struct Temporary_view {
+        Game_object_weak owner;
+        Online_player_state state;
+    };
+    std::array<Temporary_view, 4> views;
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE int u7_fp_guest_owner() {
+    return guest_owner;
+}
+
+U7_guest_scope::U7_guest_scope(Actor* actor) {
+    auto* window = Game_window::get_instance();
+    auto* avatar = dynamic_cast<Main_actor*>(actor);
+    if (!window || !window->main_actor || !avatar || !avatar->get_chunk() || window->main_actor == avatar) return;
+    int slot = 0;
+    if (window->get_npc(0) != avatar) {
+        for (slot = 1; slot < 4 && u7_fp_guest_actor(slot) != avatar; ++slot) {}
+        if (slot == 4) return;
+    }
+    previous = window->main_actor;
+    prior_slot = guest_owner;
+    auto& target = views[slot];
+    if (target.owner.lock().get() != avatar) {
+        target.state = {};
+        target.owner = avatar->weak_from_this();
+    }
+    guest_owner = slot;
+    views[prior_slot].owner = previous->weak_from_this();
+    window->switch_online_actor(avatar, &views[prior_slot].state, target.state);
+}
+
+U7_guest_scope::~U7_guest_scope() {
+    if (!previous) return;
+    auto* window = Game_window::get_instance();
+    auto& outgoing = views[guest_owner].state;
+    guest_owner = prior_slot;
+    // A world reset during an interaction invalidates the old view.
+    if (!window || views[prior_slot].owner.lock().get() != previous || !previous->get_chunk()) return;
+    window->switch_online_actor(previous, &outgoing, views[prior_slot].state);
+}
+#endif
+
 bool Game_window::add_online_avatar(int slot, const std::string& name) {
     if (!online_enabled || slot < 1 || slot > 3) return false;
     auto* avatar = get_online_avatar(slot);
