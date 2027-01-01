@@ -5,6 +5,13 @@ import {chrome,clamp,gold,ivory,read,system} from './ui-chrome.mjs';
 
 const get=id=>document.getElementById(id);
 
+// The world reports the aim point in viewport percentages, independent of
+// the 3D render resolution. An empty inline style uses the centered CSS aim.
+export function reticlePosition(W,H){
+  const {left,top}=get('reticle').style;
+  return [left?W*parseFloat(left)/100:W/2,top?H*parseFloat(top)/100:H/2];
+}
+
 // Happy DOM drops nested max(calc(...), ...%) declarations. Preserve the
 // game's expression on this one SVG and resolve it at the current viewport.
 export function installContact(element){
@@ -197,7 +204,7 @@ function paintAim(ui,compact,panelY){
   const {g,W,H}=ui;
   const {label,measure,key,rect,gradient,wrap}=chrome(ui);
   if(!get('reticle').hidden){
-    g.save();g.translate(W/2,H/2);g.rotate(Math.PI/4);
+    g.save();g.translate(...reticlePosition(W,H));g.rotate(Math.PI/4);
     g.shadowBlur=4;g.shadowColor='#171610';
     rect(-3.5,-3.5,7,7,'#ffffff99','white');g.restore();
   }

@@ -10,7 +10,7 @@ If startup stops before the first 3D view of Britannia appears, the menu reopens
 
 The launcher records the last mode in `renderer.txt` in the game folder. The first line is `DirectX12` or `WebGL`. A second line containing `Always` skips the menu. Run `.\native\run.ps1 -Renderer Choose` to reopen it or `.\native\run.ps1 -Renderer Saved` to use the last selection. Use `-Renderer WebGL` or `-Renderer DirectX12` for a one-time override.
 
-Run **Play Ultima VII DirectX 12.cmd** from the extracted game folder on 64-bit Windows 10 or 11 with a Direct3D 12 graphics driver. Press **Enter** to start, **F11** or **Alt + Enter** to toggle fullscreen, **Esc** or **H** for the field guide and controls, **V** for third person, **F5** to quicksave and **F9** to manage saves.
+Run **Play Ultima VII DirectX 12.cmd** from the extracted game folder on 64-bit Windows 10 or 11 with a Direct3D 12 graphics driver. Press **Enter** to start, **F11** or **Alt + Enter** to toggle fullscreen, **Esc** or **H** for the field guide and controls, **V** to cycle through first person, third person and isometric on foot, **F5** to quicksave and **F9** to manage saves.
 
 The first DirectX launch after installing or upgrading needs an internet connection and a writable game folder. The launcher downloads a checksum-verified copy of Bun into `.tools`. The build script verifies LLVM-MinGW, SPIRV-Cross and the native API headers, then installs the packages pinned in `native/bun.lock`. Further launches reuse the runtime and the local build in `build/dx12`. No administrator privileges, Node.js installation, npm or local server are required.
 
@@ -71,7 +71,7 @@ foreach ($suite in '--test','--test-effects','--test-movies','--test-variants','
 & $bun native/main.mjs --test-greeting
 ```
 
-The integrated tests use a hidden window, silent audio and fresh profiles under `build/dx12/test-*`. They leave screenshots there for inspection. The gameplay test checks character creation, dialogue, walking, both camera modes, Esc tabs and settings, inventory controls, maps, journal notes and the save gallery. Each gameplay panel also checks its enabled controls against the actual pointer targets, including controls outside the scripted play path. The effects test compares fixed-camera frames for moving water, weather, lightning, night, particles, reflections and glow. The movie test checks playback controls, captions, key frames of both endings and the return to the title.
+The integrated tests use a hidden window, silent audio and fresh profiles under `build/dx12/test-*`. They leave screenshots there for inspection. The gameplay test checks character creation, dialogue, walking, all three camera modes, Esc tabs and settings, inventory controls, maps, journal notes and the save gallery. Each gameplay panel also checks its enabled controls against the actual pointer targets, including controls outside the scripted play path. The effects test compares fixed-camera frames for moving water, weather, lightning, night, particles, reflections and glow. The movie test checks playback controls, captions, key frames of both endings and the return to the title.
 
 The cinematic camera test renders all 19 views against controlled events. The stables test walks from Finnigan to the discovery during a new adventure. The greeting test simulates a first meeting away from the throne. Both check quicksave, Continue and a manual save and reload using the game's own controls. The camera history lives in each slot’s pose metadata. A missed first meeting is stored separately from completed shots.
 
@@ -106,7 +106,7 @@ Run the native tests above before comparing screenshots. Use `& $bun native/cast
 
 | Trigger | What the check compares |
 | --- | --- |
-| Dialogue advances | `--test` checks the camera across page callbacks. `forge-camera-test.mjs` also checks the scripted wide shot and return to player control in both camera modes. |
+| Dialogue advances | `--test` checks the camera across page callbacks. `forge-camera-test.mjs` checks the scripted wide shot and the return to player control. `--test-stables` checks the isometric view after a cinematic and a save reload. |
 | Doors and windows | `door-camera-test.mjs` checks clearance at the ends of each swing. `scene-test.mjs` approaches lit panes at dusk. |
 | Competing wall surfaces | `architecture-visibility-test.mjs` reverses the order of flat-coloured finishes and checks the result from above, below, the front, the end and an angle. |
 | Scenery replacement | In `--test-effects`, compare the `street-*` and `sea-*` pairs with time and viewpoint fixed. The `trees-*` sequence starts a cancelled job, installs another layer and rebuilds it during a fade. Only advancing the animation should move the leaves. |

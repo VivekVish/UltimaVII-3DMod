@@ -54,6 +54,7 @@ import {westernStudyBox} from './arch-western-study.js';
 import {tableSetting} from './provisions.js';
 import {timeBarrier} from './arch-shrine.js';
 import {createChase,arrivalBearing,applyCameraCutaway} from './chase.js';
+import {WorldCamera,isometricView} from './isometric.js';
 import {drawCompanions,fadeScenery,updateSceneryFade} from './scenery-fade.js';
 import {shakeLens} from './earthquake.js';
 import {nearMirror,visibleMirrors,reflectMirrors} from './mirrors.js';
@@ -437,7 +438,8 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
   const compact=device&&/swiftshader|software|llvmpipe/i.test(device);
   renderer.shadowMap.enabled=!compact;
   renderer.shadowMap.type=T.PCFSoftShadowMap;
-  const scene=new T.Scene(),camera=new T.PerspectiveCamera(65,1,.045,135);
+  const scene=new T.Scene(),camera=new WorldCamera(65,1,.045,135);
+  const iso=isometricView(camera);
   // Use the chart's water flags even at the edge of the live survey so
   // a headland keeps its shape as the ship approaches.
   const flags=fs?.readFile('/blackgate/static/tfa.dat');
@@ -478,7 +480,8 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
   const showGround=carpetGround(scene,reduceMotion);
   let fallTime=0;
   const guide=roadGuide(scene);
-  let thirdPerson=false,fixedCamera=true,hero=null,offset=0,behind=false,arrival=null;
+  let mode='first',fixedCamera=true,hero=null,offset=0,behind=false,arrival=null;
+  const cutaway=()=>behind&&(fixedCamera||camera.isOrthographicCamera);
   let lamps=[],chairs=[],beds=[],treads,floorHeight;
   const people=new Map(),eye=new T.Vector3(),aim=new T.Vector3(),hit=new T.Vector3(),ray=new T.Ray();
   const fallen=new Map(),finishingDeaths=new Set();
@@ -808,7 +811,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     probe.direction.subVectors(point,from).normalize();
     const length=from.distanceTo(point)-slack;
     return solids.some(({o,box})=>o!==target&&o.solid&&o.z<state.skipLift&&
-      (o.door&&behind&&fixedCamera?doors.intersect(o,probe,hit,box):probe.intersectBox(box,hit))&&
+      (o.door&&cutaway()?doors.intersect(o,probe,hit,box):probe.intersectBox(box,hit))&&
       from.distanceTo(hit)<length);
   }
   // Project a tracked contact from their rendered pose so the marker
@@ -824,15 +827,16 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     candidate.copy(model.position);
     candidate.y+=actor.shape===534?(torso?1.06:1.55):torso?(small?.77:height*.62):
       Math.max(height,(model.userData.eyeHeight??0)+.44);
-    const distance=camera.position.distanceTo(candidate);
+    const distance=(camera.isOrthographicCamera?eye:camera.position).distanceTo(candidate);
     if(distance<(torso?.4:1.1)||distance>22)return null;
-    if(occluded(state,behind&&fixedCamera?eye:camera.position,candidate,.18))return null;
+    if(occluded(state,cutaway()?eye:camera.position,candidate,.18))return null;
     candidate.project(camera);
-    if(Math.abs(candidate.x)>.95||Math.abs(candidate.y)>.9||candidate.z>1||candidate.z<0)return null;
+    if(Math.abs(candidate.x)>.95||Math.abs(candidate.y)>.9||Math.abs(candidate.z)>1)return null;
     return {x:50+50*candidate.x,y:50-50*candidate.y};
   }
   function aimRay() {
     camera.getWorldDirection(ray.direction);ray.origin.copy(camera.position);
+    if(camera.isOrthographicCamera)iso.ray(ray);
     // Track the visible pose between engine steps, including during a turn.
     for(const {box,o,origin,volume} of bodies){
       const entry=people.get(o.id);
@@ -865,13 +869,14 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
   function pick(state,zoom) {
     screened=false;
     aimRay();
+    const overhead=camera.isOrthographicCamera;
     if(focused){
       const foe=bodies.find(b=>b.o.id===focused)?.o;
       if(!foe||!clearTo(foe,state))return null;
       // Keep protection and actual collision checks in the simulation.
       // Report the intervening ally so the player knows to step aside.
       const length=eye.distanceTo(candidate);
-      if(probe.direction.dot(ray.direction)<.77)return null;
+      if(!overhead&&probe.direction.dot(ray.direction)<.77)return null;
       screened=foe.obstructed!==0&&bodies.some(({o,box})=>o.party&&probe.intersectBox(box,hit)&&eye.distanceTo(hit)<length-.2);
       return foe;
     }
@@ -879,20 +884,25 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     // Rudyom's longer ray must still stop at intervening scenery.
     // Only the blackrock itself can be selected beyond normal reach.
     const limit=state.targeting&&state.blackrockRange||reach;
-    const inReach=(o,distance)=>distance<reach+offset||o.shape===914;
-    const fixedView=behind&&fixedCamera;
+    // A parallel picking ray can be anywhere on the screen. Sort hits
+    // along that ray, but measure reach and line of sight from the hero.
+    const inReach=(o,distance,point)=>(overhead?eye.distanceTo(point):distance-offset)<(o.shape===914?limit:reach);
+    const fixedView=cutaway();
     // Ignore foreground hits up to the plane through the Avatar's eyes.
-    const start=fixedView?ray.direction.dot(candidate.subVectors(eye,ray.origin))-.04:offset-.85;
+    const start=overhead?0:fixedView?ray.direction.dot(candidate.subVectors(eye,ray.origin))-.04:offset-.85;
     // Exult can clear hostility before it replaces a fallen actor with
     // a body. Neither a strike nor a conversation is valid in that gap.
     const fallen=o=>!state.targeting&&o.actor&&!o.party&&o.hp<=0&&!o.downed&&(state.combat||o.hostile||o.npc<0);
-    let near=limit+offset,choice=null,beside=null;
+    let near=overhead?Infinity:limit+offset,choice=null,beside=null;
     for(const list of [solids,bodies])for(const {box,o,active,footpad} of list) {
       if(state.ship&&o.id===state.ship.captain.id)continue;
       // A hanging web can enclose the camera even when its visible
       // threads are behind us. Keep spell and combat targeting intact.
       if(!state.combat&&!state.targeting&&o.shape===667&&!o.actor&&!o.movable&&!o.solid)continue;
-      if(o.actor&&people.get(o.id)?.cutaway)continue;
+      if(o.actor&&!overhead&&people.get(o.id)?.cutaway)continue;
+      // The cutaway can expose a whole room below a roof or behind
+      // a wall. Physical barriers are still tested from eye height.
+      if(overhead&&!active&&!footpad)continue;
       if(fallen(o))continue;
       // Rowena's last escort tile can be well beyond the ray even
       // while the player is standing beside her. Test her posed box.
@@ -908,6 +918,8 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       if(!(o.door?doors.intersect(o,ray,hit,box):ray.intersectBox(box,hit)))continue;
       const distance=ray.origin.distanceTo(hit);
       if(distance>=near||distance<start)continue;
+      const reachable=inReach(o,distance,hit);
+      if(overhead&&!reachable)continue;
       // The shoulder camera looks past companions who are standing
       // level with or behind the Avatar. Keep them selectable when
       // there is no door, item or person ahead under the same ray.
@@ -916,7 +928,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
         if(!beside||distance<beside.distance)beside={o,distance};
         continue;
       }
-      near=distance;choice=active&&inReach(o,distance)?o:null;
+      near=distance;choice=active&&reachable?o:null;
       gateAhead=!!footpad&&!state.combat&&!state.targeting;
     }
     if(choice?.party&&state.combat&&!zoom){
@@ -945,19 +957,19 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     for(const list of [bodies,solids])for(const {box,o,active} of list){
       if(o.door&&doors.moving(o))continue;
       if(state.ship&&o.id===state.ship.captain.id)continue;
-      if(o.actor&&people.get(o.id)?.cutaway)continue;
+      if(o.actor&&!overhead&&people.get(o.id)?.cutaway)continue;
       if(state.combat&&!o.hostile||fallen(o)||o.downed&&!state.targeting)continue;
       if(!active||!(o.actor||o.movable||o.door||o.container||o.body||o.sign)||o.z>=state.skipLift)continue;
-      const range=box.distanceToPoint(ray.origin);
-      if(range>near||range<.1||!fixedView&&range<start)continue;
+      const range=box.distanceToPoint(overhead?eye:ray.origin);
+      if(range>(overhead?limit:near)||range<.1||!fixedView&&range<start)continue;
       const aid=o.actor&&!zoom?talkMargin(state,o,people.get(o.id)?.walking,range):0;
       const extra=state.combat&&!state.ranged?.24:.06+aid;
-      if(!ray.intersectBox(margin.copy(box).expandByScalar(extra+.042*range),hit))continue;
+      if(!ray.intersectBox(margin.copy(box).expandByScalar(extra+(overhead?.1:.042*range)),hit))continue;
       box.clampPoint(hit,candidate);
-      const miss=hit.distanceTo(candidate)/range;
+      const miss=hit.distanceTo(candidate)/(overhead?1:range);
       if(miss>=error)continue;
       const length=ray.origin.distanceTo(candidate);
-      if(length>=near||length<start||!inReach(o,length))continue;
+      if(length>=near||length<start||!inReach(o,length,candidate))continue;
       if(!occluded(state,fixedView?eye:ray.origin,candidate,.01,o)){choice=o;error=miss;}
     }
     if(choice||zoom||!state.combat)return choice;
@@ -1524,7 +1536,8 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     // camera and its lantern at eye level until the shot releases.
     const close=!!(dialogue.active||portraitDepth>0||delivery.chamber||intro||streetShot||placement||
       hull||state.targeting||state.wizardEye||stage||forgeShot||state.boarding);
-    const followHero=!!(thirdPerson&&state.hero&&!close&&!zoom);
+    const followHero=!!(mode!=='first'&&state.hero&&!close&&!zoom);
+    const overhead=mode==='isometric'&&followHero;
     // The lens can sink during a knockout without changing mouse aim,
     // saved pitch or the height used to resolve terrain and collisions.
     const down=state.recovery&&state.hp<=0;
@@ -1538,11 +1551,12 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
         // Follow interpolated feet instead of snapping a whole tile at once.
         // Aim down the shoulder camera's displaced sight line in third person.
         const dx=candidate.x-eye.x,dz=candidate.z-eye.z,range=Math.max(.5,hypot(dx,dz));
-        const right=offset&&followHero?(camera.position.x-eye.x)*cos(yaw)+(camera.position.z-eye.z)*sin(yaw):0;
+        const right=offset&&followHero&&!overhead?(camera.position.x-eye.x)*cos(yaw)+(camera.position.z-eye.z)*sin(yaw):0;
         const heading=arrivalBearing(atan2(dx,-dz),range,Math.min(range*.48,Math.max(0,right)));
-        const rate=1-Math.exp(-dt*12);
+        if(overhead)iso.point(heading,range,candidate.y-foot.y);
+        const rate=overhead?1:1-Math.exp(-dt*12);
         yaw=turn(yaw,heading,rate);
-        pitch=mix(pitch,atan2(candidate.y-eye.y-(followHero?.16:0),range),rate);
+        pitch=mix(pitch,atan2(candidate.y-eye.y-(followHero&&!overhead?.16:0),range),rate);
       }
     }
     if(!followHero&&!arrival?.item||state.combat||state.locked||routeSteps||
@@ -1561,7 +1575,12 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     // Fit the hidden Avatar during initial loading. Otherwise a first-person
     // player's first wide shot builds the whole outfit on the cut itself.
     if(first&&!behind&&!hero&&state.hero&&cinematics&&!reduceMotion.matches)poseHero(false);
-    if(behind){
+    if(overhead){
+      iso.pose(foot);
+      lensPitch=iso.pitch;
+      doors.animate(dt,eye,iso.yaw,reduceMotion.matches);
+      poseHero(true);
+    } else if(behind){
       // Sweep the shoulder against the same leaf angle we draw this frame.
       doors.animate(dt,camera.position,yaw,reduceMotion.matches);
       const followPitch=mix(pitch,-.41,dip);
@@ -1604,23 +1623,25 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       fov=Math.max(55,Math.min(90,atan2(9,height*camera.aspect)*360/PI));
     }
     showGround(surveying?state.ship:null,time);
-    if(Math.abs(camera.fov-fov)>.02) {
+    const halfHeight=overhead?iso.scale:0;
+    if(camera.halfHeight!==halfHeight||Math.abs(camera.fov-fov)>.02) {
       camera.fov=streetShot!==wasStreet||pair?fov:mix(camera.fov,fov,track);
-      camera.updateProjectionMatrix();
+      camera.updateProjectionMatrix(halfHeight);
     }
-    if(!offset&&dip){
+    if(!overhead&&!offset&&dip){
       // A retracted shoulder boom is placed directly at the eye.
       if(behind)camera.position.y-=1.23*dip;
       lensPitch=mix(pitch,-.12,dip);
     }
-    camera.rotation.set(lensPitch,-yaw,offset?0:.19*dip,'YXZ');
+    const bearing=overhead?iso.yaw:yaw,roll=overhead||offset?0:.19*dip;
+    camera.rotation.set(lensPitch,-bearing,roll,'YXZ');
     camera.updateMatrixWorld();
     workshop.update(camera,state,time,dt,spiritLights);
     beams.update(state,time,spiritLights);
     // The shoulder tracks the rendered feet. Clear the rest of the
     // confirmed stride only while the player has an on-foot view.
     const cutawayTarget=behind?foot:close||state.jump?null:tile;
-    for(const entry of people.values())applyCameraCutaway(entry,camera.position,cutawayTarget,yaw,behind,
+    for(const entry of people.values())applyCameraCutaway(entry,camera.position,cutawayTarget,bearing,behind,
       focus&&speaker===entry.o||partner===entry.o);
     if(shrine||mirror){
       const lead=mirror?aim.set(2215.5,1,1506.22):aim.set(shrine.target.x,1,shrine.target.y);
@@ -1639,13 +1660,14 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       }
     }
     first=false;
+    const lightOrigin=overhead?eye:camera.position;
     const windows=state.inside&&!state.dungeon?architecture.userData.daylight.filter(p=>{
       const n=p.windowNormal
-      return Math.abs(p.y-camera.position.y)<1.35&&
-        n.x*(camera.position.x-p.x)+n.z*(camera.position.z-p.z)>-.76
+      return Math.abs(p.y-lightOrigin.y)<1.35&&
+        n.x*(lightOrigin.x-p.x)+n.z*(lightOrigin.z-p.z)>-.76
     }):[]
-    const nearby=lamps.concat(architecture.userData.lights,cube?.lamps??[],windows,spiritLights).filter(p=>p.distanceToSquared(camera.position)<180)
-      .sort((a,b)=>a.distanceToSquared(camera.position)-b.distanceToSquared(camera.position));
+    const nearby=lamps.concat(architecture.userData.lights,cube?.lamps??[],windows,spiritLights).filter(p=>p.distanceToSquared(lightOrigin)<180)
+      .sort((a,b)=>a.distanceToSquared(lightOrigin)-b.distanceToSquared(lightOrigin));
     for(const [id,blast] of detonating){
       if(time>=blast.start+1.2||state.map!==blast.map){
         detonating.delete(id);
@@ -1657,8 +1679,8 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     const spellLight=magic.update(state,time,hero);
     still.update(time,reduceMotion.matches);
     if(spellLight)nearby.push(spellLight);
-    if(state.dungeon)hallLights(nearby,architecture.userData.lights,camera.position);
-    weather(camera,state,time,nearby,hull,fromDeck,architecture.userData.daylight,foot);
+    if(state.dungeon)hallLights(nearby,architecture.userData.lights,lightOrigin);
+    weather(camera,state,time,nearby,hull,fromDeck,architecture.userData.daylight,foot,lightOrigin);
     gates.update(state,camera.position,time,behind&&hero?.model.visible?foot:null);
     animateFields(reduceMotion.matches?0:time);
     // Cool daylight through leaded panes gives way to amber firelight.
@@ -1678,15 +1700,15 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       wheel.userData.spray(time);
     }
     animateSky(camera,state,time,architecture.userData.chimneys);
-    animateTrees(time,camera,offset?foot:null,state.combat&&!close,trees);
+    animateTrees(time,camera,offset||overhead?foot:null,state.combat&&!close,trees);
     updateCloth(time);
-    drapeActor.value.set(foot.x,foot.y,foot.z,offset&&!boat?1:0);
+    drapeActor.value.set(foot.x,foot.y,foot.z,(overhead||offset)&&!boat?1:0);
     animateWater(time,state.rain,state,state.ship?.carpet?null:hull||boat,foot);
     ground?.userData.updateGrass?.();
     const canAim=!state.recovery&&!state.locked&&!state.jump&&(!hull||state.targeting);
     if(!behind)doors.animate(dt,camera.position,yaw,reduceMotion.matches);
     crossings.animate(time,reduceMotion.matches);
-    store.animate(dt,camera.position,yaw,reduceMotion.matches);
+    store.animate(dt,lightOrigin,bearing,reduceMotion.matches);
     bridges.animate(state.objects,dt,reduceMotion.matches);
     const destination=placement?.update(canAim?aimRay():null,state,bodies);
     guide(canAim?routeSteps:null,foot,time);
@@ -1694,6 +1716,16 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     gateAhead=false;
     itemDepth=0;
     const aimed=placement?destination:canAim?pick(state,zoom):null;
+    if(overhead&&aimed&&!focused){
+      // Face the hovered object for attacks, guard and eye-level zoom.
+      // A low item and a head can occupy the same screen position.
+      const dx=strikeX(aimed)-(aimed.w-1)/2-foot.x,dz=strikeY(aimed)-(aimed.d-1)/2-foot.z;
+      const range=hypot(dx,dz);
+      if(range>.1){
+        yaw=atan2(dx,-dz);
+        pitch=atan2(aimed.z*.5+(aimed.actor?aimHeight(aimed):aimed.h*.25)-eye.y,range);
+      }
+    }
     games.animate(time);
     games.aim(placement?null:aimed,ray,state,fixed.objects);
     if(forging.draw(dialogue,time,camera.aspect,reduceMotion.matches,workshop.sound)){
@@ -1709,7 +1741,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     const mirrors=architecture.userData.mirrors;
     scene.userData.nearMirror=nearMirror(mirrors,camera.position);
     if(mirrors){
-      const panes=visibleMirrors(mirrors,camera,behind&&fixedCamera?null:solids);
+      const panes=visibleMirrors(mirrors,camera,cutaway()?null:solids);
       if(panes.length){
         draw.prepareMirrors?.();
         // Keep the shoulder cutaway and first-person arms out of the glass.
@@ -1757,7 +1789,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
           camera.fov=lens.fov;
           // lookAt replaces the rotation of the player's shaken camera.
           if(shake&&state.quake.generator)shakeLens(camera,state.quake);
-          camera.updateProjectionMatrix();
+          camera.updateProjectionMatrix(0);
           camera.updateMatrixWorld();
           if(captain)captain.visible=true;
           if(state.hero&&!hull){
@@ -1777,12 +1809,12 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
         weather.backdrop.position.copy(skyOrigin);
         camera.quaternion.copy(rotation);
         camera.fov=baseFov;
-        camera.updateProjectionMatrix();
+        camera.updateProjectionMatrix(halfHeight);
         camera.updateMatrixWorld();
       }
     }
     if(!shotDrawn){
-      updateSceneryFade(camera,behind&&fixedCamera?foot:null);
+      updateSceneryFade(camera,cutaway()?foot:null,state.inside||state.dungeon);
       const drawWorld=()=>draw((stone||bond) ? .46 : portraitDepth,dt,people,state.jump?null:hero?.model);
       if(behind)drawCompanions(people,camera,hero.model.visible?foot:null,itemDepth,drawWorld);
       else drawWorld();
@@ -1796,7 +1828,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       }
     }
     if(shake){
-      camera.rotation.set(lensPitch,-yaw,offset?0:.19*dip,'YXZ');
+      camera.rotation.set(lensPitch,-bearing,roll,'YXZ');
       camera.updateMatrixWorld();
     }
     arms.render(state,time,dt,charge,shotDrawn||hero?.model.visible||close||!!state.locked||!!state.recovery);
@@ -1882,11 +1914,16 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       remains.restore(pose?.remains);
       combos.restore(pose?.combos);
     },
+    get pose(){
+      const pose={yaw,pitch,deckView,thirdPerson:mode==='third'};
+      if(mode==='isometric')Object.assign(pose,{isometric:true,isoScale:iso.scale});
+      return pose;
+    },
     preview(rendered=false){
       // Repaint on demand. WebGL can discard the buffer between a
       // rendered frame and the player's save keystroke.
       const image=capturePreview(canvas,rendered?null:()=>draw(0,0,people,hero?.model));
-      return {image,pose:{yaw,pitch,deckView,thirdPerson,remains:remains.capture(),combos:combos.capture()}};
+      return {image,pose:{...this.pose,remains:remains.capture(),combos:combos.capture()}};
     },
     reset(){
       waitingForCast=null;
@@ -1908,7 +1945,9 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       updateSceneryFade(camera,null);
       keepsakes.reset();
       forging.reset();
-      streetShot=forgeWide=behind=thirdPerson=false;offset=focused=fallTime=0;arrival=null;
+      mode='first';streetShot=forgeWide=behind=false;offset=focused=fallTime=0;arrival=null;
+      camera.updateProjectionMatrix(0);
+      iso.reset(0);
       discard(scene,vessel);
       discard(scene,ferry?.model);ferry=null;
       streaming.clear();
@@ -1936,14 +1975,20 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       yaw=pose.yaw;
       pitch=T.MathUtils.clamp(pose.pitch,-1.49,1.42);
       deckView=!!(state.ship&&pose.deckView);
-      thirdPerson=pose.thirdPerson===true;
+      mode=pose.isometric===true?'isometric':pose.thirdPerson===true?'third':'first';
+      iso.reset(yaw,pose.isoScale);
     },
     togglePerson(){
-      thirdPerson=!thirdPerson;
-      if(thirdPerson&&pitch>-.12&&pitch<.25)pitch=-.17;
-      return thirdPerson;
+      mode=mode==='first'?'third':mode==='third'?'isometric':'first';
+      if(mode==='isometric')iso.reset(yaw,iso.scale);
+      if(mode==='third'&&pitch>-.12&&pitch<.25)pitch=-.17;
+      return mode;
     },
-    get thirdPerson(){return thirdPerson;},
+    get thirdPerson(){return mode==='third';},
+    get isometric(){return mode==='isometric';},
+    get heading(){return camera.isOrthographicCamera?iso.yaw:yaw;},
+    get reticle(){return camera.isOrthographicCamera?iso.reticle:null;},
+    zoomIsometric(step){iso.zoom(step);},
     get strideRemaining(){return strideRemaining(foot,tile);},
     setFixedCamera(value){
       if(fixedCamera===value)return;
@@ -1974,14 +2019,15 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     groundTarget(state) {
       aimRay();
       if(ray.direction.y>=0)return null;
-      const t=(state.z*.5-camera.position.y)/ray.direction.y;
+      const t=(state.z*.5-ray.origin.y)/ray.direction.y;
       if(t<0)return null;
       ray.at(t,candidate);
       const dx=Math.round(candidate.x-state.x),dy=Math.round(candidate.z-state.y);
       // Ranged casts count ground tiles. The ray down from eye height
       // is slightly longer and would exclude the last tile.
-      if(state.targetRange?hypot(dx,dy)>state.targetRange:t>10)return null;
-      if(occluded(state,behind&&fixedCamera?eye:ray.origin,candidate,.01))return null;
+      const distance=camera.isOrthographicCamera?eye.distanceTo(candidate):t;
+      if(state.targetRange?hypot(dx,dy)>state.targetRange:distance>10)return null;
+      if(occluded(state,cutaway()?eye:ray.origin,candidate,.01))return null;
       return {dx,dy};
     },
     setFov(degrees){fieldOfView=T.MathUtils.clamp(degrees,50,90);},
@@ -2005,6 +2051,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       const right=spinning&&offset?(camera.position.x-eye.x)*cos(yaw)+(camera.position.z-eye.z)*sin(yaw):0;
       yaw=turn(yaw,arrivalBearing(bearing,distance,right),ease);
       const height=seat?1.36:spinning?1.72:1.64;
+      if(camera.isOrthographicCamera)iso.point(bearing,distance,(o.z-state.z)*.5+o.h*.29);
       pitch=mix(pitch,atan2((o.z-state.z)*.5+o.h*.29-height-(spinning&&offset?.18:0),distance+offset),ease);
     },
     faceRoute(delta,dt,instant,range,state,npc,winch=false,keeper,height,item=winch){
@@ -2021,7 +2068,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
         range=Math.max(.1,hypot(dx,dz));
         delta=atan2(dx,-dz)-yaw;
       }
-      arrival=range&&(offset||item)?{x:state.x,y:state.y,bearing:yaw+delta,close:range<1.5,item}:null;
+      arrival=range&&(offset||item||camera.isOrthographicCamera)?{x:state.x,y:state.y,bearing:yaw+delta,close:range<1.5,item}:null;
       if(arrival&&offset){
         const right=(camera.position.x-eye.x)*cos(yaw)+(camera.position.z-eye.z)*sin(yaw);
         delta=arrivalBearing(delta,range,arrival.close?Math.min(.405,right):right);
@@ -2033,8 +2080,19 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
         winch?atan2(.65-1.72,range+offset):bed?atan2(bed.y+.25-state.z*.5-1.72,range):
         seat?atan2((contact.z-state.z)*.5+1.04-1.72,range+offset):
         short?atan2((contact.z-state.z)*.5+(contact.shape===534?1.06:.85)-1.72,range+offset):-.17;
-      pitch=mix(pitch,state.ship?.carpet?(deckView?-.3:-.51):instant?aim:thirdPerson?-.23:-.15,instant?1:1-Math.exp(-dt*3));
+      if(camera.isOrthographicCamera)iso.point(yaw,range||3,range?1.72+Math.tan(aim)*range:1);
+      pitch=mix(pitch,state.ship?.carpet?(deckView?-.3:-.51):instant?aim:mode==='third'?-.23:-.15,instant?1:1-Math.exp(-dt*3));
     },
-    look(dx,dy){if(dx||dy){looking=true;arrival=null;}yaw+=dx;pitch=T.MathUtils.clamp(pitch-dy,-1.49,1.42);}
+    look(dx,dy){
+      if(!dx&&!dy)return;
+      looking=true;arrival=null;
+      if(camera.isOrthographicCamera&&!placement){
+        iso.move(dx,dy);
+        yaw=iso.bearing(yaw);
+        pitch=-.17;
+      }else{
+        yaw+=dx;pitch=T.MathUtils.clamp(pitch-dy,-1.49,1.42);
+      }
+    }
   };
 }

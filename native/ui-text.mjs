@@ -3,6 +3,7 @@
 import {createCanvas} from '@napi-rs/canvas';
 import {drawSpellGlyph} from './ui-books.mjs';
 import {paintReadingSign} from './ui-panels.mjs';
+import {reticlePosition} from './ui-navigation.mjs';
 const $=id=>document.getElementById(id);
 const visible=el=>el&&!el.hidden;
 const read=el=>visible(el)?el.textContent.trim():'';
@@ -578,7 +579,7 @@ export function createTextOverlay(g,hit,input,redraw){
   }
   function prompt(){
     const target=$('target'),W=innerWidth,H=innerHeight;
-    if(visible($('reticle')))diamond(W/2,H/2,7,'#ffffff99','white');
+    if(visible($('reticle')))diamond(...reticlePosition(W,H),7,'#ffffff99','white');
     if(!read(target))return;
     if(target.matches('.readingSign'))return paintReadingSign({g,W,H,target});
     const sailing=target.matches('.sailing'),placing=target.matches('.placing');

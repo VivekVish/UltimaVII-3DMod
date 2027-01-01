@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {waterReflections,waterUniforms,reflectionEnabled} from './water.js';
 import {paneShader} from './interior-light.js';
-import {footShadows} from './footlights.js';
+import {footShadows,sceneDepth} from './footlights.js';
 import {shadowView} from './shadow-view.js';
 import {coverUniforms,coverShader} from './rain-cover.js';
 
@@ -35,7 +35,7 @@ export function optics(renderer,scene,camera,compact) {
     res:{value:pixels},focus:{value:0},aperture:{value:0},lens:{value:new T.Vector2()},
     sunDepth:{value:null},viewToLight:{value:new T.Matrix4()},
     sunlight:{value:new T.Color()},towardsSun:{value:new T.Vector3()},
-    near:{value:camera.near},far:{value:camera.far}
+    near:{value:camera.near},far:{value:camera.far},orthoView:{value:false}
   };
   // Average sixteen adjacent HDR pixels before creating the glow pyramid.
   // Filtering preserves the hue of a bright flame and avoids the stipple
@@ -60,20 +60,17 @@ export function optics(renderer,scene,camera,compact) {
   const material=new T.ShaderMaterial({uniforms,depthWrite:false,depthTest:false,vertexShader,
     fragmentShader:`
       varying vec2 coord;
-      uniform sampler2D beauty,depthMap,backdrop,highlights;
+      uniform sampler2D beauty,backdrop,highlights;
       uniform sampler2D sunDepth;
       uniform mat4 viewToLight,world;
       uniform vec3 sunlight,towardsSun,flight;
       #include <packing>
-      uniform vec2 res,lens;
-      uniform float focus,aperture,near,far,edge,landVisibility,reflectionEnabled;
+      uniform vec2 res;
+      uniform float focus,aperture,edge,landVisibility,reflectionEnabled;
       uniform bool blasting;
 
-      float distanceAt(vec2 uv){
-        float z=textureLod(depthMap,uv,0.).x;
-        return (near*far)/(far-z*(far-near));
-      }
-      vec3 pos(vec2 uv) {return vec3((uv*2.-1.)*lens,-1.)*distanceAt(uv);}
+      ${sceneDepth}
+      vec3 rayStart(vec3 p){return orthoView?vec3(p.xy,0.):vec3(0.);}
       ${waterReflections}
       ${paneShader}
       ${coverShader}
@@ -95,10 +92,11 @@ export function optics(renderer,scene,camera,compact) {
       // volume. Tree canopies and roof beams cut shafts into the mist.
       vec3 scatter(vec3 p,float jitter) {
         if(sunlight.g<=0.)return vec3(0.);
-        vec3 ray=normalize(p);
-        float reach=min(length(p),18.);
+        vec3 origin=rayStart(p);
+        vec3 ray=normalize(p-origin);
+        float reach=min(length(p-origin),18.);
         vec3 stepLight=(viewToLight*vec4(ray*(reach/16.),0.)).xyz;
-        vec3 point=viewToLight[3].xyz+stepLight*jitter;
+        vec3 point=(viewToLight*vec4(origin,1.)).xyz+stepLight*jitter;
         float open=0.;
         for(int i=0;i<16;i++) {
           float depth=unpackRGBAToDepth(textureLod(sunDepth,point.xy,0.));
@@ -124,8 +122,8 @@ export function optics(renderer,scene,camera,compact) {
       // gives floor seams and small objects fine samples while still reaching
       // under a bench. Quantize rays to the sampled depth texel's actual centre.
       float contact(vec3 p,vec3 normal,vec2 seed,float random){
-        if(-p.z>23.)return 1.;
-        float radius=clamp(.36/(-p.z*lens.y),.009,.125)*res.y;
+        if(-p.z>(orthoView?far*.999:23.))return 1.;
+        float radius=clamp(.36/((orthoView?1.:-p.z)*lens.y),.009,.125)*res.y;
         float occlusion=0.;
         vec2 v=seed;
         for(int k=0;k<6;k++){
@@ -144,7 +142,7 @@ export function optics(renderer,scene,camera,compact) {
         }
         // The cutoff crosses the water in the elevated ship view. Fade
         // out before it so it doesn't draw a line across the sea.
-        return mix(max(1.-occlusion*.179,.32),1.,smoothstep(17.,23.,-p.z));
+        return mix(max(1.-occlusion*.179,.32),1.,orthoView?0.:smoothstep(17.,23.,-p.z));
       }
       vec3 halo(float level){
         vec2 d=vec2(2.*exp2(level))/res;
@@ -219,7 +217,10 @@ export function optics(renderer,scene,camera,compact) {
         // the handoff should not cast a moving shadow onto the skyline.
         vec3 shade=mix(sunlightThroughCloud(center,n),vec3(1.),fade);
         color=(color/weight)*ao*shade+glow+scatter(center,random);
-        if(windowCount>0)color+=ao*throughGlass(world[3].xyz,mat3(world)*center,mat3(world)*n,original);
+        if(windowCount>0){
+          vec3 origin=rayStart(center);
+          color+=ao*throughGlass((world*vec4(origin,1.)).xyz,mat3(world)*(center-origin),mat3(world)*n,original);
+        }
         if(porchCount>0&&d<28.)color+=ao*porchLight(world[3].xyz+mat3(world)*center,mat3(world)*n,original);
         // A mild filmic shoulder preserves bright lanterns and sky highlights.
         color=max(vec3(0.),color*1.03);
@@ -238,8 +239,12 @@ export function optics(renderer,scene,camera,compact) {
   function draw(focus,dt,people,hero){
     renderer.getDrawingBufferSize(pixels);
     if(rt.width!==pixels.x||rt.height!==pixels.y)rt.setSize(pixels.x,pixels.y);
-    const scale=Math.tan(T.MathUtils.degToRad(camera.fov)*.5);
-    uniforms.lens.value.set(camera.aspect*scale,scale);
+    // Half extents at unit depth for perspective, or at any depth for parallel rays.
+    const projection=camera.projectionMatrix.elements;
+    uniforms.lens.value.set(1/projection[0],1/projection[5]);
+    uniforms.orthoView.value=!!camera.isOrthographicCamera;
+    uniforms.near.value=camera.near;
+    uniforms.far.value=camera.far;
     if(focus>0)uniforms.focus.value=focus;
     uniforms.aperture.value=T.MathUtils.damp(uniforms.aperture.value,focus>0?1:0,9,dt);
     const background=scene.userData.backdrop;

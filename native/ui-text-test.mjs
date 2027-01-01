@@ -38,6 +38,24 @@ function click(el){
   pointer(el,'mousedown');pointer(el,'mouseup');
 }
 
+test('moving the reticle redraws immediately and clearing its position restores centered aim',()=>{
+  const aim=$('reticle').style;
+  const alpha=paint();
+  assert.ok(alpha(640,380)>100);
+  try{
+    aim.left='62.5%';aim.top='25%';
+    assert.ok(hud.draw());
+    assert.ok(alpha(800,190)>100);
+    assert.equal(alpha(640,380),0);
+    assert.equal(hud.draw(),null);
+  }finally{
+    aim.left=aim.top='';
+  }
+  assert.ok(hud.draw());
+  assert.ok(alpha(640,380)>100);
+  assert.equal(alpha(800,190),0);
+});
+
 test('turning and holding a key update the compass without repainting the full HUD',async()=>{
   const mark=document.createElement('span');
   mark.textContent='N';

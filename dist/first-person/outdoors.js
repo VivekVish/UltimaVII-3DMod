@@ -136,7 +136,7 @@ export function atmosphere(scene,compact,readTerrain,towns,mountains=towns?.moun
   const particles=precipitation(scene);
   const shafts=compact?null:interiorLight(scene);
   const crowns=[];
-  function update(camera,state,t,sources,hull,deckView,windows,foot){
+  function update(camera,state,t,sources,hull,deckView,windows,foot,lightOrigin=camera.position){
     if(!compact&&skyHDR.image?.width&&!scene.environment)scene.environment=skyHDR;
     const hours=state.hour+state.minute/60;
     params.lunarDay.value=(state.day||0)+hours/24;
@@ -191,6 +191,13 @@ export function atmosphere(scene,compact,readTerrain,towns,mountains=towns?.moun
     const horizonFar=state.radius+(extended?63:compact?9:15);
     const landFar=lerp(lerp(state.radius-4,32,rain),horizonFar,open);
     scene.fog.far=state.dungeon?28:lerp(landFar,20,fog);
+    if(camera.isOrthographicCamera){
+      // The entire map is already one camera boom away. Keep nearby
+      // rooms readable, including in caves and during heavy weather.
+      const distance=camera.position.distanceTo(lightOrigin);
+      scene.fog.near+=distance;
+      scene.fog.far+=distance;
+    }
     if(hull&&!deckView) {
       // Measure visibility from the deck. Otherwise a camera farther
       // back than the fog limit loses the whole ship in a squall.
@@ -253,7 +260,7 @@ export function atmosphere(scene,compact,readTerrain,towns,mountains=towns?.moun
     // Let the blue light spill onto the ground after dusk. Fixtures,
     // spells and wisps always have first use of the existing light slots.
     if(day<1&&crowns.length&&sources.length<lamps.length){
-      const distance=p=>p.distanceToSquared(camera.position);
+      const distance=p=>p.distanceToSquared(lightOrigin);
       sources=sources.concat(crowns.filter(p=>distance(p)<180).sort((a,b)=>distance(a)-distance(b)));
     }
     chooseLamps(lamps,sources,cut?1:Math.min(1,(t-lastTime)/.14));
@@ -263,7 +270,7 @@ export function atmosphere(scene,compact,readTerrain,towns,mountains=towns?.moun
       if(p?.entrance){
         // At the threshold the exit should read as outdoors even while
         // the engine still considers the Avatar to be underground.
-        const distance=toOpening.subVectors(p,camera.position).length();
+        const distance=toOpening.subVectors(p,lightOrigin).length();
         const view=camera.getWorldDirection(outward).dot(toOpening.normalize());
         const spill=(1-T.MathUtils.smoothstep(distance,4,12))*T.MathUtils.smoothstep(view,.26,.86)*
           Math.max(0,Math.sin(phase))*(1-.52*clouds);
@@ -293,13 +300,13 @@ export function atmosphere(scene,compact,readTerrain,towns,mountains=towns?.moun
         light.color.set(0xc4ddff).lerp(new T.Color(0xffce85),.2+.8*exposure)
         light.distance=7.5
         light.intensity=.12+day*(5+6.8*exposure)*(1-.42*clouds)+flash*2.5
-        windowFill=Math.max(windowFill,day*gain*(1-smoothstep(p.distanceTo(camera.position),2,7)))
+        windowFill=Math.max(windowFill,day*gain*(1-smoothstep(p.distanceTo(lightOrigin),2,7)))
       }else{
         light.color.set(0xffab55)
         light.distance=5.5
         const phase=p?p.x*1.71+p.y*2.33+p.z*.91:0;
         light.intensity=p?4.25+.37*Math.sin(t*7+phase)+.22*Math.sin(t*13-phase):0;
-        if(p&&state.dungeon)light.intensity*=1-T.MathUtils.smoothstep(p.distanceToSquared(camera.position),20*20,28*28);
+        if(p&&state.dungeon)light.intensity*=1-T.MathUtils.smoothstep(p.distanceToSquared(lightOrigin),20*20,28*28);
       }
       light.intensity*=gain;
     }
@@ -314,14 +321,14 @@ export function atmosphere(scene,compact,readTerrain,towns,mountains=towns?.moun
     fill.intensity=lerp((.22+day*.77+.24*(1.-day))*(1-.21*sunlight),.22+day*.32,inside);
     scene.environmentIntensity=day*lerp(.175*(1-.25*sunlight),.06,inside);
     fill.color.set(0x799bd7).lerp(new T.Color(0xb8d7ff),day);
-    lantern.position.copy(camera.position);
+    lantern.position.copy(lightOrigin);
     lantern.intensity=lerp(1-day,3.2-1.7*windowFill,inside);
     // Let the four original candles shape the stable. In the rear room,
     // rake light across the planks from the side of the remaining window.
     // Ease the player's light back in when leaving either space.
     if(state.map===0&&!state.dungeon&&x>1055&&x<1085&&y>2179&&y<2209) {
-      const room=1-T.MathUtils.smoothstep(Math.hypot(camera.position.x-1065,camera.position.z-2181.8),3.7,6.9);
-      const stall=1-T.MathUtils.smoothstep(Math.hypot(camera.position.x-1069.5,camera.position.z-2197),5,9);
+      const room=1-T.MathUtils.smoothstep(Math.hypot(lightOrigin.x-1065,lightOrigin.z-2181.8),3.7,6.9);
+      const stall=1-T.MathUtils.smoothstep(Math.hypot(lightOrigin.x-1069.5,lightOrigin.z-2197),5,9);
       const shelter=Math.max(room,stall);
       fill.intensity*=1-.62*shelter;
       scene.environmentIntensity*=1-.35*shelter;
@@ -337,7 +344,7 @@ export function atmosphere(scene,compact,readTerrain,towns,mountains=towns?.moun
       fill.intensity=.98;
       fill.color.set(0x86b9dc);
       fill.groundColor.set(0x837582);
-      lantern.position.set(.62,.08,.52).applyQuaternion(camera.quaternion).add(camera.position);
+      lantern.position.set(.62,.08,.52).applyQuaternion(camera.quaternion).add(lightOrigin);
       lantern.intensity=9.6;
       lantern.color.set(0xffd39b);
     } else lantern.color.set(0xffc07a);
@@ -363,7 +370,7 @@ export function atmosphere(scene,compact,readTerrain,towns,mountains=towns?.moun
     lantern.distance=(state.dungeon?13:8)+6*cold+2*warm;
     if(cold+warm>.001) {
       lantern.color.lerp(flame,warm).lerp(glow,cold);
-      lantern.position.lerp(camera.position,cold+warm);
+      lantern.position.lerp(lightOrigin,cold+warm);
       lantern.position.y+=1.14*cold+.42*warm;
       const daylight=lerp(sunlight,windowFill*.48,inside);
       const strength=1-.78*daylight;

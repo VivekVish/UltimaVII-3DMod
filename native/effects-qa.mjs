@@ -11,6 +11,7 @@ import {atmosphere} from '../dist/first-person/outdoors.js'
 import {weatherSnapshot} from '../dist/first-person/weather-cycle.js'
 import {optics} from '../dist/first-person/optics.js'
 import {hourglassVision} from '../dist/first-person/hourglass-vision.js'
+import {useOriginalModel} from '../dist/first-person/model-selection.js'
 import {moongates} from '../dist/first-person/moongates.js'
 import {magicEffects} from '../dist/first-person/magic-effects.js'
 import {addMirrors,visibleMirrors,reflectMirrors} from '../dist/first-person/mirrors.js'
@@ -164,9 +165,10 @@ function fixture(renderer,width,height){
     const vision=hourglassVision(renderer,false)
     try {
       vision.update(true,camera.aspect,0,false)
-      // The first update starts fitting the Time Lord. Even a cached model
-      // finishes asynchronously, before the projection can draw.
-      assert.ok(await vision.ready,'Failed to fit the Time Lord for the hourglass projection')
+      // The original rig draws immediately. Only a fitted appearance
+      // needs an asynchronous load before the pixel comparison below.
+      if(useOriginalModel('time-lord'))assert.equal(vision.ready,undefined)
+      else assert.ok(await vision.ready,'Failed to fit the Time Lord for the hourglass projection')
       vision.update(true,camera.aspect,1,true)
       yield 'vision'
     } finally {vision.clear()}

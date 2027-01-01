@@ -234,22 +234,24 @@ export const waterReflections=waterSlopes+impactSlopes+`
     float amount=clamp((alpha-1.)/${poolScale}.,0.,.75);
     return amount*smoothstep(${poolCutoff},.085,amount);
   }
-  vec2 screenPoint(vec3 p){return .5-.5*p.xy/(lens*p.z);}
+  vec2 screenPoint(vec3 p){return .5+.5*p.xy/(lens*(orthoView?1.:-p.z));}
   vec3 traceReflection(vec3 color,vec3 p,float amount,vec3 N,bool puddle){
-    vec3 ray=reflect(normalize(p),transpose(mat3(world))*N);
+    vec3 ray=reflect(normalize(p-rayStart(p)),transpose(mat3(world))*N);
     float up=(mat3(world)*ray).y;
-    if(ray.z>-.05||up<.002)return color;
-    vec2 sky=screenPoint(ray);
-    vec3 reflected=textureLod(backdrop,sky,0.).rgb*vec3(.63,.75,.8);
+    // A steep overhead reflection can travel towards the lens. Parallel
+    // rays have no vanishing point, so keep the water colour on a miss.
+    if((!orthoView&&ray.z>-.05)||up<.002)return color;
+    vec2 sky=orthoView?coord:screenPoint(ray);
+    vec3 reflected=orthoView?color:textureLod(backdrop,sky,0.).rgb*vec3(.63,.75,.8);
     float blend=0.;
     float path=.26;
     for(int i=0;i<9;i++){
       vec3 q=p+ray*path;
       vec2 uv=screenPoint(q);
-      if(any(greaterThan(abs(uv-.5),vec2(.5))))break;
+      if(-q.z<near||any(greaterThan(abs(uv-.5),vec2(.5))))break;
       float depth=distanceAt(uv);
       float gap=-q.z-depth;
-      if(gap>0.&&gap<.48+.47*path&&depth>-.99*p.z){
+      if(gap>0.&&gap<.48+.47*path&&(orthoView||depth>-.99*p.z)){
         // Refine the intersection and reject disocclusions. A point
         // below the waterline cannot be the reflected river bank.
         float best=path;
@@ -262,7 +264,7 @@ export const waterReflections=waterSlopes+impactSlopes+`
           gap=-q.z-depth;
           stepLength*=.5;
         }
-        vec3 hit=q*depth/(-q.z);
+        vec3 hit=orthoView?vec3(q.xy,-depth):q*depth/(-q.z);
         float h=(world*vec4(hit,1.)).y;
         blend=(1.-smoothstep(.15,.64+best*.12,abs(gap)))*smoothstep(.0,.088,h);
         vec4 obstacle=textureLod(beauty,uv,0.);

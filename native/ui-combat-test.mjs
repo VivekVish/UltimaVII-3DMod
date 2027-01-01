@@ -73,6 +73,17 @@ test('Charge, guard, counter opening, danger and directional parry warning use t
   assert.ok(!partial.labels.includes('RELEASE GUARD'));
 });
 
+test('danger and charge track the moving reticle while the opponent stays under the compass',()=>{
+  update(state,0,false,1,{hostile:true});
+  const aim=$('reticle').style;
+  aim.left='62.5%';aim.top='25%';
+  const {pixel}=paint();
+  assert.ok(pixel(800,180)[0]>200);
+  assert.ok(pixel(800,180-23)[0]>230);
+  assert.equal(pixel(cx,cy)[3],0);
+  assert.ok(pixel(cx-75,101)[0]>140);
+});
+
 test('Impairment hides the drawn weapon and reports recovery, while bolt and fire warnings retain their direction',()=>{
   const avatar={id:0,hp:18,paralyzed:true,recoveryMs:621};
   update({...state,companions:[avatar],deathBolt:0},0,false,1);

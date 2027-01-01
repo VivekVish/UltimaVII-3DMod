@@ -81,7 +81,7 @@ export async function createTest({window,sandbox,saveDir,engine}){
         skipLift:16,day:3,hour:index%3===2?17:14,minute:35,weather:0,inside:0,dungeon:0,mana:19,
         maxMana:22,stamina:100,outfit:{3:weapon,8:shield,11:ammo},weapon,hero:{...actor}}
       view.rebuild(state,null,12+index)
-      view.restorePose({yaw:Math.PI/2,pitch:-.12,thirdPerson:index%2===0},state)
+      view.restorePose({yaw:Math.PI/2,pitch:-.12,thirdPerson:index%3===0,isometric:index%3===2},state)
       view.updatePeople(state)
       view.render(state,12+index,.05,{},0)
       const ranged=!!cue.release||kind==='fire'||kind==='storm'
@@ -125,6 +125,7 @@ export async function createTest({window,sandbox,saveDir,engine}){
     }
     const t=times[count]
     assert.ok(scene.render(t),name+' '+t)
+    assert.equal(!!view.reticle,index%3===2,'restore the player projection between finisher frames')
     const mark=name+'-'+String(count++).padStart(3,'0')
     if(capture||scene.combo||count===4||count===5||count===2&&['sweep','bolt','bow','musket','blowgun','sling','lash'].includes(cases[index][0]))return mark
   }}

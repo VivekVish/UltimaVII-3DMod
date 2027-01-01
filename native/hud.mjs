@@ -262,6 +262,7 @@ export function createHud(){
     return fields.join('\0');
   }
   const updates=new MutationObserver(redraw);
+  let reticleLeft='',reticleTop='';
   function draw(){
     const now=performance.now();
     const next=modal(),original=$('native').classList.contains('open');
@@ -275,6 +276,11 @@ export function createHud(){
     // between input events. Refresh those controls on this frame.
     if(updates.takeRecords().length)changed=true;
     if(now>=wake)changed=true;
+    // Keep aiming responsive between the regular HUD snapshot checks.
+    const {left,top}=$('reticle').style;
+    if(left!==reticleLeft||top!==reticleTop){
+      reticleLeft=left;reticleTop=top;changed=true;
+    }
     if(!changed&&!original&&now-lastCheck<32)return null;
     lastCheck=now;
     const state=snapshot();

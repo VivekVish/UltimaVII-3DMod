@@ -1,5 +1,22 @@
 import * as T from 'three';
 
+// Both screen passes use an orthographic quad. Reconstruct the world
+// camera's view space from the projection used to draw the depth map.
+export const sceneDepth=`
+  uniform sampler2D depthMap;
+  uniform bool orthoView;
+  uniform vec2 lens;
+  uniform float near,far;
+  float distanceAt(vec2 uv){
+    float z=textureLod(depthMap,uv,0.).x;
+    return orthoView?mix(near,far,z):(near*far)/(far-z*(far-near));
+  }
+  vec3 pos(vec2 uv){
+    float d=distanceAt(uv);
+    return vec3((uv*2.-1.)*lens*(orthoView?1.:d),-d);
+  }
+`;
+
 // Project soft occlusion into the resolved depth buffer. A painted plane
 // can hover over mortar, vanish into a rug, or hang off a stair nosing.
 // Back faces of the boxes restrict shading to just the covered pixels.
@@ -10,7 +27,7 @@ export function footShadows(pass,camera,display){
     side:T.BackSide,depthTest:false,depthWrite:false,
     uniforms:{
       depthMap:display.depthMap,res:display.res,lens:display.lens,world:display.world,
-      near:display.near,far:display.far,projection:{value:camera.projectionMatrix},
+      near:display.near,far:display.far,orthoView:display.orthoView,projection:{value:camera.projectionMatrix},
       view:{value:camera.matrixWorldInverse}
     },
     vertexShader:`
@@ -31,17 +48,14 @@ export function footShadows(pass,camera,display){
       }`,
     fragmentShader:`
       uniform mat4 world;
-      uniform vec2 res,lens;
-      uniform float near,far;
-      uniform sampler2D depthMap;
+      uniform vec2 res;
+      ${sceneDepth}
       varying vec3 toCenter;
       varying vec4 volume;
       varying vec2 facing;
       void main(){
         vec2 uv=gl_FragCoord.xy/res;
-        float z=textureLod(depthMap,uv,0.).x;
-        float d=(near*far)/(far-z*(far-near));
-        vec3 p=mat3(world)*vec3((2.*uv-1.)*lens,-1.)*d-toCenter;
+        vec3 p=mat3(world)*pos(uv)-toCenter;
         p.xz=mat2(facing.x,facing.y,-facing.y,facing.x)*p.xz;
         p*=volume.xyz;
         float r=dot(p,p);
@@ -73,7 +87,7 @@ export function footShadows(pass,camera,display){
     const soles=model.userData.soles;
     if(!soles||!model.visible)return;
     const p=model.position,c=Math.cos(model.rotation.y),s=Math.sin(model.rotation.y);
-    const fade=1-T.MathUtils.smoothstep(p.distanceToSquared(camera.position),11**2,20**2);
+    const fade=camera.isOrthographicCamera?1:1-T.MathUtils.smoothstep(p.distanceToSquared(camera.position),11**2,20**2);
     if(fade===0)return;
     // The figure softly occludes skylight even with one foot in the air.
     // Each ankle's tighter shadow then follows its own height and stride.

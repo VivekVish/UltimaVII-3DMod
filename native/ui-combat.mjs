@@ -1,6 +1,7 @@
 // Read the same DOM, SVG paths and Web Animations as combat.css. Combat
 // timing, the attack direction and hit confirmation belong to combat.js.
 import {createCanvas,Path2D} from '@napi-rs/canvas';
+import {reticlePosition} from './ui-navigation.mjs';
 
 const $=id=>document.getElementById(id);
 const visible=el=>el&&!el.hidden;
@@ -178,7 +179,7 @@ function combatStatus(g,sight,W){
 }
 
 function fightSight(g,W,H,sight){
-  g.save();g.translate(W/2,H/2);
+  g.save();g.translate(...reticlePosition(W,H));
   if(sight.matches('.danger')&&visible($('reticle'))){
     g.save();g.rotate(Math.PI/4);g.shadowBlur=7;g.shadowColor='#770d09';
     g.fillStyle='#f77b58';g.fillRect(-3,-3,6,6);g.restore();

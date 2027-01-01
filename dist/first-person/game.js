@@ -1570,7 +1570,7 @@ function openPack(member=0,initialItem,plaque=null) {
         if(!placeBeside(plaque,item,lastScene.objects,engine._u7_fp_place,commit))return false;
         if(commit){
           closePack();
-          if(plaque.quality===7)plaquePose={x:state.x,y:state.y,yaw:view.yaw,pitch:view.pitch,thirdPerson:view.thirdPerson,until:elapsed+3};
+          if(plaque.quality===7)plaquePose={x:state.x,y:state.y,...view.pose,until:elapsed+3};
           placementPending=item.quantity>1?{...item,name:'1 of '+relicName(item),quantity:1}:item;
         }
         return true;
@@ -2252,7 +2252,9 @@ function gameKeyDown(event) {
     if(['KeyG','Space','KeyC','KeyR'].includes(code))return notice(state.ship.carpet?'Land with E to go on foot.':'Furl the sails with E to move about the deck.');
   }
   if(code==='KeyV') {
-    notice(view.togglePerson()?'Third person · V to switch':'First person · V to switch');
+    const mode=view.togglePerson();
+    notice(mode==='isometric'?'Isometric · Mouse to aim · Scroll to zoom · V to switch':
+      mode==='third'?'Third person · V to switch':'First person · V to switch');
     return;
   }
   if(shortcut>=0)return useShortcut(shortcut,spellState);
@@ -2391,7 +2393,7 @@ const mouse=mouseLook(canvas,{
     manualLook=elapsed+2.3;
     dialogue.lookAround=true;
     const speed=Number($('speed').value)*.00022*(input.has('KeyZ')?.53:1);
-    view.look(dx*speed,dy*speed*($('invert').checked?-1:1));
+    view.look(dx*speed,dy*speed*(!view.reticle&&$('invert').checked?-1:1));
   },
   click(event) {
     if(state?.vision)return engine._u7_fp_continue();
@@ -2458,6 +2460,11 @@ canvas.addEventListener('wheel',event=>{
     if(elapsed>=nextSwitch){switchFocus();nextSwitch=elapsed+.24;}
     return;
   }
+  if(view?.reticle&&!paused&&!placing&&!targeting&&!event.ctrlKey&&!event.metaKey){
+    event.preventDefault();
+    view.zoomIsometric(Math.sign(event.deltaY));
+    return;
+  }
   if(!placing||paused||event.ctrlKey||event.metaKey)return;
   event.preventDefault();
   view.nudgePlacement(-Math.sign(event.deltaY));
@@ -2474,7 +2481,9 @@ function movement(jumping=false) {
     const {dx,dy,maneuver,stride}=helm.move(state,view.yaw,forward,right,lastScene);
     return [dx,dy,run,Number(maneuver),0,stride];
   }
-  const angle=round((view.yaw+Math.atan2(right,forward))*4/PI)*PI/4;
+  // A deliberate lock keeps W aimed at the foe and A/D circling it.
+  const heading=view.focused?view.yaw:view.heading;
+  const angle=round((heading+Math.atan2(right,forward))*4/PI)*PI/4;
   const step=autoWalk?steer(state,view.yaw):forward||right?[round(sin(angle)),round(-cos(angle))]:[0,0];
   if(!jumping&&!autoWalk&&!view.focused&&forward===1&&!right){
     const align=boardingStep(state,lastScene,...step,engine._u7_fp_footing);
@@ -2627,16 +2636,24 @@ function hud() {
   // combat display steady while the spell plays, including at low FPS.
   const casting=castId>=0&&!waiting&&!state.gump;
   const locked=state.locked&&!casting;
-  caveDial(state,view.yaw,showCaveMap&&!locked&&!intro&&!opening&&!targeting&&!conversing&&
+  caveDial(state,view.heading,showCaveMap&&!locked&&!intro&&!opening&&!targeting&&!conversing&&
     !placing&&!waiting&&!state.loot&&!state.spellbook&&!company.advancing);
   shortcuts.update(elapsed,!locked&&!targeting&&!placing&&!opening&&!conversing&&
     !state.ship&&!state.wizardEye&&!company.advancing&&!state.loot&&!state.spellbook,state.combat);
   $('next').toggleAttribute('hidden',!opening||!!conversing||!!skipping);
   const overlay=$('hud');
+  // A moving pointer need not change the name or action of the target.
+  const reticle=$('reticle'),point=view.reticle;
+  const left=point?point.x.toFixed(3)+'%':'',top=point?point.y.toFixed(3)+'%':'';
+  if(reticle.style.left!==left||reticle.style.top!==top){
+    const sight=$('fightSight');
+    reticle.style.left=sight.style.left=left;
+    reticle.style.top=sight.style.top=top;
+  }
   setHudClass(overlay,'cinematic',cinematics.active||intro||quake?.opening||conversing||locked&&!targeting&&!state.wizardEye);
   setHudClass(overlay,'wizard-eye',state.wizardEye);
   setHudClass(overlay,'crystal-vision',state.vision);
-  const degrees=(view.yaw*180/PI%360+360)%360;
+  const degrees=(view.heading*180/PI%360+360)%360;
   if(degrees!==compassHeading)marks.forEach((mark,i)=>{
     const angle=(i*5-degrees+540)%360-180;
     const hidden=Math.abs(angle)>56;
@@ -2738,7 +2755,7 @@ function hud() {
   state.jumpFire=fire?.jump;
   state.wallArrows=view.flights.arrowSource(state);
   state.deathBolt=view.flights.boltSource(state);
-  updateCombat(state,view.yaw,targeting||!!placing,fight.charge,hover,sound,Number($('volume').value),view.focused);
+  updateCombat(state,view.heading,targeting||!!placing,fight.charge,hover,sound,Number($('volume').value),view.focused);
   const orb=targeting&&usingOrb,gate=orb&&orbAim();
   const gateRoute=orb&&markGate(dest);
   if(orb)pickedOrb=null;
@@ -2817,7 +2834,7 @@ function hud() {
   box.classList.toggle('placing',!!placing||orb);
   const sailing=!!state.ship&&!targeting;
   box.classList.toggle('sailing',sailing);
-  $('reticle').hidden=sailing||!!state.wizardEye;
+  reticle.hidden=sailing||!!state.wizardEye;
   if(vehicleRoute?.docking)return;
   if(state.wizardEye) {
     const viewer=fireVision(state)?'Castle of Fire':state.map===0&&state.x===2892&&state.y===1420?'Orrery viewer':'Crystal ball';
@@ -3705,7 +3722,7 @@ function frame(now,prepared) {
           return;
         }
         if(entering)engine.fpMusic.ready();
-        const mode=view.shoulder?'third':view.thirdPerson?'close':'first';
+        const mode=view.reticle?'isometric':view.shoulder?'third':view.thirdPerson||view.isometric?'close':'first';
         if(canvas.dataset.view!==mode)canvas.dataset.view=mode;
         hud();
         if(entering)startup.done(canvas);
@@ -3725,7 +3742,7 @@ function frame(now,prepared) {
     }
     updateMouse();
     if(state){
-      sound.update(state,lastScene,paused||native||reading()?0:Number($('ambience').value)/100,view.hearthSound,view.yaw,state.spanSound);
+      sound.update(state,lastScene,paused||native||reading()?0:Number($('ambience').value)/100,view.hearthSound,view.heading,state.spanSound);
       state.spanSound=undefined;
     }
     worldFrames.request(frame);

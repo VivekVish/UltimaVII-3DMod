@@ -6,15 +6,30 @@ import {Vector4} from 'three';
 const torso={value:new Vector4(0,0,0,0)};
 const prepared=new WeakMap();
 
-export function updateSceneryFade(camera,foot){
+export function updateSceneryFade(camera,foot,inside=false){
   const p=torso.value;
   if(!foot){p.set(0,0,0,0);return;}
   p.set(foot.x,foot.y+1.05,foot.z,1).applyMatrix4(camera.matrixWorldInverse);
-  p.w=-p.z+1.1;
+  // In parallel projection use a wider opening indoors, where entire
+  // roofs and upper storeys can sit between the lens and the party.
+  p.w=camera.isOrthographicCamera?(inside?8:3.6):-p.z+1.1;
 }
 
 const fragment=`
-  if(-sceneryPosition.z<sceneryTorso.w){
+  if(isOrthographic && sceneryTorso.w>0.){
+    vec3 delta=sceneryPosition-sceneryTorso.xyz;
+    float height=dot(delta,viewMatrix[1].xyz);
+    float radius=length(delta.xy*vec2(.75,1.));
+    // Cut through ceilings, leaving the walls behind the Avatar at
+    // full height. Lower foreground walls only across the sightline.
+    float ceiling=smoothstep(1.12,1.35,height)*
+      (1.-smoothstep(sceneryTorso.w-.8,sceneryTorso.w,radius));
+    float front=delta.z-height*viewMatrix[1].z;
+    float wall=smoothstep(.14,.45,front)*smoothstep(-.8,-.48,height)*
+      (1.-smoothstep(1.85,2.65,radius));
+    float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+    if(grain<max(ceiling,wall))discard;
+  }else if(-sceneryPosition.z<sceneryTorso.w){
     vec3 toSurface=sceneryPosition-sceneryTorso.xyz;
     vec3 up=viewMatrix[1].xyz;
     float height=dot(toSurface,up);
@@ -49,7 +64,7 @@ const companionFragment=`
     float fade=1.-smoothstep(.18,.85,depth);
     float distanceToHero=-sceneryTorso.z;
     if(depth<distanceToHero+1.){
-      float t=depth/max(.1,distanceToHero);
+      float t=isOrthographic?1.:depth/max(.1,distanceToHero);
       vec2 delta=sceneryPosition.xy-sceneryTorso.xy*t;
       delta.y=max(0.,abs(delta.y)-.78*t);
       float radius=length(delta)/max(.45,t);

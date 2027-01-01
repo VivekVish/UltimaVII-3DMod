@@ -183,8 +183,9 @@ test('checkout versions support packed main, loose main and detached HEAD',()=>{
   assert.equal(checkoutRevision(root),'c'.repeat(40));
 });
 
-test('Tab reaches the guide, ten settings, Return, Saved games and Exit with the user looking at the focused control',()=>{
+test('Tab reaches the camera guide, all settings and footer actions with the focused control visible',()=>{
   const help=$('#help'),guide=$('#exploreGuide');
+  assert.match(guide.textContent,/first person, third person and isometric/i);
   $('#title').hidden=true;
   $('#exitGame').hidden=$('#manageSaves').hidden=false;
   help.showModal();
@@ -194,8 +195,8 @@ test('Tab reaches the guide, ten settings, Return, Saved games and Exit with the
     const tabs=[...help.querySelectorAll('.guide-tabs button')];
     const settings=[...help.querySelectorAll('.options button,.options input,.options select')];
     assert.equal(tabs.length,4);
-    assert.equal(settings.length,10);
-    assert.equal(settings[0].id,'openDisplay');
+    assert.deepEqual(settings.map(el=>el.id),['openDisplay','volume','speed','ambience','fov','invert',
+      'autoEat','thirdCamera','cinematicKills','autosave','difficulty']);
     const footer=[...help.querySelectorAll('.help-actions button')];
     assert.equal(footer.length,3);
     for(const el of [...tabs,...(w>760?[guide]:[]),...settings,...footer]){

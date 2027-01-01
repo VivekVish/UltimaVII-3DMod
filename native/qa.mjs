@@ -573,7 +573,7 @@ export async function createTest({engine,hud,window}){
     ['KeyM','#atlas','atlas'], ['KeyJ','#atlas.local','local-map']
   ];
   let phase='title',lastReply,choice=0,initial,entered=0,started=0,panel=0;
-  let walking,steady=0,sequence;
+  let walking,steady=0,sequence,aimLeft;
   function transition(next){
     phase=next;
     entered=performance.now();
@@ -687,15 +687,31 @@ export async function createTest({engine,hud,window}){
     case 'third-person':
       if(now-entered<350)break;
       sequence=skipFinisher();
-      transition('first-person');
+      transition('cycle-view');
       return 'third-person';
+    case 'cycle-view':
+      press('KeyV','v');
+      transition('isometric');
+      break;
+    case 'isometric':
+      if(now-entered<350)break;
+      assert.equal($('world').dataset.view,'isometric');
+      assert.ok($('reticle').style.left.endsWith('%'));
+      aimLeft=parseFloat($('reticle').style.left);
+      hud.event({type:'mousemove',movementX:120,movementY:60,x:window.innerWidth/2,y:window.innerHeight/2});
+      hud.event({type:'wheel',deltaY:-120,x:window.innerWidth/2,y:window.innerHeight/2});
+      transition('first-person');
+      return 'isometric';
     case 'first-person':
+      if(now-entered<250)break;
+      assert.ok(parseFloat($('reticle').style.left)>aimLeft,'Mouse aim should move right in isometric view');
       press('KeyV','v');
       transition('panel');
-      break;
+      return 'isometric-zoom';
     case 'panel':
       if(!hud.capture())break;
       assert.equal($('world').dataset.view,'first');
+      assert.equal($('reticle').style.left,'');
       if(panel>=panels.length){
         sequence=autoPath();
         transition('auto-path');

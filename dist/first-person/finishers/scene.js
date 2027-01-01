@@ -146,6 +146,7 @@ export function createFinisher(world,state,kill,contact,select=choose,duo){
   const lamp=scene.children.filter(o=>o.isPointLight&&o.visible).at(-1)
   const backup=lamp&&{position:lamp.position.clone(),color:lamp.color.clone(),intensity:lamp.intensity,distance:lamp.distance}
   const eye=camera.position.clone(),rotation=camera.quaternion.clone(),fov=camera.fov,sky=backdrop.position.clone()
+  const halfHeight=camera.halfHeight
   let last=0,started=false
   function sample(t){
     // Sample fast arcs between display frames. Keep all poses and debris
@@ -215,7 +216,7 @@ export function createFinisher(world,state,kill,contact,select=choose,duo){
       camera.fov=path.fov
       camera.lookAt(path.target)
       camera.rotateZ(path.roll)
-      camera.updateProjectionMatrix()
+      camera.updateProjectionMatrix(0)
       camera.updateMatrixWorld(true)
       draw(path.eye.distanceTo(path.target),(t-last)/1.5,people)
     }finally{
@@ -232,7 +233,7 @@ export function createFinisher(world,state,kill,contact,select=choose,duo){
       camera.position.copy(eye)
       camera.quaternion.copy(rotation)
       camera.fov=fov
-      camera.updateProjectionMatrix()
+      camera.updateProjectionMatrix(halfHeight)
       camera.updateMatrixWorld(true)
     }
     if(!started){

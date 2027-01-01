@@ -20,14 +20,15 @@ globalThis.requestAnimationFrame=()=>1
 globalThis.ProgressEvent=ui.ProgressEvent
 globalThis.fetch=async url=>new Response(readFileSync(new URL(url.url??url)))
 
-let position,world
+let position,world,worldLens
 globalThis[Symbol.for('u7.dx12')]=canvas=>({
   domElement:canvas,shadowMap:{},
   getContext(){return {getExtension(){return {}},getParameter(){return 'software'}}},
   extensions:{has(){return false}},
   setSize(){},setPixelRatio(){},initTexture(){},setRenderTarget(){},getRenderTarget(){return null},
   render(scene,lens){
-    if(lens.isPerspectiveCamera){
+    if(lens.isPerspectiveCamera||lens.isOrthographicCamera&&lens.far===135){
+      worldLens=lens
       position=lens.position.toArray()
       world=scene
     }
@@ -364,6 +365,106 @@ for(const first of [142,144])test('the embrace lasts across both speakers and fr
   draw()
   assert.equal(body.geometry,hammer,'no phantom partner')
   assert.equal(model.getObjectByName('Trent outside glove').visible,false)
+})
+
+function isometricScene(t){
+  const view=createView(document.getElementById('world'),()=>10)
+  t.after(()=>view.reset())
+  const hero={shape:721,npc:0,id:0,actor:1,human:1,x:1079,y:2214,z:0,frame:0,hp:30,w:1,d:1,h:3}
+  const state={x:hero.x,y:hero.y,z:0,hero,objects:[],map:0,radius:16,skipLift:16,
+    cells:new Uint16Array(33*33).fill(10),day:3,hour:12,minute:15,weather:0,inside:0,dungeon:0,hp:30,outfit:[]}
+  view.rebuild(state)
+  view.updatePeople(state)
+  let tick=0
+  const frame=(page={},zoom=false)=>view.render(state,++tick/60,1/60,page,false,zoom)
+  frame()
+  return {view,state,frame}
+}
+
+test('V cycles through all three views and an isometric save resumes after close-ups',t=>{
+  const {view,state,frame}=isometricScene(t)
+  assert.ok(worldLens.isPerspectiveCamera&&!view.shoulder)
+  view.togglePerson()
+  frame()
+  assert.ok(worldLens.isPerspectiveCamera&&view.shoulder)
+  const third=view.preview(true).pose
+  view.togglePerson()
+  frame()
+  assert.ok(worldLens.isOrthographicCamera&&view.isometric&&view.reticle)
+  view.zoomIsometric(-1)
+  frame()
+  const scale=worldLens.projectionMatrix.elements[5]
+  const saved=view.preview(true).pose
+  assert.equal(saved.isometric,true)
+  view.zoomIsometric(1)
+  view.togglePerson()
+  frame()
+  assert.ok(worldLens.isPerspectiveCamera&&!view.shoulder&&!view.isometric)
+  assert.equal(view.reticle,null)
+  view.restorePose(saved,state)
+  frame()
+  assert.ok(worldLens.isOrthographicCamera)
+  assert.equal(worldLens.projectionMatrix.elements[5],scale,'restore the saved zoom')
+  for(const zoom of [true,false]){
+    frame(zoom?{}:{active:true,line:'"Greetings."',lineId:1},zoom)
+    assert.ok(worldLens.isPerspectiveCamera&&view.isometric)
+    assert.equal(view.reticle,null)
+    frame()
+    assert.ok(worldLens.isOrthographicCamera&&view.reticle)
+  }
+  view.restorePose(third,state)
+  frame()
+  assert.ok(worldLens.isPerspectiveCamera&&view.shoulder&&!view.isometric,'older third-person saves still work')
+})
+
+test('isometric aim and zoom leave the three world axes equally foreshortened',t=>{
+  const {view,state,frame}=isometricScene(t)
+  view.restorePose({yaw:0,pitch:-.2,isometric:true},state)
+  frame()
+  const orientation=worldLens.quaternion.toArray(),heading=view.heading
+  const initial={...view.reticle}
+  const magnification=worldLens.projectionMatrix.elements[5]
+  view.look(.12,.09)
+  frame()
+  assert.ok(view.reticle.x>initial.x&&view.reticle.y>initial.y)
+  view.zoomIsometric(-1)
+  frame()
+  assert.ok(worldLens.projectionMatrix.elements[5]>magnification)
+  assert.deepEqual(worldLens.quaternion.toArray(),orientation)
+  assert.equal(view.heading,heading)
+  assert.equal(worldLens.projectionMatrix.elements[11],0,'parallel sightlines')
+  const origin=worldLens.position.clone().set(state.x,1,state.y)
+  const center=origin.clone().project(worldLens)
+  const axes=['x','y','z'].map(axis=>{
+    const point=origin.clone()
+    point[axis]++
+    const delta=point.project(worldLens).sub(center)
+    return Math.hypot(delta.x*worldLens.aspect,delta.y)
+  })
+  assert.ok(Math.max(...axes)-Math.min(...axes)<1e-8)
+})
+
+test('an isometric route selects an item on either side but cannot reach through a wall',t=>{
+  const {view,state,frame}=isometricScene(t)
+  const candle={id:1,shape:336,frame:0,name:'candle',x:state.x,y:state.y,z:0,w:1,d:1,h:1,movable:1}
+  const wall={id:2,shape:161,name:'wall',x:state.x+2,y:state.y,z:0,w:1,d:1,h:5,solid:1,frame:0}
+  view.restorePose({yaw:0,pitch:-.2,isometric:true},state)
+  view.setFixedCamera(false)
+  frame()
+  function aim(dx,blocked=false){
+    const target={...candle,x:state.x+dx}
+    view.rebuild({...state,objects:blocked?[target,wall]:[target]})
+    view.faceRoute(Math.sign(dx)*Math.PI/2-view.yaw,1/60,true,Math.abs(dx),state,null,false,false,.25,target.id)
+    return frame()
+  }
+  assert.equal(aim(-4)?.id,candle.id)
+  assert.equal(aim(4)?.id,candle.id)
+  const spot=worldLens.position.clone().set(candle.x+4,.25,candle.y).project(worldLens)
+  assert.ok(Math.abs(view.reticle.x-(50+50*spot.x))<.01&&Math.abs(view.reticle.y-(50-50*spot.y))<.01)
+  view.zoomIsometric(-1)
+  assert.equal(frame()?.id,candle.id,'zoom preserves the point under the reticle')
+  assert.equal(aim(4,true),null)
+  assert.equal(aim(7),null,'reach starts at the Avatar even for items nearer the camera')
 })
 
 test('wand targeting reaches distant blackrock but respects intervening walls and normal item reach',()=>{

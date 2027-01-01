@@ -1,5 +1,5 @@
 // A disposable adventure exercises the real title screen, dialogue, save
-// gallery and movement. Only the missed-greeting case supplies camera inputs.
+// gallery and movement, including the isometric walk to the stables.
 import assert from 'node:assert/strict'
 import {archivePath} from '../dist/first-person/save-store.js'
 import {cases,awayFromThrone} from './cinematics/cases.mjs'
@@ -71,6 +71,10 @@ export function campaignTest({engine,hud,window,cinematics:director,mode}){
     assert.deepEqual(current(),{version:1,played:[]},'New adventure inherited camera history')
     if(walking){
       next('walking to the stables')
+      press('KeyV','v');yield
+      press('KeyV','v');yield
+      assert.equal(el('world').dataset.view,'isometric')
+      yield 'isometric-street'
       function toward(s,x,y){
         const q=[{a:s.x,b:s.y,h:s.z}],seen=new Set()
         for(const v of q){
@@ -105,6 +109,9 @@ export function campaignTest({engine,hud,window,cinematics:director,mode}){
       press('F8')
       for(let k=0;k<5&&director.active;k++)yield
       assert.ok(director.seen('stables')&&!director.active,'F8 should return to the player camera')
+      yield
+      assert.equal(el('world').dataset.view,'isometric')
+      yield 'isometric-stables'
       console.log('Native stables passed')
     }else{
       // Controlled dialogue input into the real director. Only the temporary
@@ -136,6 +143,7 @@ export function campaignTest({engine,hud,window,cinematics:director,mode}){
     assert.ok(Number.isInteger(slot)&&slot>=0)
     assert.ok(engine.FS.stat(archivePath(slot)).size>80,'No native archive')
     const saved=meta(slot)
+    if(walking)assert.equal(saved.pose.isometric,true)
     assert.ok(Number.isFinite(saved.pose?.yaw)&&Number.isFinite(saved.pose?.pitch),'Missing camera pose in the manual slot')
     assert.deepEqual(saved.pose.cinematics,expected,'The manual slot did not capture camera history')
     assert.deepEqual(meta('current').pose.cinematics,expected,'Continue did not receive camera history')
@@ -160,6 +168,7 @@ export function campaignTest({engine,hud,window,cinematics:director,mode}){
     while(frames<drawn+4||!hud.capture())yield
     const restored=read()
     assert.ok(restored.ready)
+    if(walking)assert.equal(el('world').dataset.view,'isometric')
     assert.notEqual(restored.revision,initial.revision,'Exult did not restore the native world')
     assert.deepEqual(current(),expected,'Camera history did not follow the loaded slot')
     assert.deepEqual(meta('current').pose.cinematics,expected)
@@ -179,6 +188,7 @@ export function campaignTest({engine,hud,window,cinematics:director,mode}){
   return {step({sceneCount}){
     frames=sceneCount
     if(phase&&performance.now()-since>90000)throw Error('Timeout during '+phase+' · '+(find('#saves [role=status]')?.textContent||el('notice').textContent||el('line').textContent))
-    if(checks.next().done)return 'done'
+    const result=checks.next()
+    return result.done?'done':result.value
   }}
 }
