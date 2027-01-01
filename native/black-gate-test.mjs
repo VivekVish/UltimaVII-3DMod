@@ -6,6 +6,7 @@ import {registerModules} from './modules.mjs'
 registerModules(resolve(import.meta.dirname,'../dist'))
 const T=await import('./three.mjs')
 const {addBlackGate}=await import('../dist/first-person/arch-black-gate.js')
+const {moongates}=await import('../dist/first-person/moongates.js')
 const {buildGate}=await import('../dist/first-person/ending-gate.js')
 const {createShards}=await import('../dist/first-person/ending-shards.js')
 
@@ -26,6 +27,30 @@ test('The Black Gate keeps the original film proportions before and after the ba
     const box=opening(scene,.5)
     assert.equal(box.max.y,4)
     assert.equal(box.getCenter(new T.Vector3()).x,2599)
+  }
+})
+
+test('Permanent and Orb gates share the film aspect within their four-tile footprints',()=>{
+  const scene=new T.Scene()
+  scene.fog=new T.Fog(0,12,40)
+  const gates=moongates(scene)
+  for(const shape of [776,777,157,779]){
+    const sideways=shape===157
+    const o={id:shape,shape,frame:0,w:sideways?1:4,d:sideways?4:1,h:5,x:20,y:28,z:2}
+    const state={objects:[o],skipLift:16}
+    gates.survey(state.objects)
+    for(const t of [0,.3])gates.update(state,new T.Vector3(22,2,32),t)
+    scene.updateMatrixWorld()
+    const face=scene.getObjectByName('Moongate opening')
+    const box=new T.Box3().setFromObject(face)
+    const size=box.getSize(new T.Vector3())
+    assert.ok(Math.abs((sideways?size.z:size.x)/size.y-95/131)<1e-6)
+    assert.ok((sideways?size.x:size.z)<1e-6)
+    assert.equal(box.min.y,1)
+    assert.equal(box.max.y,3.5)
+    const center=box.getCenter(new T.Vector3())
+    assert.equal(center.x,sideways?20:18.5)
+    assert.equal(center.z,sideways?26.5:28)
   }
 })
 

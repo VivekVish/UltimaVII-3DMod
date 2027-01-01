@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {gateAspect} from './black-gate-size.js';
 
 // The permanent gates are animated footpad eggs. The Orb creates a solid
 // gate in one of two orientations and runs its own walk and frame script.
@@ -94,8 +95,7 @@ function turbulence(){
   return map;
 }
 
-// The original gate frames are nested rectangles. Give the sheet just
-// enough depth to catch a sliver of light when viewed along its edge.
+// The original gate frames are nested rectangles on a flat, two-sided face.
 const veilVertex=`
   varying vec3 local,eye;
   void main(){
@@ -123,7 +123,7 @@ const veilFragment=`
   void main(){
     // Keep the outside straight. Small eddies move within the bands.
     vec2 p=local.xy;
-    vec2 q=p*vec2(1.45,1.);
+    vec2 q=p*vec2(${gateAspect},1.);
     float t=time*.12;
     vec2 drift=vec2(t*.7,-t);
     vec2 a=texture2D(turbulence,q*.032+drift*.052).rg-.5;
@@ -241,13 +241,16 @@ function makeGate(resources) {
     root.add(mesh);
     return mesh;
   }
-  const base=surface(resources.floor,`
+  const base=surface(resources.plane,`
     varying vec2 point;
     void main(){point=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
   `,contactFragment);
   base.rotation.x=-Math.PI/2;
   base.renderOrder=-1;
-  const veil=surface(resources.veil,veilVertex,veilFragment);
+  const veil=surface(resources.plane,veilVertex,veilFragment);
+  veil.name='Moongate opening';
+  veil.material.side=T.DoubleSide;
+  veil.material.forceSinglePass=true;
   // Leave the light and the pool at the Avatar's feet intact.
   const transmission={value:1};
   veil.material.uniforms={...uniforms,fade:transmission};
@@ -257,7 +260,9 @@ function makeGate(resources) {
   const motes=surface(resources.motes,moteVertex,moteFragment,true);
   motes.renderOrder=1;
   return {root,hue,set(o,t,opacity,camera,foot,open){
-    const width=Math.max(o.w,o.d)/2,height=o.h*.25;
+    // The four-tile span controls placement and orientation. Derive both
+    // half-extents of the visible opening from the gate's lift height.
+    const height=o.h*.25,width=height*gateAspect;
     time.value=t+(o.id%71);
     fade.value=opacity;
     sphere.value=sphereGate(o);
@@ -307,8 +312,7 @@ export function moongates(scene,compact=false){
       for(let i=0;i<points.length;i++)points[i]=(i*.61803398875)%1;
       motes.setAttribute('position',new T.BufferAttribute(points,3));
       motes.boundingSphere=new T.Sphere(new T.Vector3(),2);
-      resources={motes,map:turbulence(),floor:new T.PlaneGeometry(2,2),
-        veil:new T.BoxGeometry(2,2,.115)};
+      resources={motes,map:turbulence(),plane:new T.PlaneGeometry(2,2)};
     }
     const gate=makeGate(resources);
     scene.add(gate.root);

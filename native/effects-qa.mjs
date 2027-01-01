@@ -98,7 +98,7 @@ function fixture(renderer,width,height){
     // Orb travel can finish before the script advances to its open frames.
     // Verify both orientations, and reuse the pool for a second crossing.
     gates.survey([])
-    const veil=group.children.find(o=>o.geometry.type==='BoxGeometry')
+    const veil=group.getObjectByName('Moongate opening')
     for(const [shape,w,d] of [[779,4,1],[157,1,4]]){
       const orb={...gate,shape,w,d}
       const crossing={...state,objects:[orb]}
@@ -106,6 +106,7 @@ function fixture(renderer,width,height){
       assert.ok(veil.scale.y<.2)
       gates.update(crossing,camera.position,18.3)
       assert.equal(veil.scale.y,orb.h*.25)
+      assert.ok(Math.abs(veil.scale.x/veil.scale.y-95/131)<1e-6)
       assert.equal(group.rotation.y,d>w?Math.PI/2:0)
       orb.frame=4
       gates.update(crossing,camera.position,18.5)
@@ -347,13 +348,17 @@ async function inspect(directory,width,height){
     return sum/n
   }
   const coast=await pixels('coast'),rain=await pixels('rain')
-  // The four corners of the blue opening should be solid at 90% of
-  // the projected half-span (3 tiles wide at distance 4, FOV 65).
+  // Check the four corners and both margins. A square or landscape
+  // opening would also cover the corners but spill into the margins.
   const opening=await pixels('gate')
-  const span=.9*1.5*height/(8*Math.tan(65*Math.PI/360))
-  for(const dx of [-span,span])for(const dy of [-span,span]){
-    const i=4*(Math.round(height/2+dy)*width+Math.round(width/2+dx))
-    assert.ok(opening[i+2]>opening[i]+75,'Missing rectangular moongate corner')
+  const halfHeight=1.5*height/(8*Math.tan(65*Math.PI/360)),halfWidth=halfHeight*95/131
+  function gateBlue(u,v){
+    const i=4*(Math.round(height/2+v*halfHeight)*width+Math.round(width/2+u*halfWidth))
+    return opening[i+2]>opening[i]+75
+  }
+  for(const side of [-1,1]){
+    for(const v of [-.9,.9])assert.ok(gateBlue(side*.9,v),'Missing rectangular moongate corner')
+    assert.ok(!gateBlue(side*1.16,0),'Moongate wider than the Black Gate proportions')
   }
   const trees=await pixels('trees-before')
   const street=await pixels('street-after'),blasts=await pixels('blasts')

@@ -17,7 +17,7 @@ import {hearthFire} from './arch-hearth.js';
 import {bakeryBoxes} from './arch-bakery.js';
 import {shipMotion,hullCenter,onDeck,nearbySail,altitude,mistyFerry,ferryMotion,ferrySeat} from './voyage.js';
 import {isShipPart,plankGrade,plankFooting} from './arch-ships.js';
-import {gateWidth,gateHeight} from './black-gate-size.js';
+import {gateAspect,gateWidth,gateHeight} from './black-gate-size.js';
 import {stablePlacement} from './stable-layout.js';
 import {harpiePlinth,shrineHarpieRest,dragonPatches,dragonRemains,blankBody} from './arch-remains.js';
 import {bettingMarker,honorFlag} from './relics.js';
@@ -305,6 +305,13 @@ function targetBox(o,objects,display) {
     // Only the visible opening should intercept a click or wand target.
     pos.y+=gateHeight/2;
     return new T.Box3().setFromCenterAndSize(pos,new T.Vector3(gateWidth,gateHeight,.02));
+  }
+  if(isMoongate(o)){
+    // Keep the walk-through hint off the empty margins of the footpad.
+    const height=o.h*.5,width=height*gateAspect;
+    pos.y+=height/2;
+    const size=o.d>o.w?new T.Vector3(.02,height,width):new T.Vector3(width,height,.02);
+    return new T.Box3().setFromCenterAndSize(pos,size);
   }
   const scene=stablePlacement(o);
   if(scene) {
