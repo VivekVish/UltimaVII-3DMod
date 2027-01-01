@@ -3,6 +3,32 @@ import assert from 'node:assert/strict';
 import {installedCaves} from './cave-world.mjs';
 import {follow} from './gate-walk.mjs';
 import {createCaveGuide} from '../dist/first-person/cave-guide.js';
+import {curtainBoxes} from '../dist/first-person/curtain.js';
+import {prepareSigns,readInscriptions} from '../dist/first-person/signs.js';
+
+test('Throne plaques stay on the curtain rail with the passage open or closed',t=>{
+  const world=installedCaves(t);if(!world)return;
+  const words=readInscriptions(world.fs.readFile('/blackgate/static/usecode'));
+  for(const [x,y] of [[2727,2285],[2615,2477],[2615,2525],[2791,2525],[2775,2189]]){
+    const {objects}=world.region(x,y,6);
+    const plaque=objects.find(o=>o.shape===820&&o.x===x&&o.y===y);
+    const curtain=objects.find(o=>o.shape===657&&o.y===y-2);
+    const original={...plaque};
+    for(const frame of [curtain.frame,curtain.frame^1]){
+      curtain.frame=frame;
+      prepareSigns(objects,words);
+      const {sign,...native}=plaque;
+      assert.deepEqual(native,original,'keep the scripted object on its original tile');
+      assert.equal(sign.text,y===2189?'The Throne of Virtue':'The Throne of Many Changes');
+      assert.ok(sign.plaque&&!sign.back&&!sign.vertical);
+      const [{min,max}]=curtainBoxes(curtain);
+      assert.equal(sign.cx,(min.x+max.x)/2);
+      assert.ok(sign.width<max.x-min.x);
+      assert.ok(sign.cy-sign.height/2>=min.y&&sign.cy+sign.height/2<=max.y);
+      assert.ok(sign.cz>max.z&&sign.cz-max.z<.1,'mounted just in front of the valance');
+    }
+  }
+});
 
 test('The throne route follows the actual hall, keys and doors from each landing',t=>{
   const world=installedCaves(t);if(!world)return;

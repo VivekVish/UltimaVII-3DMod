@@ -137,6 +137,16 @@ export function prepareSigns(objects,words) {
     const stable=shape===361&&frame===7&&x===1067&&y===2211;
     const plaque=shape===820;
     const text=hanging?trades[frame]:words?.get(shape+':'+o.quality);
+    // The throne rooms put their plaques two tiles into the aisle.
+    // The valance stays in place even when the curtains are drawn.
+    if(plaque&&frame===0&&z===0&&(o.quality===34||o.quality===35)) {
+      const curtain=objects.find(c=>c.shape===657&&c.x===x+2&&c.y===y-2&&c.z===z&&c.w===4);
+      if(curtain) {
+        o.sign={text,kind:'Plaque',plaque,vertical:false,back:false,
+          cx:curtain.x-(curtain.w-1)/2,cy:2.22,cz:curtain.y+.16,width:3.4,height:.42};
+        continue;
+      }
+    }
     // The Lycaeum's east sign shares the one-lift gateway slab. Mount
     // it on the keystone between the helmets below and the walk above.
     if(shape===379&&frame===0&&o.quality===52&&x===2735&&y===1559&&z===4) {
