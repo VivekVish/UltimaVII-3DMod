@@ -60,12 +60,13 @@ Choose **Display options** on the title screen or press **Esc** or **H** during 
 | Action | Control |
 | --- | --- |
 | Move, look, sprint, jump | WASD, mouse, Shift, Space |
-| Interact or talk | E |
+| Interact or talk | E or left-click |
 | Bet at the House of Games | E on an empty square, type an amount or use the arrows, then Enter to bet or Esc to cancel |
 | Advance dialogue or ask about the next topic | Space waits at decisions and selects **Bye** once you’ve tried every other visible reply in this conversation |
 | Choose a reply or revisit a topic | Click, press its shortcut, or use the arrows and Enter |
 | Cycle through first person, third person and isometric on foot | V |
 | Aim and zoom in isometric view | Mouse or arrow keys to aim, scroll to zoom |
+| Walk in isometric view outside combat | Left-click open ground or hold the right mouse button to steer toward the diamond. Release to stop. |
 | Sail a ship | E at the mast sets sail. Hold W or press Q to cruise. Steer through 360° with the mouse or arrow keys. A and D slide sideways, S backs up, and E furls the sails. |
 | Fly the carpet | Hold W or press Q to cruise. Steer in any direction with the mouse or arrow keys. A and D slide sideways, S backs up, and E lands. |
 | Inventory, spellbook | I, B |
@@ -85,7 +86,11 @@ Choose **Display options** on the title screen or press **Esc** or **H** during 
 
 When you get within five tiles of someone walking about town, they pause for about 2½ seconds and turn to face the Avatar. Aim and press **E** to talk. If you stay close, they pause again every few steps.
 
-**Isometric view** looks northwest over the Avatar and keeps the 3D world at a fixed angle. Press **V** twice from first person. **WASD** moves relative to the screen. Move the diamond over a person or object and press **E** or click. Scroll to zoom in or out. While locked onto an enemy, **W** approaches, **A** and **D** circle, and scrolling switches targets.
+**Isometric view** looks northwest over the Avatar and keeps the 3D world at a fixed angle. Press **V** twice from first person. Scroll to zoom in or out.
+
+Outside combat, left-click open ground to walk there. To steer, hold the right mouse button and move the diamond in the direction you want to walk. Release to stop. **WASD** takes over and moves relative to the screen. To talk or use an object, aim the diamond at it and left-click or press **E**.
+
+In combat, hold the right mouse button to guard. While locked onto an enemy, **W** approaches, **A** and **D** circle, and scrolling switches targets.
 
 Hold **Z** for a closer look at eye level. Conversations, spell targeting and item placement use their usual close views. Saves remember your view and isometric zoom.
 

@@ -66,7 +66,7 @@ import {isProne,keepFallenPoses} from './people-stance.js';
 import {battlePose,meleeStep} from './people-combat.js';
 import {findSeat,idleAngle,playerSeat,trackSteps,playerStride,strideRemaining,advanceTravel} from './people-gait.js';
 import {isBed,bedSleeper,turnedDown} from './arch-bed.js';
-import {stairSurfaces} from './stairs.js';
+import {isDeck,isStair,stairSurfaces} from './stairs.js';
 import {optics} from './optics.js';
 import {displayViewport,renderSize} from './display-resolution.js';
 import {magicEffects} from './magic-effects.js';
@@ -127,13 +127,24 @@ function roadGuide(scene) {
   geometry.setIndex([0,1,4,0,4,5,4,1,2,4,2,3]);
   const material=new T.MeshBasicMaterial({color:0xffd78d,side:T.DoubleSide,
     transparent:true,opacity:.75,depthWrite:false,forceSinglePass:true});
-  const arrows=new T.InstancedMesh(geometry,material,12);
+  const arrows=new T.InstancedMesh(geometry,material,14);
   arrows.frustumCulled=false;arrows.visible=false;scene.add(arrows);
   const pose=new T.Object3D();
-  return (steps,anchor,time)=>{
+  return (steps,anchor,time,goal)=>{
     arrows.visible=!!steps?.length;
     if(!arrows.visible)return;
     arrows.count=0;
+    // Two chevrons make a hollow diamond on the clicked tile. Keep it
+    // anchored there even when the player aims elsewhere during the walk.
+    if(goal){
+      const size=1.5;
+      pose.scale.setScalar(size);
+      for(const turn of [PI/4,PI*1.25]){
+        pose.rotation.y=turn;
+        pose.position.set(goal.x-.1*size*sin(turn),goal.z*.5+.07,goal.y-.1*size*cos(turn));
+        pose.updateMatrix();arrows.setMatrixAt(arrows.count++,pose.matrix);
+      }
+    }
     for(let j=0;j<Math.min(12,steps.length-1);j++){
       const p=steps[j],q=steps[j+1];
       if(p.door)break;
@@ -482,7 +493,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
   const guide=roadGuide(scene);
   let mode='first',fixedCamera=true,hero=null,offset=0,behind=false,arrival=null;
   const cutaway=()=>behind&&(fixedCamera||camera.isOrthographicCamera);
-  let lamps=[],chairs=[],beds=[],treads,floorHeight;
+  let lamps=[],chairs=[],beds=[],floors=[],treads,floorHeight;
   const people=new Map(),eye=new T.Vector3(),aim=new T.Vector3(),hit=new T.Vector3(),ray=new T.Ray();
   const fallen=new Map(),finishingDeaths=new Set();
   const shadow=()=>new T.Mesh(contactPatch,materials().shadow);
@@ -667,6 +678,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       weather.survey(state,structures);
       chairs=structures.filter(o=>o.shape===292||o.shape===873);
       treads=stairSurfaces(structures);
+      floors=structures.filter(o=>o.h&&(isDeck(o)||isStair(o)||/floor|bridge/i.test(o.name)));
       floorHeight=state.dungeon&&!state.map?hoardFooting(structures):plankFooting(structures);
       prepareSigns(structures,inscriptions);
       lamps=structures.filter(o=>(o.light||o.shape===338||o.shape===526)&&!hearthFire(o)&&o.shape!==668).map(o=>{
@@ -894,6 +906,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     // a body. Neither a strike nor a conversation is valid in that gap.
     const fallen=o=>!state.targeting&&o.actor&&!o.party&&o.hp<=0&&!o.downed&&(state.combat||o.hostile||o.npc<0);
     let near=overhead?Infinity:limit+offset,choice=null,beside=null;
+    const itemRange=()=>overhead&&choice?eye.distanceTo(ray.at(near,candidate)):near-offset;
     for(const list of [solids,bodies])for(const {box,o,active,footpad} of list) {
       if(state.ship&&o.id===state.ship.captain.id)continue;
       // A hanging web can enclose the camera even when its visible
@@ -913,7 +926,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       // Apply the same rule at the exact object a route has aimed
       // at, only on a direct hit until the player looks away or moves.
       if(o.party&&(arrival?.item&&choice?.id===arrival.item&&!state.targeting||
-          preferItem(choice,state,ray.direction.y,near-offset)||
+          preferItem(choice,state,ray.direction.y,itemRange())||
           choice&&timeBarrier(choice)&&ray.direction.y>.06&&!state.combat&&!state.targeting))continue;
       if(!(o.door?doors.intersect(o,ray,hit,box):ray.intersectBox(box,hit)))continue;
       const distance=ray.origin.distanceTo(hit);
@@ -939,7 +952,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     // A follower can stand over loot or in front of a puzzle handle.
     // Apply the shoulder camera's cutaway only for a direct hit.
     if(arrival?.item&&choice?.id===arrival.item&&!state.targeting||
-       (choice?.movable||choice?.shape===177||choice?.shape===788)&&!choice.actor&&preferItem(choice,state,ray.direction.y,near-offset)){
+       (choice?.movable||choice?.shape===177||choice?.shape===788)&&!choice.actor&&preferItem(choice,state,ray.direction.y,itemRange())){
       for(const {o,box} of bodies){
         if(o.party&&ray.intersectBox(box,hit)&&ray.origin.distanceTo(hit)<near){
           if(behind){itemDepth=near;break;}
@@ -1711,7 +1724,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     store.animate(dt,lightOrigin,bearing,reduceMotion.matches);
     bridges.animate(state.objects,dt,reduceMotion.matches);
     const destination=placement?.update(canAim?aimRay():null,state,bodies);
-    guide(canAim?routeSteps:null,foot,time);
+    guide(canAim?routeSteps:null,foot,time,context.walkGoal);
     crossingLight(canAim&&!state.combat&&state.dungeon&&!state.vision&&!state.wizardEye?leg:null,foot,time);
     gateAhead=false;
     itemDepth=0;
@@ -1988,6 +2001,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     get isometric(){return mode==='isometric';},
     get heading(){return camera.isOrthographicCamera?iso.yaw:yaw;},
     get reticle(){return camera.isOrthographicCamera?iso.reticle:null;},
+    get walkBearing(){return camera.isOrthographicCamera?iso.walkBearing():null;},
     zoomIsometric(step){iso.zoom(step);},
     get strideRemaining(){return strideRemaining(foot,tile);},
     setFixedCamera(value){
@@ -2015,6 +2029,32 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       const distance=height/Math.tan(-pitch);
       const stride=1/Math.max(Math.abs(sin(yaw)),Math.abs(cos(yaw)));
       pitch=Math.max(-1.49,-Math.atan2(height,T.MathUtils.clamp(distance+step*stride,.1,10)));
+    },
+    // The spell ray has a reach limit and must be clear from eye level.
+    // A walking destination can be farther away or around a corner.
+    walkTarget(state) {
+      if(!camera.isOrthographicCamera||iso.walkBearing()==null)return null;
+      aimRay();
+      let z=0,distance=-ray.origin.y/ray.direction.y;
+      // One-lift decks and stairs are omitted from interaction boxes.
+      // Hit the closest visible tread, even when starting on another lift.
+      for(const o of floors){
+        const top=o.z+o.h;
+        if(o.z>=state.skipLift||top<=z||top>state.z+4)continue;
+        const t=(top*.5-ray.origin.y)/ray.direction.y;
+        ray.at(t,candidate);
+        if(candidate.x<o.x-o.w+.5||candidate.x>o.x+.5||candidate.z<o.y-o.d+.5||candidate.z>o.y+.5)continue;
+        z=top;distance=t;
+      }
+      // A failed reach check on an item, actor or door must never send
+      // the Avatar to the tile behind it. Use the animated pick boxes.
+      for(const list of [bodies,solids])for(const {o,box,active} of list){
+        if(o.z>=state.skipLift||!active&&o.z>=state.z+4)continue;
+        if(!(o.door?doors.intersect(o,ray,hit,box):ray.intersectBox(box,hit)))continue;
+        if(ray.origin.distanceTo(hit)<distance-.001)return null;
+      }
+      ray.at(distance,candidate);
+      return {x:Math.round(candidate.x),y:Math.round(candidate.z),z};
     },
     groundTarget(state) {
       aimRay();

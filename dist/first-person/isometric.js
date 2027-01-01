@@ -57,6 +57,12 @@ export function isometricView(camera){
     bearing(previous){
       return Math.hypot(x,y)<.1?previous:yaw+Math.atan2(x,y/slope);
     },
+    // The centre of the screen is a metre above the feet. Steer along
+    // the ground, independent of any person or item the diamond passes.
+    walkBearing(){
+      if(Math.abs(x)<.42&&Math.abs(y)<up+.18)return null;
+      return yaw+Math.atan2(x,(y+up)/slope);
+    },
     pose(foot){
       const back=9;
       camera.position.set(foot.x+back,foot.y+1+back,foot.z+back);

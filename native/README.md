@@ -22,6 +22,8 @@ Keep the mod extracted beside its `dist` folder. The DirectX player checks the s
 
 ## Saves and controls
 
+In **isometric view** outside combat, left-click open ground to walk there or hold the right mouse button to steer toward the diamond. Release to stop. **WASD** takes over at any time. Left-click a person or object to interact. In combat, hold the right mouse button to guard.
+
 Press **F5** and wait for **Game saved**, or make a named save. Close the game, pick either renderer at startup and choose **Continue adventure** to resume from the last manual save or load. **F9** opens the same gallery, including autosaves. To leave the game, press **Esc** and choose **Exit game** at the bottom left. The desktop DirectX player offers both **Save and return to title** and **Save and exit game** in **F9**. Both replace the quicksave after confirmation. Returning to the title restarts the engine in the same graphics mode. Quitting from Esc alone does not save your latest movement. Only one player can open an adventure at a time.
 
 The first upgrade copies any old desktop WebGL adventure into SQLite and leaves the original WebView2 data intact. This one-time import uses a hidden WebView2 window to read the old storage without starting the game. If both versions already have progress, the launcher shows the selected adventure under **Saved games**. The summary uses the latest save and shows the number of saves, including the number of named slots. Choose **Change** to see both adventures and select the one you want. Press **Play** to remember it. Each keeps its own world, slots and preferences. Changing graphics modes leaves the selected adventure in place.

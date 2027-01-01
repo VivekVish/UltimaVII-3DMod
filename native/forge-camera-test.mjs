@@ -444,6 +444,35 @@ test('isometric aim and zoom leave the three world axes equally foreshortened',t
   assert.ok(Math.max(...axes)-Math.min(...axes)<1e-8)
 })
 
+test('isometric ground clicks resolve distant terrain, raised stairs and the landing under the reticle',t=>{
+  const {view,state,frame}=isometricScene(t)
+  const stair={id:1,shape:385,name:'stairs',x:state.x-2,y:state.y+4,z:1,w:1,d:1,h:1,solid:1,frame:0}
+  const landing={...stair,id:2,shape:189,name:'floor',x:stair.x-1,z:2,w:2,d:2}
+  view.rebuild({...state,objects:[stair,landing]})
+  assert.equal(view.walkTarget(state),null)
+  view.restorePose({yaw:0,pitch:-.2,isometric:true},state)
+  frame()
+  function pointAt(x,y,z){
+    const p=worldLens.position.clone().set(x,z*.5,y).project(worldLens)
+    view.look((p.x+1-view.reticle.x/50)*worldLens.aspect,1-p.y-view.reticle.y/50)
+    frame()
+  }
+  pointAt(state.x,state.y,state.z)
+  assert.equal(view.walkBearing,null,'holding the mouse over the Avatar stops movement')
+  assert.equal(view.walkTarget(state),null)
+  for(const [dx,dy,z] of [[11,-2,0],[-2,4,2],[-4,3,3]]){
+    const tile={x:state.x+dx,y:state.y+dy,z}
+    pointAt(tile.x+.2,tile.y-.2,z)
+    if(!z)assert.ok(Math.cos(view.walkBearing-Math.atan2(dx+.2,-dy+.2))>.99999,'steer towards the ground point')
+    assert.deepEqual(view.walkTarget(state),tile)
+    view.zoomIsometric(-1)
+    frame()
+    assert.deepEqual(view.walkTarget(state),tile,'zoom keeps the same ground destination')
+  }
+  frame({},true)
+  assert.equal(view.walkTarget(state),null,'first-person zoom suspends mouse movement on the ground')
+})
+
 test('an isometric route selects an item on either side but cannot reach through a wall',t=>{
   const {view,state,frame}=isometricScene(t)
   const candle={id:1,shape:336,frame:0,name:'candle',x:state.x,y:state.y,z:0,w:1,d:1,h:1,movable:1}
@@ -463,8 +492,11 @@ test('an isometric route selects an item on either side but cannot reach through
   assert.ok(Math.abs(view.reticle.x-(50+50*spot.x))<.01&&Math.abs(view.reticle.y-(50-50*spot.y))<.01)
   view.zoomIsometric(-1)
   assert.equal(frame()?.id,candle.id,'zoom preserves the point under the reticle')
+  assert.equal(view.walkTarget(state),null,'a click on an item remains an interaction')
   assert.equal(aim(4,true),null)
+  assert.equal(view.walkTarget(state),null,'a blocked interaction must not become a walk')
   assert.equal(aim(7),null,'reach starts at the Avatar even for items nearer the camera')
+  assert.equal(view.walkTarget(state),null,'an out-of-reach item is not empty ground')
 })
 
 test('wand targeting reaches distant blackrock but respects intervening walls and normal item reach',()=>{

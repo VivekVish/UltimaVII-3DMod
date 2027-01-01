@@ -136,6 +136,7 @@ const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 let readingSign=0,inspecting=0,deskViewer,shopDialog;
 const options='123456789abcdefghijklmnopqrstuvwxyz';
 let atlas,autoWalk=false,lastStep=0,region='',arrivalTimer,sound;
+let mouseWalk=null;
 let walker,caveGuide,journey=0,planning=false,routeStep,manualLook=0,greeting,talkOnArrival,waypointTurn,menuRoute;
 let inventory=null,inventoryAction='',openingItem=false,targeting=false,tryingLock=false;
 let usingOrb=false,usingWand=false,usingWool=false,crossing=null;
@@ -467,6 +468,10 @@ function releaseControls(){
   view?.unlock();
   fight.cancel();
   input.clear();
+  mouseWalk=null;
+  stopMovement();
+}
+function stopMovement(){
   if(playing&&!engine.u7Exited)engine._u7_fp_move(0,0,0,0);
   lastMovement='';
 }
@@ -1137,7 +1142,7 @@ function playPage(){
 // An answer can arrive while the tab is hidden. Only the current page
 // can start on return. The voice player ignores an already started line.
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden){cinematics.cancel();finishers.skip();}
+  if(document.hidden){stopMouseWalk();cinematics.cancel();finishers.skip();}
   if(!document.hidden&&dialogue.active&&!dialogue.choosing&&submitted!==dialogSerial)playPage();
 });
 engine.fpSpellPurchase=(count,paid)=>{
@@ -1825,7 +1830,7 @@ function chooseBet(offer){
     betting=null;resume();console.error(error);notice('Could not open the betting table.');
   }
 }
-function interact(pickup=false,held=false) {
+function interact(pickup=false,held=false,click=false) {
   if(state?.wizardEye)return;
   if(dialogue.active)return answer(selection);
   if(targeting)return chooseTarget(pickup);
@@ -1864,7 +1869,10 @@ function interact(pickup=false,held=false) {
       return;
     }
   }
-  if(!hover){notice('Aim at a person or object nearby.');return;}
+  if(!hover){
+    if(click&&canMouseWalk())return walkToDiamond();
+    return notice('Aim at a person or object nearby.');
+  }
   // Arriving at a moving contact can replace the aimed square with a
   // speaker between frames. Never stake a coin on a Talk interaction.
   const play=!hover.actor&&view.games.action&&tablePrompt;
@@ -2116,6 +2124,7 @@ function gameKeyDown(event) {
   if(native&&code!=='Tab')return;
   event.stopImmediatePropagation();event.preventDefault();
   if(event.repeat)return;
+  if(mouseWalk&&/^(Key[WASDVERZQPGCY]|Space|Escape)$/.test(code))stopMouseWalk();
   // If the browser also drops pointer lock, handle this press only once.
   if(code==='Escape'&&document.pointerLockElement===canvas)mouse.suspend();
   if(/^Key[WASD]$/.test(code))mouse.request();
@@ -2253,7 +2262,8 @@ function gameKeyDown(event) {
   }
   if(code==='KeyV') {
     const mode=view.togglePerson();
-    notice(mode==='isometric'?'Isometric · Mouse to aim · Scroll to zoom · V to switch':
+    notice(mode==='isometric'?(state.combat?'Isometric · Right mouse to guard · Scroll to zoom':
+      'Isometric · Click ground to walk · Hold right mouse to steer · Scroll to zoom'):
       mode==='third'?'Third person · V to switch':'First person · V to switch');
     return;
   }
@@ -2378,6 +2388,30 @@ window.addEventListener('keyup',event=>{
   }
   if(playing&&!native&&!paused)event.stopImmediatePropagation();
 },true);
+function canMouseWalk(){
+  return mouse.active&&view?.isometric&&view.reticle&&canFight()&&!state.combat&&!state.vision&&
+    !state.boarding&&!state.loot&&!document.hidden&&!cinematics.active&&!input.has('KeyZ')&&
+    !input.has('KeyW')&&!input.has('KeyA')&&!input.has('KeyS')&&!input.has('KeyD');
+}
+function stopMouseWalk(){
+  if(!mouseWalk)return;
+  mouseWalk=null;
+  steer(null);
+  stopMovement();
+}
+function walkToDiamond(){
+  if(state.map)return notice('Use WASD or hold the right mouse button to walk on this map.');
+  const goal=view.walkTarget(state);
+  if(!goal){
+    if(view.walkBearing!=null)notice('Choose open ground or move closer.');
+    return;
+  }
+  if(goal.x===state.x&&goal.y===state.y&&goal.z===state.z)return;
+  const steps=walker.groundPath(state,goal);
+  if(!steps)return notice('No clear path there.');
+  pumping=workFocus=greeting=waypointTurn=null;
+  mouseWalk={steps,goal,from:state,since:elapsed};
+}
 let combatClick=false;
 const mouse=mouseLook(canvas,{
   desktop:window.ultimaRelativeMouse?player:undefined,
@@ -2391,13 +2425,15 @@ const mouse=mouseLook(canvas,{
     pumping=workFocus=null;
     greeting=null;
     manualLook=elapsed+2.3;
-    dialogue.lookAround=true;
+    // Steering the diamond never turns the camera. Aiming on the road
+    // must not opt out of the next scripted discovery shot.
+    dialogue.lookAround=!view.reticle||inConversation();
     const speed=Number($('speed').value)*.00022*(input.has('KeyZ')?.53:1);
     view.look(dx*speed,dy*speed*(!view.reticle&&$('invert').checked?-1:1));
   },
   click(event) {
     if(state?.vision)return engine._u7_fp_continue();
-    if(followingRoute()){release();return;}
+    if(followingRoute()&&!canMouseWalk()){release();return;}
     if(combatClick){
       combatClick=false;
       if(!mouse.active&&canFight())mouse.start(event);
@@ -2405,7 +2441,11 @@ const mouse=mouseLook(canvas,{
     }
     if(dialogue.active)return continuePage();
     if(opening)return advanceOpening();
-    if(mouse.active||placing||targeting&&usingOrb)return interact();
+    if(mouse.active||placing||targeting&&usingOrb){
+      if(travelling()&&canMouseWalk())release();
+      stopMouseWalk();
+      return interact(false,false,true);
+    }
     mouse.start(event);
     notice('Mouse look on · Esc for menu');
   },
@@ -2420,6 +2460,14 @@ function updateMouse(){
 // are dispatched. Listen for the release outside the canvas as well.
 canvas.addEventListener('mousedown',event=>{
   confirmSpell=null;
+  if(event.button===2&&canMouseWalk()){
+    if(travelling())release();
+    stopMouseWalk();
+    pumping=workFocus=greeting=waypointTurn=null;
+    mouseWalk={held:true};
+    return;
+  }
+  if(event.button===0||event.button===1)stopMouseWalk();
   if(event.button===1&&canFight()){event.preventDefault();return toggleFocus();}
   if(event.button===0)combatClick=false;
   if(!canFight()||!state.combat&&!(mouse.active&&hover?.hostile))return;
@@ -2435,10 +2483,11 @@ canvas.addEventListener('mousedown',event=>{
 },true);
 window.addEventListener('mouseup',event=>{
   if(event.button!==0&&event.button!==2)return;
+  if(event.button===2&&mouseWalk?.held)stopMouseWalk();
   if(canFight())fight.release(event.button===0?'left':'right',state,hover);
   else fight.cancel();
 },true);
-canvas.addEventListener('pointercancel',fight.cancel);
+canvas.addEventListener('pointercancel',()=>{stopMouseWalk();fight.cancel();});
 function switchFocus(){
   if(!view.switchFocus(state))return notice('No other enemy in sight.');
   fight.cancel();
@@ -2473,8 +2522,37 @@ let nextSwitch=0;
 canvas.oncontextmenu=e=>e.preventDefault();
 engine.canvas.oncontextmenu=e=>e.preventDefault();
 const axis=(a,b)=>Number(input.has(a))-Number(input.has(b));
+function mouseMovement(run){
+  if(mouseWalk.held){
+    const bearing=view.walkBearing;
+    if(bearing==null){steer(null);return [0,0,0,0];}
+    return [...steer(state,bearing),run,0];
+  }
+  // Keep a click fixed in world space while the camera follows the
+  // Avatar. Only advance after Exult confirms the expected tile.
+  const at=p=>p.x===state.x&&p.y===state.y&&p.z===state.z;
+  const {steps,goal,from}=mouseWalk;
+  if(!at(from)){
+    if(!at(steps[0])||at(goal)){mouseWalk=null;return [0,0,0,0];}
+    steps.shift();
+    mouseWalk.from=state;
+    mouseWalk.since=elapsed;
+    // A passerby or a closing door can change the next step mid-walk.
+    const next=steps[0];
+    if(engine._u7_fp_footing(next.x,next.y,state.z)!==next.z)
+      mouseWalk.steps=walker.groundPath(state,goal);
+  }
+  if(!mouseWalk.steps||elapsed-mouseWalk.since>.8){
+    mouseWalk=null;
+    notice('Path blocked.');
+    return [0,0,0,0];
+  }
+  const next=mouseWalk.steps[0];
+  return [next.x-state.x,next.y-state.y,run,0,1+state.x+4096*state.y];
+}
 function movement(jumping=false) {
   const run=Number(input.has('ShiftLeft')||input.has('ShiftRight'));
+  if(mouseWalk)return mouseMovement(run);
   if(routeStep)return [routeStep.dx,routeStep.dy,routeStep.slow?0:run,Number(!!routeStep.maneuver)];
   const forward=autoWalk?1:axis('KeyW','KeyS'),right=axis('KeyD','KeyA');
   if(state.ship){
@@ -2504,11 +2582,11 @@ function jump() {
   fight.cancel();
   if(jumpErrors.includes($('notice').textContent))$('notice').textContent='';
   jumping=true;
-  engine._u7_fp_move(0,0,0,0);
-  lastMovement='';
+  stopMovement();
   hover=null;
 }
 function control(dt) {
+  if(mouseWalk&&!canMouseWalk())stopMouseWalk();
   if(!state||state.recovery||native||paused||inventory||company.advancing||!state.wizardEye&&!targeting&&(state.locked||waiting))return;
   const turnTime=dt*(input.has('KeyZ')?.4:1);
   view.look(axis('ArrowRight','ArrowLeft')*turnTime*1.9,axis('ArrowDown','ArrowUp')*turnTime*1.25);
@@ -3525,7 +3603,7 @@ function sample(now,light) {
       refresh=1;
     }
   }
-  if(travelling()){
+  if(travelling()||mouseWalk&&!mouseWalk.held){
     const stop=travel.check(light,{before:state,sailing:vehicleRoute?.sailing});
     if(stop){
       release();
@@ -3712,8 +3790,8 @@ function frame(now,prepared) {
         state.helmOffset=pilot?.offset;
         state.sailingBearing=vehicleRoute&&!state.ship?.carpet?routeStep?.sailingBearing??null:pilot?.bearing;
         if(entering&&!view.waitingForCast)startup.step('Drawing the first frame');
-        hover=view.render(targeting?{...state,locked:false,targeting:true}:state,elapsed,dt,dialogue,intro?Math.max(.001,elapsed-firstTime):0,input.has('KeyZ'),fight.charge,routeStep?.steps,journal.caveLeg,{
-          flag:engine._u7_fp_flag,statement,autoWalk,travelActive:travel.active,
+        hover=view.render(targeting?{...state,locked:false,targeting:true}:state,elapsed,dt,dialogue,intro?Math.max(.001,elapsed-firstTime):0,input.has('KeyZ'),fight.charge,routeStep?.steps??mouseWalk?.steps,journal.caveLeg,{
+          flag:engine._u7_fp_flag,statement,autoWalk,travelActive:travel.active,walkGoal:mouseWalk?.goal,
           blocked:!!(skipping||classic||numbers.open||document.hidden||company.advancing)
         });
         if(entering&&view.waitingForCast){

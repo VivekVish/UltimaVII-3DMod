@@ -310,6 +310,22 @@ export function walkingRoute(roads,checkTile,visible=()=>true,caves,useDoor,vehi
       return lift>=0&&avoidStep(x,y,lift,escape,bed)?-1:lift;
     };
   }
+  // A ground click is a local walk, independent of any atlas itinerary.
+  // Use the same hazard and corner checks, but never operate a door or
+  // settle for the nearest reachable tile on the wrong side of a wall.
+  function groundPath(from,to){
+    if(!to||from.map||checkTile(to.x,to.y,to.z)!==to.z)return null;
+    const floor=footingFrom(from,null,to);
+    const clear=(x,y,z)=>{
+      const lift=floor(x,y,z);
+      return lift<0?-1:lift;
+    };
+    // Keep detours short enough for a local click.
+    const maxSteps=distance(from,to)+8;
+    const path=localPath(from,to,clear,()=>10,undefined,0,maxSteps,p=>p.z===to.z,768);
+    const last=path.at(-1)??from;
+    return !distance(last,to)&&last.z===to.z&&path.length<=maxSteps?path:null;
+  }
   let planned=null,points=null,planning=null,cancel=null,segment=[],last,index=0;
   let distances=null,beyond=0,approach;
   const avoid=new Set();
@@ -788,5 +804,5 @@ export function walkingRoute(roads,checkTile,visible=()=>true,caves,useDoor,vehi
     return {dx:sign(dx),dy:sign(dy),bearing:atan2(look.x-s.x,s.y-look.y),
       remaining:Math.round(remaining),steps:segment};
   }
-  return {plan,begin,explore,update,stop,survey,arrived,crossed,reset(){stop();clear();gates=[];cages=[];magicDoors=[];bridges=[];scene=[];doorTiles.clear();hingeTiles.clear();gateLeaves.clear();fenceTops.clear();panels.clear();openPanel=undefined;},get running(){return active;}};
+  return {plan,begin,explore,update,stop,survey,arrived,crossed,groundPath,reset(){stop();clear();gates=[];cages=[];magicDoors=[];bridges=[];scene=[];doorTiles.clear();hingeTiles.clear();gateLeaves.clear();fenceTops.clear();panels.clear();openPanel=undefined;},get running(){return active;}};
 }

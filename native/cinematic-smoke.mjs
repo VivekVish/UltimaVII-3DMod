@@ -75,6 +75,58 @@ export function campaignTest({engine,hud,window,cinematics:director,mode}){
       press('KeyV','v');yield
       assert.equal(el('world').dataset.view,'isometric')
       yield 'isometric-street'
+      // Send real relative mouse events. Project road tiles to the
+      // diamond in the default parallel view, centred a metre above ground.
+      const centre={x:window.innerWidth/2,y:window.innerHeight/2}
+      function aim(dx,dy){
+        const {left,top}=el('reticle').style
+        const x=(parseFloat(left)/50-1)*centre.x/centre.y,y=parseFloat(top)/50-1
+        const speed=Number(el('speed').value)*.00022
+        hud.event({type:'mousemove',...centre,movementX:((dx-dy)/Math.sqrt(2)/6.5-x)/speed,
+          movementY:((dx+dy+2)/Math.sqrt(6)/6.5-y)/speed})
+      }
+      const mouse=(type,button)=>hud.event({type,button,buttons:type==='mouseup'?0:button||1,...centre})
+      next('click open road')
+      aim(5,0);yield
+      mouse('mousedown',0);mouse('mouseup',0)
+      yield
+      yield 'isometric-walk'
+      for(let n=0;n<240&&read().x!==initial.x+5;n++)yield
+      for(let n=0;n<15;n++)yield
+      const arrived=read()
+      assert.deepEqual([arrived.x,arrived.y],[initial.x+5,initial.y],'Click should stop on the exact road tile')
+      next('hold right mouse to steer')
+      aim(-4,-4);yield
+      mouse('mousedown',2)
+      for(let n=0;n<180&&read().y>arrived.y-2;n++)yield
+      const held=read()
+      assert.ok(held.x<arrived.x&&held.y<arrived.y,'Held right mouse should walk northwest')
+      mouse('mouseup',2)
+      for(let n=0;n<18;n++)yield
+      const stopped=read()
+      assert.deepEqual([stopped.x,stopped.y],[held.x,held.y],'Releasing right mouse should stop walking')
+      next('keyboard takeover and combat guard')
+      aim(5,0);yield
+      mouse('mousedown',2)
+      hud.event({type:'keydown',code:'KeyW',key:'w'})
+      for(let n=0;n<90&&read().y===stopped.y;n++)yield
+      hud.event({type:'keyup',code:'KeyW',key:'w'})
+      for(let n=0;n<18;n++)yield
+      const manual=read()
+      assert.ok(manual.x<stopped.x&&manual.y<stopped.y,'W should take over without resuming mouse movement')
+      mouse('mouseup',2)
+      press('KeyC','c')
+      for(let n=0;n<60&&!read().combat;n++)yield
+      for(let n=0;n<4;n++)yield
+      mouse('mousedown',2)
+      for(let n=0;n<8;n++)yield
+      assert.ok(read().guard,'Right mouse should still guard in combat')
+      mouse('mouseup',2)
+      assert.ok(!read().guard)
+      press('KeyC','c')
+      for(let n=0;n<60&&read().combat;n++)yield
+      assert.ok(!read().combat)
+      next('approaching the stables')
       function toward(s,x,y){
         const q=[{a:s.x,b:s.y,h:s.z}],seen=new Set()
         for(const v of q){
