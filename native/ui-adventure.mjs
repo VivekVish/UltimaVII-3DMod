@@ -30,11 +30,16 @@ function layout(d,W,H){
   const voiceSize=small?14:15,voiceLine=small?18:20,voiceY=nameY+gap+field+10;
   const voiceRows=get('.spoken-name:not([hidden])')?metrics.wrap(read(get('#voiceStatus')),formWidth,voiceSize):[];
   const voiceButtons=all(d,'.spoken-name button');
-  const voiceHeight=voiceRows.length?10+voiceLine*voiceRows.length+(voiceButtons.length?38:0):0;
+  // Keep the same space while the voice lookup is pending, including
+  // when the player clears the name. Longer confirmations may still grow.
+  const voiceHeight=get('.spoken-name')?10+Math.max(2*voiceLine+38,
+    voiceLine*voiceRows.length+(voiceButtons.length?38:0)):0;
   const choiceY=nameY+gap+field+voiceHeight+(small?9:16);
   const portraitY=choiceY+fieldsetHeight+(small?12:16);
   const noteY=portraitY+(picker?(small?field:field+gap)+(small?12:20):0);
-  const actionsY=noteY+line*rows.length+(small?12:20);
+  const noteLines=Math.max(rows.length,metrics.wrap(read(get('form p')),formWidth,textSize).length,
+    metrics.wrap(name.title,formWidth,textSize).length);
+  const actionsY=noteY+line*noteLines+(small?12:20);
   const controls=actionsY+actionHeight;
   const formHeight=controls+2*(small?12:padding);
   const imageHeight=!preview?0:stack?Math.min(clamp(165,H*(classic?.35:.32),295),

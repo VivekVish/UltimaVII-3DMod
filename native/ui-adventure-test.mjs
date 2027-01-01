@@ -141,6 +141,28 @@ test('spoken names use optional downloads or local generation, even on small scr
     name.dispatchEvent(new window.Event('input',{bubbles:true}));
     await settle();
   };
+  // Pending and completed voice lookups must not move the field, the
+  // portrait camera, or the Begin target underneath the pointer.
+  const bounds=()=>[dialog,name,canvas,find('[type=submit]')].map(el=>{
+    const {left,top,width,height}=el.nativeRect;
+    return [left,top,width,height];
+  });
+  for(const [width,height] of [[1920,1080],[1280,720],[768,640],[360,480]]){
+    hud.event({type:'resize',width,height});
+    await type('Avatar');
+    const initial=bounds();
+    for(const value of ['', 'D', 'Featured', 'David', 'WWWWWWWWWWWWWWWW']){
+      state=value.length>4?'ready':'missing';
+      name.value=value;
+      const lookup=refresh();
+      draw();
+      assert.deepEqual(bounds(),initial,'pending '+value+' at '+width);
+      await lookup;draw();
+      assert.deepEqual(bounds(),initial,'resolved '+value+' at '+width);
+    }
+  }
+  calls.length=0;
+  state='missing';
   for(const value of ['Avatar','  AVATAR ']){
     await type(value);
     assert.equal(panel.hidden,false);
