@@ -63,7 +63,7 @@ function checkBounds(elements){
 
 test('all title commands, including replay, updates and exit, keep their own area and keyboard action',()=>{
   const buttons=[...document.querySelectorAll('#title button')];
-  assert.equal(buttons.length,9);
+  assert.equal(buttons.length,10);
   for(const [w,h] of [[3840,2160],[1440,900],[1280,720],[920,540],[800,600],[640,360],[390,844],[320,480]]){
     resize(w,h);
     checkBounds(buttons);
@@ -187,7 +187,7 @@ test('Tab reaches the camera guide, all settings and footer actions with the foc
   const help=$('#help'),guide=$('#exploreGuide');
   assert.match(guide.textContent,/first person, third person and isometric/i);
   $('#title').hidden=true;
-  $('#exitGame').hidden=$('#manageSaves').hidden=false;
+  $('#exitGame').hidden=$('#manageSaves').hidden=$('#openMultiplayer').hidden=false;
   help.showModal();
   for(const [w,h] of [[920,540],[390,480],[1280,720]]){
     resize(w,h);
@@ -195,7 +195,7 @@ test('Tab reaches the camera guide, all settings and footer actions with the foc
     const tabs=[...help.querySelectorAll('.guide-tabs button')];
     const settings=[...help.querySelectorAll('.options button,.options input,.options select')];
     assert.equal(tabs.length,4);
-    assert.deepEqual(settings.map(el=>el.id),['openDisplay','volume','speed','ambience','fov','invert',
+    assert.deepEqual(settings.map(el=>el.id),['openDisplay','openMultiplayer','volume','speed','ambience','fov','invert',
       'autoEat','thirdCamera','cinematicKills','autosave','difficulty']);
     const footer=[...help.querySelectorAll('.help-actions button')];
     assert.equal(footer.length,3);

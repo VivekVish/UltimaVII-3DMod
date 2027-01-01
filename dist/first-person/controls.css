@@ -47,15 +47,16 @@
   background:#060d118c;padding:clamp(12px,2dvh,23px) min(2vw,25px);
   border-left:1px solid #bda47940;overflow:auto;scrollbar-width:thin;scrollbar-color:#836d47 transparent;
 }
+#help .options:has(#openMultiplayer:not([hidden])){gap:clamp(7px,1.6dvh - 4.5px,15px)}
 #help h3{font:small-caps 21px Georgia;color:#efcf93}
 #help .options label{font-size:14px}
 #help .options input[type=range]{display:block;margin:5px 0 0}
 #help .options select{flex:0 0 47%;min-width:108px;border-color:#b398596b;background:#142225}
-#openDisplay{
+#openDisplay,#openMultiplayer{
   padding:.62em;color:var(--gold);border:1px solid #b398598c;
   background:linear-gradient(#1e302f,#101c20);font:small-caps 17px Georgia,serif;letter-spacing:.05em;
 }
-#openDisplay:is(:hover,:focus-visible){color:white;border-color:var(--gold);background:#3b3422}
+:is(#openDisplay,#openMultiplayer):is(:hover,:focus-visible){color:white;border-color:var(--gold);background:#3b3422}
 #displayOptions{
   --spacing:clamp(10px,2.5dvh,20px);
   width:min(94vw,550px);padding:clamp(20px,4.8dvh,36px) clamp(20px,5vw,44px);

@@ -271,9 +271,23 @@ internal sealed class GameWindow : Form
             settings.IsPinchZoomEnabled = false;
             settings.IsSwipeNavigationEnabled = false;
             settings.IsStatusBarEnabled = false;
+            MultiplayerBridge multiplayer = null;
+            Action disconnect = () =>
+            {
+                if (multiplayer != null) multiplayer.Dispose();
+                multiplayer = null;
+            };
+            Disposed += delegate { disconnect(); };
+            // A crashed game page can no longer turn off the microphone.
+            web.ProcessFailed += (s, e) =>
+            {
+                if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited ||
+                    e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) disconnect();
+            };
             web.NavigationStarting += (s, e) =>
             {
                 e.Cancel = e.Uri != Url;
+                if (!e.Cancel) disconnect();
                 if (!e.Cancel) startup.Step("Opening title page");
             };
             web.NewWindowRequested += (s, e) =>
@@ -320,6 +334,32 @@ internal sealed class GameWindow : Form
                 string message;
                 try { message = e.TryGetWebMessageAsString(); }
                 catch (ArgumentException) { return; }
+                if (message.StartsWith("multiplayer|", StringComparison.Ordinal) && web.Source == Url)
+                {
+                    if (multiplayer == null)
+                    {
+                        MultiplayerBridge bridge = null;
+                        bridge = new MultiplayerBridge(reply =>
+                        {
+                            try
+                            {
+                                BeginInvoke(new Action(() =>
+                                {
+                                    if (!IsDisposed && multiplayer == bridge && web.Source == Url)
+                                        web.PostWebMessageAsJson("{\"multiplayer\":" + reply + "}");
+                                }));
+                            }
+                            catch (InvalidOperationException) { } // Window closed.
+                        });
+                        multiplayer = bridge;
+                    }
+                    if (!multiplayer.Send(message.Substring("multiplayer|".Length)))
+                    {
+                        disconnect();
+                        web.PostWebMessageAsJson("{\"multiplayer\":{\"type\":\"closed\",\"message\":\"The multiplayer connection stalled.\"}}");
+                    }
+                    return;
+                }
                 if (campaign.Handle(web, Url, message)) return;
                 if (message == "output-size") { ReportOutputSize(); return; }
                 if (message.StartsWith("ui-scale:", StringComparison.Ordinal))
@@ -345,6 +385,7 @@ internal sealed class GameWindow : Form
             string revision = CheckoutRevision(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, ".git"));
             string stamp = revision == null ? "" : "window.ultimaCheckoutRevision = '" + revision + "';";
             stamp += "if (window === top) window.ultimaLocalSpeech = true;";
+            stamp += "if (window === top) window.ultimaMultiplayer = true;";
             // Returning to the title reloads the page in the same window.
             stamp += @"if (window === top) {
                 const host = chrome.webview;

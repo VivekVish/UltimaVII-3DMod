@@ -14,6 +14,11 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args.Length == 1 && (args[0] == "--multiplayer" || args[0] == "--multiplayer-test"))
+        {
+            try { return MultiplayerBridge.Serve(args[0] == "--multiplayer-test"); }
+            catch (IOException) { return 1; }
+        }
         if (args.Length == 1 && args[0] == "--spoken-names")
         {
             try { return SpokenNames.Serve(); }

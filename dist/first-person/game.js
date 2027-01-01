@@ -93,6 +93,8 @@ import {storeEntrance,storeCrossing,loftHop,loftPlacement} from './store-panels.
 import {workshopVictim,workshopFocus,sceneCrystal} from './arch-workshop.js';
 import {sawmillVictim,sawmillDetail} from './sawmill.js';
 import {fieldWarning,spikeJump} from './field-effects.js';
+import {multiplayerMenu} from './multiplayer-menu.js';
+import {worldHost,worldGuest} from './multiplayer.js';
 
 const $=id=>document.getElementById(id), canvas=$('world'), engine=window.Module;
 const startup=window.ultimaStartup;
@@ -129,6 +131,7 @@ function stateFromEngine(detail){
 }
 const key=(code,ctrl=false)=>engine._u7_fp_key(code,Number(ctrl));
 let view,playing=false,paused=false,classic=false,native=false,waiting=false;
+let host,guest,returning=false;
 let state,lastScene,hover,take,canUse,refresh=0,barkTimer,noticeTimer,ready=false;
 let selection=0,spaceChoice=-1,dialogSerial=0,firstTime=0,intro=false,lastTick=0,lastRead=0,lastWorld=0;
 let opening=false,skipping=false,advanceTimer,submitted=-1,unlockedAt=0;
@@ -280,7 +283,7 @@ const fight=createFight({
   }
 });
 function canFight(world=state){
-  return playing&&!finishers.active&&ready&&world?.ready&&!engine.u7Exited&&!paused&&!inventory&&!native&&!reading()&&
+  return playing&&!guest&&!finishers.active&&ready&&world?.ready&&!engine.u7Exited&&!paused&&!inventory&&!native&&!reading()&&
     !dialogue.active&&!opening&&!waiting&&!targeting&&!world.locked&&!world.recovery&&!world.ship&&!world.wizardEye&&
     !placing&&!placementPending&&!quickPending&&!jumping&&!take&&!saves.blocking&&!company.advancing;
 }
@@ -320,7 +323,7 @@ const errors=['','This item is no longer available.','Too heavy to carry.','No r
 const keyMessages=['','Unlocked','The lock did not turn.','Move closer to the lock.','Locked · No matching key',
   'Carry a lockpick in your inventory to try this lock.','Still locked','This door needs Unlock Magic'];
 const jumpErrors=['','Not enough headroom.','No clear landing here.'];
-const settings=['volume','speed','ambience','fov','invert','autoEat','cinematicKills','thirdCamera','resolution','difficulty','autosave','uiScale'];
+const settings=['volume','speed','ambience','fov','invert','autoEat','cinematicKills','thirdCamera','resolution','difficulty','autosave','uiScale','multiplayerVoice'];
 if(player){
   settings.push('displayMode');
   $('displayMode').value=window.ultimaFullscreen===false?'windowed':'fullscreen';
@@ -475,7 +478,8 @@ function releaseControls(){
   stopMovement();
 }
 function stopMovement(){
-  if(playing&&!engine.u7Exited)engine._u7_fp_move(0,0,0,0);
+  if(guest)guest.drive(performance.now(),-1,false);
+  else if(playing&&!engine.u7Exited)engine._u7_fp_move(0,0,0,0);
   lastMovement='';
 }
 function pointCamera(heading,dt,focus){
@@ -860,6 +864,7 @@ for(const button of guides)button.onclick=()=>{
 };
 $('help').querySelector('header button').onclick=()=>$('help').close();
 function help() {
+  if(guest)return multiplayer.open();
   if(jumping)return;
   if($('help').open){$('help').close();return;}
   cancelPlacement();
@@ -874,6 +879,56 @@ function returnToWorld(){
   if(paused)resume();
   if(playing)engine.canvas.focus({preventScroll:true});
 }
+function sendMultiplayer(command){
+  if(typeof window.ultimaMultiplayer==='function')window.ultimaMultiplayer(command);
+  else player.postMessage('multiplayer|'+JSON.stringify(command));
+}
+const multiplayer=multiplayerMenu({
+  send:sendMultiplayer,playing:()=>playing,available:!!window.ultimaMultiplayer,
+  onOpen:()=>{if(guest)freeMouse();},onClose:returnToWorld
+});
+function leaveGuest(message){
+  if(returning)return;
+  returning=true;
+  mouse.stop();
+  sound?.update(null);
+  if($('multiplayer').open)$('multiplayer').close();
+  if(message){
+    $('status').textContent=message;
+    notice(message);
+    window.invalidateOverlay?.();
+    setTimeout(()=>location.reload(),2400);
+  }else location.reload();
+}
+function receiveMultiplayer(event){
+  if(returning)return;
+  if(event.type==='input')return host?.input(event.slot,event.data,performance.now());
+  if(event.type==='state'){
+    try{guest?.receive(event.data);}
+    catch{
+      sendMultiplayer({type:'leave'});
+      leaveGuest('Cannot read the host’s world. Check that both players have the same mod version.');
+    }
+    return;
+  }
+  if(event.type==='closed'){
+    if(guest)return leaveGuest(event.message);
+    host?.close();
+    host=null;
+  }
+  if(multiplayer.receive(event)===false)return;
+  if(event.type==='warning'&&playing)notice(event.message);
+  if(event.type!=='room')return;
+  if(event.slot===0){
+    host??=worldHost(engine,sendMultiplayer);
+    host.roster(event.players);
+  }else guest??=worldGuest(event.slot,sendMultiplayer);
+  if(!playing)$('start').click();
+}
+if(typeof window.ultimaMultiplayer==='function')window.onMultiplayer=receiveMultiplayer;
+else if(window.ultimaMultiplayer)player.addEventListener('message',({data})=>{
+  if(data?.multiplayer)receiveMultiplayer(data.multiplayer);
+});
 // Resume before the one-shot Save or Follow listener in either renderer.
 $('help').addEventListener('close',returnToWorld);
 $('atlas').addEventListener('close',returnToWorld);
@@ -2033,6 +2088,25 @@ function interact(pickup=false,held=false,click=false) {
   refresh=performance.now()+200;
 }
 function gameKeyDown(event) {
+  if((host||guest)&&event.code==='F7'&&!returning){
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if(!event.repeat)multiplayer.toggleVoice();
+    return;
+  }
+  if(multiplayer.active||returning)return;
+  if(guest){
+    if(event.metaKey||event.altKey)return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if(event.repeat)return;
+    if(event.code==='Escape'||event.code==='KeyH')return multiplayer.open();
+    if(event.code==='KeyV'&&ready)return view.togglePerson();
+    if(event.code==='KeyE')return guestAction(2);
+    if(event.code==='KeyX')return guestAction(1);
+    input.add(event.code);
+    return;
+  }
   waypointTurn=null;
   if(confirmSpell&&shortcutIndex(event.code)!==confirmSpell.index)confirmSpell=null;
   const code=event.code;
@@ -2389,6 +2463,7 @@ function gameKeyDown(event) {
 }
 window.addEventListener('keydown',gameKeyDown,true);
 window.addEventListener('keyup',event=>{
+  if(multiplayer.active)return;
   if(event.code==='KeyE')pumping=null;
   input.delete(event.code);
   if(event.code==='KeyX'||event.code==='KeyT'){
@@ -2430,7 +2505,7 @@ const mouse=mouseLook(canvas,{
   // Some browsers consume Esc to unlock the pointer before it reaches the game.
   escape:()=>gameKeyDown(new KeyboardEvent('keydown',{code:'Escape',key:'Escape'})),
   dragStart(button){if(button===0)fight.cancelPress('left');},
-  enabled:()=>playing&&ready&&!inventory&&!paused&&!native&&!reading()&&!engine.u7Exited&&!skipping&&!company.advancing&&$('failure').hidden,
+  enabled:()=>playing&&ready&&!multiplayer.active&&!returning&&!inventory&&!paused&&!native&&!reading()&&!engine.u7Exited&&!skipping&&!company.advancing&&$('failure').hidden,
   turn(dx,dy) {
     if(finishers.active||!dx&&!dy)return;
     waypointTurn=null;
@@ -2444,6 +2519,7 @@ const mouse=mouseLook(canvas,{
     view.look(dx*speed,dy*speed*(!view.reticle&&$('invert').checked?-1:1));
   },
   click(event) {
+    if(guest)return guestAction(hover?.door?2:1);
     if(state?.vision)return engine._u7_fp_continue();
     if(followingRoute()&&!canMouseWalk()){release();return;}
     if(combatClick){
@@ -2509,7 +2585,7 @@ window.addEventListener('blur',()=>{pumping=workFocus=null;freeMouse();stopAdvan
 // Chrome handles Ctrl+W before the game can consume the movement key.
 // Give the player a chance to stay if they close the tab during a fight.
 window.addEventListener('beforeunload',event=>{
-  if(!playing||engine.u7Exited||!state?.combat)return;
+  if(!playing||guest||engine.u7Exited||!state?.combat)return;
   event.preventDefault();
   event.returnValue=true;
 });
@@ -2737,7 +2813,19 @@ function dialoguePortraits(){
     window.invalidateOverlay?.();
   }
 }
+function compass(){
+  const degrees=(view.heading*180/PI%360+360)%360;
+  if(degrees!==compassHeading)marks.forEach((mark,i)=>{
+    const angle=(i*5-degrees+540)%360-180;
+    const hidden=Math.abs(angle)>56;
+    if(mark.hidden!==hidden)mark.hidden=hidden;
+    if(!hidden)mark.style.left=50+angle*.93+'%';
+  });
+  compassHeading=degrees;
+  return degrees;
+}
 function hud() {
+  if(host)multiplayer.labels(view,state);
   const conversing=inConversation();
   dialoguePortraits();
   showRecovery($('recovery'),waiting||conversing||targeting?null:state.recovery,hasRecovery&&canLoad(),state);
@@ -2763,14 +2851,7 @@ function hud() {
   setHudClass(overlay,'cinematic',cinematics.active||intro||quake?.opening||conversing||locked&&!targeting&&!state.wizardEye);
   setHudClass(overlay,'wizard-eye',state.wizardEye);
   setHudClass(overlay,'crystal-vision',state.vision);
-  const degrees=(view.heading*180/PI%360+360)%360;
-  if(degrees!==compassHeading)marks.forEach((mark,i)=>{
-    const angle=(i*5-degrees+540)%360-180;
-    const hidden=Math.abs(angle)>56;
-    if(mark.hidden!==hidden)mark.hidden=hidden;
-    if(!hidden)mark.style.left=50+angle*.93+'%';
-  });
-  compassHeading=degrees;
+  const degrees=compass();
   const town=placeAt(state),name=localPlace(state,town);
   if(!state.vision&&region!==name) {
     if(region&&!state.locked&&name!=='Britannia'&&name!=='Underground')showPlace(name);
@@ -3379,6 +3460,7 @@ function sample(now,light) {
   if(placing&&(!light.ready||light.locked||light.loot||light.gump||light.map!==state?.map))cancelPlacement();
   if(!light.ready)placementPending=null;
   if(!light.ready){if(travel.active)release();if(opening)stopAdvance(true);state=null;lastScene=null;jumping=saveWhenReady=false;return;}
+  host?.identify(light.objects);
   nameTrialDragon(light,engine);
   presentCastleMage(light,engine);
   const restored=revision!==light.revision;
@@ -3755,9 +3837,80 @@ function sample(now,light) {
   }
 }
 const worldFrames=renderFrames();
+function guestAction(action){
+  if(!ready||multiplayer.active||state.follow||state.locked||state.paused)return;
+  if(action===1&&!hover?.hostile)return notice('Aim at a nearby enemy to strike.');
+  if(action===2&&!hover?.door)return notice('Aim at a door to open it. The host handles conversations and items.');
+  if(action===2&&hover.locked)return notice('Locked · The host carries the keys.');
+  if(Math.max(Math.abs(hover.x-state.x),Math.abs(hover.y-state.y))>Math.max(hover.w,hover.d)+1)
+    return notice('Move closer.');
+  guestDrive(performance.now(),action,hover.id);
+}
+function guestDrive(now,action,target){
+  const forward=axis('KeyW','KeyS'),right=axis('KeyD','KeyA');
+  const walk=(forward||right)&&!multiplayer.active&&!state.follow&&!state.locked&&!state.paused;
+  const heading=walk?(round((view.heading+Math.atan2(right,forward))*4/PI)+8)&7:-1;
+  guest.drive(now,heading,sprintHeld(),action,target);
+}
+// Guest mode owns no local simulation, save timer, scripts or story input.
+// Draw the host's live world with a separate camera and local game assets.
+function guestFrame(now){
+  if(returning)return;
+  const dt=Math.max(0,Math.min(.15,(now-lastTick)*.001));
+  lastTick=now;
+  const update=guest.read();
+  if(update){
+    if(state&&state.revision!==update.light.revision)view.reset();
+    state=update.light;
+    if(update.scene){
+      lastScene=update.scene;
+      view.rebuild(lastScene,null,elapsed);
+    }
+    view.updatePeople(state);
+    setMeter(healthMeter,'Health '+state.hp+' / '+state.maxHp,state.hp,state.maxHp);
+    setHudText($('location'),localPlace(state));
+  }
+  if(state&&lastScene){
+    if(!state.paused)elapsed+=dt;
+    guestDrive(now);
+    view.look(axis('ArrowRight','ArrowLeft')*dt*1.9,axis('ArrowDown','ArrowUp')*dt*1.25);
+    state.sky=climate(state,elapsed,reducedMotion.matches);
+    state.rain=state.sky.rain;
+    state.wetness=state.sky.wetness;
+    hover=view.render(state,elapsed,dt,dialogue,0,input.has('KeyZ'));
+    if(!ready&&!view.waitingForCast){
+      ready=true;
+      $('title').hidden=true;$('hud').hidden=false;
+      $('packKey').hidden=$('journalKey').hidden=$('mapKey').hidden=$('localKey').hidden=manaMeter.hidden=true;
+      $('keys').querySelector('[data-help]').lastChild.textContent=' Multiplayer';
+      if(!multiplayer.active)engine.canvas.focus({preventScroll:true});
+      startup.done(canvas);
+    }
+    if(ready){
+      compass();
+      multiplayer.labels(view,state);
+      const point=view.reticle;
+      canvas.dataset.view=point?'isometric':view.shoulder?'third':'first';
+      $('reticle').style.left=point?point.x+'%':'';
+      $('reticle').style.top=point?point.y+'%':'';
+      setHudText($('bark'),state.caption);
+      const prompt=state.paused?'The host paused the game':state.follow?'Following the host':
+        state.locked?'Waiting for the host':hover?.door?(hover.locked?'Locked':'E · Use door'):
+        hover?.hostile?'Click · Attack '+hover.name:state.atEdge?'Stay within 18 tiles of the host':
+        hover?.host||hover?.guest?'':hover?.name||'';
+      setHudText($('target'),prompt);
+      mouse.update(!multiplayer.active);
+      sound.update(state,lastScene,state.paused?0:Number($('ambience').value)/100,view.hearthSound,view.heading);
+    }
+  }
+  worldFrames.request(frame);
+}
 function frame(now,prepared) {
   if(!playing||engine.u7Exited)return;
   try {
+    if(guest)return guestFrame(now);
+    host?.update(now,state,lastScene,paused||native||!!inventory||reading()||finishers.active,
+      dialogue.active?$('line').textContent:'');
     // The journal keeps the speaker between pages. In the opening, hold
     // the quieter mix from the first timed line through the mayor's arrival.
     if(quake?.generator||dialogue.active||journal.speaking||guardianLine||dialogue.bark&&(opening||dialogue.barkSpeaker))engine.fpMusic.duck(true);
@@ -3857,6 +4010,11 @@ function frame(now,prepared) {
     }
     worldFrames.request(frame);
   } catch(error) {
+    if(guest||host)sendMultiplayer({type:'leave'});
+    if(guest){
+      console.error(error);
+      return leaveGuest('Could not draw the host’s world. Returning to the title screen.');
+    }
     travel.stop();
     mouse.stop();
     console.error(error);
@@ -3875,6 +4033,7 @@ engine.onViewReady=()=>{
   startup.ready();
 };
 engine.fpEnding=success=>{
+  if(host)sendMultiplayer({type:'leave'});
   // Stop polling before Exult tears down the map and actors. Its movie
   // player owns all input until onGameExit has flushed the save volume.
   playing=false;
@@ -3900,6 +4059,18 @@ $('start').onclick=()=>{
   if(player)mouse.start();
   try {
     const scripts=engine.FS.readFile('/blackgate/static/usecode');
+    if(guest){
+      const surface=terrainReader(engine.FS);
+      sound=createAmbience(engine.FS);
+      view=createView(canvas,surface,readInscriptions(scripts),doorSwing,engine.FS,null,$('resolution').value);
+      view.setFov(Number($('fov').value));
+      view.setFixedCamera($('thirdCamera').value==='fixed');
+      playing=true;
+      startup.step('Waiting for the host · Esc for multiplayer');
+      lastTick=performance.now();
+      worldFrames.request(frame);
+      return;
+    }
     installUsecodeFixes(engine.FS,scripts);
     canUse=readObjectUses(scripts,engine._u7_fp_flag,craftSupplies);
     const signs=readInscriptions(scripts);
@@ -3938,6 +4109,7 @@ $('start').onclick=()=>{
     dialogue.voice=sound.voice;
   }
   catch(error){
+    if(guest||host)sendMultiplayer({type:'leave'});
     mouse.stop();
     const reason=error.message||String(error);
     engine.fail((/webgl/i.test(reason)

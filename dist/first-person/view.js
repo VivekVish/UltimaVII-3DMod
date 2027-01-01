@@ -831,11 +831,14 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
   // while the compass continues to point in the right direction.
   function contactPosition(npc,state,torso=false){
     const actor=state.objects.find(o=>isContact(o,npc));
+    return actorPosition(actor,state,torso);
+  }
+  function actorPosition(actor,state,torso=false){
     const model=actor&&people.get(actor.id)?.model;
     if(!model?.visible||actor.z>=state.skipLift)return null;
     const pose=actor.frame&15;
     const small=actor.shape===479||actor.shape===784;
-    const height=pose===13?.78:small?1.55:pose===10?1.64:npc===2?1.86:2.21;
+    const height=pose===13?.78:small?1.55:pose===10?1.64:actor.npc===2?1.86:2.21;
     candidate.copy(model.position);
     candidate.y+=actor.shape===534?(torso?1.06:1.55):torso?(small?.77:height*.62):
       Math.max(height,(model.userData.eyeHeight??0)+.44);
@@ -1927,7 +1930,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       const entry=people.get(o.id);
       if(entry&&entry.o.shape===o.shape)entry.greeted??=time;
     },
-    rebuild,updatePeople,render,contactPosition,canApproach,clearTo,previewGate,
+    rebuild,updatePeople,render,contactPosition,actorPosition,canApproach,clearTo,previewGate,
     mechanismsChanged:(objects,state)=>blastChanged||doors.changed(objects)||bridges.changed(objects)||!!state&&hands.changed(state),
     cast:magic.cast,transmute:magic.transmute,bless:magic.bless,flights:magic.flights,
     spark(id,x,y,z,start){

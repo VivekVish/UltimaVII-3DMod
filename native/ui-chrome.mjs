@@ -106,7 +106,7 @@ export function chrome({g,W,H,dialog,hit,input}){
     return w;
   }
   function field(el,x,y,w,h,px,light=false){
-    const active=focus(el),value=el.value||'',ink=light?'#342317':ivory;
+    const active=focus(el),value=el.type==='password'?'•'.repeat(el.value.length):el.value||'',ink=light?'#342317':ivory;
     rect(x,y,w,h,light?'#ffecb340':'#040a0d88',light?'#8e572462':'#a68d5e94');
     if(active)rect(x-2,y-2,w+4,h+4,null,light?'#284538':'#e9b967');
     if(el.tagName==='TEXTAREA')return paintNote(el,x,y,w,h,px,{measure,label,rect,scroll,active,ink});

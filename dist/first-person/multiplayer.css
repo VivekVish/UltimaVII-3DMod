@@ -1,0 +1,86 @@
+/* Leave room for every command when both a saved game and the ending are available. */
+#title:has(#titleMultiplayer:not([hidden])) .commands{gap:clamp(4px,1vh,12px);margin-top:4vh}
+@media(min-aspect-ratio:2/1){
+  #title:has(#titleMultiplayer:not([hidden])) h1{font-size:clamp(50px,11vh,176px)}
+  #title:has(#titleMultiplayer:not([hidden])) .subtitle{font-size:clamp(14px,2.4vh,30px)}
+  #title:has(#titleMultiplayer:not([hidden])) .commands button{font-size:clamp(13px,1.8vh,22px)}
+}
+@media(max-height:800px){
+  #title:has(#titleMultiplayer:not([hidden])) .commands button:not(#start){padding-block:5px}
+}
+@media(max-height:510px){
+  #title:has(#titleMultiplayer:not([hidden])) .commands{margin-top:2vh;gap:3px}
+  #title:has(#titleMultiplayer:not([hidden])) .commands button:not(#start){padding-block:2px}
+}
+#multiplayerStatus{
+  position:absolute;left:3vw;top:2px;padding:3px 12px;color:#ffe4ae;
+  background:linear-gradient(90deg,#071419c9,#071419b0 86%,transparent);
+  border-left:2px solid var(--gold);font:13px system-ui;letter-spacing:.025em;
+}
+#multiplayerStatus:not([hidden])~#checkpoint{top:max(26px,3vh)}
+#multiplayerNames span{
+  position:absolute;transform:translate(-50%,-100%);max-width:min(24vw,185px);
+  padding:3px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  background:#071419c9;border-bottom:1px solid #71c4bb;color:#b3ede2;font:14px Georgia,serif
+}
+#multiplayerNames span:first-child{border-color:var(--gold);color:var(--gold)}
+#hud:is(.cinematic,.skipping,.finishing) #multiplayerNames{visibility:hidden}
+#multiplayer{
+  --gap:clamp(10px,2.2dvh,18px);
+  width:min(94vw,556px);max-height:96dvh;padding:clamp(18px,4dvh,34px) clamp(18px,4vw,38px);
+  background:radial-gradient(ellipse at 15% 0,#1e3538,#09161c 80%);
+  box-shadow:0 20px 90px #000b,0 0 0 2px #100d0a,0 0 0 3px #af955fa1;
+  scrollbar-width:thin;scrollbar-color:#836d47 transparent
+}
+#multiplayer header,#multiplayer footer,#multiplayer li{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+}
+#multiplayer header{padding-bottom:var(--gap);border-bottom:1px solid #bfa56b52}
+#multiplayer h2{margin:0;font:small-caps clamp(22px,4dvh,30px) Georgia,serif;letter-spacing:.055em}
+#multiplayer :is(header,li) span{font:14px system-ui;color:var(--gold);white-space:nowrap}
+#multiplayer form,#multiplayer section{display:grid;gap:var(--gap);margin:0;text-align:left;min-width:0}
+#multiplayer form{margin-top:var(--gap)}
+#multiplayer [role=group]{display:flex;gap:8px}
+#multiplayer [role=group] button{
+  flex:1;border:1px solid #bfa56b52;color:#c6d2ca;padding:.6em .3em;font:small-caps 18px Georgia,serif;letter-spacing:.04em;
+}
+#multiplayer [role=group] button:is(:hover,:focus-visible,[aria-pressed=true]){
+  background:linear-gradient(#70522b77,#392b1e88);color:var(--gold);border-color:#bb9455;
+}
+#multiplayer .field{display:grid;grid-template-columns:36% 1fr;align-items:center;color:var(--gold)}
+#multiplayer .field input{
+  min-width:0;width:100%;padding:.55em .7em;background:#040a0d88;border:1px solid #a68d5e94;
+  color:var(--ivory);user-select:text;font:17px Georgia,serif;
+}
+#multiplayer input:focus-visible{outline:1px solid var(--gold);outline-offset:2px}
+#multiplayer .check{display:flex;gap:10px;align-items:center;cursor:pointer;font:15px system-ui}
+#multiplayer .check input{flex:none;margin:0;width:16px;height:16px;accent-color:var(--gold)}
+#multiplayer p{margin:0;text-wrap:pretty;font:16px/1.4 Georgia,serif;overflow-wrap:anywhere}
+#multiplayer #multiplayerFeedback{color:#ffd29e}
+#multiplayer footer{padding-top:var(--gap);border-top:1px solid #bfa56b52}
+#multiplayer .gold{padding:.9em 1.5em;font-size:14px;letter-spacing:.12em}
+#multiplayerLeave{order:-1;color:#ffc2a4}
+#multiplayerRoster{margin:0;padding:0;list-style:none}
+#multiplayerRoster li{border-bottom:1px solid #bfa56b36;padding:9px 0}
+#multiplayerRoster strong{font:18px Georgia,serif;overflow-wrap:anywhere}
+#multiplayer :is(#multiplayerNetwork,#multiplayerInvite){user-select:text;color:var(--gold);white-space:pre-wrap}
+@media(max-width:450px){
+  #multiplayer .field{grid-template-columns:1fr;gap:4px}
+  #multiplayer .gold{padding-inline:.8em}
+  #multiplayer :is(header,li) span{font-size:12px}
+  #multiplayer [role=group] button{font-size:15px}
+}
+@media(max-height:530px){
+  #multiplayer{--gap:8px}
+  #multiplayer .field input{padding-block:.3em}
+  #multiplayer p,#multiplayer .check{font-size:14px}
+  #multiplayer .gold{padding-block:.6em}
+}
+@media(max-height:420px) and (min-width:451px){
+  #multiplayer{--gap:5px;padding:11px 19px}
+  #multiplayer .gold{padding-block:.38em}
+  #multiplayer [role=group] button{font-size:16px;padding-block:.35em}
+  #multiplayer .field input{font-size:15px;padding-block:.24em}
+  #multiplayer p{line-height:1.25}
+  #multiplayerRoster li{padding:4px 0}
+}

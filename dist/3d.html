@@ -23,6 +23,7 @@
 <link rel="stylesheet" href="first-person/shortcuts.css">
 <link rel="stylesheet" href="first-person/recovery.css">
 <link rel="stylesheet" href="first-person/controls.css">
+<link rel="stylesheet" href="first-person/multiplayer.css">
 <link rel="stylesheet" href="first-person/orb.css">
 <script type="importmap">
 {"imports":{"three":"./first-person/lib/three.module.min.js","three/addons/":"./first-person/lib/"}}
@@ -50,6 +51,7 @@
       <button id="start" disabled>Loading Britannia</button>
       <button id="loadGame" hidden>Load game</button>
       <button id="newGame" hidden>New adventure</button>
+      <button id="titleMultiplayer" type="button" aria-haspopup="dialog" hidden>Multiplayer</button>
       <button id="watchIntro" hidden>Watch intro</button>
       <button id="watchEnding" hidden>Replay ending</button>
       <button data-help>Controls</button>
@@ -87,6 +89,8 @@
   </div>
 </dialog>
 <div id="hud" hidden>
+  <div id="multiplayerStatus" role="status" hidden></div>
+  <div id="multiplayerNames" aria-hidden="true"></div>
   <div id="bearing"><div id="scale"></div><span id="marker" hidden></span></div>
   <div id="location"></div>
   <div id="caveDial" aria-hidden="true" hidden>
@@ -279,6 +283,7 @@
     <div class="options">
       <h3>Settings</h3>
     <button type="button" id="openDisplay" aria-haspopup="dialog">Display options</button>
+    <button type="button" id="openMultiplayer" aria-haspopup="dialog" hidden>Multiplayer</button>
     <label>Volume <input id="volume" type="range" min="0" max="100" value="70"></label>
     <label>Look speed <input id="speed" type="range" min="2" max="24" value="10"></label>
     <label>Ambience <input id="ambience" type="range" min="0" max="100" value="55"></label>
@@ -314,6 +319,35 @@
     <button type="button" id="manageSaves" hidden>Saved games</button>
     <button type="button" id="exitGame" class="gold" hidden>Exit game</button>
   </div>
+</dialog>
+<dialog id="multiplayer" aria-labelledby="multiplayerHeading">
+  <header><h2 id="multiplayerHeading">Multiplayer</h2><span id="multiplayerCount">Up to 4 players</span></header>
+  <form autocomplete="off" novalidate>
+    <section id="multiplayerSetup">
+      <div role="group" aria-label="How to play">
+        <button type="button" id="multiplayerHost" aria-pressed="true">Host a game</button>
+        <button type="button" id="multiplayerJoin" aria-pressed="false">Join a game</button>
+      </div>
+      <label class="field">Your name<input id="multiplayerName" value="Avatar" maxlength="24" spellcheck="false"></label>
+      <label class="field" hidden>Host IPv4 address<input id="multiplayerAddress" placeholder="192.168.1.25" maxlength="15" spellcheck="false"></label>
+      <label class="check"><input id="multiplayerProtected" type="checkbox" checked> Require a password</label>
+      <label class="field">Game password<input id="multiplayerPassword" maxlength="64" spellcheck="false"></label>
+      <label class="field" hidden>Password<input id="multiplayerKey" type="password" maxlength="64" placeholder="Leave blank for open games" autocomplete="off"></label>
+    </section>
+    <section id="multiplayerRoom" hidden>
+      <ol id="multiplayerRoster" aria-label="Connected players"></ol>
+      <p id="multiplayerNetwork"></p>
+      <p id="multiplayerInvite"></p>
+    </section>
+    <label class="check"><input id="multiplayerVoice" type="checkbox" checked> Voice chat · Share my microphone and hear others</label>
+    <p id="multiplayerHint"></p>
+    <p id="multiplayerFeedback" role="status" hidden></p>
+    <footer>
+      <button type="button" id="multiplayerBack">Cancel</button>
+      <button type="submit" id="multiplayerConnect" class="gold">Start hosting</button>
+      <button type="button" id="multiplayerLeave" hidden>Leave game</button>
+    </footer>
+  </form>
 </dialog>
 <dialog id="displayOptions" aria-labelledby="displayHeading">
   <h2 id="displayHeading">Display options</h2>

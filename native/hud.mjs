@@ -226,6 +226,17 @@ export function createHud(){
       return;
     }
     if(!cinematic){
+      if(visible($('multiplayerStatus'))){
+        for(const tag of $('multiplayerNames').children)if(!tag.hidden){
+          const x=parseFloat(tag.style.left)*W/100,y=parseFloat(tag.style.top)*H/100;
+          g.font=font(14);
+          const w=Math.min(185,W*.24,g.measureText(tag.textContent).width+20);
+          const color=tag===tag.parentNode.firstElementChild?gold:'#b3ede2';
+          box(x-w/2,y-22,w,22,'#071419c9',null);
+          box(x-w/2,y-1,w,1,color,null);
+          text(tag.textContent,x,y-11,14,color,w-14);
+        }
+      }
       if(!hud.matches('.crystal-vision'))layers=hud.classList.contains('engaged')?2:3;
       const waiting=hud.querySelector('.time-lapse');
       if(!hud.matches('.wizard-eye')){
@@ -242,7 +253,7 @@ export function createHud(){
     overlay.notices(now,cinematic);
     overlay.advance();
   }
-  const status=['notice','target','speaker','respondent','line','bark','skip','next',
+  const status=['multiplayerStatus','notice','target','speaker','respondent','line','bark','skip','next',
     'checkpoint','place','recovery','foodTrade','lastDirections','failure','status','opponent','travel','combat','fireSource','orbCompass'];
   function snapshot(){
     const fields=status.map(value);
@@ -304,6 +315,12 @@ export function createHud(){
       if(visible($('title')))overlay.title(art,dialog);
       else if(original)paintPanels({g,W,H,hit,input,art:window.panelArt});
       else if(visible($('hud'))&&!dialog)play(now);
+      if(!dialog&&visible($('hud'))&&visible($('multiplayerStatus'))){
+          const width=Math.min(W*.49,208),left=W*.03;
+        box(left,2,width,22,'#071419c9',null);
+        box(left,2,2,22,gold,null);
+        text(value('multiplayerStatus'),left+11,13,14,'#ffe4ae',width-18,'left');
+      }
       if(dialog){
         coordinates(1);
         maxScroll=paintDialog({g,dialog,W,H,scale,scrollY,hit,box,text,lines,button,diamond,input,art:window.panelArt})||0;

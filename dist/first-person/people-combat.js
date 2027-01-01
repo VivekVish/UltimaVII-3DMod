@@ -9,7 +9,7 @@ const {damp,smoothstep}=MathUtils;
 export function battlePose(entry,state,dt){
   const o=entry.o,stance=o.frame&15,telegraph=o.incomingMs>=0;
   const down=o.incapacitated||isProne(o);
-  const swing=o.shape!==529&&o.schedule!==13&&stance>=4&&stance<=9&&(state.combat||o.hostile);
+  const swing=o.shape!==529&&o.schedule!==13&&stance>=4&&stance<=9&&(state.combat||o.hostile||o.guest);
   const attack=!down&&(telegraph||o.attackPhase||swing);
   if(o.id===state.counterTarget&&entry.parrySerial!==state.parries){
     entry.flinch=1;

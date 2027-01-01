@@ -40,7 +40,8 @@ export function paintControls(ui){
   });
   const tableH=rows.reduce((n,r)=>n+r.h,0),guideH=narrow?tabsH+tableH+10:view;
   const settingsY=narrow?top+guideH:top;
-  const step=short?7:clamp(6,H*.016,15),sPad=narrow?20:Math.min(W*.02,25);
+  const extra=!!find('#openMultiplayer:not([hidden])');
+  const step=short?7:clamp(7,H*.016-(extra?4.5:0),15),sPad=narrow?20:Math.min(W*.02,25);
   const sTop=narrow?14:clamp(12,H*.02,23),sx=split+sPad,sw=right-2*sPad,fs=short?13:14;
   const items=all(options,'h3,button,label,p').map(el=>{
     const control=el.querySelector('select,input');

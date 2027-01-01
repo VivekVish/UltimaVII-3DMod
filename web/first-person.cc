@@ -1147,6 +1147,113 @@ void append_outfit(Actor* actor) {
 // actors, doors, items and other objects with variable fields.
 std::vector<int> scene_props;
 
+// Guests belong to this session only. An unnumbered actor is neither in
+// npc.dat nor the monster list, and Actor::write_ireg writes nothing. Never
+// issue a companion schedule or let a script give one the Avatar's pack.
+class Guest_actor final : public Npc_actor {
+public:
+    explicit Guest_actor(int shape) : Npc_actor("Traveller", shape) {}
+    void handle_event(unsigned long, uintptr) override {}
+    void activate(int) override {}
+    void die(Game_object*) override { set_property(health, 0); }
+};
+struct Guest {
+    std::shared_ptr<Guest_actor> actor;
+    int heading = -1, facing = 4;
+    bool connected = false, running = false, left = false;
+    unsigned received = 0, step = 0, attack = 0, respawn = 0, target = 0;
+    int action = 0;
+    void detach() {
+        if (actor && actor->get_chunk()) actor->remove_this();
+        actor.reset();
+    }
+};
+Guest guests[4];
+constexpr int guest_weapon = 599;
+
+// Never enter Exult from network callbacks. Sample the last direction,
+// expire a lost release and recheck every interaction on the host's tick.
+void guest_tick(Game_window* window, Actor* host) {
+    const unsigned now = Game::get_ticks();
+    for (int slot = 1; slot <= 3; ++slot) {
+        auto& g = guests[slot];
+        if (!g.connected || window->get_moving_barge()) {
+            g.detach();
+            continue;
+        }
+        if (g.actor && g.actor->get_property(Actor::health) <= 0) {
+            g.detach();
+            g.respawn = now + 10000;
+        }
+        if (locked(window) || classic || eye.active || hours_left || g.respawn > now
+            || window->get_usecode()->in_usecode() || host->is_dead()) {
+            g.action = 0;
+            continue;
+        }
+        if (!g.actor || !g.actor->get_chunk() || g.actor->get_map() != host->get_map()
+            || g.actor->distance(host) > 20) {
+            g.detach();
+            const int shapes[] = {0, 462, 463, 464};
+            const auto pos = Map_chunk::find_spot(host->get_tile(), 6, shapes[slot], 0, 1);
+            if (pos.tx < 0) continue;
+            g.actor = std::make_shared<Guest_actor>(shapes[slot]);
+            auto& a = *g.actor;
+            a.set_type_flag(Actor::tf_walk);
+            a.set_flag(Obj_flags::in_party);
+            a.set_alignment(Actor::good);
+            a.set_attack_mode(Actor::manual);
+            for (int prop : {Actor::strength, Actor::dexterity, Actor::intelligence, Actor::combat})
+                a.set_property(prop, host->get_property(prop));
+            a.set_property(Actor::health, a.get_property(Actor::strength));
+            a.set_property(Actor::food_level, 24);
+            a.move(pos.tx, pos.ty, pos.tz, host->get_map_num());
+            g.action = 0;
+        }
+        auto& a = *g.actor;
+        const int action = std::exchange(g.action, 0);
+        if (!a.can_act() || a.in_usecode_control()) continue;
+        if (action && now >= g.attack && now - g.received < 500) {
+            auto target = resolve(g.target);
+            if (target && target->get_chunk() && target->get_map() == a.get_map()
+                && !target->get_owner() && visible(target.get(), &a)
+                && a.distance(target.get()) <= 2 && std::abs(a.get_lift()-target->get_lift()) < 5) {
+                if (action == 1 && enemy(target->as_actor(), host)
+                    && clear_strike(&a, target.get(), false, Tile_coord(-1,-1,-1))) {
+                    g.facing = a.get_direction(target.get());
+                    a.change_frame(a.get_dir_framenum(g.facing, Actor::strike1_frame));
+                    g.attack = now + 600;
+                    g.step = now + 210;
+                    Combat_schedule::attack_target(&a, target.get(), target->get_tile(), guest_weapon, true);
+                    return; // A hit can run usecode.
+                }
+                if (action == 2 && target->get_info().is_door() && !is_locked(target.get())
+                    && Fast_pathfinder_client::is_grabable(&a, target.get())) {
+                    g.attack = now + 400;
+                    target->activate();
+                    return;
+                }
+            }
+        }
+        if (now < g.step) continue;
+        if (g.heading >= 0 && now - g.received < 500) {
+            g.facing = g.heading;
+            auto to = a.get_tile().get_neighbor(g.facing);
+            // Leave plot triggers, map changes and vehicle control to the
+            // host. Walk on the same collision grid as a normal actor.
+            if (to.distance(host->get_tile()) <= 18 && !a.is_blocked(to)) {
+                a.move(to.tx, to.ty, to.tz, host->get_map_num());
+                g.left = !g.left;
+                a.change_frame(a.get_dir_framenum(g.facing,
+                    g.left ? Actor::step_left_frame : Actor::step_right_frame));
+                g.step = now + (g.running ? 105 : 180);
+                continue;
+            }
+        }
+        const int frame = a.get_dir_framenum(g.facing, Actor::standing);
+        if (a.get_framenum() != frame) a.change_frame(frame);
+    }
+}
+
 void append_object(Game_object* obj, int x, int y, bool aboard, bool bulk = false,
         const Tile_coord* origin = nullptr) {
     auto* actor = obj->as_actor();
@@ -1191,6 +1298,8 @@ void append_object(Game_object* obj, int x, int y, bool aboard, bool bulk = fals
     field("h", info.get_3d_height());
     field("actor", actor != nullptr);
     if (actor) {
+        for (int slot = 1; slot <= 3; ++slot) if (actor == guests[slot].actor.get())
+            field("guest", slot);
         field("schedule", actor->get_schedule_type());
         if (origin && std::abs(x - origin->tx) <= 18 && std::abs(y - origin->ty) <= 18)
             U7_work_view{actor, *origin}.append();
@@ -1254,7 +1363,7 @@ void append_object(Game_object* obj, int x, int y, bool aboard, bool bulk = fals
         if (actor != avatar && actor->is_in_party() && Game_window::get_instance()->in_combat()) {
             int shape = 0;
             const auto* weapon = equipped(actor, shape);
-            field("weapon", std::max(0, shape));
+            field("weapon", dynamic_cast<Guest_actor*>(actor) ? guest_weapon : std::max(0, shape));
             field("ranged", weapon && weapon->get_uses() == Weapon_info::ranged);
             field("shield", shield(actor));
         }
@@ -3017,6 +3126,19 @@ EMSCRIPTEN_KEEPALIVE const char* u7_fp_state(int detailed) {
     return read_state(detailed, false);
 }
 
+EMSCRIPTEN_KEEPALIVE void u7_fp_guest(int slot, int connected, int heading, int sprint, int action, unsigned target) {
+    if (slot < 1 || slot > 3) return;
+    auto& g = guests[slot];
+    g.connected = connected != 0;
+    g.heading = heading >= 0 && heading < 8 ? heading : -1;
+    g.running = sprint != 0;
+    if (action || !connected) {
+        g.action = action;
+        g.target = target;
+    }
+    g.received = Game::get_ticks();
+}
+
 // The view consumes this borrowed array synchronously before its next
 // engine call. The normal state API retains its JSON for tools and saves.
 EMSCRIPTEN_KEEPALIVE const char* u7_fp_scene() {
@@ -3701,6 +3823,10 @@ void u7_fp_ready() {
 }
 
 void u7_fp_clear() {
+    for (auto& g : guests) {
+        g.detach();
+        g = {};
+    }
     lightning_serial = 0;
     generator = {};
     recovery = {};
@@ -3854,6 +3980,8 @@ void u7_fp_tick() {
     auto* window = Game_window::get_instance();
     auto* avatar = window ? window->get_main_actor() : nullptr;
     if (!avatar || !avatar->get_chunk()) return;
+    guest_tick(window, avatar);
+    if (!ready || window->get_main_actor() != avatar || !avatar->get_chunk()) return;
     // Ambrosia's surface fields reach 31 tiles. The general 120-tile
     // weather cutoff carries a continuous field through both magic
     // doors, even after a save and restore. In the caverns use the

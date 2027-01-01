@@ -32,6 +32,19 @@ The installation check replaces the cloth-map and printed-book quizzes. You stil
 
 For a desktop shortcut, right-click the executable and select **Show more options → Send to → Desktop (create shortcut)**. Leave the actual executable with its files.
 
+## Play together
+
+Choose **Multiplayer** on the title screen in DirectX 12 or WebGL. Up to **four players** can play together, including the host. Each player needs the same mod version and a compatible local installation of the game.
+
+- **Host a game** starts your current adventure. To invite people while playing, choose **Esc → Multiplayer**. Each game starts with a fresh password. You can edit it or clear **Require a password** to let anyone who can reach the host join.
+- **Share the address and password privately**, for example by phone or email. The host can see both under **Esc → Multiplayer**. On the same network, use the host’s displayed LAN IPv4 address. Over the internet, use the host’s public IPv4 address. The host may need to allow the game through Windows Firewall and forward TCP port **25937** to the hosting PC. If the host has no reachable public address, try a shared private network. There is no server list or relay service.
+- **Join a game** from the title screen. Enter your name, the host’s IPv4 address and the password. Leave the password blank for an open game. The host can keep playing as people join or leave.
+- **Voice chat** is on by default. Clear the checkbox before connecting or press **F7** during play to switch your microphone and incoming voice together. The game remembers your choice. Voice uses the Windows communications devices when at least two players have voice on. Headphones help prevent echo. If a device fails, check Windows microphone access and turn voice back on.
+
+The host controls the Avatar, conversations, inventory, vehicles and saves. Guests join as temporary fighters near the Avatar. Use **WASD** to move, **Shift** to run, the mouse to look, **V** to change the camera, **E** to use an unlocked door and **left-click** to strike a nearby enemy. Stay within 18 tiles of the host. During travel by ship or carpet, guests follow the host’s view. The host’s pause menu pauses the party.
+
+Guests can press **Esc → Leave game** to return to the title screen. **Stop hosting** disconnects the guests and lets the host continue solo. Save on the host’s PC to keep changes to the world. Guest characters disappear when they leave and joining does not replace a guest’s own adventure.
+
 ## Hear your character's name
 
 Type a name in **New adventure**. The game checks for a matching voice pack on your PC. You can select **Begin** at any time and keep the usual “Avatar” audio until a voice is ready.
@@ -83,6 +96,7 @@ Choose **Display options** on the title screen or press **Esc** or **H** during 
 | Toggle cinematic kills | H → Settings → Cinematic kills |
 | Quicksave, load menu | F5, F9 |
 | Toggle fullscreen | F11 or Alt + Enter |
+| Switch multiplayer voice chat on or off | F7 |
 
 When you get within five tiles of someone walking about town, they pause for about 2½ seconds and turn to face the Avatar. Aim and press **E** to talk. If you stay close, they pause again every few steps.
 
@@ -190,12 +204,17 @@ The included Windows player and updater are ready to run. To rebuild both, use W
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launcher\build.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launcher\multiplayer-test.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launcher\voice-test.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launcher\updater-test.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launcher\history-update-test.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launcher\checkout-update-test.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\native\launcher-test.ps1 -Launch
 . .\native\runtime.ps1
 $bun = Get-PlayerRuntime
+& $bun test --timeout 60000 ./scripts/multiplayer.test.mjs ./native/ui-multiplayer-test.mjs
+& $bun --no-env-file --no-install native/main.mjs --test-multiplayer
+node --test native/multiplayer-engine-test.mjs
 & $bun test --timeout 60000 ./scripts/updates.test.mjs ./native/ui-title-test.mjs
 & $bun test --timeout 60000 ./scripts/score-reader.test.mjs ./scripts/music.test.mjs ./native/score-test.mjs
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launcher\test.ps1 -GamePath "C:\Program Files\GOG Galaxy\Games\Ultima 7" -Launch -StartupFailures

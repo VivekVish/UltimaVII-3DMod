@@ -11,7 +11,7 @@ export function modal(){
     if(panel.tagName==='DIALOG'&&panel.open)return [...panel.querySelectorAll('dialog[open]')].at(-1)??panel;
   }
 }
-const editable=el=>el?.matches('input[type=search],input:not([type]),input[type=text],input[type=number],textarea');
+const editable=el=>el?.matches('input[type=search],input:not([type]),input[type=text],input[type=password],input[type=number],textarea');
 
 function typeInto(field,event) {
   const {key,ctrlKey,altKey}=event;

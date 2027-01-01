@@ -17,18 +17,20 @@ import {createHud} from './hud.mjs';
 import {pollInput} from './input.mjs';
 import {installTitleTools} from './title-tools.mjs';
 import {attachSpokenNames} from './spoken-names.mjs';
+import {attachMultiplayer} from './multiplayer.mjs';
 
 const {values:options}=parseArgs({options:{
   launcher:{type:'boolean'},test:{type:'boolean'},'test-movies':{type:'boolean'},'test-effects':{type:'boolean'},
   'test-finishers':{type:'boolean'},'test-cinematics':{type:'boolean'},'test-greeting':{type:'boolean'},'test-stables':{type:'boolean'},
   'test-variants':{type:'boolean'},'record-shaders':{type:'boolean'},'verify-shaders':{type:'boolean'},
+  'test-multiplayer':{type:'boolean'},'test-guest':{type:'boolean'},
   'game-dir':{type:'string'},silent:{type:'boolean'},fullscreen:{type:'boolean'}
 }});
 const root=resolve(import.meta.dirname,'..'),dist=join(root,'dist'),build=join(root,'build','dx12');
 const player=loadBinary('player.node');
 const mode=options['test-stables']?'walk':options['test-greeting']?'smoke':options['test-cinematics']?'qa':null;
 const testModule=options['test-finishers']?'./finishers-qa.mjs':mode?'./cinematic-qa.mjs':options['test-movies']?'./movie-qa.mjs':options['test-effects']?'./effects-qa.mjs':
-  options['test-variants']?'./variants-qa.mjs':options.test?'./qa.mjs':null;
+  options['test-variants']?'./variants-qa.mjs':options['test-multiplayer']||options['test-guest']?'./multiplayer-qa.mjs':options.test?'./qa.mjs':null;
 const testing=!!testModule;
 const record=!!options['record-shaders'],verify=!!options['verify-shaders'];
 if((record||verify)&&(!testing||record&&verify))throw Error('Select one shader check and a hidden test suite');
@@ -37,7 +39,7 @@ const saveDir=testing?join(sandbox,'profile'):campaignDirectory(join(process.env
 const start=performance.now();
 const log=(...args)=>console.log(Math.round(performance.now()-start)+' ms',...args);
 if(testing)log('Test output',sandbox);
-let engine,library,finishTitleTools,finishSpeech,quit=false;
+let engine,library,finishTitleTools,finishSpeech,finishMultiplayer,quit=false;
 const stop=()=>{quit=true;};
 
 let startupId=options.launcher&&!testing&&process.env.U7_RENDERER_STARTUP;
@@ -154,6 +156,7 @@ async function run(){
   engine=await loadEngine({dist,saveDir,gameDir:options['game-dir'],onExit:stop,
     onInstallation:testing?null:folder=>{finishSpeech=attachSpokenNames(window,root,folder);},
     audio:testing||options.silent?'silent':true});
+  finishMultiplayer=attachMultiplayer(window,root,testing);
   const {cinematics}=await import('../dist/first-person/game.js');
   await window.titleArt;
   const qa=testing?await (await import(testModule)).createTest({engine,hud,window,saveDir,renderer,sandbox,cinematics,mode}):null;
@@ -213,6 +216,7 @@ try {
   console.error(error);
   process.exitCode=1;
 } finally {
+  await finishMultiplayer?.();
   // Scenery preparation can still dispose GPU buffers while saves flush.
   // Close the device last, immediately before leaving the event loop.
   try {await engine?.close();}catch(error){console.error(error);process.exitCode=1;}

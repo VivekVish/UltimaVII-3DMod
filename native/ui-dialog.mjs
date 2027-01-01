@@ -7,6 +7,7 @@ import {paintControls} from './ui-controls.mjs';
 import {paintDisplay} from './ui-display.mjs';
 import {paintJournal} from './ui-journal.mjs';
 import {paintMaps} from './ui-maps.mjs';
+import {paintMultiplayer} from './ui-multiplayer.mjs';
 import {paintPack} from './ui-pack.mjs';
 import {paintPanels} from './ui-panels.mjs';
 import {paintSaves} from './ui-saves.mjs';
@@ -54,6 +55,7 @@ export function paintDialog(ui){
   if(d.id==='updates')return paintUpdates(ui);
   if(d.id==='help')return paintControls(ui);
   if(d.id==='displayOptions')return paintDisplay(ui);
+  if(d.id==='multiplayer')return paintMultiplayer(ui);
   if(d.id==='adventure')return paintAdventure(ui);
   if(d.id==='company')return paintCompany(ui);
   if(d.id==='saves')return paintSaves(ui);

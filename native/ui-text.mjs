@@ -410,19 +410,19 @@ export function createTextOverlay(g,hit,input,redraw){
     gradient(0,0,W,H,[[0,'#030b0f00'],[.8,'#030b0f00'],[1,'#030b0fb5']],true);
     gradient(0,0,W,H,[[0,'#061115c7'],[.39,'#08141556'],[.69,'#08141500']]);
     if(dialog?.id==='adventure')return;
-    const compact=H<=570,narrow=W<=H,ending=visible($('watchEnding'));
+    const compact=H<=570,narrow=W<=H,dense=visible($('watchEnding'))||visible($('titleMultiplayer'));
     const x=W*(narrow?.5:.255);
     const buttons=[...$('title').querySelectorAll('.commands button')].filter(visible);
     const logo=compact?0:clamp(56,Math.min(W*.08,H*.13),134);
     const titleSize=narrow?W*.12:clamp(52.8,W*.0655,176);
     const sub=clamp(14,W*.0134,30),size=clamp(13,W*.0106,22);
-    const gap=ending?Math.min(H*.01,10):H*.026,mainHeight=size*3.4+2;
-    const smallHeight=size*1.2+(ending&&compact?10:20);
-    const startGap=ending?H*.04:compact?26:narrow?H*.05:clamp(32,H*.09,128);
+    const gap=dense?Math.min(H*.01,10):H*.026,mainHeight=size*3.4+2;
+    const smallHeight=size*1.2+(dense&&compact?10:20);
+    const startGap=dense?H*.04:compact?26:narrow?H*.05:clamp(32,H*.09,128);
     const total=logo+(logo?H*.015:0)+titleSize+H*.012+sub*1.2+startGap+mainHeight+
       Math.max(0,buttons.length-1)*(gap+smallHeight);
     g.save();
-    // Keep the last command above both footer actions even with all seven
+    // Keep the last command above both footer actions even with all eight
     // commands unlocked, a short window or a pending loading message.
     const fy=H-Math.max(22,H*.04+9),fs=W<=680?10:12;
     const room=fy-24-($('loading').hidden?0:36);
