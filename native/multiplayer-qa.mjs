@@ -17,7 +17,8 @@ export async function createTest({window,engine,hud}){
   const additional=[];
   const observer=joining?worldGuest(1,window.ultimaMultiplayer):null;
   let sample,settled,aimed,asked,job,answered,replySerial,lastAction=0,menuAt;
-  let runner,runnerStart,walkedDuringTalk=false;
+  let runner,runnerStart,walkedDuringTalk=false,hostMenus;
+  let sleep,otherPlayersAsleep=false;
   let sendGiftAt,giftSent=false,receivedGift=false;
   let room,quit,error,world,started,first,walk,stopped,previous,choices=0,voice=0;
   window.onMultiplayer=event=>{
@@ -28,6 +29,7 @@ export async function createTest({window,engine,hud}){
       if(world.receipt){
         lastAction=world.receipt.serial;
         console.log('Guest action',world.receipt.verb,'result',world.receipt.result);
+        if(world.receipt.verb===28)assert.equal(world.receipt.result,1,'Guest could not start group sleep');
       }
       if(world.pack?.items.some(item=>item.shape===594))receivedGift=true;
       observer.receive(event.data);
@@ -49,7 +51,8 @@ export async function createTest({window,engine,hud}){
       }
     };
     peer.ultimaMultiplayer({type:'join',relay:online,address:room.address,name,voice:false,password:$('multiplayerPassword').value});
-    return {close,ready:()=>sawParty,read:()=>state,drive:(now,heading)=>client.drive(now,heading,true)};
+    return {close,ready:()=>sawParty,read:()=>state,drive:(now,heading)=>client.drive(now,heading,true),
+      give:(id,recipient)=>client.request(8,id,recipient)};
   }
   function checkGuestTurn(now,live){
     assert.ok($('speech').hidden,'a guest conversation must not take over the host HUD');
@@ -71,6 +74,57 @@ export async function createTest({window,engine,hud}){
     }
     // A companion may block the first direction out of a random spawn.
     runner.drive(now,[2,0,4,6,1,3,5,7][Math.floor((now-runnerStart.now)/220)%8]);
+  }
+  function* exchangeBoots(){
+    const start=yield;
+    const pack=window.document.querySelector('.inventory[open]');
+    assert.ok(pack&&!engine.u7Paused,'Host inventory should open without pausing');
+    const {items}=JSON.parse(engine.ccall('u7_fp_pack','string',['number'],[0]));
+    const boots=items.find(item=>item.shape===587);
+    const tile=()=>pack.querySelector('[data-id="'+boots.id+'"]');
+    tile().click();
+    const give=pack.querySelector('.inv-give');
+    const friend=additional.find(peer=>[...give.options].some(o=>+o.value===peer.read().hero.id));
+    assert.ok(friend,'Guest in reach of host');
+    give.value=String(friend.read().hero.id);
+    give.dispatchEvent(new window.Event('change'));
+    while(tile())assert.ok((yield)-start<5000,'Host could not hand boots to a guest');
+    const host=friend.read().objects.find(o=>o.host);
+    assert.ok(friend.give(boots.id,host.id));
+    while(!tile())assert.ok((yield)-start<9000,'Guest gift did not refresh host inventory');
+    assert.ok(pack.open&&!engine.u7Paused,'Trading interrupted host inventory or paused the game');
+    console.log('Guest returned the boots to the host’s open inventory');
+  }
+  // After the first guest leaves, keep playing with the two other guests.
+  // Drive one through the regular network path with each host panel open.
+  function* checkHostMenus(){
+    assert.ok(walkedDuringTalk,'another player must be able to walk while the guest is speaking');
+    const panels=[['I','.inventory'],['M','#atlas'],['J','#atlas.local'],['N','#journal'],['K','#company']];
+    for(const [letter,selector] of panels){
+      const toggle=()=>press('Key'+letter,letter.toLowerCase());
+      toggle();
+      if(letter==='I')yield* exchangeBoots();
+      const start=yield;
+      let now=start;
+      const {x,y}=runner.read();
+      for(;;){
+        assert.ok(window.document.querySelector(selector+'[open]'),'Host must have '+selector+' open');
+        assert.ok(!engine.u7Paused,'Host '+selector+' paused the engine');
+        const peer=runner.read();
+        assert.ok(!peer.follow&&!peer.locked&&!peer.paused,'Host '+selector+' blocked a guest');
+        if(peer.x!==x||peer.y!==y)break;
+        assert.ok(now-start<5000,'Guest could not walk with host '+selector+' open');
+        runner.drive(now,[2,0,4,6,1,3,5,7][Math.floor((now-start)/220)%8]);
+        now=yield;
+      }
+      runner.drive(now,-1);
+      console.log('Guest walked while host had '+selector+' open');
+      toggle();
+      // Give the stop packet time to arrive so this step can't also
+      // count as movement in the next panel.
+      while((yield)-now<300){}
+      assert.ok(!window.document.querySelector('dialog[open]'),'Host could not close '+selector);
+    }
   }
   function connect(){
     $('titleMultiplayer').click();
@@ -108,6 +162,10 @@ export async function createTest({window,engine,hud}){
     if(!window.ultimaStartup.finished)return;
     if(!$('skip').hidden&&!$('hud').classList.contains('skipping'))$('skip').click();
     const live=JSON.parse(engine.ccall('u7_fp_state','string',['number'],[0]));
+    if(live.waitHours&&additional.length===2&&additional.every(p=>p.read()?.asleep&&p.read()?.locked)){
+      assert.ok(live.asleep&&live.locked,'Host must sleep alongside the guests');
+      otherPlayersAsleep=true;
+    }
     if(engine._u7_fp_talking(1))checkGuestTurn(now,live);
     else if(!$('speech').hidden){
       const replies=$('answers');
@@ -143,12 +201,15 @@ export async function createTest({window,engine,hud}){
       }
     }
     if(quit===0&&!actor&&additional.length&&additional.every(p=>p.ready())){
+      assert.ok(otherPlayersAsleep,'The host and both other guests never slept together');
+      hostMenus??=checkHostMenus();
+      if(!hostMenus.next(now).done)return;
       console.log('Four players received the shared world');
       for(const peer of additional.splice(0))peer.close();
     }
     if(quit===0&&!actor&&room.players.length===1){
       assert.ok(walk,'host never saw movement');
-      assert.ok(walkedDuringTalk,'another player must be able to walk while the guest is speaking');
+      assert.ok(hostMenus,'host menu checks never ran');
       if(!stopped){
         press('KeyH','h');
         $('openMultiplayer').click();
@@ -224,6 +285,34 @@ export async function createTest({window,engine,hud}){
     }
   }
   let spoke=false,packAt,packReady,packShown=false,packChecked=false,equipping=false;
+  function checkGuestSleep(now){
+    if(!sleep){
+      if(room.players.length<4||sample.locked||sample.follow)return;
+      press('KeyK','k');
+      assert.ok($('company').open,'Guest sleep panel');
+      const button=$('company').querySelector('.company-time .gold');
+      assert.equal(button.textContent,'Sleep together');
+      assert.ok(!button.disabled,'Guest should be safe to sleep in Trinsic');
+      $('company-hours').value='2';
+      $('company-hours').dispatchEvent(new window.Event('input'));
+      sleep={start:now,x:sample.x,y:sample.y,hour:sample.day*24+sample.hour};
+      button.click();
+      return;
+    }
+    assert.ok(now-sleep.start<10000,'Sleep never completed: '+$('notice').textContent);
+    if(sample.waitHours){
+      assert.ok(sample.locked&&sample.asleep,'Guest should be asleep');
+      sleep.started=true;
+      return;
+    }
+    if(!sleep.started||sample.locked)return;
+    assert.ok(!sample.asleep&&!sample.waitReason,'Guest did not wake normally');
+    assert.deepEqual([sample.x,sample.y],[sleep.x,sleep.y],'Sleep moved the guest');
+    assert.ok(sample.day*24+sample.hour>=sleep.hour+2,'Sleep did not advance the clock');
+    console.log('Guest started two hours of group sleep and woke in place');
+    sleep.done=true;
+    settled=now;
+  }
   function guestStep(now){
     if(!window.ultimaStartup.finished)return;
     assert.equal(engine.resume,false);
@@ -280,6 +369,9 @@ export async function createTest({window,engine,hud}){
       settled=now;
       return;
     }
+    // Finish UI-driven requests before Iolo's fallback command, which
+    // reserves the next request number outside the normal guest controls.
+    if(!sleep?.done)return checkGuestSleep(now);
     if(!spoke){
       const mark=speakToIolo(now);
       if(mark!=='done')return mark;

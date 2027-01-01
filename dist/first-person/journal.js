@@ -711,6 +711,13 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
       return !history.carpet.detour&&!!step?.localHint&&(tracker.tracked.id==='weston'||!!step.royalStore);
     },
     get contact(){return history.carpet.detour?undefined:activeStep(tracker.tracked)?.contact?.[0]??history.point?.npc??supplier;},
+    interrupt(){
+      if(!dialog.open)return;
+      // Keep a draft just as on Esc when an unexpected script takes over.
+      // A blank edit leaves the existing note intact.
+      keep();
+      dialog.close();
+    },
     open(state){
       clock=state;
       if(!session)tracker.update(performance.now(),true);

@@ -1,7 +1,7 @@
 import {el, icon, possessions, sprite} from './inventory.js';
 import {insideCube} from './cube.js';
 import {canNavigate} from './atlas.js';
-import {blockers, canEat, canTreat, clockAt, conditions, foodValue, hunger, partyRows, treatments} from './party-state.js';
+import {blockers, canEat, canTreat, clockAt, conditions, foodValue, hunger, partyRows, sleepReason, treatments} from './party-state.js';
 
 function meter(amount, max) {
   const bar=el('i','company-meter');
@@ -76,6 +76,7 @@ export function createParty({open, finish, snapshot, feed, wait, status, treat, 
   const helmets=find('.company-helmets'),equip=helmets.querySelector('button');
   const message=find('[role=status]');
   let signature='', selected=0, state, food, advancing=false;
+  let shared=false,visitor=false,bed=0,place='',lastCheck,reason;
   function close(){
     if(!panel.open)return;
     panel.close();
@@ -96,11 +97,31 @@ export function createParty({open, finish, snapshot, feed, wait, status, treat, 
     find('.day-then').style.transform='rotate('+(angle+n*15)+'deg)';
   }
   hours.oninput=preview;
+  function updateRest(live,initial=false){
+    lastCheck=performance.now();
+    const blocked=visitor?(live.food<=0?7:live.food<=9?6:0):wait(0);
+    if(!initial&&blocked===reason)return;
+    reason=blocked;
+    const shortWait=blocked===6;
+    message.textContent=shared?sleepReason(blocked)||'Everyone sleeps in place and uses food. Danger wakes the group.':
+      shortWait?'Hungry travellers won’t heal. You can wait up to three hours or until someone starts starving.':
+      blockers[blocked]||'Waiting restores health over time and uses food. You stop when anyone gets hungry.';
+    begin.disabled=hours.disabled=!!blocked&&!shortWait;
+    begin.textContent=shared?'Sleep together':shortWait?'Wait hungry':'Wait';
+    hours.max=shortWait?'3':'12';
+    if(initial)hours.value=bed&&!shortWait?'8':'1';
+    else if(shortWait&&+hours.value>3)hours.value='3';
+    preview();
+  }
+  function heading(){
+    find('header span').textContent=place+'  ·  Day '+(state.day+1)+'  ·  '+clockAt(state);
+  }
   begin.onclick=()=>{
     if(begin.disabled)return;
-    const result=wait(+hours.value);
-    if(result){message.textContent=blockers[result];return;}
-    advancing=true;
+    const result=wait(+hours.value,bed);
+    if(result){message.textContent=shared?sleepReason(result):blockers[result];return;}
+    // Guests wait for the host's authoritative sleep state.
+    advancing=!visitor;
     close();
   };
   function choose(i) {
@@ -109,6 +130,12 @@ export function createParty({open, finish, snapshot, feed, wait, status, treat, 
     selected=i;
     Array.from(people.children).forEach((node,n)=>node.setAttribute('aria-pressed',i===n));
     care.replaceChildren();
+    if(visitor){
+      find('h3').textContent='Rest together';
+      find('.supply-heading span').textContent='';
+      find('.company-tip').textContent='Choose how long everyone sleeps. Each player wakes where they fell asleep.';
+      return;
+    }
     for(const spell of treatments(p,status)){
       const button=el('button');
       const label=spell.name+' '+p.name;
@@ -150,22 +177,23 @@ export function createParty({open, finish, snapshot, feed, wait, status, treat, 
     const tip=warning||'Choose one ration from any nearby pack.';
     find('.company-tip').textContent=tip;
   }
-  function show(live,where) {
+  function show(live,where,options={}) {
+    shared=!!options.shared;
+    visitor=!!options.visitor;
+    bed=options.bed||0;
+    if(visitor)live={...live,companions:[{id:0,name:'You',hp:live.hp,maxHp:live.maxHp,food:live.food,
+      near:true,poisoned:live.poisoned,paralyzed:live.paralyzed,charmed:live.charmed}]};
     state=live;food=[];
     let helmet,palette;
     const unprotected=live.companions.filter(p=>p.headgear!==638);
-    find('header span').textContent=where+'  ·  Day '+(state.day+1)+'  ·  '+clockAt(state);
-    const blocked=wait(0);
-    const shortWait=blocked===6;
-    message.textContent=shortWait?'Hungry travellers won’t heal. You can wait up to three hours or until someone starts starving.':
-      blockers[blocked]||'Waiting restores health over time and uses food. You stop when anyone gets hungry.';
-    begin.disabled=hours.disabled=!!blocked&&!shortWait;
-    begin.textContent=shortWait?'Wait hungry':'Wait';
-    hours.max=shortWait?'3':'12';
-    hours.value='1';preview();
+    place=where;
+    heading();
+    find('#company-title').textContent=visitor?'Sleep':'Party';
+    find('.company-dial small').textContent=shared?'Sleep until':'Wait until';
+    updateRest(live,true);
     people.replaceChildren();
     for(const [i,p] of state.companions.entries()) {
-      if(p.near) {
+      if(!visitor&&p.near) {
         const pack=snapshot(p.id);
         if(pack)for(const {item,name,equipped} of possessions(pack.items)){
           // A real, reachable helmet identifies the gear action. Zorn
@@ -245,18 +273,30 @@ export function createParty({open, finish, snapshot, feed, wait, status, treat, 
       row.append(meter(p.hp,p.maxHp));list.append(row);
     }
   }
-  function tick(s) {
+  function tick(s,cooperative=false) {
+    if(cooperative&&s.waitHours){
+      shared=advancing=true;
+      close();
+    }else if(shared&&panel.open){
+      if(state.hour!==s.hour||state.minute!==s.minute||state.day!==s.day){
+        Object.assign(state,{hour:s.hour,minute:s.minute,day:s.day});
+        heading();
+        preview();
+      }
+      if(performance.now()-lastCheck>=500)updateRest(s);
+    }
     if(!advancing)return;
     if(!s.waitHours){
       advancing=false;
       progress.hidden=true;
+      if(shared)return sleepReason(s.waitReason)||clockAt(s)+' · Everyone is awake';
       return blockers[s.waitReason]||clockAt(s)+' · Wait complete';
     }
     progress.hidden=false;
-    progress.textContent=clockAt(s)+'   ·   Waiting   ·   Esc to stop';
+    progress.textContent=clockAt(s)+(shared?'   ·   Sleeping   ·   Esc to wake':'   ·   Waiting   ·   Esc to stop');
   }
   function stop(){
     wait(-1);advancing=false;progress.hidden=true;
   }
-  return {show,key,update,tick,stop,get advancing(){return advancing;}};
+  return {show,close,key,update,tick,stop,get open(){return panel.open;},get advancing(){return advancing;}};
 }

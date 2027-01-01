@@ -4,7 +4,8 @@ import {sceneSnapshot} from './scene-snapshot.js';
 // never the campaign, installation files or engine heap.
 const fields=('x y z map revision radius inside dungeon skipLift day hour minute weather lightning fog overcast '+
   'hero ship moving hp maxHp weapon shield outfit outfitFrames combat torch magicLight locked vision '+
-  'wizardEye boarding workItems lastFallenBody reunited reach ranged mana maxMana sextant flags').split(' ');
+  'wizardEye boarding workItems lastFallenBody reunited reach ranged mana maxMana sextant flags '+
+  'waitHours waitReason asleep poisoned paralyzed charmed food').split(' ');
 const itemFlags=[3,4,5,0x12b,0x1af,0x317,0x32f,0x330,0x333,0x338];
 function environment(state){
   const data={};
@@ -44,6 +45,11 @@ export function worldHost(engine,send,remote,changed){
     let event;
     try{event=JSON.parse(data);}catch{return;}
     if(event?.type==='reply')return remote?.reply(slot,event);
+    if(event?.type==='wake'){
+      const view=views.get(slot);
+      if(view?.sleeping&&!view.follow)engine._u7_fp_wait_hours(-1);
+      return;
+    }
     if(event?.type==='packClosed'){
       const view=views.get(slot);
       if(view)view.openPack=null;
@@ -52,7 +58,7 @@ export function worldHost(engine,send,remote,changed){
     if(event?.type==='act'){
       const view=views.get(slot),{serial,verb,id,arg,x,y,z}=event;
       if(!view||view.work||![serial,verb,id,arg,x,y,z].every(n=>Number.isInteger(n)&&Math.abs(n)<=0x7fffffff)||
-          ![1,2,3,4,5,6,7,8,12,20,21,22,23,24,25,26,27].includes(verb)||serial<1||id<0||
+          ![1,2,3,4,5,6,7,8,12,20,21,22,23,24,25,26,27,28].includes(verb)||serial<1||id<0||
           serial<=view.lastRequest||view.follow)return;
       view.lastRequest=serial;
       view.work={serial,verb,id,arg,x,y,z,now};
@@ -77,10 +83,15 @@ export function worldHost(engine,send,remote,changed){
     if(guest.ready&&guest.revision!==state.revision)return;
     // Before spawning, while recovering or aboard ship, spectate the host.
     const follow=!guest.ready,live=follow?state:guest;
-    const prompt=remote?.snapshot(slot);
+    view.sleeping=!!live.waitHours;
+    let prompt=remote?.snapshot(slot);
+    if(view.sleeping&&prompt?.kind==='map'&&prompt.local){
+      remote.reply(slot,{type:'reply',serial:prompt.serial,cancel:true});
+      prompt=null;
+    }
     let receipt,pack;
     const readPack=()=>engine.ccall('u7_fp_guest_pack','string',['number'],[slot]);
-    if(follow||prompt?.slot===slot)view.openPack=null;
+    if(follow||view.sleeping||prompt?.slot===slot)view.openPack=null;
     if(view.work){
       const {serial,verb,id,arg,x,y,z,queued}=view.work;
       if(!queued&&!follow&&!paused&&!prompt&&!guest.locked&&now-view.work.now<2000){
@@ -89,6 +100,7 @@ export function worldHost(engine,send,remote,changed){
       if(!view.work.queued||follow||guest.ack===serial){
         const result=!follow&&guest.ack===serial?guest.result:-5;
         receipt={serial,verb,result};
+        if(verb===20&&result===3)receipt.bed=id;
         if(!follow&&(verb<=8||verb===22||guest.loot)){
           const contents=readPack();
           receipt.pack=JSON.parse(contents);

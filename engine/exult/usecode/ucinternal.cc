@@ -3211,7 +3211,14 @@ int Usecode_internal::run() {
 					|| static_cast<unsigned>(offset) >= sizeof(gflags)) {
 					FLAG_ERROR(offset);
 				} else {
-					gflags[offset] = static_cast<unsigned char>(popi());
+					const auto value = static_cast<unsigned char>(popi());
+#ifdef U7_FIRST_PERSON
+					if (value && !gflags[offset] && GAME_BG) {
+						extern void u7_fp_share_reward(int flag);
+						u7_fp_share_reward(offset);
+					}
+#endif
+					gflags[offset] = value;
 					if (gflags[offset]) {
 						Notebook_gump::add_gflag_text(offset);
 #ifdef DEBUG

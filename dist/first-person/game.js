@@ -43,7 +43,7 @@ import {createJournal} from './journal.js';
 import {pickOutcome} from './lock-feedback.js';
 import {inBeeCave,hiveTarget} from './bee-cave.js';
 import {findQuestItem,forestFocus} from './forest-items.js';
-import {canEat,canTreat,helmetReport} from './party-state.js';
+import {canEat,canTreat,helmetReport,sleepReason} from './party-state.js';
 import {reachedNoise,inRetreatCave,inAmbrosia,insideCube} from './cube.js';
 import {createCaveGuide} from './cave-guide.js';
 import {watchSpans,bridgeMessage} from './cube-spans.js';
@@ -53,7 +53,7 @@ import {watchArrowGallery} from './deceit-trail.js';
 import {incantations,spells,spellNeedsTarget,castBookmark,castShortcut,spellStatus,unlockMagic,unlockPrompt,stoneSpell,stoneRequirement} from './spells.js';
 import {carriedStones,markedStone,openStoneDialog} from './virtue-stones.js';
 import {createShortcuts,shortcutIndex} from './shortcuts.js';
-import {openInventory,possessions,weight} from './inventory.js';
+import {openInventory,possessions,watchPack,weight} from './inventory.js';
 import {openPlaque,placeBeside} from './plaque.js';
 import {characterPreview} from './fitting.js';
 import {spokenNameUI} from './spoken-name-ui.js';
@@ -133,6 +133,9 @@ function stateFromEngine(detail){
 const key=(code,ctrl=false)=>engine._u7_fp_talking?.(0)?
   engine._u7_fp_talk_reply(0,code):engine._u7_fp_key(code,Number(ctrl));
 let view,playing=false,paused=false,classic=false,native=false,waiting=false;
+// A personal panel still suspends local controls and route following.
+// In a hosted game the engine and other players keep taking turns.
+let localMenu=false;
 let host,guest,guestJournal,returning=false;
 let state,lastScene,hover,take,canUse,refresh=0,barkTimer,noticeTimer,ready=false;
 let selection=0,spaceChoice=-1,dialogSerial=0,firstTime=0,intro=false,lastTick=0,lastRead=0,lastWorld=0;
@@ -146,7 +149,7 @@ const options='123456789abcdefghijklmnopqrstuvwxyz';
 let atlas,autoWalk=false,lastStep=0,region='',arrivalTimer,sound;
 let mouseWalk=null;
 let walker,caveGuide,journey=0,planning=false,routeStep,manualLook=0,greeting,talkOnArrival,waypointTurn,menuRoute;
-let inventory=null,inventoryAction='',openingItem=false,targeting=false,tryingLock=false;
+let inventory=null,packWatch,inventoryAction='',openingItem=false,targeting=false,tryingLock=false;
 let usingOrb=false,usingWand=false,usingWool=false,crossing=null;
 let carpetUse=null,vehicleRoute=null,planSailing,travelLabel='';
 const travel=travelTime(engine);
@@ -171,8 +174,12 @@ let tablePrompt;
 const shortcuts=createShortcuts(engine,$('hud'),packOf);
 let quickPending=null,confirmSpell=null,cagePending,directSpell;
 const company=createParty({
-  open:openParty, snapshot:packOf,
-  wait:hours=>engine._u7_fp_wait_hours(hours),
+  open:()=>openParty(), snapshot:packOf,
+  wait(hours,bed=0){
+    if(!guest)return engine._u7_fp_wait_hours(hours,bed);
+    if(hours<0){guest.command({type:'wake'});return 0;}
+    return guest.request(28,bed,hours)?0:1;
+  },
   feed:(item,id)=>engine._u7_fp_feed(item,id),
   fitParty(id){
     if(quickPending||!engine._u7_fp_item(verbs.fitParty,id,-1))return false;
@@ -190,14 +197,24 @@ const company=createParty({
     directSpell={id:person.id,spell};
   },
   finish(){
+    if(guest)return returnToWorld();
     if(company.advancing)release();
     resume();lastRead=0;engine.canvas.focus({preventScroll:true});
   }
 });
-function openParty(){
+let pendingBed;
+engine.fpBed=(id,error)=>{pendingBed={id,error};};
+function openParty(bed=0){
+  if(guest){
+    if(!ready||multiplayer.active||remote.active||guest.pending||guestBrowsing()||inventory||placing||
+       state.follow||state.locked||state.paused)return;
+    freeMouse();
+    company.show(state,localPlace(state),{visitor:true,shared:true,bed});
+    return;
+  }
   if(!playing||paused||native||!freeForMenu()||state.recovery||company.advancing||placing||state.wizardEye)return;
-  pauseForMenu();
-  try {company.show(stateFromEngine(0),localPlace(state));}
+  browseMenu();
+  try {company.show(stateFromEngine(0),localPlace(state),{shared:!!host,bed});}
   catch(error){resume();console.error(error);notice('Could not open the party panel.');}
 }
 const gallery=createSaveGallery(saves,{
@@ -233,6 +250,10 @@ const cloth=createClothMap(action=>{
   atlasAfterMap=action==='atlas'||action==='local'?action:false;
   if(guest)return remote.readDone();
   if(action==='save')saveWhenReady=true;
+  if(localMenu){
+    cloth.dismiss();
+    return returnToWorld();
+  }
   engine._u7_fp_continue();
 },()=>sound.paper(true,Number($('volume').value)));
 const reading=()=>reader.open||tablet.open||cloth.open;
@@ -759,6 +780,24 @@ function pauseForMenu(){
   beginBrowsing();
   if(playing){engine._u7_web_pause(1);paused=true;}
 }
+function browseMenu(){
+  if(!host)return pauseForMenu();
+  beginBrowsing();
+  paused=localMenu=true;
+}
+function interruptBrowsing(){
+  if(!localMenu)return;
+  if(inventory)return closePack();
+  if(company.open)return company.close();
+  if(cloth.open)cloth.dismiss();
+  if($('atlas').open)$('atlas').close();
+  journal.interrupt();
+  resume();
+}
+function yieldToPrompt(){
+  gallery.yieldToPrompt();
+  interruptBrowsing();
+}
 function snapshot() {
   const {day,hour,minute}=state,location=localPlace(state);
   const pack=JSON.parse(engine.ccall('u7_fp_pack','string',['number'],[0]));
@@ -952,7 +991,7 @@ else if(window.ultimaMultiplayer)player.addEventListener('message',({data})=>{
 // Resume before the one-shot Save or Follow listener in either renderer.
 $('help').addEventListener('close',returnToWorld);
 $('atlas').addEventListener('close',returnToWorld);
-const guestBrowsing=()=>guest&&(grimoire.open||$('atlas').open||$('journal').open);
+const guestBrowsing=()=>guest&&(company.open||grimoire.open||$('atlas').open||$('journal').open);
 function openGuestPages(panel,nearby){
   if(!ready||returning||multiplayer.active||remote.active||guest.pending||inventory||placing||
      document.querySelector('dialog[open]'))return;
@@ -969,7 +1008,7 @@ function openAtlas(nearby=false) {
   if(guest)return openGuestPages('atlas',nearby);
   if(paused||native||!state?.ready||state.locked||state.recovery||waiting||opening||jumping)return;
   cancelPlacement();
-  pauseForMenu();
+  browseMenu();
   try {
     atlas.open(state,view.yaw,nearby);
   } catch(error){$('atlas').close();resume();console.error(error);notice('The world atlas could not be opened.');}
@@ -979,7 +1018,7 @@ $('localKey').onclick=()=>openAtlas(true);
 function openJournal(){
   if(guest)return openGuestPages('journal');
   if(paused||native||!freeForMenu()||state.recovery)return;
-  cancelPlacement();pauseForMenu();
+  cancelPlacement();browseMenu();
   try{journal.open(state);}
   catch(error){
     $('journal').close();resume();
@@ -1093,15 +1132,18 @@ const remote=multiplayerDialog({
 });
 engine.fpClothMap=(x,y,sextant)=>{
   if(classic||!playing||!atlas)return;
-  if(host&&remote.request({kind:'map',x,y,sextant}))return;
-  gallery.yieldToPrompt();
-  // The cloth map runs inside Exult's own paused click loop.
-  beginBrowsing();
-  try{cloth.show(atlas,x,y,sextant);}
+  if(host&&remote.request({kind:'map',x,y,sextant,local:true}))return true;
+  yieldToPrompt();
+  // In co-op the script has already checked the sextant. Let it finish
+  // immediately and close the chart locally, without a global click wait.
+  if(host)browseMenu();
+  else beginBrowsing();
+  try{cloth.show(atlas,x,y,sextant);return localMenu;}
   catch(error){
     // Leave the original click wait and painted chart available.
     release();
     cloth.dismiss();
+    if(localMenu)resume();
     console.error(error);
   }
 };
@@ -1116,7 +1158,7 @@ engine.fpInscription=(shape,raw)=>{
       journal.openedDocument(715,0,3);
   };
   if(host&&remote.request({kind:'sign',content},record))return;
-  gallery.yieldToPrompt();
+  yieldToPrompt();
   menuCursor();
   if(plaquePose)plaquePose.reading=shape===51;
   try {
@@ -1141,7 +1183,7 @@ engine.fpRead=(text,scroll,level,shape,frame,quality)=>{
     if(host&&remote.request({kind:'book',text,scroll,level,art},lastPage=>{
       if(lastPage||(!clue&&!forest))record();
     }))return 1;
-    gallery.yieldToPrompt();
+    yieldToPrompt();
     menuCursor();
     reader.show(text,scroll,level,clue||forest?{...art,onLastPage:record}:art);
     if(!clue&&!forest)record();
@@ -1160,7 +1202,7 @@ engine.fpNumber=(min,max,step,value)=>{
   const order=foodOrder(speaker,question);
   speaker.foodOffer=null;
   if(host&&remote.request({kind:'number',question:correctSpelling(question),min,max,step,value,order}))return 1;
-  gallery.yieldToPrompt();
+  yieldToPrompt();
   menuCursor();
   numbers.show(correctSpelling(question),min,max,step,value,n=>foodSummary(order,n));
   return 1;
@@ -1323,7 +1365,7 @@ engine.fpWaiting=(active,conversation,x,y,w,h,selecting=false)=>{
   if(active&&quickPending?.verb==='use')quickPending=null;
   if(active){
     openingItem=false;
-    gallery.yieldToPrompt();
+    yieldToPrompt();
     cancelPlacement();
   }
   if(!active&&reading()){
@@ -1530,9 +1572,12 @@ function showChoices() {
 }
 
 function resume() {
+  // A transfer normally resumes the engine until its receipt arrives.
+  // In a local menu it is already running. Keep the host's controls held.
+  if(localMenu&&inventory)return;
   if(!inventory)endBrowsing();
-  engine._u7_web_pause(0);
-  paused=false;
+  if(!localMenu)engine._u7_web_pause(0);
+  paused=localMenu=false;
   lastTick=performance.now();
 }
 function examineStationery(item,detail){
@@ -1653,6 +1698,7 @@ function closePack() {
   shortcuts.invalidate();
   inventory?.dismiss();
   inventory=null;
+  packWatch=null;
   inventoryAction='';
   engine._u7_fp_close_loot();
   // A second keypress can arrive before the next engine snapshot.
@@ -1750,8 +1796,9 @@ function openPack(member=0,initialItem,plaque=null) {
   if(inventory||paused||native||!state?.ready||(!targeting&&(state.locked||state.recovery||waiting||quickPending))||opening||jumping||placementPending)return;
   cancelPlacement();
   if(plaque||targeting||state.loot)release();
-  pauseForMenu();
-  // The engine briefly resumes for each transfer while the panel stays open.
+  // A spell target already owns a blocking Exult click request.
+  if(targeting)pauseForMenu();
+  else browseMenu();
   engine.fpMusic.pause(true,'inventory');
   try {
     if(plaque){
@@ -1768,13 +1815,14 @@ function openPack(member=0,initialItem,plaque=null) {
       return;
     }
     const open=state.loot&&!targeting?openLoot:openInventory;
+    if(localMenu)packWatch=watchPack(packOf,nearbyPlayers);
     inventory=open({
-      recipients:nearbyPlayers(),
+      recipients:packWatch?.recipients??nearbyPlayers(),
       targeting,member,initialItem,atlas,signedContract:!!engine._u7_fp_flag(0x12b),companions:state.companions,bearings:canNavigate(state),shortcuts,
       canUse:(item,parent)=>canUse(item,state,{carried:true,nested:!!parent}),
       advised:!!engine._u7_fp_flag(0x338)&&!engine._u7_fp_flag(0x330),
       partyPanel:()=>{if(!inventoryAction&&freeForMenu()&&!state.recovery){closePack();openParty();}},
-      snapshot:packOf,
+      snapshot:packWatch?.snapshot??packOf,
       action:packAction,
       close:()=>{if(!inventoryAction)closePack();}
     });
@@ -2225,6 +2273,13 @@ function gameKeyDown(event) {
   if(guest){
     if(event.metaKey||event.altKey)return;
     if(remote.active)return remote.key(event);
+    if(company.key(event))return;
+    if(company.advancing){
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if(!event.repeat&&event.code==='Escape')company.stop();
+      return;
+    }
     if(guestBrowsing()){
       event.stopImmediatePropagation();
       if(event.code==='F5'||event.code==='F9')event.preventDefault();
@@ -2255,6 +2310,7 @@ function gameKeyDown(event) {
     }
     if(event.code==='KeyJ'||event.code==='KeyM')return openAtlas(event.code==='KeyJ');
     if(event.code==='KeyN')return openJournal();
+    if(event.code==='KeyK')return openParty();
     if(event.code==='KeyI')return guestAction(22);
     if(event.code==='KeyR')return guestAction(event.shiftKey?3:21);
     if(event.code==='KeyE')return guestAction(20);
@@ -2313,7 +2369,7 @@ function gameKeyDown(event) {
   if(company.advancing) {
     event.stopImmediatePropagation();event.preventDefault();
     if(!event.repeat&&['Escape','KeyK','F5'].includes(code)){
-      company.stop();notice('Wait stopped');
+      company.stop();notice(host?'Everyone is awake':'Wait stopped');
       if(code==='F5')saveWhenReady=true;
     }
     return;
@@ -3621,6 +3677,7 @@ function hud() {
 let revision;
 function sample(now,light) {
   if(elapsed-castAt>1)castId=-1;
+  if(!light.ready||light.dead||light.hp<=0||light.vision||light.gump)interruptBrowsing();
   if(state?.wizardEye!==light.wizardEye){release();refresh=1;}
   if(placing&&(!light.ready||light.locked||light.loot||light.gump||light.map!==state?.map))cancelPlacement();
   if(!light.ready)placementPending=null;
@@ -3633,6 +3690,7 @@ function sample(now,light) {
   if(restored||light.combat||light.locked)enteringCombatUntil=0;
   light.recovery=recoveryStage(light,restored?null:state?.recovery);
   if(light.recovery&&!state?.recovery){
+    interruptBrowsing();
     saveWhenReady=openAfterCheckpoint=false;
     hasRecovery=light.recovery==='down'&&saves.entries().length>0;
     menuCursor();
@@ -3706,7 +3764,11 @@ function sample(now,light) {
       notice('Still waiting for the party · Aim at the rug and press E to retry');
     }
   }
-  const result=company.tick(light);
+  if(host&&light.waitHours&&!state?.waitHours){
+    interruptBrowsing();
+    release();
+  }
+  const result=company.tick(light,!!host);
   if(result){refresh=1;notice(result);light.rested=!light.waitReason;}
   if(light.boarding&&!state?.boarding){
     if(light.ship?.carpet)notice(light.ship.descending?'Landing…':'Taking flight…');
@@ -3965,7 +4027,7 @@ function sample(now,light) {
   const needsNative=!remote.owned&&!light.vision&&!targeting&&!dialogue.active&&!numbers.open&&!!(light.gump||waiting);
   if(inventory&&(needsNative||targeting||dialogue.active))closePack();
   else if(inventoryAction&&light.transfer) {
-    engine._u7_web_pause(1);paused=true;
+    if(!localMenu){engine._u7_web_pause(1);paused=true;}
     const result=light.transfer;
     const message=inventoryAction==='fitParty'&&result>0?helmetReport(light.companions):
       result===1?completed[inventoryAction]:result===2?'Some items could not be taken.':errors[-result];
@@ -3973,13 +4035,12 @@ function sample(now,light) {
     inventory.refresh(message,result);
     if(!inventory) {state.loot=0;notice(message);}
     refresh=1;
-  }
+  }else if(inventory&&!inventoryAction&&!remote.owned&&packWatch?.changed(now))inventory.refresh();
   $('back3d').hidden=!!needsNative;
   $('nativeHint').textContent=needsNative?'Close the game window or finish the selection to return.':'Double-click to use · Right-drag to walk';
   setNative(!!(classic||needsNative));
   panels.update(light,needsNative,classic);
-  // Wait for the map script to release its click loop before pausing the
-  // simulation for the atlas. A click must never reach both charts.
+  // Wait until the cloth map closes. A click must never reach both charts.
   if(atlasAfterMap&&!waiting&&!light.locked){
     const nearby=atlasAfterMap==='local';
     atlasAfterMap=false;
@@ -4007,6 +4068,7 @@ function closeGuestPack(){
   if(inventory)guest.command({type:'packClosed'});
   inventory?.dismiss();
   inventory=null;
+  packWatch=null;
   inventoryAction='';
   guestPack=null;
   if(!remote.active&&!multiplayer.active)engine.canvas.focus({preventScroll:true});
@@ -4037,7 +4099,10 @@ function guestPackAction(verb,id,arg=-1,item){
   if(verb==='use')closeGuestPack();
   else inventoryAction=verb;
 }
-function guestResult({verb,pack,result,book,spell,bookmark}){
+function guestResult({verb,pack,result,book,spell,bookmark,bed}){
+  if(result<-20)return notice(sleepReason(-20-result)||'The group cannot sleep here.');
+  if(verb===20&&bed)return openParty(bed);
+  if(verb===28)return result===1?undefined:notice('The group cannot sleep yet.');
   if(book&&!state.follow&&!remote.active){
     if(bookmark){
       const learned=book.spells.find(s=>s.id===book.mark);
@@ -4064,8 +4129,9 @@ function guestResult({verb,pack,result,book,spell,bookmark}){
     freeMouse();
     guestPack=pack;
     const open=pack.loot?openLoot:openInventory;
-    inventory=open({snapshot:()=>guestPack,action:guestPackAction,atlas,
-      recipients:nearbyPlayers(),bearings:canNavigate(state),signedContract:!!state.flags?.[0x12b],
+    packWatch=watchPack(()=>guestPack,nearbyPlayers);
+    inventory=open({snapshot:packWatch.snapshot,action:guestPackAction,atlas,
+      recipients:packWatch.recipients,bearings:canNavigate(state),signedContract:!!state.flags?.[0x12b],
       advised:!!state.flags?.[0x338]&&!state.flags?.[0x330],
       canUse:(item,parent)=>canUse(item,state,{carried:true,nested:!!parent}),
       close:()=>{
@@ -4133,9 +4199,10 @@ function guestFrame(now){
   const update=guest.read();
   if(update){
     const restored=state&&state.revision!==update.light.revision;
-    if(guestBrowsing()&&(restored||update.light.prompt)){
+    if(guestBrowsing()&&(restored||update.light.prompt||update.light.waitHours||update.light.follow&&!state?.follow)){
+      company.close();
       $('atlas').close();
-      $('journal').close();
+      journal.interrupt();
     }
     if(restored){
       guestJournal.reset();
@@ -4144,18 +4211,22 @@ function guestFrame(now){
     }
     if(state&&(state.revision!==update.light.revision||state.map!==update.light.map||
         Math.max(Math.abs(state.x-update.light.x),Math.abs(state.y-update.light.y))>24))view.reset();
-    if(state?.revision!==update.light.revision||update.light.follow||update.light.prompt){
+    if(state?.revision!==update.light.revision||update.light.follow||update.light.prompt||update.light.waitHours){
       if(grimoire.open)grimoire.dismiss();
       if(inventory)closeGuestPack();
       if(placing)cancelPlacement();
     }
+    if(update.light.waitHours&&!state?.waitHours)releaseControls();
     state=update.light;
+    const rested=company.tick(state,true);
+    if(rested)notice(rested);
     guestJournal.observe(state,guest.pending);
     remote.receive(state.prompt);
-    if(update.receipt)guestResult(update.receipt);
-    if(inventory&&update.pack&&!guest.pending&&!inventoryAction){
-      guestPack=update.pack;
-      inventory.refresh();
+    if(state.waitHours)atlasAfterMap=false;
+    else if(update.receipt)guestResult(update.receipt);
+    if(inventory&&!guest.pending&&!inventoryAction){
+      if(update.pack)guestPack=update.pack;
+      if(update.pack||packWatch.changed(now))inventory.refresh();
     }
     if(atlasAfterMap&&!remote.active&&!guest.pending){
       const nearby=atlasAfterMap==='local';
@@ -4203,7 +4274,7 @@ function guestFrame(now){
         remote.advance();
       setHudText($('bark'),remote.active?'':state.caption);
       const prompt=remote.targeting?'E · Choose target   Shift + E · Self   I · Pack   Esc · Cancel':remote.active?'':
-        state.paused?'The host paused the game':state.follow?'Following the host':
+        state.waitHours?'':state.paused?'The host paused the game':state.follow?'Following the host':
         state.locked?'Waiting for the host':placing?'E · Place here   Esc · Cancel':
         hover?.door?(hover.locked?'E · Try key   U · Pick lock':'E · Use door'):
         hover?.hostile?'Click · Attack '+hover.name:
@@ -4221,7 +4292,8 @@ function frame(now,prepared) {
   if(!playing||engine.u7Exited)return;
   try {
     if(guest)return guestFrame(now);
-    host?.update(now,state,lastScene,paused||native||!!inventory||reading()||finishers.active,
+    const worldPaused=!localMenu&&(paused||reading());
+    host?.update(now,state,lastScene,worldPaused||native||finishers.active,
       dialogue.active?$('line').textContent:'');
     // The journal keeps the speaker between pages. In the opening, hold
     // the quieter mix from the first timed line through the mayor's arrival.
@@ -4234,7 +4306,7 @@ function frame(now,prepared) {
       if(!prepared){worldFrames.request(frame);return;}
       refresh=1;
     }
-    if(!paused&&!reading()) {
+    if(!worldPaused) {
       elapsed+=dt;
       const entering=!canvas.dataset.view;
       // Resolve moving steps more precisely than the idle survey. At 85 Hz
@@ -4255,6 +4327,12 @@ function frame(now,prepared) {
           return;
         }
         sample(now,light);
+        if(pendingBed){
+          const {id,error}=pendingBed;
+          pendingBed=null;
+          if(error)notice(sleepReason(error));
+          else if(host)openParty(id);
+        }
       }
       if(state&&!native&&!paused&&!inventory) {
         if(pendingPage!=null&&!cinematics.vaulting){

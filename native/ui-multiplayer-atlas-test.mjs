@@ -79,6 +79,14 @@ test('guest survey, private pins, conversations and notes never touch a campaign
   assert.match($('.journal-text').textContent,/Ten gold/);
   key('F5');
   assert.deepEqual(done,[false]);
+  journal.open(here);
+  key('ArrowRight');
+  $('#journal [data-cmd="add"]').click();
+  $('#journal textarea').value='Visit the castle';
+  journal.interrupt();
+  assert.equal($('#journal').open,false);
+  assert.deepEqual(done,[false],'a script interruption cannot request a save or reopen a personal panel');
+  assert.equal(pages.notes.at(-1).text,'Visit the castle');
   pages.reset();
   assert.ok(!pages.talks.length&&!pages.notes.length&&!map.manual);
   assert.equal(w.localStorage.getItem('u7.3d.destination'),profile);

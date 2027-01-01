@@ -70,6 +70,8 @@ void resume(Talk& talk) {
 }
 } // namespace
 
+bool u7_fp_cooperative() { return enabled; }
+
 extern "C" EMSCRIPTEN_KEEPALIVE void u7_fp_coop(int on) {
     enabled = on != 0;
     if (!enabled) {

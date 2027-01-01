@@ -288,6 +288,8 @@ struct WagerSource {
 };
 int hours_left = 0, wait_reason = 0;
 bool waiting_hungry = false;
+bool shared_sleep = false;
+bool sleeping() { return shared_sleep && hours_left > 0; }
 unsigned next_hour = 0;
 struct Action {
     Game_object_weak object;
@@ -349,6 +351,7 @@ struct Handle {
     int split_hp = 0;
     int poison_loss = 0;
     unsigned fallen_actor = 0;
+    unsigned hurt = 0;
 };
 std::unordered_map<Game_object*, Handle> handles;
 unsigned next_id = 0, generation = 0;
@@ -1419,7 +1422,8 @@ void append_object(Game_object* obj, int x, int y, bool aboard, bool bulk = fals
         const Tile_coord* origin = nullptr) {
     auto* actor = obj->as_actor();
     const auto& info = obj->get_info();
-    const auto frame = obj->get_framenum();
+    const bool resting = sleeping() && dynamic_cast<Main_actor*>(actor);
+    const auto frame = resting ? actor->get_dir_framenum(Actor::sleep_frame) : obj->get_framenum();
     const int shape = obj->get_shapenum();
     const bool building = info.get_shape_class() == Shape_info::building;
     const bool movable = !actor && !obj->as_egg() && obj->is_dragable();
@@ -1481,7 +1485,7 @@ void append_object(Game_object* obj, int x, int y, bool aboard, bool bulk = fals
         }
         // Mirror Actor::activate. A sleep schedule alone also covers
         // walking to bed and getting up, when a greeting still works.
-        const bool asleep = actor->get_flag(Obj_flags::asleep) || (actor->get_schedule_type() == Schedule::sleep
+        const bool asleep = resting || actor->get_flag(Obj_flags::asleep) || (actor->get_schedule_type() == Schedule::sleep
                 && (frame & 15) == Actor::sleep_frame);
         if (asleep) field("asleep", 1);
         auto* avatar = Game_window::get_instance()->get_main_actor();
@@ -1738,7 +1742,7 @@ void append_objects(Game_map* map, Actor* avatar, const Tile_coord& pos, bool de
 }
 
 int queue_action(unsigned id, int verb, bool world, int slot = -1) {
-    if (!ready || wait_depth || u7_fp_talking(0) || !id || pending.id) return 0;
+    if (!ready || wait_depth || hours_left || u7_fp_talking(0) || !id || pending.id) return 0;
     const auto item = resolve(id);
     if (!item) return 0;
     pending = {item, id, verb, slot, world};
@@ -1834,6 +1838,45 @@ Actor* u7_fp_guest_actor(int slot) {
     return slot > 0 && slot <= 3 ? guests[slot].actor.get() : nullptr;
 }
 
+namespace {
+// Only the completed boons in 0356 and the king's reward in 0417 count.
+// The shrine questions, the talismans and banishing the Dark Core do not.
+struct Forge_reward {
+    int flag, first, second, minimum;
+};
+constexpr Forge_reward forge_rewards[] = {
+    {0x318, Actor::intelligence, Actor::magic, 30}, // Truth
+    {0x327, Actor::dexterity, Actor::combat, 30},   // Love
+    {0x341, Actor::strength, Actor::health, 30},    // Courage
+    {0x30d, Actor::strength, Actor::health, 60}     // Lord British
+};
+
+void grant_forge_reward(Actor* actor, const Forge_reward& reward, bool restore) {
+    const auto [flag, first, second, minimum] = reward;
+    if (actor->get_property(first) < minimum) actor->set_property(first, minimum);
+    if (actor->get_property(second) >= minimum) return;
+    const bool alive = restore && !actor->is_dead() && actor->get_property(Actor::health) > 0;
+    if (second == Actor::health && !alive) return;
+    actor->set_property(second, minimum);
+    if (second == Actor::magic && alive && actor->get_property(Actor::mana) < minimum)
+        actor->set_property(Actor::mana, minimum);
+}
+} // namespace
+
+void u7_fp_share_reward(int flag) {
+    for (const auto& reward : forge_rewards) {
+        if (reward.flag != flag) continue;
+        auto* window = Game_window::get_instance();
+        // The original script rewards the acting Avatar. A guest can be that
+        // Avatar, so select the permanent host by NPC number, even across maps.
+        for (int slot = 0; slot <= 3; ++slot) {
+            auto* actor = slot ? u7_fp_guest_actor(slot) : window->get_npc(0);
+            if (actor && actor != window->get_main_actor()) grant_forge_reward(actor, reward, true);
+        }
+        break;
+    }
+}
+
 // A nearby player may receive a gift, never browse or take from the
 // sender's pack. Resolve the current actor handle, not a reusable seat.
 Actor* u7_fp_gift_recipient(Actor* sender, unsigned id) {
@@ -1883,6 +1926,16 @@ void u7_fp_guest_anchors(std::vector<Map_chunk*>& anchors, std::vector<Tile_coor
 
 unsigned u7_fp_object_handle(Game_object* item) { return identify(item); }
 bool u7_fp_classic_mode() { return classic; }
+
+// Use sleep recovery without putting players in an NPC sleep schedule
+// (which would walk to a bed, teleport or start a separate wake timer).
+bool u7_fp_group_sleeping(Actor* actor) {
+    return sleeping() && dynamic_cast<Main_actor*>(actor);
+}
+
+void u7_fp_player_hurt(Actor* actor) {
+    if (ready && !classic) handle_for(actor).hurt = Game::get_ticks();
+}
 bool u7_fp_guided_move() { return !classic && desired.route_origin != 0; }
 
 // Only interrupt ordinary walks. In particular, a Talk schedule is
@@ -2735,9 +2788,41 @@ static void append_party(Game_window* window) {
     state += ']';
 }
 
-// Waiting uses the ordinary hourly recovery and food costs. Never advance
-// through combat, a scripted sequence, or another player's session.
-static int wait_blocker(Game_window* window, Actor* avatar) {
+// A distant guest can be in a different dungeon or outside the Avatar's
+// loaded neighbourhood. Check the actual player's map, including unseen
+// enemies and hazards on the tile where they would sleep.
+static int sleep_danger(Actor* player) {
+    if (!player || !player->get_chunk() || player->is_dead()
+        || player->get_property(Actor::health) <= 0) return 8;
+    if (player->get_flag(Obj_flags::poisoned)) return 4;
+    if (!player->can_act() || player->get_flag(Obj_flags::charmed)
+        || player->get_flag(Obj_flags::freeze) || player->in_usecode_control()) return 5;
+    const auto here = player->get_tile();
+    // Include trap and projectile damage even after the attacker leaves.
+    const unsigned hurt = handle_for(player).hurt;
+    if ((hurt && Game::get_ticks() - hurt < 4000u) || u7_fp_avoid_field(player, here)
+        || (!player->get_map_num() && near_active_generator(Game_window::get_instance(), here))) return 9;
+    bool danger = false;
+    around(player->get_map(), here, [&](Map_chunk* chunk, int x, int y) {
+        if (danger || x > here.tx + 16 || y > here.ty + 16
+            || x + c_tiles_per_chunk <= here.tx - 16 || y + c_tiles_per_chunk <= here.ty - 16) return;
+        Object_iterator next(chunk->get_objects());
+        while (auto* obj = next.get_next()) {
+            auto* foe = obj->as_actor();
+            if (!foe || foe == player || foe->is_in_party() || foe->is_dead()
+                || std::abs(foe->get_lift() - here.tz) >= 5 || here.distance_2d(foe->get_tile()) > 16) continue;
+            if ((enemy(foe, player) || foe->get_target() == player)
+                && foe->get_property(Actor::health) + combat_reserve(foe) > 0) {
+                danger = true;
+                return;
+            }
+        }
+    });
+    return danger ? 3 : 0;
+}
+
+static int wait_blocker(Game_window* window, Actor* avatar, bool shared = false) {
+    if (shared && u7_fp_talking(-1)) return 10;
     if (!avatar || !avatar->get_chunk() || locked(window) || !can_fight(window)
         || window->is_online() || window->is_time_stopped() || pending.id
         || avatar->get_flag(Obj_flags::freeze)) return 1;
@@ -2748,8 +2833,20 @@ static int wait_blocker(Game_window* window, Actor* avatar) {
     for (auto* actor : nearby)
         if (enemy(actor, avatar) && actor->get_property(Actor::health) + combat_reserve(actor) > 0
             && std::abs(actor->get_lift() - avatar->get_lift()) < 5) return 3;
-    Actor* party[EXULT_PARTY_MAX + 1];
-    const int count = window->get_party(party, 1);
+    Actor* party[EXULT_PARTY_MAX + 4];
+    int count = window->get_party(party, 1);
+    if (shared) {
+        if (strike.queued || strike.winding || strike.remaining()) return 2;
+        if (const int danger = sleep_danger(avatar)) return danger;
+        for (int slot = 1; slot <= 3; ++slot) {
+            const auto& g = guests[slot];
+            if (!g.connected) continue;
+            if (g.retire || g.respawn > Game::get_ticks()) return 8;
+            if (const int danger = sleep_danger(g.actor.get())) return danger;
+            if ((g.actor->get_framenum() & 15) == Actor::strike1_frame && g.attack > Game::get_ticks()) return 2;
+            party[count++] = g.actor.get();
+        }
+    }
     int hunger = 0;
     for (int i = 0; i < count; ++i) {
         auto* member = party[i];
@@ -2761,6 +2858,47 @@ static int wait_blocker(Game_window* window, Actor* avatar) {
         }
     }
     return hunger;
+}
+
+static int start_rest(Game_window* window, int hours, bool shared) {
+    if (hours == -1) { hours_left = wait_reason = 0; return 0; }
+    if (hours < 0 || hours > 12 || hours_left) return 1;
+    const int blocked = wait_blocker(window, window->get_main_actor(), shared);
+    // Only a short wait can begin hungry. Never advance starvation.
+    if (!hours || (blocked && (blocked != 6 || hours > 3))) return blocked;
+    waiting_hungry = blocked == 6;
+    desired = {};
+    if (shared) {
+        if (walking.active()) window->stop_actor();
+        walking = {};
+        for (auto& g : guests) {
+            g.heading = -1;
+            g.action = 0;
+            g.container.reset();
+            g.book.reset();
+        }
+    }
+    shared_sleep = shared;
+    hours_left = hours;
+    next_hour = Game::get_ticks() + (shared ? 470 : 0);
+    wait_reason = 0;
+    return 0;
+}
+
+// The normal nap script changes only the active Avatar's schedule and
+// advances time directly. In co-op route beds and unfurled bedrolls to
+// the same checked rest as the party panel.
+static bool shared_bed(Game_object* item) {
+    if (!u7_fp_cooperative() || classic || item->as_actor()) return false;
+    const int shape = item->get_shapenum();
+    return shape == 696 || shape == 1011 || shape == 312 || shape == 363;
+}
+
+static int bed_blocker(Actor* player, Game_object* item) {
+    if (!item || !shared_bed(item) || item->get_owner() || !item->get_chunk()
+        || item->get_map() != player->get_map() || player->distance(item) > 10
+        || !Fast_pathfinder_client::is_grabable(player, item)) return 11;
+    return Sleep_schedule::is_bed_occupied(item, player) ? 12 : 0;
 }
 
 bool u7_fp_open_container(Game_object* item) {
@@ -2946,6 +3084,16 @@ namespace {
 // of where an object is, who owns it or whether its container is still open.
 int guest_interact(Game_window* window, Guest& g, const Guest_request& r) {
     auto* actor = g.actor.get();
+    // Resolve the whole party under the host's identity. The guest
+    // requests a duration, never a list of players or a safety verdict.
+    if (r.verb == 28) {
+        if (r.arg < 1 || r.arg > 12) return -5;
+        if (r.id) {
+            if (const int error = bed_blocker(actor, resolve(r.id).get())) return -20 - error;
+        }
+        const int error = start_rest(window, r.arg, true);
+        return error ? -20 - error : 1;
+    }
     U7_guest_scope scope(actor);
     const int slot = u7_fp_guest_owner();
     if (!slot || window->get_main_actor() != actor || !window->main_actor_can_act()) return -5;
@@ -3018,6 +3166,10 @@ int guest_interact(Game_window* window, Guest& g, const Guest_request& r) {
         return is_locked(item.get()) ? -10 : 1;
     }
     if (r.verb != 20) return -1;
+    if (shared_bed(item.get())) {
+        const int error = bed_blocker(actor, item.get());
+        return error ? -20 - error : 3;
+    }
     // The shared vessel is steered from the host's viewport.
     if (item->get_shapenum() == 251 || item->get_shapenum() == 840) return -11;
     if (const int result = u7_fp_begin_talk(slot, actor, item.get())) return result;
@@ -3344,7 +3496,7 @@ static const char* read_state(int detailed, bool bulk) {
     // The resurrection script restores hit points before it releases the
     // dead flag. Ordinary sleep and temporary knockout have no such flag.
     if (avatar->is_dead()) field("dead", 1);
-    if (avatar->get_flag(Obj_flags::asleep)) field("asleep", 1);
+    if (sleeping() || avatar->get_flag(Obj_flags::asleep)) field("asleep", 1);
     field("mana", avatar->get_property(Actor::mana));
     field("maxMana", avatar->get_property(Actor::magic));
     if (recovery.interval && recovery.mana == avatar->get_property(Actor::mana)) {
@@ -3419,7 +3571,7 @@ static const char* read_state(int detailed, bool bulk) {
     // Its temporary captain is not part of a save until the ship is active.
     const bool boarding = changing_altitude(ship) || (!ship && u7_fp_is_sailor(boarding_sail.lock().get()));
     if (boarding) field("boarding", 1);
-    field("locked", u7_fp_talking(0) || locked(window) || boarding || eye.active);
+    field("locked", sleeping() || u7_fp_talking(0) || locked(window) || boarding || eye.active);
     const bool steering = ship && helm.vessel.lock().get() == ship;
     field("moving", window->is_moving() || (steering && desired.active() && !helm.blocked));
     if (ship) {
@@ -3536,6 +3688,13 @@ EMSCRIPTEN_KEEPALIVE const char* u7_fp_guest_state(int slot, int detailed) {
     field("dungeon", chunk->has_dungeon() && chunk->is_dungeon(tx, ty));
     field("skipLift", roof);
     field("locked", u7_fp_talking(slot) || guest_locked(window, host) || !guest->can_act() || guest->in_usecode_control());
+    field("waitHours", hours_left);
+    field("waitReason", wait_reason);
+    if (sleeping() || guest->get_flag(Obj_flags::asleep)) field("asleep", 1);
+    if (needs_food(guest)) field("food", guest->get_property(Actor::food_level));
+    if (guest->get_flag(Obj_flags::poisoned)) field("poisoned", 1);
+    if (guest->get_flag(Obj_flags::charmed)) field("charmed", 1);
+    if (guest->get_flag(Obj_flags::paralyzed)) field("paralyzed", 1);
     field("moving", (guest->get_framenum() & 15) == Actor::step_left_frame
         || (guest->get_framenum() & 15) == Actor::step_right_frame);
     field("combat", (guest->get_framenum() & 15) == Actor::strike1_frame);
@@ -3563,7 +3722,7 @@ EMSCRIPTEN_KEEPALIVE const char* u7_fp_guest_state(int slot, int detailed) {
 // The short isometric arrow requests a careful step (-1). Existing
 // keyboard, route and helm commands still use 0 for walk and 1 for run.
 EMSCRIPTEN_KEEPALIVE void u7_fp_move(int dx, int dy, int pace, int maneuver, int route_origin, double sail_stride) {
-    if (!ready || wait_depth) return;
+    if (!ready || wait_depth || hours_left) return;
     desired = {std::clamp(dx, -1, 1), std::clamp(dy, -1, 1), pace > 0, pace < 0, maneuver != 0, route_origin, sail_stride};
 }
 
@@ -3580,7 +3739,7 @@ EMSCRIPTEN_KEEPALIVE void u7_fp_difficulty(int level) {
 
 EMSCRIPTEN_KEEPALIVE int u7_fp_attack(unsigned id, int heavy, int force, int aimed = 0, int heading = -1) {
     auto* window = Game_window::get_instance();
-    if (!window || !ready || pending.id || strike.queued || strike.winding || strike.remaining()
+    if (!window || !ready || hours_left || pending.id || strike.queued || strike.winding || strike.remaining()
         || locked(window) || !can_fight(window)) return 0;
     strike = {};
     strike.id = id;
@@ -3874,20 +4033,15 @@ EMSCRIPTEN_KEEPALIVE int u7_fp_feed(unsigned id, unsigned who) {
     return 1;
 }
 
-EMSCRIPTEN_KEEPALIVE int u7_fp_wait_hours(int hours) {
-    if (hours == -1) { hours_left = wait_reason = 0; return 0; }
-    if (hours < 0 || hours > 12 || hours_left) return 1;
+EMSCRIPTEN_KEEPALIVE int u7_fp_wait_hours(int hours, unsigned bed = 0) {
     auto* window = Game_window::get_instance();
-    const int blocked = wait_blocker(window, window->get_main_actor());
-    // A traveller who needs the shop to open can explicitly wait hungry.
-    // Normal waits still stop on first hunger. Never advance starvation.
-    if (!hours || (blocked && (blocked != 6 || hours > 3))) return blocked;
-    waiting_hungry = blocked == 6;
-    desired = {};
-    hours_left = hours;
-    next_hour = Game::get_ticks();
-    wait_reason = 0;
-    return 0;
+    if (!window || !ready || u7_fp_guest_owner()) return 1;
+    if (bed && hours > 0) {
+        if (const int error = bed_blocker(window->get_main_actor(), resolve(bed).get())) return error;
+    }
+    bool shared = u7_fp_cooperative();
+    for (const auto& g : guests) shared = shared || g.connected;
+    return start_rest(window, hours, shared);
 }
 
 // A zero amount only quotes the balance for the aimed table. Confirming
@@ -4223,10 +4377,19 @@ void u7_fp_penumbra_schedule(Actor* mage) {
 void u7_fp_lightning() { ++lightning_serial; }
 
 void u7_fp_ready() {
+    // Early co-op saves can have a completed guest trial without the
+    // corresponding bonus on NPC 0. New arrivals copy this actor's stats.
+    // Never refill current health or mana on reload.
+    auto* window = Game_window::get_instance();
+    if (!ready && Game::get_game_type() == BLACK_GATE) {
+        if (auto* host = window->get_npc(0)) {
+            for (const auto& reward : forge_rewards)
+                if (window->get_usecode()->get_global_flag(reward.flag)) grant_forge_reward(host, reward, false);
+        }
+    }
     // Repair older saves only with evidence of the original awakening.
     // 0496 sets 1f8 on first contact. The active schedule also covers a
     // quicksave made between using the potion and speaking for the first time.
-    auto* window = Game_window::get_instance();
     if (auto* mage = window->get_npc(150); mage && (mage->get_schedule_type() == Schedule::tend_shop
             || window->get_usecode()->get_global_flag(0x1f8)))
         u7_fp_penumbra_schedule(mage);
@@ -4247,6 +4410,7 @@ void u7_fp_clear() {
     sprint = {};
     sprint_limited = sprint_danger = false;
     hours_left = wait_reason = 0;
+    shared_sleep = false;
     for (auto& recording : transcripts) recording = false;
     u7_fp_jump_clear();
     strike = {};
@@ -4415,10 +4579,11 @@ void u7_fp_tick() {
     recover_mana(window, avatar, recovery);
     if (hours_left) {
         const auto now = Game::get_ticks();
-        if (locked(window) || window->in_combat() || now >= next_hour) {
-            wait_reason = wait_blocker(window, avatar);
+        if (shared_sleep || locked(window) || window->in_combat() || now >= next_hour) {
+            wait_reason = wait_blocker(window, avatar, shared_sleep);
             if (waiting_hungry && wait_reason == 6) wait_reason = 0;
             if (wait_reason) hours_left = 0;
+            else if (now < next_hour) return;
             else {
                 if (walking.active()) window->stop_actor();
                 desired = walking = {};
@@ -4428,6 +4593,13 @@ void u7_fp_tick() {
                 Actor* party[EXULT_PARTY_MAX + 1];
                 const int count = window->get_party(party, 1);
                 for (int i = 0; i < count; ++i) party[i]->use_food();
+                if (shared_sleep) {
+                    // Guests are neither NPCs nor members of Exult's saved party.
+                    for (auto& g : guests) if (g.connected && g.actor) {
+                        g.actor->mend_wounds(true);
+                        g.actor->use_food();
+                    }
+                }
                 --hours_left;
                 next_hour = now + 470;
                 window->get_clock()->increment(60);
@@ -4710,6 +4882,11 @@ void u7_fp_tick() {
     }
     if (!classic && window->in_combat() && combat_object(target.get())) {
         u7_fp_attack(action.id, 0, !target->as_actor());
+        return;
+    }
+    if (shared_bed(target.get())) {
+        const int error = bed_blocker(avatar, target.get());
+        EM_ASM({ Module.fpBed?.($0, $1); }, action.id, error);
         return;
     }
     if (is_locked(target.get()) && !window->in_combat() && window->main_actor_can_act()

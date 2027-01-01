@@ -14,7 +14,7 @@ import {tmpdir} from 'node:os';
 
 const dist=resolve(import.meta.dirname,'../dist');
 registerModules(dist);
-const {openInventory}=await import('../dist/first-person/inventory.js');
+const {openInventory,watchPack}=await import('../dist/first-person/inventory.js');
 const {createShortcuts}=await import('../dist/first-person/shortcuts.js');
 const {openLoot}=await import('../dist/first-person/loot.js');
 const {openPlaque}=await import('../dist/first-person/plaque.js');
@@ -29,6 +29,31 @@ function pack(count=24){
   return {name:'Avatar',id:0,shape:721,armour:3,health:12,maxHealth:18,mana:11,maxMana:10,level:5,weight:120,capacity:36,
     strength:18,combat:14,dexterity:18,experience:1299,intelligence:18,training:9,items,party};
 }
+test('open packs track shared gifts, stat rewards and nearby recipients without losing the selected member',()=>{
+  const party=[{id:0,items:[]},{id:4,items:[],strength:30,palette:[1]}];
+  let nearby=[{id:10,name:'Alice'}];
+  const watch=watchPack(id=>party.find(p=>p.id===id),()=>nearby.slice());
+  const recipients=watch.recipients;
+  watch.snapshot(4);
+  assert.equal(watch.changed(0),false);
+  party[0].items.push({id:7});
+  party[1].palette=[2];
+  assert.equal(watch.changed(600),false,'other members and changes to daylight do not disturb selection');
+  party[1].items.push({id:12});
+  assert.equal(watch.changed(601),false,'limit full pack scans');
+  assert.equal(watch.changed(1200),true);
+  assert.deepEqual(watch.snapshot(4).items,[{id:12}]);
+  assert.equal(watch.changed(1800),false);
+  watch.snapshot();
+  party[0].strength=60;
+  assert.equal(watch.changed(2400),true);
+  assert.equal(watch.snapshot().strength,60);
+  nearby=[{id:11,name:'Colin'}];
+  assert.equal(watch.changed(3000),true);
+  assert.deepEqual(recipients,nearby);
+  assert.equal(watch.changed(3600),false);
+});
+
 function harness(){
   const controls=[];
   const input=inputBridge((x,y)=>{

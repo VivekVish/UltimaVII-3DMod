@@ -50,10 +50,17 @@ Guests start near the Avatar and can explore Britannia independently with no dis
 | Manage your own pack and equipment | **I** to open or close. Select an item to use, equip, drop or give it to a nearby player. |
 | Pick a lock or cast a spell | **U** with a lockpick or **B** with a spellbook. **F** bookmarks a spell and **L** casts it. Each caster uses their own mana and reagents. |
 | View maps or your journal | **M** for the atlas, **J** for the local map, **N** for conversations and notes. Guest notes and pins last until leaving or loading a save. |
+| Sleep together | Press **K** or use **E** on an empty bed or an unrolled bedroll. Choose the hours and select **Sleep together**. Anyone can press **Esc** to wake the group. |
+
+**Personal menus keep the world running.** The host and guests can open their inventory, maps, journal or party panel while everyone else keeps playing. Your character can still be attacked while you browse.
+
+**Everyone sleeps where they are.** Only the player using a bed needs to be near it. The game checks every player for danger, even in another town or dungeon. Enemies, combat, recent injuries, hazardous ground, poison, incapacitation or an unfinished conversation can prevent sleep or wake the group. Time advances once for everyone. Rest restores health and mana and uses food.
 
 **You can talk to different NPCs at the same time.** Each player sees and answers their own dialogue and shop menus. Everyone else can keep exploring. The world clock keeps running, so find a safe spot before you start a long conversation. If someone is already speaking to the same NPC, wait until they finish. Leaving the game releases the NPC.
 
-The world and quest progress are shared. Scripted scenes and the host’s pause menus can still pause everyone. The host controls the Avatar, companions, vehicles and Avatar-specific story triggers. Finish all conversations before the host saves or loads a game.
+**Forge of Virtue rewards are shared.** When any player completes a trial, everyone receives the attribute bonus. Lord British’s blessing raises every player’s Strength to 60. Players who join later inherit these rewards from the host’s adventure.
+
+The world and quest progress are shared. Scripted scenes and the host’s pause and save menus can still pause everyone. The host controls the Avatar, companions, vehicles and Avatar-specific story triggers. Finish all conversations before the host saves or loads a game.
 
 **Only the host needs to save.** That save includes guest belongings. When a guest leaves or the host loads a save, the Avatar holds their gear until they return. Rejoin from the same Windows profile with the same host to reclaim it automatically, even with a different name or game code. Held items count toward the Avatar’s carry weight. The host can use or move them if needed. Moving an item releases it from the guest’s pack.
 
@@ -236,7 +243,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\native\launcher-test.p
 $bun = Get-PlayerRuntime
 & $bun test --timeout 60000 ./scripts/multiplayer.test.mjs ./native/ui-multiplayer-test.mjs ./native/ui-multiplayer-dialog-test.mjs ./native/ui-multiplayer-atlas-test.mjs
 & $bun --no-env-file --no-install native/main.mjs --test-multiplayer
-node --test native/multiplayer-engine-test.mjs native/guest-conversation-test.mjs native/guest-inventory-test.mjs native/guest-parallel-test.mjs
+node --test --test-concurrency=2 native/multiplayer-engine-test.mjs native/guest-*-test.mjs
 # Optional live relay check with synthetic messages and voice off
 node scripts/check-online-game.mjs
 & $bun test --timeout 60000 ./scripts/updates.test.mjs ./native/ui-title-test.mjs

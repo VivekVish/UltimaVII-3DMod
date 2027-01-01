@@ -54,8 +54,9 @@ export function multiplayerDialog({engine={},dialogue,send,answer,key,options,hi
   // original engine wait. Keep that modal separate from parked talks.
   let serial=0,players=[],modal=0;
   function request(details,onRead){
-    const cooperative=talks.slot>0&&['speech','number','reagent','spell'].includes(details.kind);
-    const slot=cooperative?talks.slot:engine._u7_fp_guest_owner?.();
+    const conversation=talks.slot>0&&['speech','number','reagent','spell'].includes(details.kind);
+    const cooperative=conversation||details.kind==='map'&&details.local;
+    const slot=conversation?talks.slot:engine._u7_fp_guest_owner?.();
     if(!slot||!players.some(p=>p.slot===slot))return false;
     const pending={...details,serial:++serial,slot};
     prompts.set(slot,{pending,cooperative,read:onRead});
@@ -143,6 +144,9 @@ export function multiplayerDialog({engine={},dialogue,send,answer,key,options,hi
       if(engine._u7_fp_target(...target))page.replied=true;
       else page.pending={...pending,serial:++serial,miss:true,stones:undefined};
     }else if(kind==='book'||kind==='sign'||kind==='map'){
+      // The co-op chart never entered a global click wait. Its owner
+      // may close it while a different script is waiting for input.
+      if(kind==='map'&&cooperative)return prompts.delete(slot);
       page.replied=true;
       if(!cancel)read?.(message.lastPage===true);
       engine._u7_fp_continue();

@@ -54,6 +54,33 @@ async function setup(t){
     setOwner:slot=>owner=slot,selection:()=>focus,selectionPack:()=>selectionPack};
 }
 
+test('a guest can close their cloth map while someone else reads a book',async t=>{
+  const {host,guest,cloth,atlas,setOwner,events,messages}=await setup(t);
+  assert.ok(host.request({kind:'map',x:50,y:40,sextant:true,local:true}));
+  assert.equal(host.owned,false);
+  assert.equal(host.privateModal,false);
+  assert.equal(host.snapshot(),null);
+  guest.receive(host.snapshot(2));
+  assert.deepEqual(cloth.params,[atlas,50,40,true]);
+  setOwner(3);
+  assert.ok(host.request({kind:'book',text:'A book.'}));
+  const book=host.snapshot(3);
+  guest.readDone();
+  host.reply(2,messages.at(-1));
+  guest.receive(host.snapshot(2));
+  assert.equal(cloth.open,false);
+  assert.equal(host.snapshot(),book);
+  assert.deepEqual(events,[],'no global click when a personal chart closes');
+  host.reply(3,{type:'reply',serial:book.serial});
+  assert.deepEqual(events,['read']);
+  host.finish();
+  setOwner(2);
+  host.request({kind:'map',x:50,y:40,sextant:true,local:true});
+  host.roster([{slot:0},{slot:3}]);
+  assert.equal(host.snapshot(2),null);
+  assert.deepEqual(events,['read']);
+});
+
 test('overlapping conversations keep their own answers, portraits, transcripts and host controls',async t=>{
   const {host,engine,$,events}=await setup(t);
   const history=createChronicle(engine,text=>text);

@@ -217,6 +217,38 @@ test('recovery and reloading a save cancel requests for the previous character',
   assert.equal(guest.request(22),true);
 });
 
+test('a guest can request sleep and wake the group while a local chart closes',()=>{
+  const {engine}=party(),requests=[],wakes=[],closed=[];
+  const call=engine.ccall;
+  let prompt,resting=false;
+  engine._u7_fp_guest_request=(...args)=>{requests.push(args);return 1;};
+  engine._u7_fp_wait_hours=n=>wakes.push(n);
+  engine.ccall=(...args)=>JSON.stringify({...JSON.parse(call(...args)),
+    ...resting&&{ack:1,result:1,asleep:1,waitHours:3,locked:1}});
+  const remote={roster(){},snapshot:slot=>slot===2?prompt:null,reply:(...args)=>closed.push(args)};
+  const host=worldHost(engine,p=>clients[p.slot].receive(p.data),remote);
+  const clients=players.map(({slot})=>worldGuest(slot,p=>host.input(slot,p.data,101)));
+  host.roster(players);
+  host.update(100,live,scene,false,'');
+  clients[1].command({type:'wake'});
+  assert.deepEqual(wakes,[]);
+  assert.ok(clients[1].request(28,12,3));
+  host.update(200,live,scene,false,'');
+  assert.deepEqual(requests,[[1,1,28,12,3,0,0,0]]);
+  resting=true;
+  prompt={kind:'map',local:true,slot:2,serial:9};
+  host.update(300,live,scene,false,'');
+  assert.deepEqual(closed,[[2,{type:'reply',serial:9,cancel:true}]]);
+  for(const client of clients.slice(1)){
+    const {light}=client.read();
+    assert.ok(light.asleep&&light.locked&&!light.paused);
+    assert.equal(light.waitHours,3);
+    assert.equal(light.prompt,null);
+  }
+  clients[2].command({type:'wake'});
+  assert.deepEqual(wakes,[-1]);
+});
+
 test('a gift refreshes the receiving player’s open pack and stops polling when closed',()=>{
   const {guest,host,packets,engine}=party();
   const ccall=engine.ccall,items=[];

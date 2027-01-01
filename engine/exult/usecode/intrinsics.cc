@@ -1599,12 +1599,12 @@ USECODE_INTRINSIC(display_map) {
 	}
 	ShapeID   msid(game->get_shape("sprites/map"), 0, SF_SPRITES_VGA);
 	Paint_map map(&msid, loc);
+	bool local_map = false;
 #ifdef U7_FIRST_PERSON
-	// Keep the installed script, the party-wide sextant check and the
-	// original click wait. Only replace the chart while playing in 3D.
+	// In co-op the reader closes their own chart while Exult keeps ticking.
 	const Tile_coord here = gwin->get_main_actor()->get_tile();
-	EM_ASM({
-		Module.fpClothMap?.($0, $1, !!$2);
+	local_map = EM_ASM_INT({
+		return Module.fpClothMap?.($0, $1, !!$2) ? 1 : 0;
 	}, loc ? here.tx : -1, loc ? here.ty : -1, sextants > 0);
 #endif
 #ifdef U7_WEB_QA
@@ -1613,7 +1613,7 @@ USECODE_INTRINSIC(display_map) {
 
 	int xx;
 	int yy;
-	Get_click(xx, yy, Mouse::hand, nullptr, false, &map);
+	if (!local_map) Get_click(xx, yy, Mouse::hand, nullptr, false, &map);
 	gwin->paint();
 	if (touchui != nullptr) {
 		Gump_manager* gumpman = gwin->get_gump_man();

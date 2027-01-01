@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
-import {registerHooks} from 'node:module';
+import Module from 'node:module';
 import {createCanvas} from '@napi-rs/canvas';
 import {setupDom} from './dom.mjs';
 import {registerModules} from './modules.mjs';
@@ -21,15 +21,15 @@ const sample=(id,shape,frame=0)=>({id,shape,frame,name:shape===638?'Helmet':'Rat
 let input,party,hits,profile,choice,items=[],stop=0;
 before(async()=>{
   registerModules(resolve(import.meta.dirname,'../dist'));
-  // Use the ordinary palette and sprite path for CPU tests. Integration
-  // tests also exercise the native device and inventory thumbnail renderer.
-  const hook=registerHooks({load(url,context,next){
+  // Use the palette and sprite path for CPU tests. Bun already falls
+  // back to sprites without a native device and lacks Node's import hook.
+  const hook=Module.registerHooks?.({load(url,context,next){
     if(url.endsWith('/first-person/inventory-art.js'))return {format:'module',shortCircuit:true,
       source:'export const thumbnail=()=>null,modeled=()=>false,inspectModel=()=>null,renderPortrait=()=>{};'};
     return next(url,context);
   }});
   const {createParty}=await import('../dist/first-person/party.js');
-  hook.deregister();
+  hook?.deregister();
   profile=mkdtempSync(join(tmpdir(),'dx12-company-'));
   const w=setupDom({dist:resolve(import.meta.dirname,'../dist'),saveDir:profile,width:1360,height:800});
   await w.titleArt;
@@ -137,6 +137,32 @@ test('rest slider advances across midnight, blocked waiting cannot start and par
   party.update(state,false);
   paint();click(find('.company-key'));
   assert.equal(choice,'open');
+  stop=0;
+});
+
+test('co-op sleep uses the host clock, without giving guests access to party supplies',()=>{
+  items=[sample(1,377),sample(2,638)];
+  const live={...state,hp:12,maxHp:18,food:20};
+  party.show(live,'Trinsic',{visitor:true,shared:true,bed:12});
+  paint();
+  assert.equal(find('.company-members').children.length,1);
+  assert.equal(find('.company-supplies button'),null);
+  assert.ok(find('.company-helmets').hidden);
+  assert.equal(find('#company-hours').value,'8');
+  assert.equal(find('.company-time .gold').textContent,'Sleep together');
+  click(find('.company-time .gold'));
+  assert.deepEqual(choice,['wait',8]);
+  assert.ok(!party.advancing,'guest waits for confirmation');
+  party.tick({...live,waitHours:8},true);
+  assert.ok(party.advancing);
+  assert.match(find('.time-lapse').textContent,/Sleeping/);
+  assert.match(party.tick({...live,waitHours:0,waitReason:3},true),/Enemies/);
+  assert.ok(!party.advancing);
+  stop=10;
+  party.show(live,'Trinsic',{shared:true});
+  assert.ok(find('#company-hours').disabled);
+  assert.match(find('.company-time p').textContent,/conversations/);
+  party.close();
   stop=0;
 });
 

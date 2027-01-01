@@ -314,6 +314,31 @@ const markup = `
     <span class="fit-message" role="status" hidden></span>
   </div>`;
 
+// Co-op gifts, script rewards and shared containers can change while
+// browsing. Refresh only when needed to preserve the selection and focus.
+export function watchPack(read,nearby){
+  const recipients=nearby();
+  let member=0,previous,checked=-Infinity;
+  const signature=pack=>JSON.stringify(pack&&{...pack,palette:undefined});
+  function snapshot(id=0){
+    member=id;
+    const pack=read(id);
+    previous=signature(pack);
+    return pack;
+  }
+  function changed(now){
+    if(now-checked<600)return false;
+    checked=now;
+    const players=nearby();
+    if(JSON.stringify(players)!==JSON.stringify(recipients)){
+      recipients.splice(0,recipients.length,...players);
+      return true;
+    }
+    return previous!==signature(read(member));
+  }
+  return {snapshot,recipients,changed};
+}
+
 export function openInventory({snapshot, action, close, targeting = false, member = 0, initialItem, atlas, signedContract=false, companions = [], recipients = [], bearings, shortcuts, partyPanel, advised = false, canUse = item=>item.usable===true}) {
   const dialog = el('dialog', 'inventory');
   dialog.setAttribute('aria-labelledby', 'inventory-heading');

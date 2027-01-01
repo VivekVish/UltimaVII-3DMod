@@ -91,4 +91,11 @@ export function clockAt({hour, minute}, hours = 0) {
 
 export const blockers = ['', 'You cannot wait here.', 'Leave combat to wait.', 'Enemies are close.',
   'Cure the poison first.', 'A companion is under a spell.', 'The party is hungry. Check supplies with K.',
-  'Someone is starving. Find food before waiting.'];
+  'Someone is starving. Find food before waiting.', 'Wait for everyone to recover before sleeping.',
+  'A player is in danger or was just hurt.', 'Finish all conversations before sleeping.',
+  'Move closer to an accessible bed.', 'That bed is occupied.'];
+
+export function sleepReason(code){
+  return ({2:'A player is in combat.',3:'Enemies are close to a player.',4:'Someone is poisoned.',
+    5:'Someone is under a spell or unable to move.',6:'Someone is hungry. Eat first or sleep for up to three hours.'})[code]||blockers[code];
+}

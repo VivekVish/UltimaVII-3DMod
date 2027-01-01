@@ -3159,6 +3159,10 @@ int Actor::reduce_health(
 	// Doing this here simplifies the tournament code, above.
 	properties[static_cast<int>(health)] = val;
 #ifdef U7_FIRST_PERSON
+	if (delta > 0 && dynamic_cast<Main_actor*>(this)) {
+		extern void u7_fp_player_hurt(Actor*);
+		u7_fp_player_hurt(this);
+	}
 	if (npc && this == gwin->get_main_actor() && delta > 0 && type == Weapon_data::fire_damage) {
 		extern void u7_fp_fire_hit(Actor*, Actor*);
 		u7_fp_fire_hit(npc, this);
@@ -4943,7 +4947,12 @@ void Actor::mend_wounds(bool mendmana) {
 	if (maxhp > 0 && hp < maxhp) {
 		// first case doesn't seem to be used in the original - will keep for
 		// npcs
-		if (maxhp >= 3 && !starving && get_schedule_type() == Schedule::sleep) {
+		bool sleeping = get_schedule_type() == Schedule::sleep;
+#ifdef U7_FIRST_PERSON
+		extern bool u7_fp_group_sleeping(Actor*);
+		sleeping = sleeping || u7_fp_group_sleeping(this);
+#endif
+		if (maxhp >= 3 && !starving && sleeping) {
 			hp += 1 + rand() % (maxhp / 3);
 		} else {
 			hp += 1;
