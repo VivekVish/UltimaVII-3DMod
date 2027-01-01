@@ -184,10 +184,16 @@ function cragBuffers(rocks,compact,structures,state,water,neighbours=rocks){
       }
     }
   }
-  // The hidden switch passage behind the Black Gate tapestries is entered
-  // directly from a roofed hall. Before the dungeon flag changes, its six
-  // lift-five ceiling tiles still go through this exterior ridge builder.
-  // Give them a continuous underside, meeting the walls at the native lift.
+  // From the Guardian's hall the exterior ridge is still visible over
+  // the south doors and the passage behind the tapestries. Keep these
+  // roof tiles above the openings until the dungeon view takes over.
+  function hallCeiling(o){
+    if(o.z!==5||o.h!==1||o.w!==8||o.d!==8)return false;
+    // The open doors give a clear view all the way to the back wall.
+    if(!state?.map&&(o.x===2615||o.x===2623))return o.y>=2815&&o.y<=2847;
+    return (o.y===2775||o.y===2783)&&(o.x===2599&&o.shape===182||
+      (o.x===2583||o.x===2591)&&o.shape===969);
+  }
   function passageCeiling(o){
     const n=compact?4:8;
     for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
@@ -211,9 +217,7 @@ function cragBuffers(rocks,compact,structures,state,water,neighbours=rocks){
     const r=high?.86:.65;
     const bounds=wallBounds(o,walls);
     if(tiles)ridgeBounds(o,bounds,tiles);
-    const gallery=high&&o.z===5&&o.h===1&&o.w===8&&o.d===8&&
-      (o.y===2775||o.y===2783)&&(o.x===2599&&o.shape===182||
-        (o.x===2583||o.x===2591)&&o.shape===969);
+    const gallery=hallCeiling(o);
     if(gallery)passageCeiling(o);
     const raised=clearance(o,bounds,openings)||gallery||(high&&onSpine(o));
     if(basin)backCrags(o,bounds);

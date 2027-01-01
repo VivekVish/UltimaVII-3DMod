@@ -49,6 +49,24 @@ test('A distant peak uses neighbouring rocks across the block edge without drawi
 
 for(const compact of [false,true]){
   const mode=compact?'compact':'detailed';
+  test(`The south doors in the Guardian's hall stay visible under the mountain roof (${mode})`,()=>{
+    const rocks=[];
+    for(const x of [2615,2623])for(const [y,shape] of [[2815,180],[2823,969],[2831,969],[2839,983],[2847,983]])
+      rocks.push(mountain(x,y,shape,8,8,5));
+    const roof=outside(rocks,compact);
+    const passage=new T.Box3(new T.Vector3(2611.5,0,2807.5),new T.Vector3(2619.5,2.2,2843.5));
+    const g=roof.geometry,tri=new T.Triangle();
+    for(let i=0;i<g.index.count;i+=3){
+      tri.setFromAttributeAndIndices(g.attributes.position,g.index.getX(i),g.index.getX(i+1),g.index.getX(i+2));
+      assert.ok(!passage.intersectsTriangle(tri),'rock in the doorway');
+    }
+    for(let x=2612;x<=2619;x++)for(let y=2810;y<2844;y+=8){
+      const ray=new T.Raycaster(new T.Vector3(x,0,y),new T.Vector3(0,1,0),2.2,2.7);
+      assert.ok(ray.intersectObject(roof).length,'missing ceiling above tile '+[x,y]);
+    }
+    g.dispose();
+  });
+
   test(`Exposed faces and loose boulders stay on their mountain tiles (${mode})`,()=>{
     for(const o of [mountain(1879,507,195),mountain(615,1047,195),
         mountain(1011,1111,197,2,4),mountain(1011,1111,197,4,2),mountain(1055,967,969,8,8,5)]){
