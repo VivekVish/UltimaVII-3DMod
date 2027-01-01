@@ -402,7 +402,6 @@ const display=installDisplayOptions({player,view:()=>view,save:applyPreferences}
 $('difficulty').onchange=()=>engine._u7_fp_difficulty(Number($('difficulty').value));
 
 const sprintNotice='Enemies nearby · Running speed reduced';
-const windedNotice='Winded · Release Shift to recover';
 const saveBlocked='Finish the conversation or action before saving.';
 let routeDoor;
 let picksBefore;
@@ -1414,7 +1413,7 @@ engine.fpWaiting=(active,conversation,x,y,w,h,selecting=false)=>{
     intro=false;
     dialogue.lookAround=false;
     const message=$('notice').textContent;
-    if([sprintNotice,windedNotice].includes(message)||message.startsWith('Isometric · '))$('notice').textContent='';
+    if(message===sprintNotice||message.startsWith('Isometric · '))$('notice').textContent='';
     menuCursor();
     clearTimeout(barkTimer);
     dialogue.bark=false;
@@ -3003,7 +3002,7 @@ let seanceSurvey,boardingHint,lockSurvey,lockId,lockPrompt;
 const healthMeter=$('vitals').querySelector('.hp'),manaMeter=$('vitals').querySelector('.mp');
 function setMeter(el,label,value,max){
   if(el.getAttribute('aria-label')===label)return;
-  const fraction=max==null?value:Math.max(0,Math.min(100,value/Math.max(1,max)*100));
+  const fraction=Math.max(0,Math.min(100,value/Math.max(1,max)*100));
   el.style.setProperty('--fraction',fraction+'%');
   el.setAttribute('aria-label',label);
 }
@@ -3156,12 +3155,6 @@ function hud() {
   warning.toggleAttribute('hidden',state.generatorCharge==null);
   if(!warning.hidden&&warning.style.getPropertyValue('--charge')!==state.generatorCharge+'%')
     warning.style.setProperty('--charge',state.generatorCharge+'%');
-  const stamina=$('stamina');
-  stamina.toggleAttribute('hidden',state.stamina==null||!!state.ship);
-  if(!stamina.hidden){
-    setHudClass(stamina,'winded',state.winded);
-    setMeter(stamina,'Stamina '+state.stamina+'%',state.stamina);
-  }
   const fire=view.flights.fireThreat(state,elapsed);
   state.incomingFire=fire?.source;
   state.jumpFire=fire?.jump;
@@ -3923,8 +3916,8 @@ function sample(now,light) {
   if(arriving&&!light.locked&&!opening&&!dialogue.active){light.arrival=true;arriving=false;}
   const stepped=state&&(state.x!==light.x||state.y!==light.y);
   if(stepped)lastStep=elapsed;
-  if(light.sprintLimited&&(!light.combat||light.winded)&&!state?.sprintLimited&&!light.locked&&!$('notice').textContent)
-    notice(light.winded?windedNotice:sprintNotice);
+  if(light.sprintLimited&&!light.combat&&!state?.sprintLimited&&!light.locked&&!$('notice').textContent)
+    notice(sprintNotice);
   if(state&&!state.locked&&light.locked){
     const held=crossingDragonDoor(state,light)&&engine._u7_fp_flag(0x2ef)?
       [...input].filter(k=>/^(Key[WASD]|ShiftLeft|ShiftRight)$/.test(k)):[];

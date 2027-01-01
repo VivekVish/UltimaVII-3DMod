@@ -159,9 +159,6 @@ kbd{font:13px system-ui;border:1px solid #fff7;padding:2px 6px;background:#08111
 #vitals{left:3vw;flex-direction:column;gap:9px;align-items:start}
 #vitals span{display:block;border:2px solid #191714;outline:1px solid #e3c79a;width:min(205px,21vw);height:10px;transform:skewX(-26deg);background:linear-gradient(90deg,var(--fill) var(--fraction,100%),#14100ee6 var(--fraction,100%));box-shadow:0 2px 6px #0007}
 #vitals .hp{--fill:#ba4338}
-#vitals #stamina{--fill:#78b97f;position:absolute;top:calc(100% + 8px);width:min(155px,16vw);height:7px}
-#vitals #stamina[hidden]{display:none}
-#vitals #stamina.winded{--fill:#db9d51;outline-color:#e5aa62}
 #vitals .mp{--fill:#4487bb;width:min(155px,16vw)}
 #vitals .mp.recovering{background:linear-gradient(90deg,var(--fill) var(--fraction),#a4e1f9 var(--fraction) var(--charging),#14100ee6 var(--charging))}
 #vitals .mp.recovering::after{content:attr(data-mana);position:absolute;left:calc(100% + 10px);top:50%;transform:translateY(-50%) skewX(26deg);font:bold 14px Georgia,serif;color:#ceeaff;text-shadow:0 1px 3px black,0 0 4px black}

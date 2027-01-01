@@ -587,10 +587,9 @@ export function createTextOverlay(g,hit,input,redraw){
   }
   function vitals(bar,waiting){
     const W=innerWidth,H=innerHeight;
-    const hp=$('vitals').querySelector('.hp'),mp=$('vitals').querySelector('.mp'),stamina=$('stamina');
+    const hp=$('vitals').querySelector('.hp'),mp=$('vitals').querySelector('.mp');
     const critical=hp.classList.contains('critical');
-    // Leave room below the mana meter for stamina and its outline.
-    const x=W*.03,base=Math.min(H*.96,H-18);
+    const x=W*.03,base=H*.96;
     const healthW=Math.min(205,W*.21),manaW=Math.min(155,W*.16);
     function meter(el,y,w,h,color,border='#e3c79a'){
       if(el.hidden)return;
@@ -612,8 +611,6 @@ export function createTextOverlay(g,hit,input,redraw){
     }
     meter(hp,base-29,healthW,10,critical?'#ff7354':'#ba4338',critical?'#ffb594':undefined);
     meter(mp,base-10,manaW,10,'#4487bb');
-    const winded=stamina.classList.contains('winded');
-    meter(stamina,base+8,manaW,7,winded?'#db9d51':'#78b97f',winded?'#e5aa62':undefined);
     label(hp.dataset.score,x+healthW,base-43,15,critical?'#ffbb9b':'#fff2d3',{style:'bold',align:'right'});
     if(mp.classList.contains('recovering'))label(mp.dataset.mana,x+manaW+10,base-5,14,'#ceeaff',{style:'bold',align:'left'});
     const quick=visible(bar);

@@ -183,30 +183,6 @@ struct Movement {
 };
 Movement desired, walking;
 bool sprint_limited = false, sprint_danger = false;
-struct SprintReserve {
-    unsigned last = 0, spent = 0, delay = 0;
-    bool exhausted = false;
-    static unsigned capacity(int level) { return level == 0 ? 8000 : level == 1 ? 5000 : 0; }
-    bool limited(unsigned now, int level, bool running, bool moving) {
-        const auto length = capacity(level);
-        const auto dt = now - last;
-        last = now;
-        if (!length) return running;
-        if (dt <= 1000) {
-            if (running && moving) {
-                spent = std::min(length, spent + dt);
-                delay = 1100;
-                if (spent == length) exhausted = true;
-            } else if (!running && spent) {
-                const auto rest = std::min(delay, dt);
-                delay -= rest;
-                spent -= std::min(spent, dt - rest);
-                if (spent <= length * 3 / 4) exhausted = false;
-            }
-        }
-        return running && exhausted;
-    }
-} sprint;
 struct Helm {
     Game_object_weak vessel;
     unsigned long next_step = 0;
@@ -3551,10 +3527,6 @@ static const char* read_state(int detailed, bool bulk) {
     }
     if (walking.run && walking.active() && sprint_danger) field("sprintDanger", 1);
     if (walking.run && walking.active() && sprint_limited) field("sprintLimited", 1);
-    if (!classic && sprint.spent && SprintReserve::capacity(combat_level)) {
-        field("stamina", 100 - 100 * sprint.spent / SprintReserve::capacity(combat_level));
-        if (sprint.exhausted) field("winded", 1);
-    }
     if (window->in_combat()) append_opponent(avatar, window->get_render_skip_lift());
     // On restore the original renderer samples the cave below a flying
     // party. Keep the 3D camera outdoors for this surface vehicle only.
@@ -3732,7 +3704,6 @@ EMSCRIPTEN_KEEPALIVE void u7_fp_difficulty(int level) {
         last_wound.clear();
         last_burn.clear();
         recovery = {};
-        sprint = {};
     }
     combat_level = std::clamp(level, 0, 2);
 }
@@ -4407,7 +4378,6 @@ void u7_fp_clear() {
     lightning_serial = 0;
     generator = {};
     recovery = {};
-    sprint = {};
     sprint_limited = sprint_danger = false;
     hours_left = wait_reason = 0;
     shared_sleep = false;
@@ -4647,12 +4617,10 @@ void u7_fp_tick() {
         if ((ship && !flying_carpet(ship)) || tile.tx + 4096 * tile.ty + 1 != desired.route_origin) desired = {};
     }
     if (walking.active() && !desired.active()) window->stop_actor();
-    // Keep exploration unrestricted. In danger a short burst lets the
-    // player disengage. Don't drain on a wall or charge during a pause.
+    // Only Veteran reduces running speed in danger, regardless of time spent running.
     const bool danger = !ship && !classic && desired.active()
         && (window->in_combat() || window->is_hostile_nearby());
-    const bool limited = !classic && !ship && sprint.limited(Game::get_ticks(), combat_level,
-        danger && desired.run, walking.active() && walking.run && window->is_moving());
+    const bool limited = danger && desired.run && combat_level == 2;
     const bool speed_changed = limited != sprint_limited || danger != sprint_danger;
     sprint_limited = limited;
     sprint_danger = danger;

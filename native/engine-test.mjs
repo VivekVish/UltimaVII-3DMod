@@ -45,6 +45,41 @@ function temporary(t) {
   return path;
 }
 
+async function checkRunning(game,origin){
+  const state=()=>JSON.parse(game.ccall('u7_fp_state','string',['number'],[0]));
+  game._u7_fp_key(99,0); // Enter combat on the clear stretch of road in Trinsic.
+  const deadline=Date.now()+5000;
+  while(!state().combat){
+    assert.ok(Date.now()<deadline,'Avatar should enter combat');
+    await delay(10);
+  }
+  let dx=1;
+  for(const level of [0,1,2]){
+    game._u7_fp_difficulty(level);
+    game._u7_fp_move(dx,0,1,0);
+    const start=game._u7_web_game_ticks();
+    let x=state().x,lastStep=0;
+    // Keep running past both former time limits, turning before the road ends.
+    while(game._u7_web_game_ticks()-start<10000){
+      await delay(5);
+      const s=state();
+      if(s.x===x)continue;
+      lastStep=game._u7_web_game_ticks()-start;
+      x=s.x;
+      assert.ok(s.combat&&s.sprintDanger);
+      assert.equal(s.stamina,undefined);
+      assert.equal(s.winded,undefined);
+      assert.equal(!!s.sprintLimited,level===2);
+      if((x-origin)*dx>=4){
+        dx=-dx;
+        game._u7_fp_move(dx,0,1,0);
+      }
+    }
+    assert.ok(lastStep>9000,'Avatar should still be running after nine seconds on difficulty '+level);
+  }
+  game._u7_fp_move(0,0,0,0);
+}
+
 // A new process per session also checks that the disk save survives exit.
 async function session(saveDir,mode) {
   const resume=mode==='resume';
@@ -105,6 +140,11 @@ async function session(saveDir,mode) {
       const key=game.fpAnswers.length?(++choices===1?49:50):32;
       game._u7_fp_key(key,0);
     } else if(choices>=2&&!world.locked) {
+      if(mode==='running'){
+        // Keep the opening's accelerated game clock for the long run.
+        await checkRunning(game,world.x);
+        break;
+      }
       game.fpHurry=false;
       start??=world.x;
       if(world.x===start)game._u7_fp_move(-1,0,0,0);
@@ -134,6 +174,11 @@ if(process.argv[2]==='--test-session') {
       execFileSync(process.execPath,[import.meta.filename,'--test-session',profile,mode],
         {windowsHide:true,timeout:90000});
     }
+  });
+
+  test('Combat running never drains stamina and only Veteran limits speed',t=>{
+    execFileSync(process.execPath,[import.meta.filename,'--test-session',temporary(t),'running'],
+      {windowsHide:true,timeout:90000});
   });
 
   test('Nearby speakers pause between steps and answer while distant walkers keep moving',t=>{

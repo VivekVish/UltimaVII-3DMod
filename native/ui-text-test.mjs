@@ -434,30 +434,29 @@ test('resizing reflows the highlighted reply without cancelling manual scrolling
   assert.ok(selected);
 });
 
-test('short windows keep the stamina border and all six quick slots clear of shortcut buttons',()=>{
+test('short windows fit both vital meters and keep all six quick slots clear of shortcut buttons',()=>{
   $('hud').className='';
   $('speech').hidden=true;
-  $('stamina').hidden=false;
   const bar=document.createElement('div');
   bar.className='quick-bar';
   bar.innerHTML=Array.from({length:6},(_,i)=>'<span class="quick-cell" data-quick="'+(i+1)+'"><i>S</i></span>').join('');
   $('hud').append(bar);
   window.invalidateOverlay();
   const g=hud.draw().getContext('2d'),fill=g.fillRect;
-  const cells=[];
-  let bottom;
+  const cells=[],bottoms=[];
   g.fillRect=function(x,y,w,h){
     // Meter borders are painted in translated, skewed coordinates.
-    if(x===-1&&y===-1&&h===9)bottom=this.getTransform().f+y+h;
+    if(x===-1&&y===-1&&h===12)bottoms.push(this.getTransform().f+y+h);
     if(w===h&&w>=20)cells.push(new DOMRect(x,y,w,h));
     return fill.call(this,x,y,w,h);
   };
   try{
     for(const [width,height] of [[640,360],[512,288],[380,270],[920,540],[1280,720]]){
       hud.event({type:'resize',width,height});
-      cells.length=0;bottom=undefined;
+      cells.length=bottoms.length=0;
       paint();
-      assert.ok(bottom<=height,'stamina at '+height+'px');
+      assert.equal(bottoms.length,2);
+      assert.ok(bottoms.every(y=>y<=height),'vitals at '+height+'px');
       assert.equal(cells.length,6);
       for(const key of $('keys').querySelectorAll('button')){
         assert.ok(hud.reachable(key));
@@ -469,6 +468,5 @@ test('short windows keep the stamina border and all six quick slots clear of sho
   }finally{
     g.fillRect=fill;
     bar.remove();
-    $('stamina').hidden=true;
   }
 });

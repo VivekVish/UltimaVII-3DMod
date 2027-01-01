@@ -79,7 +79,7 @@ export async function createTest({window,sandbox,saveDir,engine}){
         weapon:held,shield:guard,outfit:{3:held,8:guard}}
       state={x,y,z,radius,cells,objects:[...grove,victim,...(killer?[killer]:[]),...(other?[partner]:[])],map:0,ready:1,combat:1,hp:30,maxHp:30,
         skipLift:16,day:3,hour:index%3===2?17:14,minute:35,weather:0,inside:0,dungeon:0,mana:19,
-        maxMana:22,stamina:100,outfit:{3:weapon,8:shield,11:ammo},weapon,hero:{...actor}}
+        maxMana:22,outfit:{3:weapon,8:shield,11:ammo},weapon,hero:{...actor}}
       view.rebuild(state,null,12+index)
       view.restorePose({yaw:Math.PI/2,pitch:-.12,thirdPerson:index%3===0,isometric:index%3===2},state)
       view.updatePeople(state)

@@ -214,8 +214,7 @@ export function inputBridge(hitTest,scroll,redraw,isDrawn=()=>true){
     }
   }
   function event(data){
-    // Walking changes the world, not the overlay. The normal HUD snapshot
-    // picks up actual changes (including stamina) while the mouse is locked.
+    // The normal HUD snapshot picks up changes while the mouse is locked.
     const key=data.type==='keydown'||data.type==='keyup';
     const movement=key&&/^(Key[WASD]|Arrow(Up|Down|Left|Right)|Shift(Left|Right))$/.test(data.code);
     if(data.type!=='mousemove'&&!((movement||key&&data.repeat)&&capture()))redraw();

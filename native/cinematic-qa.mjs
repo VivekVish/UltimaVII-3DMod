@@ -29,7 +29,7 @@ function area(id,c,region){
 }
 function scene(id,c,map){
   const s={skipLift:16,day:3,hour:15,minute:35,weather:0,inside:0,dungeon:0,mana:19,maxMana:22,
-    stamina:100,outfit:[],...map,...c.state}
+    outfit:[],...map,...c.state}
   s.hero=s.ship?null:actor(s,s.hero)
   s.objects=[...map.objects,...s.objects.map(o=>o.actor?actor(s,o):{name:'',w:1,d:1,h:1,frame:0,...o})]
   if(s.ship){
