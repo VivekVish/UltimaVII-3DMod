@@ -93,8 +93,14 @@ export function westonArrival(step,{x,y,z,dungeon,ship,objects=[]}){
   const stairs=hint=>direct(925,back?1216:1223,'Castle prison stairs',hint);
   const wall=x>=887&&x<=927&&y>=1216&&y<=1224&&z>=5&&z<=6;
   const stair=x>=925&&x<=927&&y>=1217&&y<=1221&&z>0&&z<5;
-  if(back&&(wall||stair))return stairs(x<925?'Follow the wall east to the stairs.':
-    'Keep to the west edge of the stairs. Walk north down to the hall.');
+  if(back&&(wall||stair)){
+    stairs(x<925?'Follow the wall east to the stairs.':
+      'Keep to the west edge of the stairs. Walk north down to the hall.');
+    // The usual two-tile arrival radius stops on the second tread.
+    // Reach the passage floor so the journal can choose the next turn.
+    step.approach={...step.point,z:0,range:0,passage:true};
+    return;
+  }
   if(!back&&wall)return cell(x>895?'Follow the wall west to the prison tower.':
     'Face south at the barred door. Press E. '+step.topic);
   if(!back&&x>=887&&x<=895&&y>=1160&&y<1216&&z>=5&&z<=6)
