@@ -650,7 +650,7 @@ async function followRoute(findGround=false,speakTo=null,continuation=null){
       return;
     }
   }
-  if(!dest&&findGround!==true)return notice('Choose a destination with M or track a quest with N.');
+  if(!dest&&findGround!==true)return notice(journal.routePause??'Choose a destination with M or track a quest with N.');
   if(routeDoor!=null)notice('');
   if(!state.ship&&!(dest?.focus?.id&&journal.routeQuest)&&walker.arrived(state,dest)&&(state.dungeon||!journal.contact||dest.channel)){
     // The next quest pin can already be in reach. Clear the last leg's

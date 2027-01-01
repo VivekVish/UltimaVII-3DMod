@@ -668,9 +668,10 @@ export function walkingRoute(roads,checkTile,visible=()=>true,caves,useDoor,vehi
     if(planned.turn?.waitForGate){
       // Stay on the pressure plate until the moving wall has actually
       // become a lowered grate. Replan against the refreshed cave chart.
-      const {x,y}=planned.turn.waitForGate;
+      const {x,y,settle}=planned.turn.waitForGate;
       if(s.z!==0||distance(s,planned.from))return finish('Route paused');
-      if(scene.some(o=>o.shape===935&&o.x===x&&o.y===y&&o.z===0)){
+      if(scene.some(o=>o.x===x&&o.y===y&&o.z===0&&(o.shape===935||o.shape===936||
+          settle&&(o.shape===876||o.shape===303)&&o.frame===4))){
         stop();
         return {replan:true};
       }

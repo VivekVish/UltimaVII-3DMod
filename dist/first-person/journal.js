@@ -629,6 +629,7 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
     get leavingAmbrosia(){return !!activeStep(tracker.tracked)?.leaveAmbrosia;},
     get caveLeg(){return activeStep(tracker.tracked)?.leg;},
     get caveTurn(){return activeStep(tracker.tracked)?.caveTurn;},
+    get routePause(){return activeStep(tracker.tracked)?.routePause;},
     get doorApproach(){return activeStep(tracker.tracked)?.approach;},
     rikyResting:(child,objects)=>rikyResting(child,objects,history.talks),
     examinedVictim:side=>history.examinedVictim(side),

@@ -955,7 +955,8 @@ function blackGateLead(has,heard,packOf,clues){
   const blackGate={blackGate:true,threshold,advice,wand,key,
     prisms:threshold&&[0,1,2].map(i=>partyHas(packOf,981,i)),virtue:has(0x2e7),
     clue:packOf?.read?.(797,-1,41),scroll:partyHas(packOf,797,-1,41),
-    innerKey:partyHas(packOf,641,-1,226),northKey:partyHas(packOf,641,-1,227)};
+    innerKey:partyHas(packOf,641,-1,226),northKey:partyHas(packOf,641,-1,227),
+    wellKey:partyHas(packOf,641,-1,60),juggernautKey:partyHas(packOf,641,-1,61)};
   // 0269:003b specifically names the workshop, not a required bargain
   // with its owner. The notebook (0282, quality 3) identifies the device.
   if(advice&&packOf&&!threshold){

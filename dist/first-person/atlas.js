@@ -49,17 +49,23 @@ export const inDenCaves=({x,y,map,dungeon})=>map===0&&!!dungeon&&x>=1424&&x<1552
 // Several indoor halls have no dungeon ceiling in the source map. Don't
 // lose the label or send the player back to the beach on those tiles.
 export const guardianHall=({x,y,z,map})=>map===0&&!(z>4)&&x>=2576&&x<2634&&y>=2768&&y<2808;
-const gateChamber=({x,y,z,map})=>map===0&&!(z>4)&&x>=2584&&x<2616&&y>=2580&&y<2624;
+export const gateChamber=({x,y,z,map})=>map===0&&!(z>4)&&x>=2584&&x<2616&&y>=2580&&y<2624;
 // 0124 moves the party among copies of the same room, including the
 // northern passage to a different throne. These are not surface towns.
-export const throneRooms=({x,y,z,map})=>map===0&&!(z>4)&&(
-  x>=2592&&x<2640&&y>=2432&&y<2560||x>=2768&&x<2816&&y>=2496&&y<2560||
-  x>=2704&&x<2752&&y>=2256&&y<2304||x>=2736&&x<2784&&y>=2176&&y<2256);
+export const throneRooms=({x,y,z,map,dungeon})=>map===0&&!(z>4)&&(
+  x>=2592&&x<2640&&y>=2432&&y<2560||x>=2768&&x<2816&&y>=2496&&y<2544||
+  x>=2704&&x<2752&&y>=2256&&y<2304||x>=2736&&x<2784&&y>=2176&&y<2256||
+  dungeon&&(y>=2496&&y<2512&&(x>=2704&&x<2768||x>=2576&&x<2592)||
+    x>=2688&&x<2768&&y>=2304&&y<2384));
 export const inIsleDungeon=at=>guardianHall(at)||gateChamber(at)||throneRooms(at)||
   at.map===0&&!!at.dungeon&&(at.x>=2576&&at.x<2912&&at.y>=2560&&at.y<2848||
     at.x>=2624&&at.x<2688&&at.y>=2848&&at.y<2896||
     at.x>=2752&&at.x<2864&&at.y>=2848&&at.y<2928||
-    at.x>=2688&&at.x<2720&&at.y>=2368&&at.y<2528);
+    at.x>=2688&&at.x<2720&&at.y>=2368&&at.y<2528||
+    at.x>=2784&&at.x<2816&&at.y>=2544&&at.y<2560||
+    at.x>=2880&&at.x<=2957&&at.y>=2192&&at.y<=2365||
+    at.x>=2881&&at.x<=2926&&at.y>=2450&&at.y<2504||
+    at.x>=2864&&at.x<2912&&at.y>=2504&&at.y<2560);
 export const onAvatarIsle=({x,y,map,dungeon})=>map===0&&!dungeon&&
   x>=2496&&x<2896&&y>=2672&&y<2960;
 export const atCodex=at=>onAvatarIsle(at)&&at.x>=2696&&at.x<=2743&&at.y>=2792&&at.y<=2847;

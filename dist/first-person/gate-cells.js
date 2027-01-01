@@ -60,6 +60,7 @@ export function prisonPassage(step,at){
     if(step.innerKey){
       if(x>=2710&&y>=2758&&y<=2761){
         const door=objects.find(o=>o.door&&o.x===2713&&o.y===2761&&o.z===0);
+        if(door?.shape===270)return go(2716,2759,'Follow the open doorway east to the switches.');
         return stop(door?.locked?'Press E to use the key on the east door.':
           door?.shape===376?'Open the east door with E.':'Continue east through the doorway.',Math.PI/2,
           door?.shape===376?{id:door.id,x:2713,y:2759.5,height:1.35}:undefined);

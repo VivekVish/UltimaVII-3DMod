@@ -35,7 +35,7 @@ function distances(read,fixed,tfa,{bounds:[l,t,r,b],goals,blocked}){
       const j=i+d;
       if(steps[j]||wall[j])continue;
       const x=l-1+j%width,y=t-1+Math.floor(j/width);
-      if(x<l||x>r||y<t||y>b||unsafePassage(x,y)||blocked?.(x,y))continue;
+      if(x<l||x>r||y<t||y>b||unsafePassage(x,y)||blocked?.(x,y,read))continue;
       const tile=read(x,y);
       if(tile===48||tile>=113&&tile<=117||tile>=150&&solid(tile))continue;
       steps[j]=steps[i]+1;
