@@ -26,6 +26,8 @@ In **isometric view** outside combat, aim with the tip of the green arrow. Move 
 
 Left-click open ground to go there at the pace shown when you click. Hold the right mouse button and move the mouse to steer and change speed. Release to stop. **WASD** takes over at any time. Left-click a person or object to interact. In combat, hold the right mouse button to guard.
 
+In isometric view, stepping indoors reveals the current floor in every building on screen. Roofs return when you go outside.
+
 In isometric conversations, the speaker’s 3D portrait appears beside their words at the top of the screen. The Avatar appears beside the replies below. Click a topic or use the arrow keys and **Enter**.
 
 Press **F5** and wait for **Game saved**, or make a named save. Close the game, pick either renderer at startup and choose **Continue adventure** to resume from the last manual save or load. **F9** opens the same gallery, including autosaves. To leave the game, press **Esc** and choose **Exit game** at the bottom left. The desktop DirectX player offers both **Save and return to title** and **Save and exit game** in **F9**. Both replace the quicksave after confirmation. Returning to the title restarts the engine in the same graphics mode. Quitting from Esc alone does not save your latest movement. Only one player can open an adventure at a time.

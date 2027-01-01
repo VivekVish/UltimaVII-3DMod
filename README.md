@@ -110,6 +110,8 @@ When you get within five tiles of someone walking about town, they pause for abo
 
 **Isometric view** looks northwest over the Avatar and keeps the 3D world at a fixed angle. Press **V** twice from first person. Scroll to zoom in or out.
 
+Roofs stay on outdoors. Step inside to see the current floor across every building in view. Roofs and upper floors return when you step back outside. Movement and interaction still follow the usual rules for walls and doors.
+
 Outside combat, aim with the **tip of the green arrow**. Move it farther from the Avatar to speed up. Use a short arrow for slow steps, a medium arrow to walk and a long arrow to run. You can also hold **Shift** to run.
 
 Left-click open ground to go there at the pace shown when you click. To change direction and speed as you move, hold the right mouse button and steer with the mouse. Release to stop. **WASD** takes over and moves relative to the screen. To talk or use an object, point at it and left-click or press **E**.

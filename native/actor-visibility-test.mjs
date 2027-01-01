@@ -22,7 +22,7 @@ globalThis.createImageBitmap=async (blob,{resizeWidth,resizeHeight}={})=>{
 }
 const T=await import('./three.mjs')
 const {installRenderer}=await import('./renderer.mjs')
-const {drawCompanions,fadeScenery}=await import('../dist/first-person/scenery-fade.js')
+const {drawCompanions,fadeScenery,updateSceneryFade}=await import('../dist/first-person/scenery-fade.js')
 const {createAvatar}=await import('../dist/first-person/avatar.js')
 let device,renderer
 before(()=>{
@@ -80,6 +80,50 @@ test('companion detail already fades on the first frame after a camera cut',t=>{
   assert.deepEqual(frame(.12),[0,0,0])
   o.party=false
   assert.deepEqual(frame(.12),[255,0,0],'only the party gets the lens fade')
+})
+
+test('overhead roofs open at the same lift across the view and return outside',t=>{
+  const {scene,mesh,surface}=fixture(t)
+  const camera=new T.OrthographicCamera(-16,16,16,-16,.05,100)
+  camera.position.set(1000,24,2000)
+  camera.up.set(0,0,-1)
+  const foot=new T.Vector3(1000,0,2000)
+  camera.lookAt(foot)
+  camera.updateMatrixWorld()
+  t.after(()=>updateSceneryFade(camera,null))
+  function patch(x,y,natural=false){
+    const m=new T.Mesh(mesh.geometry,surface)
+    m.rotation.x=-Math.PI/2
+    m.position.set(foot.x+x,y,foot.z)
+    scene.add(fadeScenery(m,natural))
+  }
+  // Different buildings and a tree share one finish. The fourth patch
+  // is the underside of an upper floor at lift four.
+  patch(-14,3)
+  patch(0,3)
+  patch(14,3,true)
+  patch(10,1.994)
+  patch(-10,1.2)
+  function visible(state){
+    updateSceneryFade(camera,state&&foot,state)
+    renderer.render(scene,camera)
+    device.display()
+    const pixels=player.present(1)
+    return [-14,0,14,10,-10].map(x=>pixels[4*(side*side/2+side*(.5+x/32))]===255)
+  }
+  const outside={inside:false,skipLift:255},inside={inside:true,skipLift:5}
+  const intact=[true,true,true,true,true]
+  assert.deepEqual(visible(outside),intact)
+  assert.deepEqual(visible(inside),[false,false,true,true,true])
+  foot.y=1
+  assert.deepEqual(visible(inside),[false,false,true,true,true],'a jump does not lift the roof')
+  foot.y=0
+  assert.deepEqual(visible({...inside,skipLift:4}),[false,false,true,false,true])
+  assert.deepEqual(visible({...inside,dungeon:true}),[true,false,true,true,true],'local cave opening')
+  assert.deepEqual(visible(inside),[false,false,true,true,true])
+  assert.deepEqual(visible(null),intact,'a separate camera pass sees the complete scene')
+  assert.deepEqual(visible(inside),[false,false,true,true,true])
+  assert.deepEqual(visible(outside),intact,'exit restores every roof on the first frame')
 })
 
 test('cutaway windows follow the daylight tint without a shader recompile',t=>{

@@ -526,11 +526,11 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
   // completion must never restore an earlier part of the flight.
   const streaming=sceneryQueue();
   let incremental=false,prepareWorld=false;
-  function layer(install,fade=true){
+  function layer(install,fade=fadeScenery){
     let pending;
     return group=>{
       pending=null;
-      if(fade)fadeScenery(group);
+      if(fade)fade(group);
       if(!incremental||!draw.prepare)return install(group);
       pending=group;
       draw.prepare(group).then(()=>{
@@ -551,7 +551,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
   },false);
   const replaceTrees=layer(group=>{
     discard(scene,trees);trees=group;scene.add(group);
-  });
+  },group=>fadeScenery(group,true));
   const groundedCarpet=state=>state.objects.some(o=>o.shape===840&&o.z===0&&!o.actor);
   const bridgeState=state=>state.objects.filter(o=>o.shape===870&&!o.actor)
     .map(o=>[o.x,o.y,o.z].join(',')).sort().join('|');
@@ -1845,7 +1845,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       }
     }
     if(!shotDrawn){
-      updateSceneryFade(camera,cutaway()?foot:null,state.inside||state.dungeon);
+      updateSceneryFade(camera,cutaway()?foot:null,state);
       const drawWorld=()=>draw((stone||bond) ? .46 : portraitDepth,dt,people,state.jump?null:hero?.model);
       if(behind)drawCompanions(people,camera,hero.model.visible?foot:null,itemDepth,drawWorld);
       else drawWorld();

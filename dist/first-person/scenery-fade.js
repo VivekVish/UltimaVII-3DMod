@@ -4,15 +4,24 @@ import {Vector4} from 'three';
 // into each draw. Cut just the foreground pixels in the colour pass.
 // Keep depth, shadows and the rest of each building intact.
 const torso={value:new Vector4(0,0,0,0)};
-const prepared=new WeakMap();
+const prepared=new WeakMap(),landscape=new WeakMap();
+// Positive values are the floor-wide cut height, zero keeps outdoor
+// roofs, and a negative value opens just the area around the party.
+const ceiling={value:0},localOnly={value:-1};
 
-export function updateSceneryFade(camera,foot,inside=false){
+export function updateSceneryFade(camera,foot,state={}){
+  ceiling.value=0;
   const p=torso.value;
   if(!foot){p.set(0,0,0,0);return;}
   p.set(foot.x,foot.y+1.05,foot.z,1).applyMatrix4(camera.matrixWorldInverse);
-  // In parallel projection use a wider opening indoors, where entire
-  // roofs and upper storeys can sit between the lens and the party.
-  p.w=camera.isOrthographicCamera?(inside?8:3.6):-p.z+1.1;
+  if(!camera.isOrthographicCamera){p.w=-p.z+1.1;return;}
+  p.w=state.inside||state.dungeon?8:3.6;
+  // Exult hides the same lifts in every building on screen. Two lifts
+  // make one world unit. Allow for the recess under a floor slab and
+  // keep the cut fixed while the Avatar jumps or takes a step.
+  if(state.dungeon)ceiling.value=localOnly.value;
+  else if(state.inside&&state.skipLift<31)
+    ceiling.value=state.skipLift*.5-.025;
 }
 
 const fragment=`
@@ -20,15 +29,20 @@ const fragment=`
     vec3 delta=sceneryPosition-sceneryTorso.xyz;
     float height=dot(delta,viewMatrix[1].xyz);
     float radius=length(delta.xy*vec2(.75,1.));
-    // Cut through ceilings, leaving the walls behind the Avatar at
-    // full height. Lower foreground walls only across the sightline.
-    float ceiling=smoothstep(1.12,1.35,height)*
-      (1.-smoothstep(sceneryTorso.w-.8,sceneryTorso.w,radius));
+    float cover=0.;
+    if(sceneryCeiling>0.){
+      float worldY=cameraPosition.y+dot(sceneryPosition,viewMatrix[1].xyz);
+      if(worldY>=sceneryCeiling)discard;
+    }else if(sceneryCeiling<0.){
+      cover=smoothstep(1.12,1.35,height)*
+        (1.-smoothstep(sceneryTorso.w-.8,sceneryTorso.w,radius));
+    }
+    // Only lower foreground walls across the Avatar's sightline.
     float front=delta.z-height*viewMatrix[1].z;
     float wall=smoothstep(.14,.45,front)*smoothstep(-.8,-.48,height)*
       (1.-smoothstep(1.85,2.65,radius));
     float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-    if(grain<max(ceiling,wall))discard;
+    if(grain<max(cover,wall))discard;
   }else if(-sceneryPosition.z<sceneryTorso.w){
     vec3 toSurface=sceneryPosition-sceneryTorso.xyz;
     vec3 up=viewMatrix[1].xyz;
@@ -85,10 +99,16 @@ const companionFragment=`
 `;
 
 export function fadeMaterial(material){
-  return prepare(material,prepared,torso,fragment,'-scenery-fade');
+  return prepare(material,prepared,torso,fragment,'-scenery-fade',ceiling);
 }
 
-function prepare(material,prepared,torso,fragment,key){
+// Trees, rocks and cave vaults can share finishes with walls. They
+// only need local clearance, even while the party is inside a house.
+function landscapeMaterial(material){
+  return prepare(material,landscape,torso,fragment,'-scenery-fade',localOnly);
+}
+
+function prepare(material,prepared,torso,fragment,key,level){
   if(!material||!(material.isMeshStandardMaterial||
       material.isMeshBasicMaterial||material.isMeshLambertMaterial))return material;
   if(prepared.has(material))return prepared.get(material);
@@ -117,9 +137,10 @@ function prepare(material,prepared,torso,fragment,key){
     material.onBeforeCompile(shader,renderer);
     shader.uniforms.sceneryTorso=torso;
     const varying='varying vec3 sceneryPosition;\n';
+    if(level)shader.uniforms.sceneryCeiling=level;
     shader.vertexShader=varying+shader.vertexShader.replace('#include <project_vertex>',
       '#include <project_vertex>\nsceneryPosition=mvPosition.xyz;');
-    shader.fragmentShader=varying+'uniform vec4 sceneryTorso;\n'+shader.fragmentShader.replace(
+    shader.fragmentShader=varying+'uniform vec4 sceneryTorso;\n'+(level?'uniform float sceneryCeiling;\n':'')+shader.fragmentShader.replace(
       '#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\n'+fragment);
   };
   return finish;
@@ -162,12 +183,13 @@ export function drawCompanions(people,camera,foot,itemDepth,draw){
   }
 }
 
-export function fadeScenery(group){
+export function fadeScenery(group,natural=false){
+  const finish=natural?landscapeMaterial:fadeMaterial;
   function visit(o){
     // A resting creature keeps its actor materials. Its fitted parts can
     // arrive after this pass, so fading just the initial skin splits the rig.
     if(o.userData.restingCreature)return;
-    if(o.isMesh)o.material=Array.isArray(o.material)?o.material.map(fadeMaterial):fadeMaterial(o.material);
+    if(o.isMesh)o.material=Array.isArray(o.material)?o.material.map(finish):finish(o.material);
     for(const child of o.children)visit(child);
   }
   visit(group);
