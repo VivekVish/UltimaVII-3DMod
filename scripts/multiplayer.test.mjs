@@ -119,6 +119,29 @@ test('the host bounds guest input, preserves clicks, stops stale walks and relea
   assert.ok(commands.every(([slot])=>slot===1));
 });
 
+test('three concurrent conversations stay private while the fourth player moves',()=>{
+  const {engine,commands}=party();
+  const enabled=[],packets=[];
+  engine._u7_fp_coop=flag=>enabled.push(flag);
+  engine._u7_fp_talking=slot=>slot===0;
+  const remote={roster(){},snapshot:slot=>slot<3?{kind:'speech',slot,serial:100+slot,text:'Page '+slot}:null};
+  const host=worldHost(engine,p=>packets.push([p.slot,JSON.parse(p.data)]),remote);
+  host.roster(players.slice(0,1));
+  host.roster(players);
+  host.update(102,{...live,locked:1},scene,false,'A question only the host can hear.');
+  host.input(3,'[4,1,0,0]',120);
+  host.update(202,{...live,locked:1},scene,false,'A question only the host can hear.');
+  assert.deepEqual(commands.at(-1),[3,1,4,1,0,0]);
+  assert.deepEqual(packets.slice(0,3).map(([slot])=>slot),[1,2,3]);
+  for(const [slot,packet] of packets){
+    assert.equal(packet.prompt?.text,slot<3?'Page '+slot:undefined);
+    assert.equal(packet.line,'');
+    assert.equal(packet.paused,false);
+  }
+  host.close();
+  assert.deepEqual(enabled,[1,0]);
+});
+
 test('the host executes each guest request once and returns private results even across skipped renders',()=>{
   const {guest,host,packets,engine}=party();
   guest.receive(JSON.stringify(packets.shift()));

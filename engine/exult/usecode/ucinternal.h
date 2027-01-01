@@ -31,9 +31,11 @@
 #include "ucmachine.h"
 #include "useval.h"
 
+#include <array>
 #include <deque>
 #include <iosfwd>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -60,22 +62,22 @@ Barge_object* Get_barge(Game_object* obj);
 #define USECODE_INTRINSIC_DECL(NAME) \
 	Usecode_value UI_##NAME(int num_parms, Usecode_value parms[12])
 
-/*
- *  Here's our virtual machine for running usecode.
- */
-class Usecode_internal : public Usecode_machine {
-	// I'th entry contains funs for ID's
-	//    256*i + n.
-	using Funs256 = std::vector<Usecode_function*>;
-	std::vector<Funs256>       funs;
-	std::vector<Usecode_value> statics;             // Global persistent vars.
-	Usecode_symbol_table*      symtbl = nullptr;    // (optional) symbol table.
+// Registers and stacks belonging to one execution of the interpreter.
+// The operand buffer must stay at a fixed address while a call is parked:
+// each Stack_frame contains a saved pointer into this allocation.
+struct Usecode_execution {
+	Usecode_execution() = default;
+	Usecode_execution(const Usecode_execution&) = delete;
+	Usecode_execution& operator=(const Usecode_execution&) = delete;
+	~Usecode_execution();
+#ifdef U7_FIRST_PERSON
+	void exchange(Usecode_execution& other);
+#endif
 	std::deque<Stack_frame*>   call_stack;          // the call stack
 	std::map<Stack_frame*, const uint8*>
 				 except_stack;            // the exception handling stack
 	Stack_frame* frame = nullptr;         // One intrinsic uses this for now...
 	bool         modified_map = false;    // We add/deleted/moved an object.
-	std::map<int, uint32> timers;         // Each has time in hours when set.
 	int                   speech_track = -1;    // Set/read by some intrinsics.
 	Text_gump*            book = nullptr;       // Book/scroll being displayed.
 	Game_object_shared    caller_item;          // Item this is being called on.
@@ -94,6 +96,30 @@ class Usecode_internal : public Usecode_machine {
 	int        saved_map       = -1;    // Improvements for these intrinsics.
 	char*      String          = nullptr;    // The single string register.
 	int        telekenesis_fun = -1;    // For next Usecode call from spell.
+	Usecode_value* stack = new Usecode_value[1024];
+	Usecode_value* sp    = stack;
+	Game_object* intercept_item = nullptr;
+	Tile_coord*  intercept_tile = nullptr;
+};
+
+/*
+ *  All players run the same program and see the same persistent state.
+ */
+class Usecode_internal : public Usecode_machine, private Usecode_execution {
+	// I'th entry contains funs for ID's
+	//    256*i + n.
+	using Funs256 = std::vector<Usecode_function*>;
+	std::vector<Funs256>       funs;
+	std::vector<Usecode_value> statics;             // Global persistent vars.
+	Usecode_symbol_table*      symtbl = nullptr;    // (optional) symbol table.
+	std::map<int, uint32>      timers;              // Hours when set.
+#ifdef U7_FIRST_PERSON
+	struct Parked;
+	std::array<std::unique_ptr<Parked>, 4> parked;
+	friend void u7_fp_swap_usecode(int slot);
+	friend void u7_fp_reset_usecode(int slot);
+	friend bool u7_fp_npc_busy(Game_object* item);
+#endif
 
 	void append_string(const uint8* txt) {
 		append_string(reinterpret_cast<const char*>(txt));
@@ -103,8 +129,6 @@ class Usecode_internal : public Usecode_machine {
 	void           show_pending_text();    // Make sure user's seen all text.
 	void           show_book();            // "Say" book/scroll text.
 	void           say_string();           // "Say" the string.
-	Usecode_value* stack;                  // Stack.
-	Usecode_value* sp;                     // Stack ptr.  Grows upwards.
 	void           push(const Usecode_value& val);    // Push/pop stack.
 	Usecode_value  pop();
 	Usecode_value  peek();
@@ -440,9 +464,6 @@ class Usecode_internal : public Usecode_machine {
 	void              clear_usevars();
 	void              read_usevars();    // Read static variables.
 	Usecode_function* find_function(int funcid);
-
-	Game_object* intercept_item = nullptr;
-	Tile_coord*  intercept_tile = nullptr;
 
 	// execution functions
 	bool handle_food_theft(Stack_frame* next_frame, bool entrypoint);

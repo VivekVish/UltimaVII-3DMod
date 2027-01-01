@@ -6801,6 +6801,343 @@ async function createWasm() {
       return 0;
     };
 
+  var runAndAbortIfError = (func) => {
+      try {
+        return func();
+      } catch (e) {
+        abort(e);
+      }
+    };
+
+
+  var runtimeKeepalivePush = () => {
+      runtimeKeepaliveCounter += 1;
+    };
+
+  var runtimeKeepalivePop = () => {
+      assert(runtimeKeepaliveCounter > 0);
+      runtimeKeepaliveCounter -= 1;
+    };
+
+
+  var Asyncify = {
+  instrumentWasmImports(imports) {
+        var importPattern = /^(invoke_.*|__asyncjs__.*)$/;
+
+        for (let [x, original] of Object.entries(imports)) {
+          if (typeof original == 'function') {
+            let isAsyncifyImport = original.isAsync || importPattern.test(x);
+            imports[x] = (...args) => {
+              var originalAsyncifyState = Asyncify.state;
+              try {
+                return original(...args);
+              } finally {
+                // Only asyncify-declared imports are allowed to change the
+                // state.
+                // Changing the state from normal to disabled is allowed (in any
+                // function) as that is what shutdown does (and we don't have an
+                // explicit list of shutdown imports).
+                var changedToDisabled =
+                      originalAsyncifyState === Asyncify.State.Normal &&
+                      Asyncify.state        === Asyncify.State.Disabled;
+                // invoke_* functions are allowed to change the state if we do
+                // not ignore indirect calls.
+                var ignoredInvoke = x.startsWith('invoke_') &&
+                                    true;
+                if (Asyncify.state !== originalAsyncifyState &&
+                    !isAsyncifyImport &&
+                    !changedToDisabled &&
+                    !ignoredInvoke) {
+                  abort(`import ${x} was not in ASYNCIFY_IMPORTS, but changed the state`);
+                }
+              }
+            };
+          }
+        }
+      },
+  instrumentFunction(original) {
+        var wrapper = (...args) => {
+          Asyncify.exportCallStack.push(original);
+          try {
+            return original(...args);
+          } finally {
+            if (!ABORT) {
+              var top = Asyncify.exportCallStack.pop();
+              assert(top === original);
+              Asyncify.maybeStopUnwind();
+            }
+          }
+        };
+        Asyncify.funcWrappers.set(original, wrapper);
+        return wrapper;
+      },
+  instrumentWasmExports(exports) {
+        var ret = {};
+        for (let [x, original] of Object.entries(exports)) {
+          if (typeof original == 'function') {
+            var wrapper = Asyncify.instrumentFunction(original);
+            ret[x] = wrapper;
+
+         } else {
+            ret[x] = original;
+          }
+        }
+        return ret;
+      },
+  State:{
+  Normal:0,
+  Unwinding:1,
+  Rewinding:2,
+  Disabled:3,
+  },
+  state:0,
+  StackSize:1048576,
+  currData:null,
+  handleSleepReturnValue:0,
+  exportCallStack:[],
+  callstackFuncToId:new Map,
+  callStackIdToFunc:new Map,
+  funcWrappers:new Map,
+  callStackId:0,
+  asyncPromiseHandlers:null,
+  sleepCallbacks:[],
+  getCallStackId(func) {
+        assert(func);
+        if (!Asyncify.callstackFuncToId.has(func)) {
+          var id = Asyncify.callStackId++;
+          Asyncify.callstackFuncToId.set(func, id);
+          Asyncify.callStackIdToFunc.set(id, func);
+        }
+        return Asyncify.callstackFuncToId.get(func);
+      },
+  maybeStopUnwind() {
+        if (Asyncify.currData &&
+            Asyncify.state === Asyncify.State.Unwinding &&
+            Asyncify.exportCallStack.length === 0) {
+          // We just finished unwinding.
+          // Be sure to set the state before calling any other functions to avoid
+          // possible infinite recursion here (For example in debug pthread builds
+          // the dbg() function itself can call back into WebAssembly to get the
+          // current pthread_self() pointer).
+          Asyncify.state = Asyncify.State.Normal;
+
+          // Keep the runtime alive so that a re-wind can be done later.
+          runAndAbortIfError(_asyncify_stop_unwind);
+          if (typeof Fibers != 'undefined') {
+            Fibers.trampoline();
+          }
+        }
+      },
+  whenDone() {
+        assert(Asyncify.currData, 'Tried to wait for an async operation when none is in progress.');
+        assert(!Asyncify.asyncPromiseHandlers, 'Cannot have multiple async operations in flight at once');
+        return new Promise((resolve, reject) => {
+          Asyncify.asyncPromiseHandlers = { resolve, reject };
+        });
+      },
+  allocateData() {
+        // An asyncify data structure has three fields:
+        //  0  current stack pos
+        //  4  max stack pos
+        //  8  id of function at bottom of the call stack (callStackIdToFunc[id] == wasm func)
+        //
+        // The Asyncify ABI only interprets the first two fields, the rest is for the runtime.
+        // We also embed a stack in the same memory region here, right next to the structure.
+        // This struct is also defined as asyncify_data_t in emscripten/fiber.h
+        var ptr = _malloc(12 + Asyncify.StackSize);
+        Asyncify.setDataHeader(ptr, ptr + 12, Asyncify.StackSize);
+        Asyncify.setDataRewindFunc(ptr);
+        return ptr;
+      },
+  setDataHeader(ptr, stack, stackSize) {
+        HEAPU32[((ptr)>>2)] = stack;
+        HEAPU32[(((ptr)+(4))>>2)] = stack + stackSize;
+      },
+  setDataRewindFunc(ptr) {
+        var bottomOfCallStack = Asyncify.exportCallStack[0];
+        assert(bottomOfCallStack, 'exportCallStack is empty');
+        var rewindId = Asyncify.getCallStackId(bottomOfCallStack);
+        HEAP32[(((ptr)+(8))>>2)] = rewindId;
+      },
+  getDataRewindFunc(ptr) {
+        var id = HEAP32[(((ptr)+(8))>>2)];
+        var func = Asyncify.callStackIdToFunc.get(id);
+        assert(func, `id ${id} not found in callStackIdToFunc`);
+        return func;
+      },
+  doRewind(ptr) {
+        var original = Asyncify.getDataRewindFunc(ptr);
+        var func = Asyncify.funcWrappers.get(original);
+        assert(original);
+        assert(func);
+        // Once we have rewound and the stack we no longer need to artificially
+        // keep the runtime alive.
+
+        return func();
+      },
+  handleSleep(startAsync) {
+        assert(Asyncify.state !== Asyncify.State.Disabled, 'Asyncify cannot be done during or after the runtime exits');
+        if (ABORT) return;
+        if (Asyncify.state === Asyncify.State.Normal) {
+          // Prepare to sleep. Call startAsync, and see what happens:
+          // if the code decided to call our callback synchronously,
+          // then no async operation was in fact begun, and we don't
+          // need to do anything.
+          var reachedCallback = false;
+          var reachedAfterCallback = false;
+          startAsync((handleSleepReturnValue = 0) => {
+            assert(!handleSleepReturnValue || typeof handleSleepReturnValue == 'number' || typeof handleSleepReturnValue == 'boolean'); // old emterpretify API supported other stuff
+            if (ABORT) return;
+            Asyncify.handleSleepReturnValue = handleSleepReturnValue;
+            reachedCallback = true;
+            if (!reachedAfterCallback) {
+              // We are happening synchronously, so no need for async.
+              return;
+            }
+            // This async operation did not happen synchronously, so we did
+            // unwind. In that case there can be no compiled code on the stack,
+            // as it might break later operations (we can rewind ok now, but if
+            // we unwind again, we would unwind through the extra compiled code
+            // too).
+            assert(!Asyncify.exportCallStack.length, 'Waking up (starting to rewind) must be done from JS, without compiled code on the stack.');
+            Asyncify.state = Asyncify.State.Rewinding;
+            runAndAbortIfError(() => _asyncify_start_rewind(Asyncify.currData));
+            if (typeof MainLoop != 'undefined' && MainLoop.func) {
+              MainLoop.resume();
+            }
+            var asyncWasmReturnValue, isError = false;
+            try {
+              asyncWasmReturnValue = Asyncify.doRewind(Asyncify.currData);
+            } catch (err) {
+              asyncWasmReturnValue = err;
+              isError = true;
+            }
+            // Track whether the return value was handled by any promise handlers.
+            var handled = false;
+            if (!Asyncify.currData) {
+              // All asynchronous execution has finished.
+              // `asyncWasmReturnValue` now contains the final
+              // return value of the exported async WASM function.
+              //
+              // Note: `asyncWasmReturnValue` is distinct from
+              // `Asyncify.handleSleepReturnValue`.
+              // `Asyncify.handleSleepReturnValue` contains the return
+              // value of the last C function to have executed
+              // `Asyncify.handleSleep()`, where as `asyncWasmReturnValue`
+              // contains the return value of the exported WASM function
+              // that may have called C functions that
+              // call `Asyncify.handleSleep()`.
+              var asyncPromiseHandlers = Asyncify.asyncPromiseHandlers;
+              if (asyncPromiseHandlers) {
+                Asyncify.asyncPromiseHandlers = null;
+                (isError ? asyncPromiseHandlers.reject : asyncPromiseHandlers.resolve)(asyncWasmReturnValue);
+                handled = true;
+              }
+            }
+            if (isError && !handled) {
+              // If there was an error and it was not handled by now, we have no choice but to
+              // rethrow that error into the global scope where it can be caught only by
+              // `onerror` or `onunhandledpromiserejection`.
+              throw asyncWasmReturnValue;
+            }
+          });
+          reachedAfterCallback = true;
+          if (!reachedCallback) {
+            // A true async operation was begun; start a sleep.
+            Asyncify.state = Asyncify.State.Unwinding;
+            // TODO: reuse, don't alloc/free every sleep
+            Asyncify.currData = Asyncify.allocateData();
+            if (typeof MainLoop != 'undefined' && MainLoop.func) {
+              MainLoop.pause();
+            }
+            runAndAbortIfError(() => _asyncify_start_unwind(Asyncify.currData));
+          }
+        } else if (Asyncify.state === Asyncify.State.Rewinding) {
+          // Stop a resume.
+          Asyncify.state = Asyncify.State.Normal;
+          runAndAbortIfError(_asyncify_stop_rewind);
+          _free(Asyncify.currData);
+          Asyncify.currData = null;
+          // Call all sleep callbacks now that the sleep-resume is all done.
+          Asyncify.sleepCallbacks.forEach(callUserCallback);
+        } else {
+          abort(`invalid state: ${Asyncify.state}`);
+        }
+        return Asyncify.handleSleepReturnValue;
+      },
+  handleAsync:(startAsync) => Asyncify.handleSleep((wakeUp) => {
+        // TODO: add error handling as a second param when handleSleep implements it.
+        startAsync().then(wakeUp);
+      }),
+  };
+
+
+
+  var Fibers = {
+  nextFiber:0,
+  trampolineRunning:false,
+  trampoline() {
+        if (!Fibers.trampolineRunning && Fibers.nextFiber) {
+          Fibers.trampolineRunning = true;
+          do {
+            var fiber = Fibers.nextFiber;
+            Fibers.nextFiber = 0;
+            Fibers.finishContextSwitch(fiber);
+          } while (Fibers.nextFiber);
+          Fibers.trampolineRunning = false;
+        }
+      },
+  finishContextSwitch(newFiber) {
+        var stack_base = HEAPU32[((newFiber)>>2)];
+        var stack_max =  HEAPU32[(((newFiber)+(4))>>2)];
+        _emscripten_stack_set_limits(stack_base, stack_max);
+
+        stackRestore(HEAPU32[(((newFiber)+(8))>>2)]);
+
+        var entryPoint = HEAPU32[(((newFiber)+(12))>>2)];
+
+        if (entryPoint !== 0) {
+          writeStackCookie();
+          Asyncify.currData = null;
+          HEAPU32[(((newFiber)+(12))>>2)] = 0;
+
+          var userData = HEAPU32[(((newFiber)+(16))>>2)];
+          ((a1) => dynCall_vi(entryPoint, a1))(userData);
+        } else {
+          var asyncifyData = newFiber + 20;
+          Asyncify.currData = asyncifyData;
+
+          Asyncify.state = Asyncify.State.Rewinding;
+          _asyncify_start_rewind(asyncifyData);
+          Asyncify.doRewind(asyncifyData);
+        }
+      },
+  };
+
+  var _emscripten_fiber_swap = (oldFiber, newFiber) => {
+      if (ABORT) return;
+      if (Asyncify.state === Asyncify.State.Normal) {
+        Asyncify.state = Asyncify.State.Unwinding;
+
+        var asyncifyData = oldFiber + 20;
+        Asyncify.setDataRewindFunc(asyncifyData);
+        Asyncify.currData = asyncifyData;
+
+        _asyncify_start_unwind(asyncifyData);
+
+        var stackTop = stackSave();
+        HEAPU32[(((oldFiber)+(8))>>2)] = stackTop;
+
+        Fibers.nextFiber = newFiber;
+      } else {
+        assert(Asyncify.state === Asyncify.State.Rewinding);
+        Asyncify.state = Asyncify.State.Normal;
+        _asyncify_stop_rewind();
+        Asyncify.currData = null;
+      }
+    };
+  _emscripten_fiber_swap.isAsync = true;
+
   
   var __emscripten_runtime_keepalive_clear = () => {
       noExitRuntime = false;
@@ -9598,10 +9935,10 @@ async function createWasm() {
   
   function _fd_seek(fd, offset, whence, newOffset) {
     offset = bigintToI53Checked(offset);
-  
-  
+
+
   try {
-  
+
       if (isNaN(offset)) return 61;
       var stream = SYSCALLS.getStreamFromFD(fd);
       FS.llseek(stream, offset, whence);
@@ -9635,10 +9972,10 @@ async function createWasm() {
       }
       return ret;
     };
-  
+
   function _fd_write(fd, iov, iovcnt, pnum) {
   try {
-  
+
       var stream = SYSCALLS.getStreamFromFD(fd);
       var num = doWritev(stream, iov, iovcnt);
       HEAPU32[((pnum)>>2)] = num;
@@ -9675,7 +10012,7 @@ async function createWasm() {
 
 
   var wasmTableMirror = [];
-  
+
   /** @type {WebAssembly.Table} */
   var wasmTable;
   var getWasmTableEntry = (funcPtr) => {
@@ -9690,275 +10027,6 @@ async function createWasm() {
     };
 
 
-  var runAndAbortIfError = (func) => {
-      try {
-        return func();
-      } catch (e) {
-        abort(e);
-      }
-    };
-  
-  
-  var runtimeKeepalivePush = () => {
-      runtimeKeepaliveCounter += 1;
-    };
-  
-  var runtimeKeepalivePop = () => {
-      assert(runtimeKeepaliveCounter > 0);
-      runtimeKeepaliveCounter -= 1;
-    };
-  
-  
-  var Asyncify = {
-  instrumentWasmImports(imports) {
-        var importPattern = /^(invoke_.*|__asyncjs__.*)$/;
-  
-        for (let [x, original] of Object.entries(imports)) {
-          if (typeof original == 'function') {
-            let isAsyncifyImport = original.isAsync || importPattern.test(x);
-            imports[x] = (...args) => {
-              var originalAsyncifyState = Asyncify.state;
-              try {
-                return original(...args);
-              } finally {
-                // Only asyncify-declared imports are allowed to change the
-                // state.
-                // Changing the state from normal to disabled is allowed (in any
-                // function) as that is what shutdown does (and we don't have an
-                // explicit list of shutdown imports).
-                var changedToDisabled =
-                      originalAsyncifyState === Asyncify.State.Normal &&
-                      Asyncify.state        === Asyncify.State.Disabled;
-                // invoke_* functions are allowed to change the state if we do
-                // not ignore indirect calls.
-                var ignoredInvoke = x.startsWith('invoke_') &&
-                                    true;
-                if (Asyncify.state !== originalAsyncifyState &&
-                    !isAsyncifyImport &&
-                    !changedToDisabled &&
-                    !ignoredInvoke) {
-                  abort(`import ${x} was not in ASYNCIFY_IMPORTS, but changed the state`);
-                }
-              }
-            };
-          }
-        }
-      },
-  instrumentFunction(original) {
-        var wrapper = (...args) => {
-          Asyncify.exportCallStack.push(original);
-          try {
-            return original(...args);
-          } finally {
-            if (!ABORT) {
-              var top = Asyncify.exportCallStack.pop();
-              assert(top === original);
-              Asyncify.maybeStopUnwind();
-            }
-          }
-        };
-        Asyncify.funcWrappers.set(original, wrapper);
-        return wrapper;
-      },
-  instrumentWasmExports(exports) {
-        var ret = {};
-        for (let [x, original] of Object.entries(exports)) {
-          if (typeof original == 'function') {
-            var wrapper = Asyncify.instrumentFunction(original);
-            ret[x] = wrapper;
-  
-         } else {
-            ret[x] = original;
-          }
-        }
-        return ret;
-      },
-  State:{
-  Normal:0,
-  Unwinding:1,
-  Rewinding:2,
-  Disabled:3,
-  },
-  state:0,
-  StackSize:1048576,
-  currData:null,
-  handleSleepReturnValue:0,
-  exportCallStack:[],
-  callstackFuncToId:new Map,
-  callStackIdToFunc:new Map,
-  funcWrappers:new Map,
-  callStackId:0,
-  asyncPromiseHandlers:null,
-  sleepCallbacks:[],
-  getCallStackId(func) {
-        assert(func);
-        if (!Asyncify.callstackFuncToId.has(func)) {
-          var id = Asyncify.callStackId++;
-          Asyncify.callstackFuncToId.set(func, id);
-          Asyncify.callStackIdToFunc.set(id, func);
-        }
-        return Asyncify.callstackFuncToId.get(func);
-      },
-  maybeStopUnwind() {
-        if (Asyncify.currData &&
-            Asyncify.state === Asyncify.State.Unwinding &&
-            Asyncify.exportCallStack.length === 0) {
-          // We just finished unwinding.
-          // Be sure to set the state before calling any other functions to avoid
-          // possible infinite recursion here (For example in debug pthread builds
-          // the dbg() function itself can call back into WebAssembly to get the
-          // current pthread_self() pointer).
-          Asyncify.state = Asyncify.State.Normal;
-          
-          // Keep the runtime alive so that a re-wind can be done later.
-          runAndAbortIfError(_asyncify_stop_unwind);
-          if (typeof Fibers != 'undefined') {
-            Fibers.trampoline();
-          }
-        }
-      },
-  whenDone() {
-        assert(Asyncify.currData, 'Tried to wait for an async operation when none is in progress.');
-        assert(!Asyncify.asyncPromiseHandlers, 'Cannot have multiple async operations in flight at once');
-        return new Promise((resolve, reject) => {
-          Asyncify.asyncPromiseHandlers = { resolve, reject };
-        });
-      },
-  allocateData() {
-        // An asyncify data structure has three fields:
-        //  0  current stack pos
-        //  4  max stack pos
-        //  8  id of function at bottom of the call stack (callStackIdToFunc[id] == wasm func)
-        //
-        // The Asyncify ABI only interprets the first two fields, the rest is for the runtime.
-        // We also embed a stack in the same memory region here, right next to the structure.
-        // This struct is also defined as asyncify_data_t in emscripten/fiber.h
-        var ptr = _malloc(12 + Asyncify.StackSize);
-        Asyncify.setDataHeader(ptr, ptr + 12, Asyncify.StackSize);
-        Asyncify.setDataRewindFunc(ptr);
-        return ptr;
-      },
-  setDataHeader(ptr, stack, stackSize) {
-        HEAPU32[((ptr)>>2)] = stack;
-        HEAPU32[(((ptr)+(4))>>2)] = stack + stackSize;
-      },
-  setDataRewindFunc(ptr) {
-        var bottomOfCallStack = Asyncify.exportCallStack[0];
-        assert(bottomOfCallStack, 'exportCallStack is empty');
-        var rewindId = Asyncify.getCallStackId(bottomOfCallStack);
-        HEAP32[(((ptr)+(8))>>2)] = rewindId;
-      },
-  getDataRewindFunc(ptr) {
-        var id = HEAP32[(((ptr)+(8))>>2)];
-        var func = Asyncify.callStackIdToFunc.get(id);
-        assert(func, `id ${id} not found in callStackIdToFunc`);
-        return func;
-      },
-  doRewind(ptr) {
-        var original = Asyncify.getDataRewindFunc(ptr);
-        var func = Asyncify.funcWrappers.get(original);
-        assert(original);
-        assert(func);
-        // Once we have rewound and the stack we no longer need to artificially
-        // keep the runtime alive.
-        
-        return func();
-      },
-  handleSleep(startAsync) {
-        assert(Asyncify.state !== Asyncify.State.Disabled, 'Asyncify cannot be done during or after the runtime exits');
-        if (ABORT) return;
-        if (Asyncify.state === Asyncify.State.Normal) {
-          // Prepare to sleep. Call startAsync, and see what happens:
-          // if the code decided to call our callback synchronously,
-          // then no async operation was in fact begun, and we don't
-          // need to do anything.
-          var reachedCallback = false;
-          var reachedAfterCallback = false;
-          startAsync((handleSleepReturnValue = 0) => {
-            assert(!handleSleepReturnValue || typeof handleSleepReturnValue == 'number' || typeof handleSleepReturnValue == 'boolean'); // old emterpretify API supported other stuff
-            if (ABORT) return;
-            Asyncify.handleSleepReturnValue = handleSleepReturnValue;
-            reachedCallback = true;
-            if (!reachedAfterCallback) {
-              // We are happening synchronously, so no need for async.
-              return;
-            }
-            // This async operation did not happen synchronously, so we did
-            // unwind. In that case there can be no compiled code on the stack,
-            // as it might break later operations (we can rewind ok now, but if
-            // we unwind again, we would unwind through the extra compiled code
-            // too).
-            assert(!Asyncify.exportCallStack.length, 'Waking up (starting to rewind) must be done from JS, without compiled code on the stack.');
-            Asyncify.state = Asyncify.State.Rewinding;
-            runAndAbortIfError(() => _asyncify_start_rewind(Asyncify.currData));
-            if (typeof MainLoop != 'undefined' && MainLoop.func) {
-              MainLoop.resume();
-            }
-            var asyncWasmReturnValue, isError = false;
-            try {
-              asyncWasmReturnValue = Asyncify.doRewind(Asyncify.currData);
-            } catch (err) {
-              asyncWasmReturnValue = err;
-              isError = true;
-            }
-            // Track whether the return value was handled by any promise handlers.
-            var handled = false;
-            if (!Asyncify.currData) {
-              // All asynchronous execution has finished.
-              // `asyncWasmReturnValue` now contains the final
-              // return value of the exported async WASM function.
-              //
-              // Note: `asyncWasmReturnValue` is distinct from
-              // `Asyncify.handleSleepReturnValue`.
-              // `Asyncify.handleSleepReturnValue` contains the return
-              // value of the last C function to have executed
-              // `Asyncify.handleSleep()`, where as `asyncWasmReturnValue`
-              // contains the return value of the exported WASM function
-              // that may have called C functions that
-              // call `Asyncify.handleSleep()`.
-              var asyncPromiseHandlers = Asyncify.asyncPromiseHandlers;
-              if (asyncPromiseHandlers) {
-                Asyncify.asyncPromiseHandlers = null;
-                (isError ? asyncPromiseHandlers.reject : asyncPromiseHandlers.resolve)(asyncWasmReturnValue);
-                handled = true;
-              }
-            }
-            if (isError && !handled) {
-              // If there was an error and it was not handled by now, we have no choice but to
-              // rethrow that error into the global scope where it can be caught only by
-              // `onerror` or `onunhandledpromiserejection`.
-              throw asyncWasmReturnValue;
-            }
-          });
-          reachedAfterCallback = true;
-          if (!reachedCallback) {
-            // A true async operation was begun; start a sleep.
-            Asyncify.state = Asyncify.State.Unwinding;
-            // TODO: reuse, don't alloc/free every sleep
-            Asyncify.currData = Asyncify.allocateData();
-            if (typeof MainLoop != 'undefined' && MainLoop.func) {
-              MainLoop.pause();
-            }
-            runAndAbortIfError(() => _asyncify_start_unwind(Asyncify.currData));
-          }
-        } else if (Asyncify.state === Asyncify.State.Rewinding) {
-          // Stop a resume.
-          Asyncify.state = Asyncify.State.Normal;
-          runAndAbortIfError(_asyncify_stop_rewind);
-          _free(Asyncify.currData);
-          Asyncify.currData = null;
-          // Call all sleep callbacks now that the sleep-resume is all done.
-          Asyncify.sleepCallbacks.forEach(callUserCallback);
-        } else {
-          abort(`invalid state: ${Asyncify.state}`);
-        }
-        return Asyncify.handleSleepReturnValue;
-      },
-  handleAsync:(startAsync) => Asyncify.handleSleep((wakeUp) => {
-        // TODO: add error handling as a second param when handleSleep implements it.
-        startAsync().then(wakeUp);
-      }),
-  };
 
 
   var getCFunc = (ident) => {
@@ -10601,101 +10669,108 @@ function checkIncomingModuleAPI() {
   ignoredModuleProp('fetchSettings');
 }
 var ASM_CONSTS = {
-  391444: () => { return Module.u7Paused ? 1 : 0; },
- 391480: () => { return Module.fpMusic.length(); },
- 391516: () => { return Module.fpMusic.position(); },
- 391554: ($0, $1, $2, $3, $4) => { return Module.fpMusic && Module.fpMusic.play( HEAPU8.subarray($0, $0 + $1), !!$2, $3, UTF8ToString($4)) ? 1 : 0; },
- 391671: () => { Module.fpMusic.stop(); },
- 391698: ($0) => { Module.fpMusic.repeat(!!$0); },
- 391731: ($0) => { Module.fpMusic.volume($0); },
- 391762: () => { return Module.fpMusic.playing() ? 1 : 0; },
- 391807: ($0, $1, $2) => { Module.fpBark(UTF8ToString($0), $1, $2); },
- 391852: ($0) => { Module.fpBark(UTF8ToString($0)); },
- 391889: ($0, $1, $2, $3, $4) => { if (Module.fpSpark) Module.fpSpark($0,$1,$2,$3,$4); },
- 391945: ($0, $1, $2, $3) => { if (Module.fpSpark) Module.fpSpark($0,$1,$2,$3,0); },
- 392000: ($0, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) => { if (Module.fpLaunch) Module.fpLaunch($0,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13); },
- 392089: ($0, $1, $2, $3, $4, $5) => { if (Module.fpAdvance) Module.fpAdvance($0,$1,$2,$3,$4,$5); },
- 392152: ($0) => { if (Module.fpContact) Module.fpContact($0); },
- 392200: ($0) => { if (Module.fpContact) Module.fpContact($0); },
- 392248: ($0) => { return Module.fpQuake && Module.fpQuake($0) ? 1 : 0; },
- 392305: () => { return Module.fpHurry ? 1 : 0; },
- 392340: ($0) => { Module.u7Paused = !!$0; },
- 392368: ($0) => { if (Module.fpMusic) Module.fpMusic.pause(!!$0); },
- 392420: () => { return Module.fpRoyalGift ? 1 : 0; },
- 392459: () => { Module.fpFileDone(false, true); },
- 392495: ($0) => { Module.fpFileDone(!!$0); },
- 392524: () => { return Module.fpSeedFiles() ? 1 : 0; },
- 392565: () => { return Module.fpRestoreFiles(true) ? 1 : 0; },
- 392613: () => { return Module.fpRestoreFiles() ? 1 : 0; },
- 392657: ($0) => { return Module.fpStoreArchive($0) ? 1 : 0; },
- 392703: ($0, $1, $2) => { Module.fpBark($0 ? '!defend-toddler' : '!defend-child', $1, $2); },
- 392772: ($0, $1, $2, $3, $4, $5, $6, $7, $8, $9) => { Module.fpStatement?.($0, UTF8ToString($1), UTF8ToString($2), $3, $4, $5, $6, $7, $8, $9); },
- 392866: () => { Module.fpConversationEnded?.(); },
- 392902: ($0, $1, $2) => { Module.fpSpellShop = ({offers: [], gold: $0, avatarGold: $1, hasBook: !!$2}); },
- 392984: ($0, $1, $2) => { Module.fpSpellShop.offers.push({id: $0, price: $1, owned: !!$2}); },
- 393054: ($0) => { const order = Module.fpSpellShop.order; Module.fpSpellShop = null; if (!Array.isArray(order) || order.length > 32) return 0; for (const id of order) if (!Number.isInteger(id) || id < 8 || id >= 72) return 0; HEAP32.set(order, $0 >> 2); return order.length; },
- 393315: ($0, $1) => { Module.fpSpellPurchase?.($0, $1); },
- 393353: ($0, $1, $2) => { Module.fpReagentShop = ({offers: [], gold: $0, avatarGold: $1, canHaggle: !!$2}); },
- 393439: ($0, $1, $2, $3) => { Module.fpReagentShop.offers.push({frame: $0, price: $1, owned: $2, max: $3}); },
- 393521: ($0, $1) => { const order = Module.fpReagentShop.order; Module.fpReagentShop = null; if (order === 'haggle') return -1; if (!Array.isArray(order) || order.length > 8) return 0; const amounts = Array(8).fill(0); let count = 0; for (const row of order) { if (!row || !Number.isInteger(row.frame) || row.frame < 0 || row.frame >= 8 || amounts[row.frame] || !Number.isInteger(row.quantity) || row.quantity < 1 || row.quantity > $1) return 0; amounts[row.frame] = row.quantity; count += row.quantity; } HEAP32.set(amounts, $0 >> 2); return count; },
- 394053: ($0, $1) => { Module.fpReagentPurchase?.($0, $1); },
- 394093: () => { Module.fpCast(-1); },
- 394116: () => { Module.fpCast(-1); },
- 394139: ($0, $1) => { Module.fpSceneProps = HEAP32.subarray($0 >> 2, ($0 >> 2) + $1); },
- 394207: ($0, $1) => { Module.fpGround = HEAPU16.slice($0 >> 1, ($0 >> 1) + $1); },
- 394269: () => { Module.fpCast(-1); },
- 394292: () => { Module.fpCast(-1); },
- 394315: ($0) => { return Module.fpAimSpell($0); },
- 394349: ($0) => { Module.fpCast($0); },
- 394372: ($0, $1, $2, $3, $4, $5, $6, $7, $8) => { Module.fpLeftItem?.($0, $1, $2, $3, $4, $5, $6, $7, $8); },
- 394433: () => { Module.u7OnlineInputOwner = 0; },
- 394468: ($0) => { Module.u7OnlineInputOwner = $0; },
- 394504: () => { const mask = Module.u7OnlineFrameMask; return typeof mask === 'number' ? mask : 14; },
- 394592: ($0, $1, $2, $3, $4) => { if (Module.u7OnlinePixels) Module.u7OnlinePixels($0, $1, $2, $3, new Uint8ClampedArray(HEAPU8.slice($4, $4 + $2 * $3 * 4))); },
- 394721: () => { Module.u7Exited = true; if (Module.onGameExit) Module.onGameExit(); },
- 394793: ($0, $1, $2, $3, $4, $5) => { Module.fpWaiting(true, !!$0, $1, $2, $3, $4, !!$5); },
- 394849: () => { Module.fpWaiting(false, false); },
- 394885: ($0) => { stringToUTF8(Module.fpName || 'Avatar', $0, 17); },
- 394938: () => { return Module.fpFemale ? 1 : 0; },
- 394974: ($0) => { stringToUTF8(Module.fpName || 'Avatar', $0, 17); },
- 395027: ($0) => { if (Module.fpEnding) Module.fpEnding(!!$0); },
- 395075: ($0, $1) => { if (!Module.fpFilmStart || !Module.fpFilmTick || !Module.fpFilmClose) return 0; try { return Module.fpFilmStart(!!$0, !!$1) === true ? 1 : -1; } catch (error) { console.warn("Ending setup failed", error); return -1; } },
- 395297: ($0) => { try { const stage = Module.fpFilmTick($0 / 1000); return Number.isInteger(stage) && stage >= 0 && stage <= 4 ? stage : -1; } catch (error) { console.warn("Ending playback failed", error); return -1; } },
- 395502: () => { try { Module.fpFilmClose(); } catch (error) { console.warn("Ending cleanup failed", error); } },
- 395600: ($0, $1, $2, $3) => { return Module.fpNumber($0, $1, $2, $3); },
- 395644: () => { return Module.fpFinishNumber(); },
- 395680: () => { return stringToNewUTF8(Module.fpWriteChronicle?.() || ""); },
- 395743: ($0) => { Module.fpReadChronicle?.(UTF8ToString($0)); },
- 395791: ($0, $1, $2, $3, $4, $5) => { return Module.fpRead && Module.fpRead(UTF8ToString($0), !!$1, $2, $3, $4, $5); },
- 395874: ($0, $1) => { Module.fpQuestion = UTF8ToString($0); Module.fpPortraitFrame = $1; },
- 395945: ($0, $1) => { Module.fpLine($0, UTF8ToString($1)); },
- 395986: ($0, $1) => { Module.fpLine($0, UTF8ToString($1)); },
- 396027: ($0, $1) => { if (Module.fpInscription) Module.fpInscription($0, UTF8ToString($1)); },
- 396101: ($0, $1, $2) => { Module.fpClothMap?.($0, $1, !!$2); },
- 396140: ($0, $1) => { Module.fpGuardian?.(UTF8ToString($0), $1); },
- 396187: () => { Module.fpAnswers = []; },
- 396214: ($0) => { Module.fpAnswers.push(UTF8ToString($0)); },
- 396259: () => { const n = Module.fpReply; Module.fpReply = undefined; return Number.isInteger(n) ? n : -1; },
- 396354: () => { Module.fpAnswers = []; },
- 396381: ($0) => { Module.fpReplyAccepted?.(UTF8ToString($0)); },
- 396429: () => { return Module.fpHeardIskander?.() ? 1 : 0; },
- 396476: ($0) => { var str = UTF8ToString($0) + '\n\n' + 'Abort/Retry/Ignore/AlwaysIgnore? [ariA] :'; var reply = window.prompt(str, "i"); if (reply === null) { reply = "i"; } return reply.length === 1 ? reply.charCodeAt(0) : -1; },
- 396691: () => { if (typeof(AudioContext) !== 'undefined') { return true; } else if (typeof(webkitAudioContext) !== 'undefined') { return true; } return false; },
- 396838: () => { if ((typeof(navigator.mediaDevices) !== 'undefined') && (typeof(navigator.mediaDevices.getUserMedia) !== 'undefined')) { return true; } else if (typeof(navigator.webkitGetUserMedia) !== 'undefined') { return true; } return false; },
- 397072: ($0) => { if(typeof(Module['SDL2']) === 'undefined') { Module['SDL2'] = {}; } var SDL2 = Module['SDL2']; if (!$0) { SDL2.audio = {}; } else { SDL2.capture = {}; } if (!SDL2.audioContext) { if (typeof(AudioContext) !== 'undefined') { SDL2.audioContext = new AudioContext(); } else if (typeof(webkitAudioContext) !== 'undefined') { SDL2.audioContext = new webkitAudioContext(); } if (SDL2.audioContext) { if ((typeof navigator.userActivation) === 'undefined') { autoResumeAudioContext(SDL2.audioContext); } } } return SDL2.audioContext === undefined ? -1 : 0; },
- 397624: () => { var SDL2 = Module['SDL2']; return SDL2.audioContext.sampleRate; },
- 397692: ($0, $1, $2, $3) => { var SDL2 = Module['SDL2']; var have_microphone = function(stream) { if (SDL2.capture.silenceTimer !== undefined) { clearInterval(SDL2.capture.silenceTimer); SDL2.capture.silenceTimer = undefined; SDL2.capture.silenceBuffer = undefined } SDL2.capture.mediaStreamNode = SDL2.audioContext.createMediaStreamSource(stream); SDL2.capture.scriptProcessorNode = SDL2.audioContext.createScriptProcessor($1, $0, 1); SDL2.capture.scriptProcessorNode.onaudioprocess = function(audioProcessingEvent) { if ((SDL2 === undefined) || (SDL2.capture === undefined)) { return; } audioProcessingEvent.outputBuffer.getChannelData(0).fill(0.0); SDL2.capture.currentCaptureBuffer = audioProcessingEvent.inputBuffer; dynCall('vp', $2, [$3]); }; SDL2.capture.mediaStreamNode.connect(SDL2.capture.scriptProcessorNode); SDL2.capture.scriptProcessorNode.connect(SDL2.audioContext.destination); SDL2.capture.stream = stream; }; var no_microphone = function(error) { }; SDL2.capture.silenceBuffer = SDL2.audioContext.createBuffer($0, $1, SDL2.audioContext.sampleRate); SDL2.capture.silenceBuffer.getChannelData(0).fill(0.0); var silence_callback = function() { SDL2.capture.currentCaptureBuffer = SDL2.capture.silenceBuffer; dynCall('vp', $2, [$3]); }; SDL2.capture.silenceTimer = setInterval(silence_callback, ($1 / SDL2.audioContext.sampleRate) * 1000); if ((navigator.mediaDevices !== undefined) && (navigator.mediaDevices.getUserMedia !== undefined)) { navigator.mediaDevices.getUserMedia({ audio: true, video: false }).then(have_microphone).catch(no_microphone); } else if (navigator.webkitGetUserMedia !== undefined) { navigator.webkitGetUserMedia({ audio: true, video: false }, have_microphone, no_microphone); } },
- 399385: ($0, $1, $2, $3) => { var SDL2 = Module['SDL2']; SDL2.audio.scriptProcessorNode = SDL2.audioContext['createScriptProcessor']($1, 0, $0); SDL2.audio.scriptProcessorNode['onaudioprocess'] = function (e) { if ((SDL2 === undefined) || (SDL2.audio === undefined)) { return; } if (SDL2.audio.silenceTimer !== undefined) { clearInterval(SDL2.audio.silenceTimer); SDL2.audio.silenceTimer = undefined; SDL2.audio.silenceBuffer = undefined; } SDL2.audio.currentOutputBuffer = e['outputBuffer']; dynCall('vp', $2, [$3]); }; SDL2.audio.scriptProcessorNode['connect'](SDL2.audioContext['destination']); if (SDL2.audioContext.state === 'suspended') { SDL2.audio.silenceBuffer = SDL2.audioContext.createBuffer($0, $1, SDL2.audioContext.sampleRate); SDL2.audio.silenceBuffer.getChannelData(0).fill(0.0); var silence_callback = function() { if ((typeof navigator.userActivation) !== 'undefined') { if (navigator.userActivation.hasBeenActive) { SDL2.audioContext.resume(); } } SDL2.audio.currentOutputBuffer = SDL2.audio.silenceBuffer; dynCall('vp', $2, [$3]); SDL2.audio.currentOutputBuffer = undefined; }; SDL2.audio.silenceTimer = setInterval(silence_callback, ($1 / SDL2.audioContext.sampleRate) * 1000); } },
- 400560: ($0, $1) => { var SDL2 = Module['SDL2']; var numChannels = SDL2.capture.currentCaptureBuffer.numberOfChannels; for (var c = 0; c < numChannels; ++c) { var channelData = SDL2.capture.currentCaptureBuffer.getChannelData(c); if (channelData.length != $1) { throw 'Web Audio capture buffer length mismatch! Destination size: ' + channelData.length + ' samples vs expected ' + $1 + ' samples!'; } if (numChannels == 1) { for (var j = 0; j < $1; ++j) { setValue($0 + (j * 4), channelData[j], 'float'); } } else { for (var j = 0; j < $1; ++j) { setValue($0 + (((j * numChannels) + c) * 4), channelData[j], 'float'); } } } },
- 401165: ($0, $1) => { var SDL2 = Module['SDL2']; var buf = $0 >>> 2; var numChannels = SDL2.audio.currentOutputBuffer['numberOfChannels']; for (var c = 0; c < numChannels; ++c) { var channelData = SDL2.audio.currentOutputBuffer['getChannelData'](c); if (channelData.length != $1) { throw 'Web Audio output buffer length mismatch! Destination size: ' + channelData.length + ' samples vs expected ' + $1 + ' samples!'; } for (var j = 0; j < $1; ++j) { channelData[j] = HEAPF32[buf + (j*numChannels + c)]; } } },
- 401654: ($0) => { var SDL2 = Module['SDL2']; if ($0) { if (SDL2.capture.silenceTimer !== undefined) { clearInterval(SDL2.capture.silenceTimer); } if (SDL2.capture.stream !== undefined) { var tracks = SDL2.capture.stream.getAudioTracks(); for (var i = 0; i < tracks.length; i++) { SDL2.capture.stream.removeTrack(tracks[i]); } } if (SDL2.capture.scriptProcessorNode !== undefined) { SDL2.capture.scriptProcessorNode.onaudioprocess = function(audioProcessingEvent) {}; SDL2.capture.scriptProcessorNode.disconnect(); } if (SDL2.capture.mediaStreamNode !== undefined) { SDL2.capture.mediaStreamNode.disconnect(); } SDL2.capture = undefined; } else { if (SDL2.audio.scriptProcessorNode != undefined) { SDL2.audio.scriptProcessorNode.disconnect(); } if (SDL2.audio.silenceTimer !== undefined) { clearInterval(SDL2.audio.silenceTimer); } SDL2.audio = undefined; } if ((SDL2.audioContext !== undefined) && (SDL2.audio === undefined) && (SDL2.capture === undefined)) { SDL2.audioContext.close(); SDL2.audioContext = undefined; } },
- 402660: ($0) => { window.open(UTF8ToString($0), "_blank") },
- 402700: ($0, $1, $2) => { var w = $0; var h = $1; var pixels = $2; if (!Module['SDL2']) Module['SDL2'] = {}; var SDL2 = Module['SDL2']; if (SDL2.ctxCanvas !== Module['canvas']) { SDL2.ctx = Browser.createContext(Module['canvas'], false, true); SDL2.ctxCanvas = Module['canvas']; } if (SDL2.w !== w || SDL2.h !== h || SDL2.imageCtx !== SDL2.ctx) { SDL2.image = SDL2.ctx.createImageData(w, h); SDL2.w = w; SDL2.h = h; SDL2.imageCtx = SDL2.ctx; } var data = SDL2.image.data; var src = pixels / 4; var dst = 0; var num; if (typeof CanvasPixelArray !== 'undefined' && data instanceof CanvasPixelArray) { num = data.length; while (dst < num) { var val = HEAP32[src]; data[dst ] = val & 0xff; data[dst+1] = (val >> 8) & 0xff; data[dst+2] = (val >> 16) & 0xff; data[dst+3] = 0xff; src++; dst += 4; } } else { if (SDL2.data32Data !== data) { SDL2.data32 = new Int32Array(data.buffer); SDL2.data8 = new Uint8Array(data.buffer); SDL2.data32Data = data; } var data32 = SDL2.data32; num = data32.length; data32.set(HEAP32.subarray(src, src + num)); var data8 = SDL2.data8; var i = 3; var j = i + 4*num; if (num % 8 == 0) { while (i < j) { data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; } } else { while (i < j) { data8[i] = 0xff; i = i + 4 | 0; } } } SDL2.ctx.putImageData(SDL2.image, 0, 0); },
- 404166: ($0, $1, $2, $3, $4) => { var w = $0; var h = $1; var hot_x = $2; var hot_y = $3; var pixels = $4; var canvas = document.createElement("canvas"); canvas.width = w; canvas.height = h; var ctx = canvas.getContext("2d"); var image = ctx.createImageData(w, h); var data = image.data; var src = pixels / 4; var dst = 0; var num; if (typeof CanvasPixelArray !== 'undefined' && data instanceof CanvasPixelArray) { num = data.length; while (dst < num) { var val = HEAP32[src]; data[dst ] = val & 0xff; data[dst+1] = (val >> 8) & 0xff; data[dst+2] = (val >> 16) & 0xff; data[dst+3] = (val >> 24) & 0xff; src++; dst += 4; } } else { var data32 = new Int32Array(data.buffer); num = data32.length; data32.set(HEAP32.subarray(src, src + num)); } ctx.putImageData(image, 0, 0); var url = hot_x === 0 && hot_y === 0 ? "url(" + canvas.toDataURL() + "), auto" : "url(" + canvas.toDataURL() + ") " + hot_x + " " + hot_y + ", auto"; var urlBuf = _malloc(url.length + 1); stringToUTF8(url, urlBuf, url.length + 1); return urlBuf; },
- 405154: ($0) => { if (Module['canvas']) { Module['canvas'].style['cursor'] = UTF8ToString($0); } },
- 405237: () => { if (Module['canvas']) { Module['canvas'].style['cursor'] = 'none'; } },
- 405306: () => { return window.innerWidth; },
- 405336: () => { return window.innerHeight; }
+  391780: () => { return Module.u7Paused ? 1 : 0; },
+ 391816: () => { return Module.fpMusic.length(); },
+ 391852: () => { return Module.fpMusic.position(); },
+ 391890: ($0, $1, $2, $3, $4) => { return Module.fpMusic && Module.fpMusic.play( HEAPU8.subarray($0, $0 + $1), !!$2, $3, UTF8ToString($4)) ? 1 : 0; },
+ 392007: () => { Module.fpMusic.stop(); },
+ 392034: ($0) => { Module.fpMusic.repeat(!!$0); },
+ 392067: ($0) => { Module.fpMusic.volume($0); },
+ 392098: () => { return Module.fpMusic.playing() ? 1 : 0; },
+ 392143: ($0, $1, $2) => { Module.fpBark(UTF8ToString($0), $1, $2); },
+ 392188: ($0) => { Module.fpBark(UTF8ToString($0)); },
+ 392225: ($0, $1, $2, $3, $4) => { if (Module.fpSpark) Module.fpSpark($0,$1,$2,$3,$4); },
+ 392281: ($0, $1, $2, $3) => { if (Module.fpSpark) Module.fpSpark($0,$1,$2,$3,0); },
+ 392336: ($0, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) => { if (Module.fpLaunch) Module.fpLaunch($0,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13); },
+ 392425: ($0, $1, $2, $3, $4, $5) => { if (Module.fpAdvance) Module.fpAdvance($0,$1,$2,$3,$4,$5); },
+ 392488: ($0) => { if (Module.fpContact) Module.fpContact($0); },
+ 392536: ($0) => { if (Module.fpContact) Module.fpContact($0); },
+ 392584: ($0) => { return Module.fpQuake && Module.fpQuake($0) ? 1 : 0; },
+ 392641: () => { return Module.fpHurry ? 1 : 0; },
+ 392676: ($0) => { Module.u7Paused = !!$0; },
+ 392704: ($0) => { if (Module.fpMusic) Module.fpMusic.pause(!!$0); },
+ 392756: () => { return Module.fpRoyalGift ? 1 : 0; },
+ 392795: () => { Module.fpFileDone(false, true); },
+ 392831: ($0) => { Module.fpFileDone(!!$0); },
+ 392860: () => { return Module.fpSeedFiles() ? 1 : 0; },
+ 392901: () => { return Module.fpRestoreFiles(true) ? 1 : 0; },
+ 392949: () => { return Module.fpRestoreFiles() ? 1 : 0; },
+ 392993: ($0) => { return Module.fpStoreArchive($0) ? 1 : 0; },
+ 393039: () => { Module.fpWaiting(true, true, 0, 0, 0, 0, false); },
+ 393092: () => { Module.fpWaiting(false, false); },
+ 393128: ($0) => { Module.fpTalkContext?.($0); },
+ 393160: ($0) => { Module.fpTalkDone?.($0); },
+ 393189: () => { Module.fpTalkContext?.(-1); },
+ 393221: ($0, $1, $2) => { Module.fpBark($0 ? '!defend-toddler' : '!defend-child', $1, $2); },
+ 393290: ($0, $1, $2, $3, $4, $5, $6, $7, $8, $9) => { Module.fpStatement?.($0, UTF8ToString($1), UTF8ToString($2), $3, $4, $5, $6, $7, $8, $9); },
+ 393384: () => { Module.fpConversationEnded?.(); },
+ 393420: ($0, $1, $2) => { Module.fpSpellShop = ({offers: [], gold: $0, avatarGold: $1, hasBook: !!$2}); },
+ 393502: ($0, $1, $2) => { Module.fpSpellShop.offers.push({id: $0, price: $1, owned: !!$2}); },
+ 393572: ($0) => { const order = Module.fpSpellShop.order; Module.fpSpellShop = null; if (!Array.isArray(order) || order.length > 32) return 0; for (const id of order) if (!Number.isInteger(id) || id < 8 || id >= 72) return 0; HEAP32.set(order, $0 >> 2); return order.length; },
+ 393833: ($0, $1) => { Module.fpSpellPurchase?.($0, $1); },
+ 393871: ($0, $1, $2) => { Module.fpReagentShop = ({offers: [], gold: $0, avatarGold: $1, canHaggle: !!$2}); },
+ 393957: ($0, $1, $2, $3) => { Module.fpReagentShop.offers.push({frame: $0, price: $1, owned: $2, max: $3}); },
+ 394039: ($0, $1) => { const order = Module.fpReagentShop.order; Module.fpReagentShop = null; if (order === 'haggle') return -1; if (!Array.isArray(order) || order.length > 8) return 0; const amounts = Array(8).fill(0); let count = 0; for (const row of order) { if (!row || !Number.isInteger(row.frame) || row.frame < 0 || row.frame >= 8 || amounts[row.frame] || !Number.isInteger(row.quantity) || row.quantity < 1 || row.quantity > $1) return 0; amounts[row.frame] = row.quantity; count += row.quantity; } HEAP32.set(amounts, $0 >> 2); return count; },
+ 394571: ($0, $1) => { Module.fpReagentPurchase?.($0, $1); },
+ 394611: () => { Module.fpCast(-1); },
+ 394634: () => { Module.fpCast(-1); },
+ 394657: () => { Module.fpTalkBusy?.(); },
+ 394684: ($0, $1) => { Module.fpSceneProps = HEAP32.subarray($0 >> 2, ($0 >> 2) + $1); },
+ 394752: ($0, $1) => { Module.fpGround = HEAPU16.slice($0 >> 1, ($0 >> 1) + $1); },
+ 394814: () => { Module.fpCast(-1); },
+ 394837: () => { Module.fpCast(-1); },
+ 394860: ($0) => { return Module.fpAimSpell($0); },
+ 394894: ($0) => { Module.fpCast($0); },
+ 394917: ($0, $1, $2, $3, $4, $5, $6, $7, $8) => { Module.fpLeftItem?.($0, $1, $2, $3, $4, $5, $6, $7, $8); },
+ 394978: () => { Module.u7OnlineInputOwner = 0; },
+ 395013: ($0) => { Module.u7OnlineInputOwner = $0; },
+ 395049: () => { const mask = Module.u7OnlineFrameMask; return typeof mask === 'number' ? mask : 14; },
+ 395137: ($0, $1, $2, $3, $4) => { if (Module.u7OnlinePixels) Module.u7OnlinePixels($0, $1, $2, $3, new Uint8ClampedArray(HEAPU8.slice($4, $4 + $2 * $3 * 4))); },
+ 395266: () => { Module.u7Exited = true; if (Module.onGameExit) Module.onGameExit(); },
+ 395338: ($0, $1, $2, $3, $4, $5) => { Module.fpWaiting(true, !!$0, $1, $2, $3, $4, !!$5); },
+ 395394: () => { Module.fpWaiting(false, false); },
+ 395430: ($0) => { stringToUTF8(Module.fpName || 'Avatar', $0, 17); },
+ 395483: () => { return Module.fpFemale ? 1 : 0; },
+ 395519: ($0) => { stringToUTF8(Module.fpName || 'Avatar', $0, 17); },
+ 395572: ($0) => { if (Module.fpEnding) Module.fpEnding(!!$0); },
+ 395620: ($0, $1) => { if (!Module.fpFilmStart || !Module.fpFilmTick || !Module.fpFilmClose) return 0; try { return Module.fpFilmStart(!!$0, !!$1) === true ? 1 : -1; } catch (error) { console.warn("Ending setup failed", error); return -1; } },
+ 395842: ($0) => { try { const stage = Module.fpFilmTick($0 / 1000); return Number.isInteger(stage) && stage >= 0 && stage <= 4 ? stage : -1; } catch (error) { console.warn("Ending playback failed", error); return -1; } },
+ 396047: () => { try { Module.fpFilmClose(); } catch (error) { console.warn("Ending cleanup failed", error); } },
+ 396145: ($0, $1, $2, $3) => { return Module.fpNumber($0, $1, $2, $3); },
+ 396189: () => { return Module.fpFinishNumber(); },
+ 396225: () => { return Module.fpFinishNumber(); },
+ 396261: () => { return stringToNewUTF8(Module.fpWriteChronicle?.() || ""); },
+ 396324: ($0) => { Module.fpReadChronicle?.(UTF8ToString($0)); },
+ 396372: ($0, $1, $2, $3, $4, $5) => { return Module.fpRead && Module.fpRead(UTF8ToString($0), !!$1, $2, $3, $4, $5); },
+ 396455: ($0, $1) => { Module.fpQuestion = UTF8ToString($0); Module.fpPortraitFrame = $1; },
+ 396526: ($0, $1) => { Module.fpLine($0, UTF8ToString($1)); },
+ 396567: ($0, $1) => { Module.fpLine($0, UTF8ToString($1)); },
+ 396608: ($0, $1) => { if (Module.fpInscription) Module.fpInscription($0, UTF8ToString($1)); },
+ 396682: ($0, $1, $2) => { Module.fpClothMap?.($0, $1, !!$2); },
+ 396721: ($0, $1) => { Module.fpGuardian?.(UTF8ToString($0), $1); },
+ 396768: () => { Module.fpAnswers = []; },
+ 396795: ($0) => { Module.fpAnswers.push(UTF8ToString($0)); },
+ 396840: () => { const n = Module.fpReply; Module.fpReply = undefined; return Number.isInteger(n) ? n : -1; },
+ 396935: () => { Module.fpAnswers = []; },
+ 396962: ($0) => { Module.fpReplyAccepted?.(UTF8ToString($0)); },
+ 397010: () => { return Module.fpHeardIskander?.() ? 1 : 0; },
+ 397057: ($0) => { var str = UTF8ToString($0) + '\n\n' + 'Abort/Retry/Ignore/AlwaysIgnore? [ariA] :'; var reply = window.prompt(str, "i"); if (reply === null) { reply = "i"; } return reply.length === 1 ? reply.charCodeAt(0) : -1; },
+ 397272: () => { if (typeof(AudioContext) !== 'undefined') { return true; } else if (typeof(webkitAudioContext) !== 'undefined') { return true; } return false; },
+ 397419: () => { if ((typeof(navigator.mediaDevices) !== 'undefined') && (typeof(navigator.mediaDevices.getUserMedia) !== 'undefined')) { return true; } else if (typeof(navigator.webkitGetUserMedia) !== 'undefined') { return true; } return false; },
+ 397653: ($0) => { if(typeof(Module['SDL2']) === 'undefined') { Module['SDL2'] = {}; } var SDL2 = Module['SDL2']; if (!$0) { SDL2.audio = {}; } else { SDL2.capture = {}; } if (!SDL2.audioContext) { if (typeof(AudioContext) !== 'undefined') { SDL2.audioContext = new AudioContext(); } else if (typeof(webkitAudioContext) !== 'undefined') { SDL2.audioContext = new webkitAudioContext(); } if (SDL2.audioContext) { if ((typeof navigator.userActivation) === 'undefined') { autoResumeAudioContext(SDL2.audioContext); } } } return SDL2.audioContext === undefined ? -1 : 0; },
+ 398205: () => { var SDL2 = Module['SDL2']; return SDL2.audioContext.sampleRate; },
+ 398273: ($0, $1, $2, $3) => { var SDL2 = Module['SDL2']; var have_microphone = function(stream) { if (SDL2.capture.silenceTimer !== undefined) { clearInterval(SDL2.capture.silenceTimer); SDL2.capture.silenceTimer = undefined; SDL2.capture.silenceBuffer = undefined } SDL2.capture.mediaStreamNode = SDL2.audioContext.createMediaStreamSource(stream); SDL2.capture.scriptProcessorNode = SDL2.audioContext.createScriptProcessor($1, $0, 1); SDL2.capture.scriptProcessorNode.onaudioprocess = function(audioProcessingEvent) { if ((SDL2 === undefined) || (SDL2.capture === undefined)) { return; } audioProcessingEvent.outputBuffer.getChannelData(0).fill(0.0); SDL2.capture.currentCaptureBuffer = audioProcessingEvent.inputBuffer; dynCall('vp', $2, [$3]); }; SDL2.capture.mediaStreamNode.connect(SDL2.capture.scriptProcessorNode); SDL2.capture.scriptProcessorNode.connect(SDL2.audioContext.destination); SDL2.capture.stream = stream; }; var no_microphone = function(error) { }; SDL2.capture.silenceBuffer = SDL2.audioContext.createBuffer($0, $1, SDL2.audioContext.sampleRate); SDL2.capture.silenceBuffer.getChannelData(0).fill(0.0); var silence_callback = function() { SDL2.capture.currentCaptureBuffer = SDL2.capture.silenceBuffer; dynCall('vp', $2, [$3]); }; SDL2.capture.silenceTimer = setInterval(silence_callback, ($1 / SDL2.audioContext.sampleRate) * 1000); if ((navigator.mediaDevices !== undefined) && (navigator.mediaDevices.getUserMedia !== undefined)) { navigator.mediaDevices.getUserMedia({ audio: true, video: false }).then(have_microphone).catch(no_microphone); } else if (navigator.webkitGetUserMedia !== undefined) { navigator.webkitGetUserMedia({ audio: true, video: false }, have_microphone, no_microphone); } },
+ 399966: ($0, $1, $2, $3) => { var SDL2 = Module['SDL2']; SDL2.audio.scriptProcessorNode = SDL2.audioContext['createScriptProcessor']($1, 0, $0); SDL2.audio.scriptProcessorNode['onaudioprocess'] = function (e) { if ((SDL2 === undefined) || (SDL2.audio === undefined)) { return; } if (SDL2.audio.silenceTimer !== undefined) { clearInterval(SDL2.audio.silenceTimer); SDL2.audio.silenceTimer = undefined; SDL2.audio.silenceBuffer = undefined; } SDL2.audio.currentOutputBuffer = e['outputBuffer']; dynCall('vp', $2, [$3]); }; SDL2.audio.scriptProcessorNode['connect'](SDL2.audioContext['destination']); if (SDL2.audioContext.state === 'suspended') { SDL2.audio.silenceBuffer = SDL2.audioContext.createBuffer($0, $1, SDL2.audioContext.sampleRate); SDL2.audio.silenceBuffer.getChannelData(0).fill(0.0); var silence_callback = function() { if ((typeof navigator.userActivation) !== 'undefined') { if (navigator.userActivation.hasBeenActive) { SDL2.audioContext.resume(); } } SDL2.audio.currentOutputBuffer = SDL2.audio.silenceBuffer; dynCall('vp', $2, [$3]); SDL2.audio.currentOutputBuffer = undefined; }; SDL2.audio.silenceTimer = setInterval(silence_callback, ($1 / SDL2.audioContext.sampleRate) * 1000); } },
+ 401141: ($0, $1) => { var SDL2 = Module['SDL2']; var numChannels = SDL2.capture.currentCaptureBuffer.numberOfChannels; for (var c = 0; c < numChannels; ++c) { var channelData = SDL2.capture.currentCaptureBuffer.getChannelData(c); if (channelData.length != $1) { throw 'Web Audio capture buffer length mismatch! Destination size: ' + channelData.length + ' samples vs expected ' + $1 + ' samples!'; } if (numChannels == 1) { for (var j = 0; j < $1; ++j) { setValue($0 + (j * 4), channelData[j], 'float'); } } else { for (var j = 0; j < $1; ++j) { setValue($0 + (((j * numChannels) + c) * 4), channelData[j], 'float'); } } } },
+ 401746: ($0, $1) => { var SDL2 = Module['SDL2']; var buf = $0 >>> 2; var numChannels = SDL2.audio.currentOutputBuffer['numberOfChannels']; for (var c = 0; c < numChannels; ++c) { var channelData = SDL2.audio.currentOutputBuffer['getChannelData'](c); if (channelData.length != $1) { throw 'Web Audio output buffer length mismatch! Destination size: ' + channelData.length + ' samples vs expected ' + $1 + ' samples!'; } for (var j = 0; j < $1; ++j) { channelData[j] = HEAPF32[buf + (j*numChannels + c)]; } } },
+ 402235: ($0) => { var SDL2 = Module['SDL2']; if ($0) { if (SDL2.capture.silenceTimer !== undefined) { clearInterval(SDL2.capture.silenceTimer); } if (SDL2.capture.stream !== undefined) { var tracks = SDL2.capture.stream.getAudioTracks(); for (var i = 0; i < tracks.length; i++) { SDL2.capture.stream.removeTrack(tracks[i]); } } if (SDL2.capture.scriptProcessorNode !== undefined) { SDL2.capture.scriptProcessorNode.onaudioprocess = function(audioProcessingEvent) {}; SDL2.capture.scriptProcessorNode.disconnect(); } if (SDL2.capture.mediaStreamNode !== undefined) { SDL2.capture.mediaStreamNode.disconnect(); } SDL2.capture = undefined; } else { if (SDL2.audio.scriptProcessorNode != undefined) { SDL2.audio.scriptProcessorNode.disconnect(); } if (SDL2.audio.silenceTimer !== undefined) { clearInterval(SDL2.audio.silenceTimer); } SDL2.audio = undefined; } if ((SDL2.audioContext !== undefined) && (SDL2.audio === undefined) && (SDL2.capture === undefined)) { SDL2.audioContext.close(); SDL2.audioContext = undefined; } },
+ 403241: ($0) => { window.open(UTF8ToString($0), "_blank") },
+ 403281: ($0, $1, $2) => { var w = $0; var h = $1; var pixels = $2; if (!Module['SDL2']) Module['SDL2'] = {}; var SDL2 = Module['SDL2']; if (SDL2.ctxCanvas !== Module['canvas']) { SDL2.ctx = Browser.createContext(Module['canvas'], false, true); SDL2.ctxCanvas = Module['canvas']; } if (SDL2.w !== w || SDL2.h !== h || SDL2.imageCtx !== SDL2.ctx) { SDL2.image = SDL2.ctx.createImageData(w, h); SDL2.w = w; SDL2.h = h; SDL2.imageCtx = SDL2.ctx; } var data = SDL2.image.data; var src = pixels / 4; var dst = 0; var num; if (typeof CanvasPixelArray !== 'undefined' && data instanceof CanvasPixelArray) { num = data.length; while (dst < num) { var val = HEAP32[src]; data[dst ] = val & 0xff; data[dst+1] = (val >> 8) & 0xff; data[dst+2] = (val >> 16) & 0xff; data[dst+3] = 0xff; src++; dst += 4; } } else { if (SDL2.data32Data !== data) { SDL2.data32 = new Int32Array(data.buffer); SDL2.data8 = new Uint8Array(data.buffer); SDL2.data32Data = data; } var data32 = SDL2.data32; num = data32.length; data32.set(HEAP32.subarray(src, src + num)); var data8 = SDL2.data8; var i = 3; var j = i + 4*num; if (num % 8 == 0) { while (i < j) { data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; } } else { while (i < j) { data8[i] = 0xff; i = i + 4 | 0; } } } SDL2.ctx.putImageData(SDL2.image, 0, 0); },
+ 404747: ($0, $1, $2, $3, $4) => { var w = $0; var h = $1; var hot_x = $2; var hot_y = $3; var pixels = $4; var canvas = document.createElement("canvas"); canvas.width = w; canvas.height = h; var ctx = canvas.getContext("2d"); var image = ctx.createImageData(w, h); var data = image.data; var src = pixels / 4; var dst = 0; var num; if (typeof CanvasPixelArray !== 'undefined' && data instanceof CanvasPixelArray) { num = data.length; while (dst < num) { var val = HEAP32[src]; data[dst ] = val & 0xff; data[dst+1] = (val >> 8) & 0xff; data[dst+2] = (val >> 16) & 0xff; data[dst+3] = (val >> 24) & 0xff; src++; dst += 4; } } else { var data32 = new Int32Array(data.buffer); num = data32.length; data32.set(HEAP32.subarray(src, src + num)); } ctx.putImageData(image, 0, 0); var url = hot_x === 0 && hot_y === 0 ? "url(" + canvas.toDataURL() + "), auto" : "url(" + canvas.toDataURL() + ") " + hot_x + " " + hot_y + ", auto"; var urlBuf = _malloc(url.length + 1); stringToUTF8(url, urlBuf, url.length + 1); return urlBuf; },
+ 405735: ($0) => { if (Module['canvas']) { Module['canvas'].style['cursor'] = UTF8ToString($0); } },
+ 405818: () => { if (Module['canvas']) { Module['canvas'].style['cursor'] = 'none'; } },
+ 405887: () => { return window.innerWidth; },
+ 405917: () => { return window.innerHeight; }
 };
 function __asyncjs__u7_fp_protect_previous() { return Asyncify.handleAsync(async () => { return (await Module.fpProtectArchive()) ? 1 : 0; }); }
 function __asyncjs__u7_fp_queue_recovery(first) { return Asyncify.handleAsync(async () => { return (await Module.fpQueueRecovery(!!first)) ? 1 : 0; }); }
@@ -10716,7 +10791,10 @@ var _u7_fp_guest_owner = Module['_u7_fp_guest_owner'] = makeInvalidEarlyAccess('
 var _u7_fp_inventory = Module['_u7_fp_inventory'] = makeInvalidEarlyAccess('_u7_fp_inventory');
 var _u7_fp_jump = Module['_u7_fp_jump'] = makeInvalidEarlyAccess('_u7_fp_jump');
 var _u7_fp_file = Module['_u7_fp_file'] = makeInvalidEarlyAccess('_u7_fp_file');
+var _u7_fp_talking = Module['_u7_fp_talking'] = makeInvalidEarlyAccess('_u7_fp_talking');
 var _u7_fp_checkpoint_safe = Module['_u7_fp_checkpoint_safe'] = makeInvalidEarlyAccess('_u7_fp_checkpoint_safe');
+var _u7_fp_coop = Module['_u7_fp_coop'] = makeInvalidEarlyAccess('_u7_fp_coop');
+var _u7_fp_talk_reply = Module['_u7_fp_talk_reply'] = makeInvalidEarlyAccess('_u7_fp_talk_reply');
 var _u7_fp_flag = Module['_u7_fp_flag'] = makeInvalidEarlyAccess('_u7_fp_flag');
 var _u7_fp_elapsed_hours = Module['_u7_fp_elapsed_hours'] = makeInvalidEarlyAccess('_u7_fp_elapsed_hours');
 var _u7_fp_dead = Module['_u7_fp_dead'] = makeInvalidEarlyAccess('_u7_fp_dead');
@@ -10775,11 +10853,12 @@ var _free = makeInvalidEarlyAccess('_free');
 var _u7_fp_notes = Module['_u7_fp_notes'] = makeInvalidEarlyAccess('_u7_fp_notes');
 var _u7_fp_note = Module['_u7_fp_note'] = makeInvalidEarlyAccess('_u7_fp_note');
 var _malloc = makeInvalidEarlyAccess('_malloc');
-var _emscripten_stack_get_end = makeInvalidEarlyAccess('_emscripten_stack_get_end');
 var _emscripten_stack_get_base = makeInvalidEarlyAccess('_emscripten_stack_get_base');
+var _emscripten_stack_get_end = makeInvalidEarlyAccess('_emscripten_stack_get_end');
 var _setThrew = makeInvalidEarlyAccess('_setThrew');
 var __emscripten_tempret_set = makeInvalidEarlyAccess('__emscripten_tempret_set');
 var _emscripten_stack_init = makeInvalidEarlyAccess('_emscripten_stack_init');
+var _emscripten_stack_set_limits = makeInvalidEarlyAccess('_emscripten_stack_set_limits');
 var _emscripten_stack_get_free = makeInvalidEarlyAccess('_emscripten_stack_get_free');
 var __emscripten_stack_restore = makeInvalidEarlyAccess('__emscripten_stack_restore');
 var __emscripten_stack_alloc = makeInvalidEarlyAccess('__emscripten_stack_alloc');
@@ -10870,7 +10949,10 @@ function assignWasmExports(wasmExports) {
   Module['_u7_fp_inventory'] = _u7_fp_inventory = createExportWrapper('u7_fp_inventory', 0);
   Module['_u7_fp_jump'] = _u7_fp_jump = createExportWrapper('u7_fp_jump', 3);
   Module['_u7_fp_file'] = _u7_fp_file = createExportWrapper('u7_fp_file', 3);
+  Module['_u7_fp_talking'] = _u7_fp_talking = createExportWrapper('u7_fp_talking', 1);
   Module['_u7_fp_checkpoint_safe'] = _u7_fp_checkpoint_safe = createExportWrapper('u7_fp_checkpoint_safe', 0);
+  Module['_u7_fp_coop'] = _u7_fp_coop = createExportWrapper('u7_fp_coop', 1);
+  Module['_u7_fp_talk_reply'] = _u7_fp_talk_reply = createExportWrapper('u7_fp_talk_reply', 2);
   Module['_u7_fp_flag'] = _u7_fp_flag = createExportWrapper('u7_fp_flag', 1);
   Module['_u7_fp_elapsed_hours'] = _u7_fp_elapsed_hours = createExportWrapper('u7_fp_elapsed_hours', 1);
   Module['_u7_fp_dead'] = _u7_fp_dead = createExportWrapper('u7_fp_dead', 1);
@@ -10929,11 +11011,12 @@ function assignWasmExports(wasmExports) {
   Module['_u7_fp_notes'] = _u7_fp_notes = createExportWrapper('u7_fp_notes', 0);
   Module['_u7_fp_note'] = _u7_fp_note = createExportWrapper('u7_fp_note', 2);
   _malloc = createExportWrapper('malloc', 1);
-  _emscripten_stack_get_end = wasmExports['emscripten_stack_get_end'];
   _emscripten_stack_get_base = wasmExports['emscripten_stack_get_base'];
+  _emscripten_stack_get_end = wasmExports['emscripten_stack_get_end'];
   _setThrew = createExportWrapper('setThrew', 2);
   __emscripten_tempret_set = createExportWrapper('_emscripten_tempret_set', 1);
   _emscripten_stack_init = wasmExports['emscripten_stack_init'];
+  _emscripten_stack_set_limits = wasmExports['emscripten_stack_set_limits'];
   _emscripten_stack_get_free = wasmExports['emscripten_stack_get_free'];
   __emscripten_stack_restore = wasmExports['_emscripten_stack_restore'];
   __emscripten_stack_alloc = wasmExports['_emscripten_stack_alloc'];
@@ -11123,6 +11206,8 @@ var wasmImports = {
   emscripten_exit_fullscreen: _emscripten_exit_fullscreen,
   /** @export */
   emscripten_exit_pointerlock: _emscripten_exit_pointerlock,
+  /** @export */
+  emscripten_fiber_swap: _emscripten_fiber_swap,
   /** @export */
   emscripten_force_exit: _emscripten_force_exit,
   /** @export */

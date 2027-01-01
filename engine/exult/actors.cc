@@ -5688,6 +5688,14 @@ void Npc_actor::handle_event(
 ) {
 	Online_actor_scope online_scope(this);
 	purge_deleted_actions();
+#ifdef U7_FIRST_PERSON
+	// Hold just the speaker's ordinary schedule between replies.
+	extern bool u7_fp_reserved_speaker(Game_object*);
+	if (u7_fp_reserved_speaker(this)) {
+		gwin->get_tqueue()->add(curtime + 100, this, udata);
+		return;
+	}
+#endif
 	if ((cheat.in_map_editor() && party_id < 0)
 		|| (get_flag(Obj_flags::paralyzed) || is_dead() || is_knocked_out()
 			|| (get_flag(Obj_flags::asleep)

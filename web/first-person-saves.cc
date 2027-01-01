@@ -4,6 +4,7 @@
 #include <emscripten.h>
 #include "actors.h"
 #include "fnames.h"
+#include "first-person-talk.h"
 #include "game.h"
 #include "gamewin.h"
 #include "utils.h"
@@ -160,6 +161,7 @@ bool perform(Game_window* window, bool safe, bool startup) {
 } // namespace
 
 extern "C" EMSCRIPTEN_KEEPALIVE int u7_fp_file(int slot, int operation, const char* name) {
+    if (u7_fp_talking(-1)) return 0;
     if (pending.slot != -2 || (slot < -1 && !automatic(slot)) || slot > 9999 || !name) return 0;
     if (operation < 0 || operation > 3 || (operation != 1 && automatic(slot) != (operation == 3))) return 0;
     if (operation != 1 && (!*name || std::char_traits<char>::length(name) > 79)) return 0;

@@ -1058,14 +1058,23 @@ int Gump_manager::prompt_for_number(
 		int        defval,    // Default to start with.
 		Paintable* paint      // Should be the conversation.
 ) {
-	auto*      slider = new Slider_gump(minval, maxval, step, defval);
 #ifdef U7_FIRST_PERSON
 	// A conversation's question is normally painted behind the slider.
 	// Keep Exult's modal event loop but allow the 3D UI to show both.
 	const bool number_form = paint && maxval >= minval && EM_ASM_INT({
 		return Module.fpNumber($0, $1, $2, $3);
 	}, minval, maxval, step, defval);
+	extern int u7_fp_talk_context();
+	extern int u7_fp_talk_wait(bool);
+	if (number_form && u7_fp_talk_context() >= 0) {
+		const int key = u7_fp_talk_wait(false);
+		const int value = EM_ASM_INT({ return Module.fpFinishNumber(); });
+		if (key == SDLK_ESCAPE || value < minval || value > maxval
+			|| (step > 1 && (value - minval) % step)) return 0;
+		return value;
+	}
 #endif
+	auto* slider = new Slider_gump(minval, maxval, step, defval);
 #ifdef U7_WEB_QA
 	EM_ASM({ Module.u7QaNumberSerial=(Module.u7QaNumberSerial||0)+1; Module.u7QaNumber=({min:$0,max:$1,step:$2,value:$3,serial:Module.u7QaNumberSerial}); },minval,maxval,step,slider->get_val());
 #endif

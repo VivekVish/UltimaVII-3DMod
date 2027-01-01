@@ -38,6 +38,16 @@ class Usecode_value;
 class Usecode_class_symbol;
 class Tile_coord;
 
+#ifdef U7_FIRST_PERSON
+// Swap a local conversation's interpreter registers with the world before
+// entering its fiber and again when it yields. Reset only after unwinding.
+void u7_fp_swap_usecode(int slot);
+void u7_fp_reset_usecode(int slot);
+bool u7_fp_npc_busy(Game_object* item);
+struct U7_talk_cancelled {};
+[[noreturn]] void u7_fp_abort_talk();
+#endif
+
 /*
  *  Here's our virtual machine for running usecode.  The actual internals
  *  are in Usecode_internal.

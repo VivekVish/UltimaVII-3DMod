@@ -130,7 +130,8 @@ function stateFromEngine(detail){
   if(live.ready)live.sextant=!!engine._u7_fp_party_has(650,-1,-1);
   return live;
 }
-const key=(code,ctrl=false)=>engine._u7_fp_key(code,Number(ctrl));
+const key=(code,ctrl=false)=>engine._u7_fp_talking?.(0)?
+  engine._u7_fp_talk_reply(0,code):engine._u7_fp_key(code,Number(ctrl));
 let view,playing=false,paused=false,classic=false,native=false,waiting=false;
 let host,guest,guestJournal,returning=false;
 let state,lastScene,hover,take,canUse,refresh=0,barkTimer,noticeTimer,ready=false;
@@ -194,7 +195,7 @@ const company=createParty({
   }
 });
 function openParty(){
-  if(!playing||paused||native||!canSave()||company.advancing||placing||state.wizardEye)return;
+  if(!playing||paused||native||!freeForMenu()||state.recovery||company.advancing||placing||state.wizardEye)return;
   pauseForMenu();
   try {company.show(stateFromEngine(0),localPlace(state));}
   catch(error){resume();console.error(error);notice('Could not open the party panel.');}
@@ -764,16 +765,18 @@ function snapshot() {
   return {...cinematics.capture(view.preview()),day,hour,minute,location,name:location+' · Day '+(day+1),
     level:pack.level,party:pack.party.map(p=>p.name),shortcuts:shortcuts.snapshot()};
 }
-function canLoad(){
+function freeForMenu(){
   return !guest&&state?.ready&&!state.locked&&!state.loot&&!state.boarding&&!carpetUse&&!opening&&!dialogue.active&&!company.advancing&&
     !waiting&&!jumping&&!placementPending&&!quickPending&&!take&&!inventoryAction&&!targeting&&!saves.blocking&&
     (!state.recovery||state.recovery==='down');
 }
+function canLoad(){return freeForMenu()&&!engine._u7_fp_talking?.(-1);}
 function canSave(){return canLoad()&&!state.recovery;}
 function openSaves() {
   if(saves.capturing){openAfterCheckpoint=true;return;}
   if(gallery.visible||saves.busy)return;
   if(!playing){gallery.open();return;}
+  if(engine._u7_fp_talking?.(-1))return notice('Finish all conversations before loading a game.');
   if(!canLoad())return notice('Finish the current action before opening saved games.');
   if(state.recovery&&!saves.entries().length)return;
   cancelPlacement();pauseForMenu();
@@ -782,6 +785,7 @@ function openSaves() {
 }
 async function quickSave(){
   if(state?.recovery||state?.dead||state?.hp<=0)return;
+  if(engine._u7_fp_talking?.(-1))return notice('Finish all conversations before saving.');
   if(saves.busy&&!saves.capturing)return;
   // An earlier confirmation may still be visible on a second F5.
   // Only report success once this write has reached browser storage.
@@ -974,7 +978,7 @@ $('mapKey').onclick=()=>openAtlas();
 $('localKey').onclick=()=>openAtlas(true);
 function openJournal(){
   if(guest)return openGuestPages('journal');
-  if(paused||native||!canSave())return;
+  if(paused||native||!freeForMenu()||state.recovery)return;
   cancelPlacement();pauseForMenu();
   try{journal.open(state);}
   catch(error){
@@ -1002,6 +1006,7 @@ function setNative(next) {
 }
 function toggleClassic() {
   if(!state?.ready)return;
+  if(engine._u7_fp_talking?.(-1))return notice('Finish all conversations before changing modes.');
   if(native&&(state.gump||waiting)&&!classic) {
     if(state.gump||!dialogue.active)key(27);
     return;
@@ -1074,7 +1079,7 @@ function clean(str) {
 }
 const numbers=numberPrompt(code=>guest?remote.number(code):key(code));
 const remote=multiplayerDialog({
-  engine,dialogue,key,answer,options,highlight,thumbnail,numbers,reader,tablet,cloth,atlas:()=>atlas,notice,openInventory,
+  engine,dialogue,key:code=>engine._u7_fp_key(code,0),answer,options,highlight,thumbnail,numbers,reader,tablet,cloth,atlas:()=>atlas,notice,openInventory,
   send(command){
     guestJournal?.reply(state.prompt,command);
     guest.command(command);
@@ -1088,8 +1093,8 @@ const remote=multiplayerDialog({
 });
 engine.fpClothMap=(x,y,sextant)=>{
   if(classic||!playing||!atlas)return;
-  gallery.yieldToPrompt();
   if(host&&remote.request({kind:'map',x,y,sextant}))return;
+  gallery.yieldToPrompt();
   // The cloth map runs inside Exult's own paused click loop.
   beginBrowsing();
   try{cloth.show(atlas,x,y,sextant);}
@@ -1124,8 +1129,6 @@ engine.fpInscription=(shape,raw)=>{
 };
 engine.fpRead=(text,scroll,level,shape,frame,quality)=>{
   if(classic||!playing)return 0;
-  gallery.yieldToPrompt();
-  menuCursor();
   try {
     const record=()=>journal.openedDocument(shape,frame,quality);
     const clue=scroll&&shape===797&&quality===1;
@@ -1138,6 +1141,8 @@ engine.fpRead=(text,scroll,level,shape,frame,quality)=>{
     if(host&&remote.request({kind:'book',text,scroll,level,art},lastPage=>{
       if(lastPage||(!clue&&!forest))record();
     }))return 1;
+    gallery.yieldToPrompt();
+    menuCursor();
     reader.show(text,scroll,level,clue||forest?{...art,onLastPage:record}:art);
     if(!clue&&!forest)record();
     return 1;
@@ -1150,19 +1155,20 @@ engine.fpRead=(text,scroll,level,shape,frame,quality)=>{
 };
 engine.fpNumber=(min,max,step,value)=>{
   if(classic)return 0;
+  const speaker=remote.guestTalk??dialogue;
+  const question=clean(engine.fpQuestion)||speaker.line;
+  const order=foodOrder(speaker,question);
+  speaker.foodOffer=null;
+  if(host&&remote.request({kind:'number',question:correctSpelling(question),min,max,step,value,order}))return 1;
   gallery.yieldToPrompt();
   menuCursor();
-  const question=clean(engine.fpQuestion)||dialogue.line;
-  const order=foodOrder(dialogue,question);
-  dialogue.foodOffer=null;
-  if(host&&remote.request({kind:'number',question:correctSpelling(question),min,max,step,value,order}))return 1;
   numbers.show(correctSpelling(question),min,max,step,value,n=>foodSummary(order,n));
   return 1;
 };
-engine.fpFinishNumber=()=>remote.owned?remote.finishNumber():numbers.finish();
+engine.fpFinishNumber=()=>remote.guestTalk||remote.owned?remote.finishNumber():numbers.finish();
 const openingLines=openingBarks(showBark);
 engine.fpBark=(str,npc,shape)=>{
-  if(dialogue.active||skipping)return;
+  if(remote.guestTalk||dialogue.active||skipping)return;
   // Exult can follow its save confirmation with a party remark in the
   // very same tick. Keep both visible, without changing the dialogue.
   const text=clean(str);
@@ -1220,7 +1226,7 @@ async function showBark(text,npc,shape,companion){
     silentCompanion.done=new Promise(resolve=>silentCompanion.release=resolve);
   }
 }
-function showSpeaker(face,name,frame){
+function showSpeaker(dialogue,face,name,frame){
   dialogue.speaker=name;
   dialogue.face=face;
   dialogue.portraitFrame=frame;
@@ -1228,18 +1234,21 @@ function showSpeaker(face,name,frame){
   dialogue.concession=face===293&&!!engine._u7_fp_flag(0x311)&&!engine._u7_fp_flag(0x2ef);
 }
 engine.fpLine=(face,str)=>{
-  openingLines.clear();
-  dialogue.shopResult=null;
+  const speaker=remote.guestTalk??dialogue;
+  if(speaker===dialogue)openingLines.clear();
+  speaker.shopResult=null;
   const speaking=journal.speaking?.raw===face?journal.speaking:undefined;
-  dialogue.multiple=speaking?.multiple;
-  showSpeaker(speaking?.face??face,speaking?.name,engine.fpPortraitFrame);
-  dialogue.lineId++;
+  speaker.multiple=speaking?.multiple;
+  showSpeaker(speaker,speaking?.face??face,speaking?.name,engine.fpPortraitFrame);
+  speaker.lineId++;
   const line=terfinStatement(face,clean(str),engine);
-  const exchange=dialogue.multiple&&swordExchange(face,line,clean(engine.fpQuestion),dialogue.line);
-  dialogue.line=exchange?.line??line;
-  dialogue.captionOnly=exchange?.captionOnly;
+  const exchange=speaker.multiple&&swordExchange(face,line,clean(engine.fpQuestion),speaker.line);
+  speaker.line=exchange?.line??line;
+  speaker.captionOnly=exchange?.captionOnly;
   // Match the current script line even when the player splits it into pages.
-  statement={face:dialogue.face,lineId:dialogue.lineId,text:clean(engine.fpQuestion)};
+  const page={face:speaker.face,lineId:speaker.lineId,text:clean(engine.fpQuestion)};
+  if(speaker===dialogue)statement=page;
+  else speaker.statement=page;
 };
 // Exult releases the input wait between pages and after each reply. Keep
 // the HUD and cursor in dialogue mode until the exchange ends, but let
@@ -1258,22 +1267,45 @@ document.addEventListener('visibilitychange',()=>{
   if(!document.hidden&&dialogue.active&&!dialogue.choosing&&submitted!==dialogSerial)playPage();
 });
 engine.fpSpellPurchase=(count,paid)=>{
-  dialogue.shopResult=paid?count+(count===1?' spell':' spells')+' added to your spellbook · Paid '+paid+' gold':
+  (remote.guestTalk??dialogue).shopResult=paid?count+(count===1?' spell':' spells')+' added to your spellbook · Paid '+paid+' gold':
     'Could not buy those spells. No gold spent.';
 };
 engine.fpReagentPurchase=(count,paid)=>{
-  dialogue.shopResult=paid>0?count+(count===1?' reagent':' reagents')+' purchased · Paid '+paid+' gold':
+  (remote.guestTalk??dialogue).shopResult=paid>0?count+(count===1?' reagent':' reagents')+' purchased · Paid '+paid+' gold':
     paid<0?'The party cannot carry the whole order. No gold spent.':'Could not buy those reagents. No gold spent.';
 };
+const talkBusy='They’re already speaking with another player.';
+engine.fpTalkBusy=()=>notice(talkBusy);
 engine.fpWaiting=(active,conversation,x,y,w,h,selecting=false)=>{
   const shop=engine.fpReagentShop??engine.fpSpellShop;
+  const visitor=remote.guestTalk;
+  // A guest's conversation never opens host controls, steals the cursor,
+  // changes the camera or starts a second voice on the host's computer.
+  if(visitor&&(conversation||!active&&!remote.owned)){
+    if(!active){
+      if(shop)visitor.shopResult=engine.fpReagentShop?'No reagents purchased.':'No spells purchased.';
+      remote.finish();
+      return;
+    }
+    visitor.choosing=!!engine.fpAnswers.length||!!shop;
+    if(shop)return remote.request({kind:engine.fpReagentShop?'reagent':'spell',shop,seller:visitor.speaker});
+    const partner=journal.choiceSpeaker(engine.fpAnswers);
+    if(partner){
+      showSpeaker(visitor,partner.face,partner.speaker,partner.portraitFrame);
+      visitor.line=partner.text;
+    }
+    return remote.request(speechPage(visitor,visitor.statement));
+  }
+  // A guest may read a book or target a spell while the host has an
+  // unanswered topic or trade. Preserve that page through both callbacks.
+  if(active&&selecting&&host&&remote.request({kind:'target',spell:aimedSpell}))aimedSpell=-1;
+  if(remote.privateModal){
+    if(!active)remote.finish();
+    return;
+  }
   if(!active&&remote.owned){
     if(shop)dialogue.shopResult=engine.fpReagentShop?'No reagents purchased.':'No spells purchased.';
     remote.finish();
-  }
-  if(active&&selecting&&host&&remote.request({kind:'target',spell:aimedSpell})){
-    selecting=false;
-    aimedSpell=-1;
   }
   if(!active&&shopDialog){
     shopDialog.dismiss();
@@ -1363,7 +1395,7 @@ engine.fpWaiting=(active,conversation,x,y,w,h,selecting=false)=>{
     // Return the camera and caption together, without replaying the page.
     const partner=journal.choiceSpeaker(engine.fpAnswers);
     if(partner){
-      showSpeaker(partner.face,partner.speaker,partner.portraitFrame);
+      showSpeaker(dialogue,partner.face,partner.speaker,partner.portraitFrame);
       dialogue.line=partner.text;
       dialogue.voice?.stop();
     }
@@ -1405,61 +1437,77 @@ function answer(i,fromGuest=false) {
   if(engine.fpAnswers.length&&!options[i])engine.fpReply=i;
   key(engine.fpAnswers.length&&options[i]?options.charCodeAt(i):32);
 }
+// Build the same visible reply list for a local or remote listener. Keep
+// its original usecode indices even when a stale topic has been removed.
+function speechPage(dialogue,statement) {
+  const {face,portraitFrame,lineId,line,freed,concession,captionOnly,choosing}=dialogue;
+  const visitor=dialogue===remote.guestTalk;
+  const actor=!visitor&&face>0&&face<=256&&state?.objects.find(o=>o.actor&&o.npc===face);
+  const speaker=dialogue.speaker&&dialogue.speaker!=='Stranger'?dialogue.speaker:
+    (actor&&relicName(actor))||(!visitor&&face===0&&state?.hero?.name)||(visitor&&dialogue.speaker)||'';
+  const answers=engine.fpAnswers;
+  const question=journal.decisionPrompt(face,answers,line);
+  const full=statement?.face===face?statement.text:line;
+  const text=dialogue.shopResult||correctSpelling(question||addressPage(line,face,full));
+  dialogue.foodOffer=foodSale(engine,dialogue,question||line);
+  const spell=journal.spellQuote(face,answers);
+  const sextant=journal.sextantSale(face,answers);
+  const treatment=healerQuote(engine,face,question||line);
+  const fare=face===285&&passageFare(face,answers,question||line,engine._u7_fp_party_count(644,-1,-1));
+  let trade=sextant?.note||fare||treatment||foodSummary(dialogue.foodOffer);
+  if(spell){
+    const gold=engine._u7_fp_party_count(644,-1,-1);
+    trade=spell.name+' · '+spell.cost+' gold  ·  Party has '+gold+
+      (spell.cost>gold?'  ·  Short by '+(spell.cost-gold):'  ·  '+(gold-spell.cost)+' left after purchase');
+  }
+  const direction=lastDirections(face,answers);
+  // Morfin accepts the vial even before the confession. His script
+  // consumes the evidence that Garritt's "found venom" topic needs.
+  const surrender=face===172&&answers.includes('return venom')&&!engine._u7_fp_flag(0x218);
+  const topics=answers.length?answers:['Continue'];
+  const stale=sextant?.omit??journal.completedTopic(face,topics);
+  const lead=!visitor&&!direction&&!surrender&&journal.inquiry(face,answers,stale);
+  const hint=direction?'Last chance to ask for directions.':
+    surrender?'Returning the vial now will leave you without evidence to confront the thief.':
+    lead?lead.title+' · “'+correctSpelling(clean(lead.topic))+'”':'';
+  const next=answers.length?journal.nextTopic(topics,stale):0;
+  const choices=[];
+  let space=-1;
+  topics.forEach((topic,reply)=>{
+    if(reply===stale)return;
+    if(reply===next)space=choices.length;
+    const directions=direction===topic||surrender&&topic==='return venom'||reply===lead?.index;
+    choices.push({text:correctSpelling(clean(topic)),directions,reply});
+  });
+  return {kind:'speech',face,portraitFrame,lineId,line,freed,concession,captionOnly,choosing,
+    speaker,text,space,choices,question:!!question,trade,hint,statement:engine.fpQuestion,silent:!!dialogue.shopResult};
+}
 function showChoices() {
   const serial=dialogSerial;
-  // The scene snapshot can predate an introduction or a speaker change.
-  const speaker=dialogue.face>0&&dialogue.face<=256&&state?.objects.find(o=>o.actor&&o.npc===dialogue.face);
-  $('speaker').textContent=dialogue.speaker&&dialogue.speaker!=='Stranger'?dialogue.speaker:
-    (speaker&&relicName(speaker))||(dialogue.face===0&&state?.hero?.name)||'';
+  const page=speechPage(dialogue,statement);
+  $('speaker').textContent=page.speaker;
   // Exult can supply a page between world frames. Use the current lens
   // for the initial layout so the selected topic scrolls into view.
   const speech=$('speech'),overhead=!!view?.reticle&&!cinematics.active;
   setHudClass(speech,'overhead',overhead);
   setHudClass(speech,'replying',overhead&&dialogue.choosing);
   speech.hidden=false;
-  const question=journal.decisionPrompt(dialogue.face,engine.fpAnswers,dialogue.line);
-  $('speech').classList.toggle('question',!!question);
-  const full=statement?.face===dialogue.face?statement.text:dialogue.line;
-  $('line').textContent=dialogue.shopResult||correctSpelling(question||addressPage(dialogue.line,dialogue.face,full));
+  speech.classList.toggle('question',page.question);
+  $('line').textContent=page.text;
   $('line').scrollTop=0;
-  dialogue.foodOffer=foodSale(engine,dialogue,question||dialogue.line);
-  const spell=journal.spellQuote(dialogue.face,engine.fpAnswers);
-  const sextant=journal.sextantSale(dialogue.face,engine.fpAnswers);
-  const treatment=healerQuote(engine,dialogue.face,question||dialogue.line);
-  const fare=dialogue.face===285&&passageFare(dialogue.face,engine.fpAnswers,question||dialogue.line,engine._u7_fp_party_count(644,-1,-1));
-  let trade=$('foodTrade');
-  if(!trade&&(dialogue.foodOffer||spell||fare||treatment||sextant)){
-    trade=document.createElement('p');
-    trade.id='foodTrade';trade.className='trade-note';
-    $('answers').before(trade);
+  for(const [id,text] of [['foodTrade',page.trade],['lastDirections',page.hint]]){
+    let note=$(id);
+    if(!note&&text){
+      note=document.createElement('p');
+      note.id=id;
+      if(id==='foodTrade')note.className='trade-note';
+      $('answers').before(note);
+    }
+    if(note)note.textContent=text||'';
   }
-  if(spell){
-    const gold=engine._u7_fp_party_count(644,-1,-1);
-    trade.textContent=spell.name+' · '+spell.cost+' gold  ·  Party has '+gold+
-      (spell.cost>gold?'  ·  Short by '+(spell.cost-gold):'  ·  '+(gold-spell.cost)+' left after purchase');
-  }else if(trade)trade.textContent=sextant?.note||fare||treatment||foodSummary(dialogue.foodOffer);
-  const direction=lastDirections(dialogue.face,engine.fpAnswers);
-  // Morfin accepts the vial even before the confession. His script
-  // consumes the evidence that Garritt's "found venom" topic needs.
-  const surrender=dialogue.face===172&&engine.fpAnswers.includes('return venom')&&!engine._u7_fp_flag(0x218);
-  const choices=engine.fpAnswers.length?engine.fpAnswers:['Continue'];
-  const stale=sextant?.omit??journal.completedTopic(dialogue.face,choices);
-  const lead=!direction&&!surrender&&journal.inquiry(dialogue.face,engine.fpAnswers,stale);
-  let hint=$('lastDirections');
-  if((direction||surrender||lead)&&!hint){
-    hint=document.createElement('p');
-    hint.id='lastDirections';
-    $('answers').before(hint);
-  }
-  if(hint)hint.textContent=direction?'Last chance to ask for directions.':
-    surrender?'Returning the vial now will leave you without evidence to confront the thief.':
-    lead?lead.title+' · “'+correctSpelling(clean(lead.topic))+'”':'';
   $('answers').replaceChildren();
-  const next=engine.fpAnswers.length?journal.nextTopic(choices,stale):0;
-  spaceChoice=-1;
-  choices.forEach((text,reply)=>{
-    if(reply===stale)return;
-    const i=$('answers').children.length;
+  spaceChoice=page.space;
+  page.choices.forEach(({text,reply,directions},i)=>{
     const button=document.createElement('button');
     button.dataset.reply=reply;
     if(engine.fpAnswers.length){
@@ -1467,14 +1515,13 @@ function showChoices() {
       shortcut.textContent=options[i]?.toUpperCase()||'↵';
       button.append(shortcut,' ');
     }
-    if(reply===next){
-      spaceChoice=i;
+    if(i===spaceChoice){
       const space=document.createElement('kbd');
       space.textContent='Space';
       button.append(space,' ');
     }
-    button.append(correctSpelling(clean(text)));
-    if(direction===text||surrender&&text==='return venom'||reply===lead?.index)button.className='directions';
+    button.append(text);
+    if(directions)button.className='directions';
     button.onmouseenter=()=>highlight(i);
     button.onclick=()=>{if(dialogSerial===serial)answer(i);};
     $('answers').append(button);
@@ -1726,7 +1773,7 @@ function openPack(member=0,initialItem,plaque=null) {
       targeting,member,initialItem,atlas,signedContract:!!engine._u7_fp_flag(0x12b),companions:state.companions,bearings:canNavigate(state),shortcuts,
       canUse:(item,parent)=>canUse(item,state,{carried:true,nested:!!parent}),
       advised:!!engine._u7_fp_flag(0x338)&&!engine._u7_fp_flag(0x330),
-      partyPanel:()=>{if(!inventoryAction&&canSave()){closePack();openParty();}},
+      partyPanel:()=>{if(!inventoryAction&&freeForMenu()&&!state.recovery){closePack();openParty();}},
       snapshot:packOf,
       action:packAction,
       close:()=>{if(!inventoryAction)closePack();}
@@ -3943,7 +3990,7 @@ function sample(now,light) {
   // A rejected F5 belongs to the conversation, not the next playable
   // frame where the arrival autosave may already have succeeded.
   if($('notice').textContent===saveBlocked&&canSave())notice('');
-  if($('autoEat').checked&&!vehicleRoute?.docking&&canSave()&&!paused&&!native&&!inventory&&!placing&&!saves.busy&&
+  if($('autoEat').checked&&!vehicleRoute?.docking&&freeForMenu()&&!state.recovery&&!paused&&!native&&!inventory&&!placing&&!saves.busy&&
       !tryingLock&&!usingOrb&&!usingWand&&!openingItem&&!fight.busy&&!document.hidden){
     const meal=meals.tick(light,now);
     if(meal){
@@ -4006,7 +4053,7 @@ function guestResult({verb,pack,result,book,spell,bookmark}){
   }
   if(verb===27&&result===1&&spell>=0)view.cast?.(spell,elapsed);
   const message=result<0?errors[-result]||({9:'A lockpick is needed.',10:'The lock held.',11:'The host controls the vessel.',
-    12:'You are not carrying a spellbook.',13:'Cannot cast that spell.'})[-result]||'Cannot do that here.':
+    12:'You are not carrying a spellbook.',13:'Cannot cast that spell.',14:talkBusy})[-result]||'Cannot do that here.':
     result===2?'Some items could not be taken.':completed[inventoryAction]||
     ({21:'Taken',12:'Unlocked',24:'Placed',25:'Placed'})[verb]||'';
   inventoryAction='';

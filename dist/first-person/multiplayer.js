@@ -30,6 +30,7 @@ export function worldHost(engine,send,remote,changed){
   let players=[],revision;
   const controls=new Map(),views=new Map();
   function roster(next){
+    if(!!players.length!==!!next.length)engine._u7_fp_coop?.(next.length?1:0);
     remote?.roster(next);
     for(const {slot} of players)if(slot&&!next.some(p=>p.slot===slot)){
       views.delete(slot);
@@ -76,13 +77,13 @@ export function worldHost(engine,send,remote,changed){
     if(guest.ready&&guest.revision!==state.revision)return;
     // Before spawning, while recovering or aboard ship, spectate the host.
     const follow=!guest.ready,live=follow?state:guest;
-    const prompt=remote?.snapshot();
+    const prompt=remote?.snapshot(slot);
     let receipt,pack;
     const readPack=()=>engine.ccall('u7_fp_guest_pack','string',['number'],[slot]);
     if(follow||prompt?.slot===slot)view.openPack=null;
     if(view.work){
       const {serial,verb,id,arg,x,y,z,queued}=view.work;
-      if(!queued&&!follow&&!paused&&!guest.locked&&now-view.work.now<2000){
+      if(!queued&&!follow&&!paused&&!prompt&&!guest.locked&&now-view.work.now<2000){
         view.work.queued=!!engine._u7_fp_guest_request(slot,serial,verb,id,arg,x,y,z);
       }
       if(!view.work.queued||follow||guest.ack===serial){
@@ -135,7 +136,8 @@ export function worldHost(engine,send,remote,changed){
       survey.cells=engine.fpGround;
     }
     const actors=delta(live.objects,reset?null:view.actors);
-    const packet={world:environment(live),follow,objects:actors.changed,order:actors.order,paused,line,receipt,pack,
+    const packet={world:environment(live),follow,objects:actors.changed,order:actors.order,paused,
+      line:engine._u7_fp_talking?.(0)||remote?.owned?'':line,receipt,pack,
       prompt:prompt?.slot===slot?prompt:undefined};
     if(survey){
       const scenery=delta(survey.objects.filter(o=>!o.actor),reset?null:view.items);

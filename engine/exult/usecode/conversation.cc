@@ -63,6 +63,9 @@ public:
 };
 
 Conversation::~Conversation() {
+	// A disconnected player can leave a conversation mid-page, before the
+	// normal init_faces() cleanup at the end of call_usecode().
+	for (auto* face : face_info) delete face;
 	delete[] conv_choices;
 }
 

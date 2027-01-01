@@ -51,7 +51,9 @@ Guests start near the Avatar and can explore Britannia independently with no dis
 | Pick a lock or cast a spell | **U** with a lockpick or **B** with a spellbook. **F** bookmarks a spell and **L** casts it. Each caster uses their own mana and reagents. |
 | View maps or your journal | **M** for the atlas, **J** for the local map, **N** for conversations and notes. Guest notes and pins last until leaving or loading a save. |
 
-Everyone shares the world and story. The game runs one conversation at a time. Some scenes and the host’s menus pause everyone. The host controls the Avatar, companions, vehicles, Avatar-specific story triggers and saving or loading the adventure.
+**You can talk to different NPCs at the same time.** Each player sees and answers their own dialogue and shop menus. Everyone else can keep exploring. The world clock keeps running, so find a safe spot before you start a long conversation. If someone is already speaking to the same NPC, wait until they finish. Leaving the game releases the NPC.
+
+The world and quest progress are shared. Scripted scenes and the host’s pause menus can still pause everyone. The host controls the Avatar, companions, vehicles and Avatar-specific story triggers. Finish all conversations before the host saves or loads a game.
 
 **Only the host needs to save.** That save includes guest belongings. When a guest leaves or the host loads a save, the Avatar holds their gear until they return. Rejoin from the same Windows profile with the same host to reclaim it automatically, even with a different name or game code. Held items count toward the Avatar’s carry weight. The host can use or move them if needed. Moving an item releases it from the guest’s pack.
 
@@ -234,7 +236,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\native\launcher-test.p
 $bun = Get-PlayerRuntime
 & $bun test --timeout 60000 ./scripts/multiplayer.test.mjs ./native/ui-multiplayer-test.mjs ./native/ui-multiplayer-dialog-test.mjs ./native/ui-multiplayer-atlas-test.mjs
 & $bun --no-env-file --no-install native/main.mjs --test-multiplayer
-node --test native/multiplayer-engine-test.mjs native/guest-conversation-test.mjs native/guest-inventory-test.mjs
+node --test native/multiplayer-engine-test.mjs native/guest-conversation-test.mjs native/guest-inventory-test.mjs native/guest-parallel-test.mjs
 # Optional live relay check with synthetic messages and voice off
 node scripts/check-online-game.mjs
 & $bun test --timeout 60000 ./scripts/updates.test.mjs ./native/ui-title-test.mjs

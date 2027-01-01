@@ -16,7 +16,8 @@ export async function createTest({window,engine,hud}){
   const receive=window.onMultiplayer;
   const additional=[];
   const observer=joining?worldGuest(1,window.ultimaMultiplayer):null;
-  let sample,settled,aimed,asked,job,answered,replySerial,lastAction=0,sawGuestTalk=false;
+  let sample,settled,aimed,asked,job,answered,replySerial,lastAction=0,menuAt;
+  let runner,runnerStart,walkedDuringTalk=false;
   let sendGiftAt,giftSent=false,receivedGift=false;
   let room,quit,error,world,started,first,walk,stopped,previous,choices=0,voice=0;
   window.onMultiplayer=event=>{
@@ -37,18 +38,39 @@ export async function createTest({window,engine,hud}){
   function lateJoin(name){
     const peer={};
     const close=attachMultiplayer(peer,resolve(import.meta.dirname,'..'),true);
-    let client,sawParty=false;
+    let client,state,sawParty=false;
     peer.onMultiplayer=event=>{
       if(event.type==='closed')error=event.message||'Unexpected disconnect';
       if(event.type==='room')client??=worldGuest(event.slot,peer.ultimaMultiplayer);
       if(event.type==='state'){
         client.receive(event.data);
-        const state=client.read()?.light;
+        state=client.read()?.light;
         if(state&&!state.follow&&state.objects.filter(o=>o.guest).length===2)sawParty=true;
       }
     };
     peer.ultimaMultiplayer({type:'join',relay:online,address:room.address,name,voice:false,password:$('multiplayerPassword').value});
-    return {close,ready:()=>sawParty};
+    return {close,ready:()=>sawParty,read:()=>state,drive:(now,heading)=>client.drive(now,heading,true)};
+  }
+  function checkGuestTurn(now,live){
+    assert.ok($('speech').hidden,'a guest conversation must not take over the host HUD');
+    assert.ok(!live.locked&&!engine.u7Paused,'the host can act while the guest speaks');
+    for(const peer of additional)assert.ok(!peer.read()?.prompt,'guest dialogue leaked to another guest');
+    if(walkedDuringTalk||!additional.length||!additional.every(peer=>peer.ready()))return;
+    if(!runner){
+      runner=additional.reduce((a,b)=>a.read().x>b.read().x?a:b);
+      const {x,y}=runner.read();
+      runnerStart={x,y,now};
+    }
+    const {x,y,locked,paused}=runner.read();
+    assert.ok(!locked&&!paused,'another guest can act while Iolo speaks');
+    if(x!==runnerStart.x||y!==runnerStart.y){
+      runner.drive(now,-1);
+      walkedDuringTalk=true;
+      console.log('Another guest walked while Iolo spoke privately to the first guest');
+      return;
+    }
+    // A companion may block the first direction out of a random spawn.
+    runner.drive(now,[2,0,4,6,1,3,5,7][Math.floor((now-runnerStart.now)/220)%8]);
   }
   function connect(){
     $('titleMultiplayer').click();
@@ -85,13 +107,9 @@ export async function createTest({window,engine,hud}){
     }
     if(!window.ultimaStartup.finished)return;
     if(!$('skip').hidden&&!$('hud').classList.contains('skipping'))$('skip').click();
-    if(!$('speech').hidden&&engine._u7_fp_guest_owner()===1){
-      assert.match($('speaker').textContent,/Guest’s turn/);
-      if(!sawGuestTalk){
-        sawGuestTalk=true;
-        console.log('Host sees the guest speaking');
-      }
-    }else if(!$('speech').hidden){
+    const live=JSON.parse(engine.ccall('u7_fp_state','string',['number'],[0]));
+    if(engine._u7_fp_talking(1))checkGuestTurn(now,live);
+    else if(!$('speech').hidden){
       const replies=$('answers');
       if(replies.firstElementChild&&previous!==replies.firstElementChild){
         previous=replies.firstElementChild;
@@ -102,7 +120,6 @@ export async function createTest({window,engine,hud}){
         }else if(!$('hud').classList.contains('skipping'))press('Space',' ');
       }
     }
-    const live=JSON.parse(engine.ccall('u7_fp_state','string',['number'],[0]));
     const actor=live.objects?.find(o=>o.guest===1);
     if(actor){
       // Wait for the initial empty pack, then hand over an actual item
@@ -131,7 +148,7 @@ export async function createTest({window,engine,hud}){
     }
     if(quit===0&&!actor&&room.players.length===1){
       assert.ok(walk,'host never saw movement');
-      assert.ok(sawGuestTalk,'host never saw the guest conversation');
+      assert.ok(walkedDuringTalk,'another player must be able to walk while the guest is speaking');
       if(!stopped){
         press('KeyH','h');
         $('openMultiplayer').click();
@@ -155,6 +172,9 @@ export async function createTest({window,engine,hud}){
         press('Space',' ');
         return;
       }
+      // Leave Iolo's menu open for a network peer to move on the shared map.
+      menuAt??=now;
+      if(!job&&now-menuAt<2400)return;
       const topic=buttons.find(button=>(job?/bye$/i:/job$/i).test(button.textContent));
       assert.ok(topic,'Iolo should offer '+(job?'goodbye':'a job topic'));
       if(!hud.reachable(topic)){
@@ -172,7 +192,7 @@ export async function createTest({window,engine,hud}){
       console.log('Guest asked Iolo about his job and said goodbye');
       return;
     }
-    if(!sample||sample.locked||sample.follow){settled=undefined;return;}
+    if(!sample||sample.locked||sample.follow||sample.paused||room.players.length<4){settled=undefined;return;}
     if(answered)return 'done';
     if(asked){
       assert.ok(now-asked<12000,'Iolo did not answer the guest');

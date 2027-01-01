@@ -160,6 +160,16 @@ function returningSpeaker(lines,face,index){
 export function createChronicle(engine,clean){
   const caves=createCaveMap(),carpet=carpetMarker(engine),vehicles=vehicleMarkers(engine);
   let record=empty(),active=null,speaking,partner,restored=true;
+  // The campaign remembers every encounter, but corrections, answers
+  // and the next suggested topic belong to the current conversation.
+  const conversations=[];
+  let slot=0;
+  engine.fpTranscriptContext=next=>{
+    if(slot===next)return;
+    conversations[slot]={active,speaking,partner};
+    ({active,speaking,partner}=conversations[next]??{});
+    slot=next;
+  };
   // The engine calls this only after a successful drop, placement or
   // transfer into a world container. Keep coordinates, never object IDs.
   engine.fpLeftItem=(shape,x,y,z,map,dungeon,stored,quality,frame)=>{
@@ -179,6 +189,8 @@ export function createChronicle(engine,clean){
   engine.fpHeardIskander=()=>record.talks.some(t=>t.lines.some(line=>line.face===107&&
     !line.reply&&line.text.includes('I killed Kalideth in self-defense')));
   engine.fpReadChronicle=encoded=>{
+    conversations.length=0;
+    slot=0;
     active=null;
     restored=true;
     record=empty();

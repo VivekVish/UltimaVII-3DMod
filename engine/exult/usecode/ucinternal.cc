@@ -100,6 +100,92 @@ using std::strchr;
 using std::string;
 using std::vector;
 
+Usecode_execution::~Usecode_execution() {
+	// A cancelled conversation can still have nested calls on the stack.
+	// frame aliases one of these entries and must never be freed separately.
+	for (auto* entry : call_stack) delete entry;
+	delete[] stack;
+	delete[] String;
+	delete[] user_choice;
+	delete intercept_tile;
+	delete book;
+}
+
+#ifdef U7_FIRST_PERSON
+void Usecode_execution::exchange(Usecode_execution& other) {
+	using std::swap;
+	swap(call_stack, other.call_stack);
+	swap(except_stack, other.except_stack);
+	swap(frame, other.frame);
+	swap(modified_map, other.modified_map);
+	swap(speech_track, other.speech_track);
+	swap(book, other.book);
+	swap(caller_item, other.caller_item);
+	swap(last_created, other.last_created);
+	swap(last_created_positions, other.last_created_positions);
+	swap(path_npc, other.path_npc);
+	swap(user_choice, other.user_choice);
+	swap(found_answer, other.found_answer);
+	swap(saved_pos, other.saved_pos);
+	swap(saved_map, other.saved_map);
+	swap(String, other.String);
+	swap(telekenesis_fun, other.telekenesis_fun);
+	swap(stack, other.stack);
+	swap(sp, other.sp);
+	swap(intercept_item, other.intercept_item);
+	swap(intercept_tile, other.intercept_tile);
+}
+
+struct Usecode_internal::Parked {
+	Usecode_execution execution;
+	// Get_click and the list of answers can retain pointers into this
+	// particular conversation. Exchange the pointer, keeping the object put.
+	Conversation* conv = new Conversation;
+	bool noface = false;
+	~Parked() { delete conv; }
+};
+
+static Usecode_internal* current_interpreter() {
+	auto* window = Game_window::get_instance();
+	return window ? static_cast<Usecode_internal*>(window->get_usecode()) : nullptr;
+}
+
+void u7_fp_swap_usecode(int slot) {
+	auto* vm = current_interpreter();
+	if (!vm || static_cast<size_t>(slot) >= vm->parked.size()) return;
+	auto& saved = vm->parked[slot];
+	if (!saved) saved = std::make_unique<Usecode_internal::Parked>();
+	vm->exchange(saved->execution);
+	std::swap(vm->conv, saved->conv);
+	std::swap(Conversation::noface, saved->noface);
+}
+
+void u7_fp_reset_usecode(int slot) {
+	auto* vm = current_interpreter();
+	if (vm && static_cast<size_t>(slot) < vm->parked.size()) vm->parked[slot].reset();
+}
+
+bool u7_fp_npc_busy(Game_object* item) {
+	auto* vm = current_interpreter();
+	if (!item || !vm) return false;
+	const auto speaking = [item](const Usecode_execution& execution) {
+		for (const auto* call : execution.call_stack) {
+			if (call && call->caller_item.get() == item) return true;
+		}
+		return false;
+	};
+	if (speaking(*vm)) return true;
+	for (const auto& saved : vm->parked) {
+		if (saved && speaking(saved->execution)) return true;
+	}
+	return false;
+}
+
+[[noreturn]] void u7_fp_abort_talk() {
+	throw U7_talk_cancelled{};
+}
+#endif
+
 // External globals..
 
 extern bool intrinsic_trace;
@@ -423,8 +509,10 @@ bool Usecode_internal::call_function(
 		}
 	}
 
-	auto* frame = new Stack_frame(
+	// Shop helpers can suspend or cancel before this frame has been pushed.
+	auto pending_frame = std::make_unique<Stack_frame>(
 			fun, eventid, caller.value_or(nullptr), chain, depth);
+	auto* frame = pending_frame.get();
 
 	int num_args = std::max(frame->num_args, givenargs);
 	// Many functions have 'itemref' as a 'phantom' arg.
@@ -461,7 +549,6 @@ bool Usecode_internal::call_function(
 	if (handle_food_theft(frame, entrypoint)) {
 		// Its arguments have been consumed, just as for the original void
 		// helper. Resume the feeding script without running its old response.
-		delete frame;
 		return true;
 	}
 #ifdef U7_FIRST_PERSON
@@ -481,7 +568,6 @@ bool Usecode_internal::call_function(
 		// discard the reply that opened it.
 		delete[] user_choice;
 		user_choice = nullptr;
-		delete frame;
 		return true;
 	}
 #endif
@@ -491,6 +577,7 @@ bool Usecode_internal::call_function(
 
 	// add new stack frame to top of stack
 	call_stack.push_front(frame);
+	pending_frame.release();
 
 #ifdef DEBUG
 	Usecode_symbol* fsym = symtbl ? (*symtbl)[funcid] : nullptr;
@@ -2129,8 +2216,7 @@ Usecode_machine* Usecode_machine::create() {
  *  Create machine from a 'usecode' file.
  */
 
-Usecode_internal::Usecode_internal() : stack(new Usecode_value[1024]) {
-	sp = stack;
+Usecode_internal::Usecode_internal() {
 	// Read in usecode.
 	std::cout << "Reading usecode file." << std::endl;
 	try {
@@ -2222,8 +2308,6 @@ void Usecode_internal::read_usecode(
  */
 
 Usecode_internal::~Usecode_internal() {
-	delete[] stack;
-	delete[] String;
 	delete symtbl;
 	const int num_slots = funs.size();
 	for (int i = 0; i < num_slots; i++) {
@@ -2233,7 +2317,6 @@ Usecode_internal::~Usecode_internal() {
 			delete slot[j];
 		}
 	}
-	delete book;
 }
 
 #ifdef DEBUG

@@ -36,7 +36,7 @@ try {
   $prefix = $root.Replace('\', '/')
   & $python scripts/build-engine.py --source engine/exult --build build/mod-engine --emsdk .tools/emsdk `
     --output build/mod-full/exult.js --jobs $Jobs --extra-source web/browser-platform.cc --extra-source web/online-runtime.cc `
-    --extra-source web/first-person.cc --extra-source web/first-person-input.cc --extra-source web/first-person-inventory.cc `
+    --extra-source web/first-person.cc --extra-source web/first-person-talk.cc --extra-source web/first-person-input.cc --extra-source web/first-person-inventory.cc `
     --extra-source web/first-person-transfers.cc --extra-source web/first-person-jump.cc --extra-source web/first-person-saves.cc `
     --cflag=-include "--cflag=$prefix/web/browser-platform.h" --cflag=-DU7_FIRST_PERSON "--cflag=-ffile-prefix-map=$root=." `
     --preload "$prefix/$stage@/blackgate/static" --preload "$prefix/web/default.cfg@/default.cfg" `

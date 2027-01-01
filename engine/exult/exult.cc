@@ -2293,6 +2293,17 @@ bool Get_click(
 	if (chr) {
 		*chr = 0;    // Init.
 	}
+#ifdef U7_FIRST_PERSON
+	// A co-op speaker waits on that player's input only. Leave the
+	// global clock, SDL queue, mouse and rendering state alone.
+	extern int u7_fp_talk_context();
+	extern int u7_fp_talk_wait(bool);
+	if (u7_fp_talk_context() >= 0 && dynamic_cast<Conversation*>(paint)) {
+		const int key = u7_fp_talk_wait(true);
+		if (chr) *chr = static_cast<char>(key);
+		return key != SDLK_ESCAPE;
+	}
+#endif
 	const Mouse::Mouse_shapes saveshape = Mouse::mouse->get_shape();
 	if (shape != Mouse::dontchange) {
 		Mouse::mouse->set_shape(shape);

@@ -3,22 +3,67 @@ import {foodSummary} from './food-trade.js';
 import {stoneSpell,stoneRequirement} from './spells.js';
 import {carriedStones,openStoneDialog} from './virtue-stones.js';
 
-// One suspended Exult interaction, one player and one valid response.
-// The host advertises only the visible choices, then resolves their real
-// reply indices locally. No guest can inject a key into the main game.
-export function multiplayerDialog({engine,dialogue,send,answer,key,options,highlight,release,
+// Exult writes these fields directly while running a conversation. A
+// suspended guest keeps its own copy between turns. The host's controls
+// continue to see their own fields while the world is running.
+export function talkContexts(engine,done){
+  const fields=['fpAnswers','fpQuestion','fpPortraitFrame','fpReply','fpReagentShop','fpSpellShop'];
+  const host={},guests=new Map(),lastLine=[];
+  let slot=-1;
+  function get(id){
+    if(!id)return engine;
+    if(!guests.has(id))guests.set(id,{fpAnswers:[],dialogue:{lineId:lastLine[id]??0,face:-1,line:''}});
+    return guests.get(id);
+  }
+  function copy(from,to){
+    for(const field of fields)to[field]=from[field];
+  }
+  engine.fpTalkContext=next=>{
+    if(slot===next)return;
+    if(slot>0&&guests.has(slot))copy(engine,get(slot));
+    if(slot<=0&&next>0)copy(engine,host);
+    if(next>0)copy(get(next),engine);
+    else if(slot>0)copy(host,engine);
+    slot=next;
+    engine.fpTranscriptContext?.(Math.max(slot,0));
+  };
+  engine.fpTalkDone=id=>{
+    done?.(id);
+    if(id>0)lastLine[id]=get(id).dialogue.lineId;
+    guests.delete(id);
+  };
+  return {get,get slot(){return slot;}};
+}
+
+// A page is addressed by both its owner and its serial. The host resolves
+// visible choices to their actual usecode indices before waking the owner.
+export function multiplayerDialog({engine={},dialogue,send,answer,key,options,highlight,release,
     thumbnail,numbers,reader,tablet,cloth,atlas,aim,notice,openInventory}){
   const $=id=>document.getElementById(id);
-  let serial=0,players=[],pending,replied,amount,read;
+  const prompts=new Map();
+  const talks=talkContexts(engine,slot=>{
+    if(slot)return prompts.delete(slot);
+    // Cancelling a parked trade can unwind past the slider's normal
+    // finish callback. Leave no controls or replies for the next talk.
+    if(numbers?.open)numbers.finish();
+    engine.fpAnswers=[];
+    engine.fpReply=engine.fpQuestion=undefined;
+    engine.fpSpellShop=engine.fpReagentShop=null;
+  });
+  // Non-NPC scripts such as books and spell targets can still use the
+  // original engine wait. Keep that modal separate from parked talks.
+  let serial=0,players=[],modal=0;
   function request(details,onRead){
-    const slot=engine._u7_fp_guest_owner?.();
+    const cooperative=talks.slot>0&&['speech','number','reagent','spell'].includes(details.kind);
+    const slot=cooperative?talks.slot:engine._u7_fp_guest_owner?.();
     if(!slot||!players.some(p=>p.slot===slot))return false;
-    pending={...details,serial:++serial,slot};
-    read=onRead;
-    replied=false;
+    const pending={...details,serial:++serial,slot};
+    prompts.set(slot,{pending,cooperative,read:onRead});
+    if(!cooperative)modal=slot;
     return true;
   }
-  function snapshot(){
+  function snapshot(slot=modal){
+    const pending=prompts.get(slot)?.pending;
     // Read the caster's own pack once after Exult enters the click wait.
     if(pending?.kind==='target'&&!pending.pack&&!pending.stones&&engine.ccall){
       const pack=JSON.parse(engine.ccall('u7_fp_guest_pack','string',['number'],[pending.slot]));
@@ -39,56 +84,73 @@ export function multiplayerDialog({engine,dialogue,send,answer,key,options,highl
         speaker:$('speaker').textContent,text:$('line').textContent,space,choices,
         question:$('speech').classList.contains('question'),trade:$('foodTrade')?.textContent,
         hint:$('lastDirections')?.textContent,statement:engine.fpQuestion,silent:!!dialogue.shopResult})){
-      const name=players.find(p=>p.slot===pending.slot).name;
-      $('speaker').textContent=[pending.speaker,name+'’s turn'].filter(Boolean).join(' · ');
+      const name=players.find(p=>p.slot===modal).name;
+      $('speaker').textContent=[$('speaker').textContent,name+'’s turn'].filter(Boolean).join(' · ');
     }
   }
   function finish(){
-    if(pending?.kind==='speech')$('speaker').textContent=pending.speaker;
-    pending=null;
-    read=null;
+    const slot=talks.slot>0?talks.slot:modal;
+    const page=prompts.get(slot);
+    if(!page)return;
+    if(!page.cooperative){
+      if(page.pending.kind==='speech')$('speaker').textContent=page.pending.speaker;
+      modal=0;
+    }
+    prompts.delete(slot);
   }
   function roster(next){
     players=next;
-    if(!pending||players.some(p=>p.slot===pending.slot))return;
-    // Let the host finish a storyline after a guest leaves. A vendor,
-    // reader or target prompt instead closes without making a purchase.
-    if(pending.kind==='speech')finish();
-    else if(!replied)reply(pending.slot,{type:'reply',serial:pending.serial,cancel:true});
+    for(const [slot,{cooperative,pending,replied}] of prompts){
+      if(players.some(p=>p.slot===slot))continue;
+      // Cooperative sessions are cancelled by the engine. Never offer
+      // a new player or the host the departed player's unanswered page.
+      if(cooperative)prompts.delete(slot);
+      else if(pending.kind==='speech')finish();
+      else if(!replied)reply(slot,{type:'reply',serial:pending.serial,cancel:true});
+    }
   }
   function reply(slot,message){
-    if(!pending||replied||pending.slot!==slot||message?.type!=='reply'||message.serial!==pending.serial)return;
+    const page=prompts.get(slot);
+    if(!page||page.replied||message?.type!=='reply'||message.serial!==page.pending.serial)return;
+    const {pending,cooperative,read}=page;
     const {kind,min,max,step}=pending;
     const {choice,value,order,target}=message;
     const cancel=message.cancel===true;
+    function wake(code){
+      if(cooperative)page.replied=!!engine._u7_fp_talk_reply(slot,code);
+      else {page.replied=true;key(code);}
+    }
     if(kind==='speech'){
       if(!cancel&&(!Number.isInteger(choice)||choice<0||choice>=pending.choices.length))return;
-      replied=true;
-      if(cancel){dialogue.voice?.stop();key(27);}
-      else answer(choice,true);
+      if(cooperative){
+        talks.get(slot).fpReply=!cancel&&pending.choosing?pending.choices[choice].reply:undefined;
+        wake(cancel?27:32);
+      }else{
+        page.replied=true;
+        if(cancel){dialogue.voice?.stop();key(27);}
+        else answer(choice,true);
+      }
     }else if(kind==='number'){
       if(!cancel&&(!Number.isInteger(value)||value<min||value>max||(value-min)%Math.max(1,step)))return;
-      replied=true;
-      amount=cancel?0:value;
-      key(cancel?27:13);
+      page.amount=cancel?0:value;
+      wake(cancel?27:13);
     }else if(kind==='target'){
-      if(cancel){replied=true;engine._u7_fp_cancel_target();return;}
+      if(cancel){page.replied=true;engine._u7_fp_cancel_target();return;}
       if(!Array.isArray(target)||target.length!==3||!target.every(Number.isInteger)||
           target[0]<0||target[0]>0x7fffffff||target.slice(1).some(n=>Math.abs(n)>32767))return;
       if(stoneSpell(pending.spell)&&
           (target[1]||target[2]||!pending.stones?.some(o=>o.id===target[0])))return;
-      if(engine._u7_fp_target(...target))replied=true;
-      else pending={...pending,serial:++serial,miss:true,stones:undefined};
+      if(engine._u7_fp_target(...target))page.replied=true;
+      else page.pending={...pending,serial:++serial,miss:true,stones:undefined};
     }else if(kind==='book'||kind==='sign'||kind==='map'){
-      replied=true;
+      page.replied=true;
       if(!cancel)read?.(message.lastPage===true);
       engine._u7_fp_continue();
     }else if(kind==='spell'||kind==='reagent'){
-      const shop=kind==='spell'?engine.fpSpellShop:engine.fpReagentShop;
+      const shop=pending.shop;
       if(!shop||!cancel&&!validOrder(shop,kind,order))return;
-      replied=true;
       shop.order=cancel?[]:order;
-      key(32);
+      wake(32);
     }
   }
 
@@ -240,8 +302,14 @@ export function multiplayerDialog({engine,dialogue,send,answer,key,options,highl
     else if(i>=0&&i<current.choices.length&&current.choosing)submit({choice:i});
   }
   return {request,speech,reply,roster,finish,snapshot,
-    finishNumber(){finish();return amount;},
-    get owned(){return !!pending;},
+    finishNumber(){
+      const amount=prompts.get(talks.slot>0?talks.slot:modal)?.amount;
+      finish();
+      return amount??0;
+    },
+    get guestTalk(){return talks.slot>0?talks.get(talks.slot).dialogue:null;},
+    get owned(){return !!modal;},
+    get privateModal(){return ['book','sign','map','target'].includes(prompts.get(modal)?.pending.kind);},
     receive,advance,key:keyboard,close,readDone:()=>submit(current?.kind==='book'?{lastPage}:{}),
     number(code){const value=numbers.finish();submit(code===27?{cancel:true}:{value});},
     get active(){return !!current;},

@@ -15,6 +15,7 @@
 #include "effects.h"
 #include "exult.h"
 #include "frflags.h"
+#include "first-person-talk.h"
 #include "game.h"
 #include "gameclk.h"
 #include "gamemap.h"
@@ -1272,6 +1273,7 @@ void guest_tick(Game_window* window, Actor* host) {
     const unsigned now = Game::get_ticks();
     for (int slot = 1; slot <= 3; ++slot) {
         auto& g = guests[slot];
+        u7_fp_talk_tick(slot, g.retire || !g.connected);
         if (g.retire || !g.connected) {
             if (g.actor) u7_fp_stow_guest(slot, g.actor.get(), host);
             g.detach();
@@ -1283,8 +1285,9 @@ void guest_tick(Game_window* window, Actor* host) {
             g.detach();
             g.respawn = now + 10000;
         }
-        if (guest_locked(window, host) || g.respawn > now) {
+        if (u7_fp_talking(slot) || guest_locked(window, host) || g.respawn > now) {
             g.action = 0;
+            g.heading = -1;
             if (g.request.serial) {
                 g.ack = g.request.serial;
                 g.result = -5;
@@ -1735,7 +1738,7 @@ void append_objects(Game_map* map, Actor* avatar, const Tile_coord& pos, bool de
 }
 
 int queue_action(unsigned id, int verb, bool world, int slot = -1) {
-    if (!ready || wait_depth || !id || pending.id) return 0;
+    if (!ready || wait_depth || u7_fp_talking(0) || !id || pending.id) return 0;
     const auto item = resolve(id);
     if (!item) return 0;
     pending = {item, id, verb, slot, world};
@@ -3017,6 +3020,7 @@ int guest_interact(Game_window* window, Guest& g, const Guest_request& r) {
     if (r.verb != 20) return -1;
     // The shared vessel is steered from the host's viewport.
     if (item->get_shapenum() == 251 || item->get_shapenum() == 840) return -11;
+    if (const int result = u7_fp_begin_talk(slot, actor, item.get())) return result;
     window->get_usecode()->init_conversation();
     const auto previous = key_result;
     const bool activate = !is_locked(item.get()) || unlock(window, actor, item.get());
@@ -3028,7 +3032,9 @@ int guest_interact(Game_window* window, Guest& g, const Guest_request& r) {
 
 // Keep a record of the dialogue heard on this adventure. Scripted scenes
 // can run before the first rendered frame or before a full object snapshot.
-static bool transcribing = false;
+// The world, the host and each guest may have a different open transcript.
+static bool transcripts[5]{};
+static bool& transcribing() { return transcripts[1 + u7_fp_talk_context()]; }
 void u7_fp_statement(int face, const char* msg) {
     auto* window = Game_window::get_instance();
     auto* avatar = window ? window->get_main_actor() : nullptr;
@@ -3045,12 +3051,12 @@ void u7_fp_statement(int face, const char* msg) {
             $3, $4, $5, $6, $7, $8, $9);
     }, face, name.c_str(), msg, clock->get_day(), clock->get_hour(), clock->get_minute(),
         pos.tx, pos.ty, avatar->get_map_num(), int(window->is_in_dungeon() != 0));
-    transcribing = true;
+    transcribing() = true;
 }
 
 void u7_fp_end_conversation() {
-    if (!transcribing) return;
-    transcribing = false;
+    if (!transcribing()) return;
+    transcribing() = false;
     EM_ASM({ Module.fpConversationEnded?.(); });
 }
 
@@ -3406,14 +3412,14 @@ static const char* read_state(int detailed, bool bulk) {
     field("dungeon", !eye.vision && !flying && window->is_in_dungeon() != 0);
     field("skipLift", eye.vision ? 4 : flying ? 255 : window->get_render_skip_lift());
     field("gump", gumps_open(window));
-    field("dialog", wait_depth != 0);
+    field("dialog", wait_depth != 0 || u7_fp_talking(0));
     if (target_reach.range != 10) field("targetRange", target_reach.range);
     if (target_reach.blackrock) field("blackrockRange", target_reach.blackrock);
     // The native boarding script lets each party member walk to a seat.
     // Its temporary captain is not part of a save until the ship is active.
     const bool boarding = changing_altitude(ship) || (!ship && u7_fp_is_sailor(boarding_sail.lock().get()));
     if (boarding) field("boarding", 1);
-    field("locked", locked(window) || boarding || eye.active);
+    field("locked", u7_fp_talking(0) || locked(window) || boarding || eye.active);
     const bool steering = ship && helm.vessel.lock().get() == ship;
     field("moving", window->is_moving() || (steering && desired.active() && !helm.blocked));
     if (ship) {
@@ -3529,7 +3535,7 @@ EMSCRIPTEN_KEEPALIVE const char* u7_fp_guest_state(int slot, int detailed) {
     field("inside", roof < 31);
     field("dungeon", chunk->has_dungeon() && chunk->is_dungeon(tx, ty));
     field("skipLift", roof);
-    field("locked", guest_locked(window, host) || !guest->can_act() || guest->in_usecode_control());
+    field("locked", u7_fp_talking(slot) || guest_locked(window, host) || !guest->can_act() || guest->in_usecode_control());
     field("moving", (guest->get_framenum() & 15) == Actor::step_left_frame
         || (guest->get_framenum() & 15) == Actor::step_right_frame);
     field("combat", (guest->get_framenum() & 15) == Actor::strike1_frame);
@@ -3711,6 +3717,7 @@ static bool shortcut_ready(Game_window* window) {
 // Check only when a snapshot is due and again on the actual write tick.
 // A queued save should yield to a new action, enemy or party emergency.
 EMSCRIPTEN_KEEPALIVE int u7_fp_checkpoint_safe() {
+    if (u7_fp_talking(-1)) return 0;
     auto* window = Game_window::get_instance();
     auto* avatar = window ? window->get_main_actor() : nullptr;
     if (!avatar || !avatar->get_chunk() || !shortcut_ready(window) || !window->main_actor_can_act()
@@ -4228,6 +4235,7 @@ void u7_fp_ready() {
 }
 
 void u7_fp_clear() {
+    u7_fp_clear_talks();
     u7_fp_clear_guest_items();
     for (auto& g : guests) {
         g.detach();
@@ -4239,7 +4247,7 @@ void u7_fp_clear() {
     sprint = {};
     sprint_limited = sprint_danger = false;
     hours_left = wait_reason = 0;
-    transcribing = false;
+    for (auto& recording : transcripts) recording = false;
     u7_fp_jump_clear();
     strike = {};
     resume_control = false;
@@ -4381,11 +4389,18 @@ static void note_forest_item(Game_window* window, Game_object* item) {
     note(642, 2, c_any_framenum); // Alagner's notebook
 }
 
+void u7_fp_world_click(Game_object* target) {
+    click_target = target;
+    Game_window::get_instance()->double_clicked(-1, -1);
+    click_target = nullptr;
+}
+
 void u7_fp_tick() {
     if (!ready || u7_fp_guest_owner()) return;
     auto* window = Game_window::get_instance();
     auto* avatar = window ? window->get_main_actor() : nullptr;
     if (!avatar || !avatar->get_chunk()) return;
+    u7_fp_talk_tick(0, false);
     guest_tick(window, avatar);
     if (!ready || window->get_main_actor() != avatar || !avatar->get_chunk()) return;
     // Ambrosia's surface fields reach 31 tiles. The general 120-tile
@@ -4437,9 +4452,9 @@ void u7_fp_tick() {
         cancel_pending();
         return;
     }
-    if (u7_fp_file_tick(window, !classic && !pending.id && !locked(window) &&
+    if (u7_fp_file_tick(window, !classic && !u7_fp_talking(-1) && !pending.id && !locked(window) &&
             loot.expired() && open_book.expired() && !eye.active)) return;
-    if (locked(window)) {
+    if (u7_fp_talking(0) || locked(window)) {
         disengage();
         u7_fp_jump_clear();
         if (walking.active() && !avatar->in_usecode_control()) window->stop_actor();
@@ -4704,7 +4719,7 @@ void u7_fp_tick() {
     // when the window ignores the click.
     if (target->get_shapenum() == 251 && (target->get_framenum() & 4))
         boarding_sail = target;
-    click_target = target.get();
-    window->double_clicked(-1, -1);
-    click_target = nullptr;
+    const int result = u7_fp_begin_talk(0, avatar, target.get());
+    if (!result) u7_fp_world_click(target.get());
+    else if (result < 0) EM_ASM({ Module.fpTalkBusy?.(); });
 }

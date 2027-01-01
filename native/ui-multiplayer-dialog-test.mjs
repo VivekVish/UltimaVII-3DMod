@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {setupDom} from './dom.mjs';
 import {multiplayerDialog} from '../dist/first-person/multiplayer-dialog.js';
+import {createChronicle} from '../dist/first-person/chronicle.js';
 import {numberPrompt} from '../dist/first-person/panels.js';
 import {inscriptionReader} from '../dist/first-person/signs.js';
 
@@ -52,6 +53,142 @@ async function setup(t){
   return {$,host,guest,numbers,tablet,reader,cloth,atlas,events,messages,engine,sync,ask,press,
     setOwner:slot=>owner=slot,selection:()=>focus,selectionPack:()=>selectionPack};
 }
+
+test('overlapping conversations keep their own answers, portraits, transcripts and host controls',async t=>{
+  const {host,engine,$,events}=await setup(t);
+  const history=createChronicle(engine,text=>text);
+  const calls=[];
+  engine._u7_fp_talk_reply=(...args)=>{calls.push(args);return 1;};
+  const enter=engine.fpTalkContext;
+  engine.fpAnswers=['Host topic'];
+  engine.fpQuestion='Host question';
+  engine.fpPortraitFrame=7;
+  $('speaker').textContent='Host speaker';
+  const ask=(slot,npc,topic,reply)=>{
+    enter(slot);
+    assert.deepEqual(engine.fpAnswers,[]);
+    engine.fpQuestion='Question '+npc;
+    engine.fpPortraitFrame=npc;
+    engine.fpAnswers=['hidden',topic];
+    engine.fpStatement(npc,'Seller '+npc,engine.fpQuestion,1,12,0,1100,2200,0,0);
+    host.guestTalk.face=npc;
+    host.guestTalk.lineId++;
+    host.request({kind:'speech',choices:[{text:topic,reply}],choosing:true});
+    enter(-1);
+    return {type:'reply',serial:host.snapshot(slot).serial,choice:0};
+  };
+  const first=ask(2,74,'Reagents',1);
+  enter(0);
+  engine.fpStatement(1,'Iolo','A question for the host.',1,12,0,1101,2200,0,0);
+  enter(-1);
+  const second=ask(3,24,'Job',0);
+  assert.equal(host.owned,false);
+  assert.deepEqual(engine.fpAnswers,['Host topic']);
+  assert.equal(engine.fpQuestion,'Host question');
+  assert.equal(engine.fpPortraitFrame,7);
+  assert.equal($('speaker').textContent,'Host speaker');
+  assert.equal(history.speaking.face,1);
+  assert.equal(host.snapshot(1),null);
+  host.reply(3,first);
+  host.reply(2,second);
+  host.reply(2,{...first,choice:1});
+  assert.deepEqual(calls,[]);
+  host.reply(3,second);
+  host.reply(2,first);
+  host.reply(2,first);
+  assert.deepEqual(calls,[[3,32],[2,32]]);
+  assert.deepEqual(events,[],'no SDL input or host button clicks');
+  assert.equal(engine.fpReply,undefined);
+  enter(2);
+  assert.equal(engine.fpReply,1);
+  assert.equal(engine.fpQuestion,'Question 74');
+  assert.equal(engine.fpPortraitFrame,74);
+  assert.equal(host.guestTalk.face,74);
+  engine.fpReplyAccepted('Reagents');
+  host.finish();
+  engine.fpConversationEnded();
+  engine.fpTalkDone(2);
+  enter(-1);
+  assert.equal(host.snapshot(2),null);
+  assert.equal(host.snapshot(3).serial,second.serial);
+  enter(3);
+  assert.equal(engine.fpReply,0);
+  assert.equal(engine.fpQuestion,'Question 24');
+  assert.equal(history.speaking.face,24);
+  engine.fpReplyAccepted('Job');
+  enter(-1);
+  engine.fpReplyAccepted('Host topic');
+  assert.deepEqual(history.talks.map(t=>t.lines.map(l=>l.text)),[
+    ['Question 74','Reagents'],['A question for the host.','Host topic'],['Question 24','Job']
+  ]);
+  enter(2);
+  assert.equal(host.guestTalk.lineId,1,'the next spoken line will have a new voice id');
+  assert.equal(engine.fpReply,undefined);
+  assert.equal(engine.fpQuestion,undefined);
+});
+
+test('a shop, a quantity prompt and a disconnect are confined to their own conversation',async t=>{
+  const {host,engine,events}=await setup(t);
+  engine._u7_fp_talk_reply=(...args)=>{events.push(args);return 1;};
+  const enter=engine.fpTalkContext;
+  const offer=()=>({gold:6,avatarGold:6,offers:[{frame:4,owned:0,price:2,max:3}]});
+  const local=engine.fpReagentShop=offer();
+  enter(2);
+  const shop=engine.fpReagentShop=offer();
+  host.request({kind:'reagent',shop});
+  enter(-1);
+  enter(3);
+  host.request({kind:'number',min:1,max:7,step:2,value:1});
+  enter(-1);
+  const order={type:'reply',serial:host.snapshot(2).serial,order:[{frame:4,quantity:3}]};
+  const quantity={type:'reply',serial:host.snapshot(3).serial,value:5};
+  host.reply(2,{...order,order:[{frame:4,quantity:4}]});
+  host.reply(3,{...quantity,value:4});
+  assert.deepEqual(events,[]);
+  host.reply(2,order);
+  host.reply(3,quantity);
+  assert.deepEqual(events,[[2,32],[3,13]]);
+  assert.equal(engine.fpReagentShop,local);
+  assert.equal(local.order,undefined);
+  assert.deepEqual(shop.order,order.order);
+  host.roster([{slot:0},{slot:3}]);
+  assert.equal(host.snapshot(2),null);
+  enter(2);
+  engine.fpTalkDone(2);
+  enter(-1);
+  host.roster([{slot:0},{slot:2},{slot:3}]);
+  host.reply(2,order);
+  enter(3);
+  assert.equal(host.finishNumber(),5);
+  enter(-1);
+  assert.deepEqual(events,[[2,32],[3,13]]);
+});
+
+test('a guest reading and a cancelled host trade leave other conversations intact',()=>{
+  const engine={_u7_fp_guest_owner:()=>2};
+  const numbers={open:true,finish(){this.open=false;}};
+  const host=multiplayerDialog({engine,numbers});
+  host.roster([{slot:0},{slot:2},{slot:3}]);
+  engine.fpTalkContext(3);
+  host.request({kind:'speech',choices:[{reply:0,text:'Bye'}]});
+  engine.fpTalkContext(-1);
+  const other=host.snapshot(3);
+  engine.fpAnswers=['Buy'];
+  engine.fpReagentShop={};
+  host.request({kind:'book',text:'Read me.'});
+  assert.equal(host.privateModal,true);
+  host.finish();
+  assert.equal(host.privateModal,false);
+  assert.equal(numbers.open,true);
+  assert.deepEqual(engine.fpAnswers,['Buy']);
+  engine.fpTalkContext(0);
+  engine.fpTalkDone(0);
+  engine.fpTalkContext(-1);
+  assert.equal(numbers.open,false);
+  assert.equal(engine.fpReagentShop,null);
+  assert.deepEqual(engine.fpAnswers,[]);
+  assert.equal(host.snapshot(3),other);
+});
 
 test('only the player speaking may answer the current page, once',async t=>{
   const {$,host,guest,events,messages,sync,ask,press,setOwner,selection}=await setup(t);
