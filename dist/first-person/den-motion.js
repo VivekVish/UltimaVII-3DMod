@@ -1,8 +1,47 @@
 import * as T from './lib/three.module.min.js';
 import {construction} from './arch-geometry.js';
-import {denMoving} from './arch-den-house.js';
+import {denMoving,wheelBase,wheelRotor} from './arch-den-house.js';
 import {tableGold} from './arch-den-gold.js';
 import {gamePiece,gamingHall,tableAction,wagerGold} from './den-games.js';
+
+// The engine advances a 32-position wheel in discrete steps. Keep the
+// case and pointer still and turn only the drum. Never predict a
+// position past the most recent engine result.
+function roulette(o,addGeometry){
+  const group=new T.Group(),rotor=new T.Group();
+  const base=construction(),drum=construction();
+  wheelBase(base);
+  wheelRotor(drum);
+  addGeometry(group,base.finish());
+  addGeometry(rotor,drum.finish());
+  group.add(rotor);
+  group.position.set(o.x-1,0,o.y-1);
+  group.name='House of Games · wheel';
+  rotor.name='Roulette rotor';
+  group.userData.id=o.id;
+  let frame=o.frame&31,from=frame,to=frame,changed=-Infinity,period=.2;
+  rotor.rotation.y=-frame*Math.PI/16;
+  group.userData.animate=time=>{
+    // Stay linear through a normal tick. Ease to a stop if the engine
+    // pauses or the spin ends. Over the final 20% of a tick, speed
+    // falls linearly to zero, so total travel is 1.1 times tick speed.
+    const u=Math.max(0,(time-changed)/period);
+    const blend=u<=1?u/1.1:1-Math.max(0,1.2-u)**2/.44;
+    const position=from+(to-from)*blend;
+    rotor.rotation.y=-position*Math.PI/16;
+    const next=group.userData.frame;
+    if(next===frame)return;
+    const step=(next-frame+32)%32;
+    // The script slows from three positions per tick to two, and
+    // eventually one, at increasing intervals.
+    period=step===3?.2:step===1?Math.min(.8,Math.max(.4,time-changed)):.4;
+    from=position;
+    to+=step;
+    frame=next;
+    changed=time;
+  };
+  return group;
+}
 
 // Batch each mechanism separately from the building. Only rebuild its
 // moving parts on a real frame change. The engine still chooses every
@@ -11,7 +50,7 @@ export function denMotion(scene,addGeometry){
   const groups=new Map();
   let stakes='',focus,action;
   function discard(group){
-    for(const child of group.children)child.geometry.dispose();
+    group.traverse(child=>child.geometry?.dispose());
     group.clear();
     group.removeFromParent();
   }
@@ -36,6 +75,18 @@ export function denMotion(scene,addGeometry){
       groups.delete(kind);
     }
     for(const [kind,parts] of pieces){
+      if(kind==='wheel'){
+        const o=parts[0];
+        let wheel=groups.get(kind);
+        if(!wheel||wheel.userData.id!==o.id){
+          if(wheel)discard(wheel);
+          wheel=roulette(o,addGeometry);
+          groups.set(kind,wheel);
+          scene.add(wheel);
+        }
+        wheel.userData.frame=o.frame&31;
+        continue;
+      }
       const key=parts.sort((a,b)=>a.id-b.id).map(o=>[o.id,o.frame,o.quantity,o.x,o.y].join('-')).join();
       const group=groups.get(kind)||new T.Group();
       if(group.userData.key===key)continue;
@@ -82,5 +133,8 @@ export function denMotion(scene,addGeometry){
     focus.visible=true;
     focus.position.set(action.x,1.012,action.y);
   }
-  return {reset,survey,sample,aim,get action(){return action;}};
+  function animate(time){
+    groups.get('wheel')?.userData.animate(time);
+  }
+  return {reset,survey,sample,animate,aim,get action(){return action;}};
 }

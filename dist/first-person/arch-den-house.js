@@ -39,10 +39,9 @@ function mark(b,n,x,y,z,size,tint,pitch=-half){
 
 const bowl=profile=>new LatheGeometry(profile.map(v=>new Vector2(...v)),48)
 let drum,bead,skirt,pocket,dish,cap,rim
-function wheel(b,f){
+export function wheelBase(b){
   skirt??=bowl([[.63,0],[.77,.04],[.77,.1],[.59,.18],[.39,.21],[.27,.45],
     [.32,.59],[.63,.68],[1.31,.734],[1.4,.79],[1.45,.87],[1.45,.93],[1.37,.97],[1.31,.9]])
-  pocket??=new RingGeometry(.625,1.352,8,1,-quarter/2+.008,quarter-.016)
   dish??=bowl([[1.37,.911],[1.345,.944],[1.299,.944],[1.286,.902],[.6,.902],[.48,.963],
     [.155,.984],[.122,1.044],[.064,1.044],[.036,1.08],[.001,1.08]])
   cap??=new CylinderGeometry(.5,.5,1,48)
@@ -55,6 +54,15 @@ function wheel(b,f){
   b.primitive(cap)('wood',ebony,0,.954,0,1.14,.039,1.14)
   b.cylinder('brass',brass,0,1.05,0,.12,.23,.12)
   b.ball('brass',gold,0,1.146,0,.24,.168,.24)
+  // Leave the ivory pointer fixed. Each sector occupies exactly four
+  // frame positions under its point, starting with blue for frames 0–3.
+  b.block('wood',ebony,1.395,.949,0,.17,.112,.247)
+  b.triangle('polished',ivory,1.402,1.008,0,.235,.322,1,half,-half)
+  b.tower('brass',brass,1.37,1.014,0,.073,.023,.073)
+}
+
+export function wheelRotor(b,f=0){
+  pocket??=new RingGeometry(.625,1.352,8,1,-quarter/2+.008,quarter-.016)
   // 32 positions. Blue begins just north of east, then the sequence
   // advances clockwise one eighth of a turn every four frames.
   for(let i=0;i<8;i++){
@@ -68,11 +76,6 @@ function wheel(b,f){
       b.tower('brass',gold,.52*x,1,.52*z,.074,.044,.074)
     }
   }
-  // Leave the ivory pointer fixed. Each sector occupies exactly four
-  // frame positions under its point, starting with blue for frames 0–3.
-  b.block('wood',ebony,1.395,.949,0,.17,.112,.247)
-  b.triangle('polished',ivory,1.402,1.008,0,.235,.322,1,half,-half)
-  b.tower('brass',brass,1.37,1.014,0,.073,.023,.073)
   for(const s of sides){
     b.block('brass',gold,0,1.085,0,.714,.044,.06,0,0,quarter*s-f*PI/16)
     for(const t of sides)b.ball('brass',brass,.344*t*cos(quarter*s-f*PI/16),1.085,
@@ -132,7 +135,8 @@ export function denMoving(b,o){
   const {x,y,frame}=o
   if(type==='wheel'){
     b.origin(1543,0,1969)
-    wheel(b,frame)
+    wheelBase(b)
+    wheelRotor(b,frame)
   }else if(type==='reel'){
     b.origin(x,0,y)
     reel(b,frame)

@@ -1675,6 +1675,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     gateAhead=false;
     itemDepth=0;
     const aimed=placement?destination:canAim?pick(state,zoom):null;
+    games.animate(time);
     games.aim(placement?null:aimed,ray,state,fixed.objects);
     if(forging.draw(dialogue,time,camera.aspect,reduceMotion.matches,workshop.sound)){
       cinematics?.cancel();
