@@ -10,7 +10,8 @@ The head and body sources come from the project's [MetaHuman Creator](https://ww
 | Cyclops and Iskander | Both original eye sockets were removed from the fitted heads. A new eye and eyelids share a single opening in the face. |
 | Skeleton | A skull shaped from the MetaHuman head envelope, eye positions and dental arches of cast member 001. The other bones are original sculptures. |
 | Ferryman | The skeleton's skull, articulated jaw, hands and feet in a hooded robe. The boatman on the Misty Channel uses the same skull and jaw with his own robe, pole and toll gesture. |
-| Liches | The skeleton's exposed skull, hinged jaw, hands and feet, fitted to the robed spellcaster rig. Horance retains his silver beard and charcoal hood. The lights in the sockets go out on death. |
+| Liches | The skeleton's exposed skull, hinged jaw, hands and feet, fitted to the robed spellcaster rig. The lights in the sockets go out on death. |
+| Horance | His human portrait (NPC 141) with an animated silver beard and a charcoal hood, fitted to the robed spellcaster rig. |
 | Ghost | A fitted face inside the existing cowl with the ghost's translucent material. |
 | Gargoyle enemies | Winged, wingless, warrior and Forskis heads use four different cast meshes. They have a flat midface with two recessed slits, sculpted cheekbones, scaled skin and individual irises. The ears, horns, wings and clothing use the existing gargoyle rig. |
 | Gremlin and harpies | The renderer reshapes cast members 135 and 005, including their facial expressions. The gremlin retains its cap, the harpies retain their wings, and the stone guardian retains its crown. |

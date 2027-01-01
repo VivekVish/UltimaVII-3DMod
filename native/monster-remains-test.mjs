@@ -90,7 +90,8 @@ test('shared sheets respect a known identity, special plinths and a cancelled fi
       if(name==='horance'){
         assert.ok(body.getObjectByName('Monster hood'))
         assert.ok(body.getObjectByName('Monster beard'))
-        assert.equal(body.getObjectByName('Monster sparks').visible,false)
+        assert.equal(body.getObjectByName('Monster skull'),undefined)
+        assert.equal(body.getObjectByName('Monster face').morphTargetInfluences[2],1)
       }
     }finally{body.userData.dispose()}
   }

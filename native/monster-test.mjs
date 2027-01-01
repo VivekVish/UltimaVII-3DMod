@@ -144,7 +144,8 @@ test('fitted humanoids animate, render, switch distance and release in DirectX',
       draw(model,name,false,height);
       draw(model,name+'-head',true);
       if(shape===952)await checkFerryman(model,pose,draw);
-      if(shape===354||shape===519){
+      if(name==='lich'||name==='shade'){
+        assert.equal(data.monsterId,'lich');
         checkSkull(model,pose,3,5);
         draw(model,name+'-speaking',true);
       }
@@ -162,10 +163,17 @@ test('fitted humanoids animate, render, switch distance and release in DirectX',
       if([380,501,861,805,1015].includes(shape))
         assert.ok(model.getObjectByName('Monster face').morphTargetInfluences[0]>.5,name+' jaw');
       if(name==='horance'){
+        assert.equal(data.monsterId,'horance');
+        assert.equal(model.getObjectByName('Monster skull'),undefined);
+        assert.equal(model.getObjectsByProperty('name','Monster eyes').length,2);
         assert.ok(model.getObjectByName('Monster hood'));
         assert.ok(model.getObjectByName('Monster cloak'));
+        const face=model.getObjectByName('Monster face');
         const beard=model.getObjectByName('Monster beard');
-        assert.equal(beard.geometry.attributes.skinIndex.getX(0),5);
+        assert.ok(face.morphTargetInfluences[0]>.5);
+        assert.deepEqual(beard.morphTargetInfluences,face.morphTargetInfluences);
+        assert.ok(beard.geometry.morphAttributes.position[0].array.some(d=>Math.abs(d)>.005));
+        draw(model,name+'-speaking',true);
       }
       if(shape===533)assert.ok(model.getObjectByName('Monster body'),name+' fitted torso');
       model.rotation.y=.65;

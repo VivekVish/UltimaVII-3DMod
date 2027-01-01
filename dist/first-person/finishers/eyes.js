@@ -51,7 +51,8 @@ function sockets(model,rig){
       const kind=model.userData.monsterId
       pair[side]=source.name==='Monster skeleton'?v(side*.050,.140,.114):
         kind==='skeleton'||kind==='ferryman'?v(side*.057,.138,.16):
-        kind==='lich'||kind==='horance'?v(side*.057,.15,.155):
+        kind==='lich'?v(side*.057,.15,.155):
+        kind==='horance'?v(side*.048,.175,.174):
         kind==='troll'?v(side*.069,.124,.233):v(side*.063,.169,.159)
     }
   }

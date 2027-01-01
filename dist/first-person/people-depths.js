@@ -263,7 +263,7 @@ function drapeFerrymanSkirt(mesh,root,limbs){
   }
 }
 
-export function skullHood({sheet,path},cloth=wool){
+function ferrymanHood({sheet,path}){
   // Sweep from the dark lining out over the brass binding, then back
   // around the skull. Give the opening an overhang at the brow.
   const rings=[[-38,2,2,.15],[88,145,198,.24],[172,149,209,.43],
@@ -274,7 +274,7 @@ export function skullHood({sheet,path},cloth=wool){
     const peak=Math.max(0,t)**20
     return [w*sin(a)*(1-.09*t),1736+h*t+13*peak,z+29*t+14*peak,light]
   }
-  sheet(cloth,size,rings.length-1,(u,v)=>point(u,Math.round(v*(rings.length-1))))
+  sheet(wool,size,rings.length-1,(u,v)=>point(u,Math.round(v*(rings.length-1))))
   path(brass,Array.from({length:size+1},(_,i)=>[...point(i/size,3).slice(0,3),6]))
 }
 
@@ -330,7 +330,7 @@ function skeleton(r,seed,robed){
   if(robed)ferrymanRobe(r,root)
   else bareTorso(r,root,back,boneWhite,joint)
   const head=bone(back,0,1608,0)
-  if(robed)skullHood(r)
+  if(robed)ferrymanHood(r)
   const jaw=skull(r,head,boneWhite,{cool:robed,embers:eyes})
   const limbs=[]
   for(const k of sides) {
