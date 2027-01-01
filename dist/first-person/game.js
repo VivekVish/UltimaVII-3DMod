@@ -63,6 +63,7 @@ import {playerActor} from './avatar-travel.js';
 import {openLoot} from './loot.js';
 import {mouseLook} from './mouse-look.js';
 import {showWalkArrow} from './walk-arrow.js';
+import {createConversationPortraits} from './conversation-portraits.js';
 import {createAtlas,placeAt,localPlace,route,terrainReader,caveDestination,atSpirituality,inDeceit,canNavigate,sextantHint} from './atlas.js';
 import {createCaveDial} from './cave-dial.js';
 import {timeBarrier} from './arch-shrine.js';
@@ -117,6 +118,7 @@ if(player){
 }
 const {PI,round,sin,cos}=Math;
 const input=new Set(), dialogue={active:false,face:-1,line:'',lineId:0,bark:false};
+const drawPortrait=createConversationPortraits();
 function stateFromEngine(detail){
   const live=JSON.parse(engine.ccall('u7_fp_state','string',['number'],[detail]));
   const avatar=playerActor(live);
@@ -976,7 +978,7 @@ $('speech').addEventListener('click',event=>{
 // disappear while the engine prepares its next line.
 new ResizeObserver(([entry])=>{
   const height=entry.borderBoxSize[0].blockSize;
-  if(height)$('hud').style.setProperty('--speech-height',height+'px');
+  if(height&&!entry.target.classList.contains('overhead'))$('hud').style.setProperty('--speech-height',height+'px');
 }).observe($('speech'),{box:'border-box'});
 
 function clean(str) {
@@ -1220,7 +1222,8 @@ engine.fpWaiting=(active,conversation,x,y,w,h,selecting=false)=>{
     showRecovery($('recovery'),null);
     intro=false;
     dialogue.lookAround=false;
-    if([sprintNotice,windedNotice].includes($('notice').textContent))$('notice').textContent='';
+    const message=$('notice').textContent;
+    if([sprintNotice,windedNotice].includes(message)||message.startsWith('Isometric · '))$('notice').textContent='';
     menuCursor();
     clearTimeout(barkTimer);
     dialogue.bark=false;
@@ -1288,7 +1291,12 @@ function showChoices() {
   const speaker=dialogue.face>0&&dialogue.face<=256&&state?.objects.find(o=>o.actor&&o.npc===dialogue.face);
   $('speaker').textContent=dialogue.speaker&&dialogue.speaker!=='Stranger'?dialogue.speaker:
     (speaker&&relicName(speaker))||(dialogue.face===0&&state?.hero?.name)||'';
-  $('speech').hidden=false;
+  // Exult can supply a page between world frames. Use the current lens
+  // for the initial layout so the selected topic scrolls into view.
+  const speech=$('speech'),overhead=!!view?.reticle&&!cinematics.active;
+  setHudClass(speech,'overhead',overhead);
+  setHudClass(speech,'replying',overhead&&dialogue.choosing);
+  speech.hidden=false;
   const question=journal.decisionPrompt(dialogue.face,engine.fpAnswers,dialogue.line);
   $('speech').classList.toggle('question',!!question);
   const full=statement?.face===dialogue.face?statement.text:dialogue.line;
@@ -2712,8 +2720,26 @@ function setHudClass(el,name,enabled){
   // Happy DOM writes the class attribute even on a forced no-op toggle.
   if(el.classList.contains(name)!==!!enabled)el.classList.toggle(name,!!enabled);
 }
+function dialoguePortraits(){
+  const speech=$('speech');
+  const faces=!speech.hidden&&!skipping&&view.conversationFaces;
+  if(!faces&&!speech.classList.contains('overhead'))return;
+  const replying=faces&&dialogue.choosing;
+  setHudClass(speech,'overhead',faces);
+  setHudClass(speech,'replying',replying);
+  const speaker=$('speakerPortrait'),avatar=$('avatarPortrait');
+  const hideSpeaker=!faces?.model||!drawPortrait(speaker,faces.model,faces.actor,dialogue.face);
+  const hideAvatar=!replying||!drawPortrait(avatar,faces.avatar,state.hero,0);
+  if(replying)setHudText($('respondent'),state.hero.name||'Avatar');
+  if(speaker.hidden!==hideSpeaker||avatar.hidden!==hideAvatar){
+    speaker.hidden=hideSpeaker;
+    avatar.hidden=hideAvatar;
+    window.invalidateOverlay?.();
+  }
+}
 function hud() {
   const conversing=inConversation();
+  dialoguePortraits();
   showRecovery($('recovery'),waiting||conversing||targeting?null:state.recovery,hasRecovery&&canLoad(),state);
   // Casting briefly locks the actor during the incantation. Keep the
   // combat display steady while the spell plays, including at low FPS.

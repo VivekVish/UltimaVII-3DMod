@@ -508,7 +508,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
   let vessel,motion,vesselHeading=0,cargo='',deckView=false,shipPose=null;
   let ferry;
   let placement=null,rise=0;
-  let conversation=conversationMotion();
+  let conversation=conversationMotion(),conversationFaces;
   let yaw=-1.16,pitch=.045,first=true,quality=1,automatic=true,looking=false,fieldOfView=65;
   function resize() {
     if(!innerWidth||!innerHeight)return;
@@ -1078,6 +1078,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
   }
   function render(state,time,dt,dialogue,intro,zoom=false,charge=0,routeSteps,leg,context={}) {
     cinematics?.beginFrame();
+    conversationFaces=null;
     const heldFrame=!!waitingForCast;
     waitingForCast=null;
     const track=1-Math.exp(-dt*12);
@@ -1142,6 +1143,13 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     // the cell at the shrine, never during a remote summons.
     const captive=lord&&!stage&&!dialogue.lookAround&&shot===284&&
       hypot(state.x-lord.position.x,state.y-lord.position.z)<10;
+    // Keep the overhead lens through the gaps between pages. The actor
+    // still turns, gestures and gets its detailed face in the world.
+    // Leave dedicated scenes (rituals, visions, etc.) to their own cameras.
+    const overheadTalk=mode==='isometric'&&state.hero&&(dialogue.active||shot!=null)&&
+      !(intro||streetShot||stage||forgeShot||pair||delivery.chamber||shrine||mirror||ferryman||
+        captive||remoteCounsel(shot,dialogue,captive)||stone||bond||placement||state.ship||
+        state.targeting||state.wizardEye||state.boarding);
     let cut=streetShot!==wasStreet||!!pair!==!!wasPair;
     const fixedShot=shrine?shrine.id:mirror?mirror.id:captive?lord.uuid:ferryman?ferry.id:null;
     const closeUp=focus&&!pair&&(delivery.prison||exchange);
@@ -1152,7 +1160,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     const atCage=trent&&!listening&&!pair&&!state.reunited&&people.get(trent.id)?.cage;
     const smith=focus&&atCage;
     const acting=delivery.smith;
-    const portrait=seated||closeUp||smith;
+    const portrait=!overheadTalk&&(seated||closeUp||smith);
     if(seatShot&&seatShot.id!==(fixedShot??(portrait?speaker.id:null))){
       ({yaw,pitch}=seatShot);seatShot=null;cut=true;
     }
@@ -1474,7 +1482,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       yaw=-pair.yaw;pitch=-atan2(.16,distance);
       portraitDepth=distance;
       fov=Math.min(92,360/PI*atan2(Math.max(.68,.8/camera.aspect),distance));
-    } else if(focus) {
+    } else if(focus&&!overheadTalk) {
       if(seatShot)eye.copy(seatShot.eye);
       if(conceding)eye.y=1.05;
       const lead=people.get(speaker.id)?.model;
@@ -1549,7 +1557,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     // camera and its lantern at eye level until the shot releases.
     const close=!!(dialogue.active||portraitDepth>0||delivery.chamber||intro||streetShot||placement||
       hull||state.targeting||state.wizardEye||stage||forgeShot||state.boarding);
-    const followHero=!!(mode!=='first'&&state.hero&&!close&&!zoom);
+    const followHero=!!(overheadTalk||mode!=='first'&&state.hero&&!close&&!zoom);
     const overhead=mode==='isometric'&&followHero;
     // The lens can sink during a knockout without changing mouse aim,
     // saved pitch or the height used to resolve terrain and collisions.
@@ -1661,7 +1669,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       for(const {model,o} of people.values())if(model.visible&&screensSpeaker(camera.position,lead,1.24,
         model.position,model.userData.eyeHeight??o.h*.44,o.w))model.visible=false;
     }
-    if(focus&&!intro){
+    if(focus&&!intro&&!overheadTalk){
       // Clear the foreground for both faces, even when just one speaks.
       // Visibility is recomputed each frame, including on looking away.
       const lead=people.get(speaker.id)?.model,listener=partner&&people.get(partner.id)?.model;
@@ -1744,6 +1752,13 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     if(forging.draw(dialogue,time,camera.aspect,reduceMotion.matches,workshop.sound)){
       cinematics?.cancel();
       return null;
+    }
+    // A new speaker's model can still be loading. Keep the overhead
+    // text layout while it loads and never reuse the last actor's face.
+    if(overheadTalk&&dialogue.active){
+      const self=dialogue.face===0||dialogue.face===5000;
+      const model=self?hero.model:waitingForCast?null:people.get(speaker?.id)?.model;
+      conversationFaces={actor:self?state.hero:speaker,model,avatar:hero.model};
     }
     // Leave the previous world frame on screen. Input, dialogue and asset
     // decoding keep running. A failed fit stays out of the shot without
@@ -1857,6 +1872,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       quality-=.2;resize();samples=total=0;
     }
     if(shotDrawn){
+      conversationFaces=null;
       cinematics.drawn();
       // WebGL draws directly into the canvas. The native compositor
       // acknowledges the frame separately, after its swap-chain present.
@@ -1869,6 +1885,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     return aimed;
   }
   return {
+    get conversationFaces(){return conversationFaces;},
     get waitingForCast(){return waitingForCast;},
     finisher(state,kill,contact,select){
       if(first||waitingForCast||placement||reduceMotion.matches)return null;
@@ -1939,6 +1956,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       return {image,pose:{...this.pose,remains:remains.capture(),combos:combos.capture()}};
     },
     reset(){
+      conversationFaces=null;
       waitingForCast=null;
       // A new world can reuse every old object ID, even on the same tile.
       finishingDeaths.clear();

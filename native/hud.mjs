@@ -242,7 +242,7 @@ export function createHud(){
     overlay.notices(now,cinematic);
     overlay.advance();
   }
-  const status=['notice','target','speaker','line','bark','skip','next',
+  const status=['notice','target','speaker','respondent','line','bark','skip','next',
     'checkpoint','place','recovery','foodTrade','lastDirections','failure','status','opponent','travel','combat','fireSource','orbCompass'];
   function snapshot(){
     const fields=status.map(value);

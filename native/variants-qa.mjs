@@ -31,6 +31,7 @@ import {carpetGround} from '../dist/first-person/carpet-ground.js'
 import {createPerson} from '../dist/first-person/people.js'
 import {fallenBody} from '../dist/first-person/arch-body.js'
 import {createAvatar} from '../dist/first-person/avatar.js'
+import {createConversationPortraits} from '../dist/first-person/conversation-portraits.js'
 
 function land(){
   const radius=16,side=2*radius+1,cells=new Uint16Array(side*side)
@@ -122,6 +123,38 @@ function adventurers(state){
     group.add(avatar.model)
   }
   return {group,companions}
+}
+
+// The isolated, transparent dialogue portraits have a different light
+// rig from the world. Exercise both the base and fitted faces, including
+// the separate speaking mouth, and check the original rig stays intact.
+async function conversationPortraits(){
+  const draw=createConversationPortraits(),canvas=document.createElement('canvas')
+  canvas.width=canvas.height=192
+  const group=new T.Group()
+  for(const [npc,shape] of [[0,721],[0,989],[1,465],[2,489],[4,488],[7,462],[11,319],
+    [31,864],[142,317],[144,299],[153,446],[291,506],[301,403],[149,381],
+    [99,226],[-1,479],[-1,504],[-1,375],[-1,1015],[-1,534],[-1,952]]){
+    const actor={npc,shape,actor:1,id:npc,frame:0,female:shape===989,hp:30,party:npc>=0&&npc<=10,outfit:[]}
+    const avatar=npc===0&&createAvatar(actor,true)
+    const model=avatar?avatar.model:createPerson(actor)
+    group.add(model)
+    try{
+      if(avatar)avatar.pose({hero:actor,hp:30,blocks:0,outfit:[]},new T.Vector3(),1,3,.016,()=>null,0)
+      else {
+        await (model.userData.castReady??model.userData.monsterReady)
+        model.userData.animate(3,false,1,0,true,{actor,distance:2,delivery:{jaw:.25,mouth:.25}})
+      }
+      const face=shape===381?281:npc
+      assert.ok(draw(canvas,model,actor,face),'Missing dialogue portrait '+shape)
+      assert.equal(model.parent,group)
+      assert.ok(canvas.getContext('2d').getImageData(96,96,1,1).data[3],'Empty dialogue portrait '+shape)
+    }finally{
+      group.remove(model)
+      if(avatar)avatar.dispose()
+      else model.userData.dispose()
+    }
+  }
 }
 
 function combat(state,camera,renderer){
@@ -259,6 +292,7 @@ export function createTest({window,engine}){
     const frame=groups.next()
     if(frame.done){
       assert.ok(count>50,'Expected production draw variants')
+      await conversationPortraits()
       console.log('DirectX variant draws recorded',count,'objects',renderer.info.programs.length,'programs')
       return 'done'
     }

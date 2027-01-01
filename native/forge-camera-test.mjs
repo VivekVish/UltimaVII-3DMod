@@ -410,16 +410,52 @@ test('V cycles through all three views and an isometric save resumes after close
   frame()
   assert.ok(worldLens.isOrthographicCamera)
   assert.equal(worldLens.projectionMatrix.elements[5],scale,'restore the saved zoom')
-  for(const zoom of [true,false]){
-    frame(zoom?{}:{active:true,line:'"Greetings."',lineId:1},zoom)
-    assert.ok(worldLens.isPerspectiveCamera&&view.isometric)
-    assert.equal(view.reticle,null)
-    frame()
-    assert.ok(worldLens.isOrthographicCamera&&view.reticle)
-  }
+  frame({},true)
+  assert.ok(worldLens.isPerspectiveCamera&&view.isometric)
+  assert.equal(view.reticle,null)
+  frame()
+  assert.ok(worldLens.isOrthographicCamera&&view.reticle)
+  frame({active:true,face:0,line:'"Greetings."',lineId:1})
+  assert.ok(worldLens.isOrthographicCamera&&view.conversationFaces?.avatar)
+  assert.equal(view.conversationFaces.model,view.conversationFaces.avatar)
+  frame()
+  assert.ok(worldLens.isOrthographicCamera&&!view.conversationFaces)
+  assert.equal(worldLens.projectionMatrix.elements[5],scale)
   view.restorePose(third,state)
   frame()
   assert.ok(worldLens.isPerspectiveCamera&&view.shoulder&&!view.isometric,'older third-person saves still work')
+})
+
+test('overhead exchanges follow the current speaker without moving the lens',async t=>{
+  const {view,state,frame}=isometricScene(t)
+  const iolo={...state.hero,name:'Iolo',npc:1,shape:465,id:1,x:state.x-2}
+  const petre={...state.hero,name:'Petre',npc:11,shape:319,id:2,y:state.y-3}
+  state.objects=[iolo,petre]
+  state.locked=true
+  view.rebuild(state)
+  view.updatePeople(state)
+  view.restorePose({yaw:1.2,pitch:-.12,isometric:true,isoScale:5},state)
+  frame()
+  const before=worldLens.matrixWorld.clone(),pose=view.pose
+  let first
+  for(const [actor,choosing] of [[iolo,false],[petre,false],[iolo,true]]){
+    const page={active:true,face:actor.npc,line:'Greetings.',lineId:choosing?2:actor.npc,choosing}
+    frame(page,true)
+    if(view.waitingForCast){
+      await Promise.all(view.waitingForCast)
+      frame(page,true)
+    }
+    assert.ok(worldLens.isOrthographicCamera&&worldLens.matrixWorld.equals(before))
+    assert.deepEqual(view.pose,pose)
+    const {actor:who,model,avatar}=view.conversationFaces
+    assert.equal(who.id,actor.id)
+    assert.ok(model&&model!==avatar)
+    if(!first)first=model
+    assert.equal(first===model,actor===iolo)
+    frame()
+    assert.ok(worldLens.isOrthographicCamera&&worldLens.matrixWorld.equals(before))
+    assert.equal(view.conversationFaces,null)
+  }
 })
 
 test('isometric aim and zoom leave the three world axes equally foreshortened',t=>{

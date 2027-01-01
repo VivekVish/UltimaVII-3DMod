@@ -94,7 +94,9 @@ Left-click open ground to go there at the pace shown when you click. To change d
 
 In combat, hold the right mouse button to guard. While locked onto an enemy, **W** approaches, **A** and **D** circle, and scrolling switches targets.
 
-Hold **Z** for a closer look at eye level. Conversations, spell targeting and item placement use their usual close views. Saves remember your view and isometric zoom.
+During conversations the camera stays overhead. The speaker’s words appear beside a portrait drawn from their 3D model. When it’s your turn, the Avatar appears beside your replies. Click a topic or use the arrow keys and **Enter**. Special scenes still use their own cameras.
+
+Hold **Z** for a closer look at eye level. Spell targeting and item placement use their usual close views. Saves remember your view and isometric zoom.
 
 Third person keeps a fixed distance by default. Walls, trees and other scenery fade where they block your view of the Avatar. For a camera that moves in near walls, press **H** and choose **Settings → Third person → Move closer**.
 

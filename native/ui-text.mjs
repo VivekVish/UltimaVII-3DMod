@@ -91,16 +91,16 @@ export function createTextOverlay(g,hit,input,redraw){
       x+=w;
     }
   }
-  function answerRows(answers,size,available){
+  function answerRows(answers,size,available,gap=24){
     const rows=[];
     let row;
     for(const el of answers.children){
       if(!visible(el))continue;
       const run=pieces(el,size),w=Math.min(available,run.w+size*1.1);
-      if(!row||row.w+24+w>available){
+      if(!row||row.w+gap+w>available){
         rows.push(row={w:0,items:[]});
       }
-      row.w+=(row.items.length?24:0)+w;
+      row.w+=(row.items.length?gap:0)+w;
       row.items.push({run,w});
     }
     return rows;
@@ -146,11 +146,101 @@ export function createTextOverlay(g,hit,input,redraw){
     gradient(0,H-shade,innerWidth,shade,[[0,'#060a1000'],[Math.min(.37,H*.16/shade),'#060a10c9'],[1,'#040709f0']],true);
     g.restore();
   }
+  // Keep the middle of the overhead view clear. The speaker appears
+  // above the world, and the Avatar joins the row of replies below.
+  function overheadSpeech(speech,answers,line){
+    const W=innerWidth,H=innerHeight,short=H<=500;
+    const x=Math.min(.026*W,.038*H),pad=clamp(10,.015*W,28);
+    const maxWidth=W/H<=4/3?W-2*x:Math.min(.78*W,1260);
+    const side=Math.min(.16*W,.21*H,244),titleSize=clamp(14,.013*W,21);
+    const question=speech.classList.contains('question');
+    const lineSize=short?15:question?clamp(16,W*.0136,24):clamp(16,W*.016,30);
+    function panel(face,title,lower,content){
+      const art=visible(face);
+      const left=x+(art?side+7:0)+pad;
+      let panelW=maxWidth;
+      if(!lower&&W/H>4/3){
+        const desired=Math.max(width(read(line),lineSize),width(title.toUpperCase(),titleSize,'bold')+title.length*titleSize*.15);
+        panelW=clamp(Math.min(.43*W,720),left-x+desired+pad+2,maxWidth);
+      }
+      const w=x+panelW-left-pad;
+      const head=title?titleSize*1.2+Math.min(.013*H,17):0;
+      const body=content(w,.38*H-head-24);
+      const h=Math.max(art?side+14:0,body.height+head+24),y=lower?H-x-h:x;
+      hit(speech,x,y,panelW,h);
+      g.save();g.shadowColor='#0007';g.shadowOffsetY=5;g.shadowBlur=18;
+      gradient(x,y,panelW,h,[[0,'#182c2ef7'],[.55,'#09151aed'],[1,'#070f14db']]);
+      g.restore();
+      outline(x-1,y-1,panelW+2,h+2,'#181309b3');
+      outline(x,y,panelW,h,'#c3a366');
+      if(art){
+        const px=x+7,py=y+(h-side)/2;
+        const bg=g.createRadialGradient(px+side/2,py+side*.43,0,px+side/2,py+side*.43,side*.74);
+        bg.addColorStop(0,'#716044');bg.addColorStop(.56,'#2c3735');bg.addColorStop(1,'#0b1417');
+        rect(px,py,side,side,bg);
+        g.drawImage(face.nativeImage,px,py,side,side);
+        outline(px,py,side,side,'#b89855');
+      }
+      const top=y+(h-head-body.height)/2;
+      if(title){
+        const name=title.toUpperCase(),cy=top+titleSize*.6;
+        const end=left+width(name,titleSize,'bold')+titleSize*(.8+name.length*.15);
+        label(name,left,cy,titleSize,gold,{align:'left',max:w,space:titleSize*.15,style:'bold'});
+        if(end<left+w)gradient(end,cy,left+w-end,1,[[0,'#ccab6d9e'],[1,'#ccab6d22']]);
+      }
+      body.paint(left,top+head);
+    }
+    panel($('speakerPortrait'),value('speaker'),false,(w,available)=>{
+      const size=lineSize;
+      const rows=wrap(read(line),w,size),rowH=size*1.42,depth=rows.length*rowH;
+      const height=Math.min(depth,available);
+      return {height,paint(left,top){
+        viewport(line,left,top,w,height,depth,start=>{
+          rows.forEach((str,i)=>label(str,left,start+(i+.5)*rowH,size,ivory,{align:'left',max:w}));
+        });
+      }};
+    });
+    const size=short?15:clamp(17,W*.0132,26),buttonH=size*1.78;
+    const note=value('foodTrade'),hint=value('lastDirections');
+    const replying=speech.classList.contains('replying');
+    if(!replying&&!note&&!hint){
+      const rows=answerRows(answers,size,maxWidth);
+      const w=Math.max(0,...rows.map(r=>r.w))+30,h=buttonH+12;
+      const y=H-x-h;
+      rect((W-w)/2,y,w,h,'#09151ada');
+      outline((W-w)/2,y,w,h,'#b8985590');
+      replies(answers,rows,size,buttonH,(W-w)/2,y,w,h,h);
+      return;
+    }
+    panel($('avatarPortrait'),!replying||short&&(note||hint)?'':value('respondent'),true,(w,available)=>{
+      const rows=answerRows(answers,size,w,14),depth=12+rows.length*(buttonH+7)-7;
+      const ns=short?13:clamp(13,W*.0104,17),hs=short?13:clamp(15,W*.0118,21);
+      const notes=note?wrap(note,w,ns,'',system):[],hints=hint?wrap(hint,w-22,hs,'italic'):[];
+      const foot=notes.length*ns*1.55+hints.length*hs*1.3;
+      const h=Math.min(depth,Math.max(buttonH+12,available-foot));
+      return {height:h+foot,paint(left,top){
+        for(const str of notes){
+          label(str,left,top+ns*.775,ns,gold,{align:'left',family:system,max:w});
+          top+=ns*1.55;
+        }
+        if(hint)diamond(left+7,top+hs*.65,8,'#ffcd70');
+        for(const str of hints){
+          label(str,left+22,top+hs*.65,hs,'#f8dda0',{style:'italic',align:'left',max:w-22});
+          top+=hs*1.3;
+        }
+        replies(answers,rows,size,buttonH,left,top,w,h,depth,true);
+      }};
+    });
+  }
   function speech(now){
     const W=innerWidth,H=innerHeight,cx=W/2;
     const speech=$('speech'),answers=$('answers'),line=$('line');
     if(!visible(speech)||$('hud').classList.contains('skipping')){
       shadeSpeech(now,0);return;
+    }
+    if(speech.classList.contains('overhead')){
+      shade=target=0;closing=null;
+      return overheadSpeech(speech,answers,line);
     }
     const question=speech.classList.contains('question');
     const short=H<=570,narrow=W<=H;
@@ -189,6 +279,9 @@ export function createTextOverlay(g,hit,input,redraw){
       label(str,cx+(i?0:11),y,hintSize,'#f8dda0',{style:'italic',max:content-22});
       if(!i)diamond(cx-Math.min(content-22,width(str,hintSize,'italic'))/2-3,y,8,'#ffcd70');
     });
+    replies(answers,choices,buttonSize,buttonH,margin,answerY,content,answerH,depth);
+  }
+  function replies(answers,choices,buttonSize,buttonH,margin,answerY,content,answerH,depth,left=false){
     // A resize can wrap the same reply onto a different row. Reveal it
     // again only when the layout or selection changes, leaving wheel
     // scrolling alone between changes.
@@ -208,7 +301,7 @@ export function createTextOverlay(g,hit,input,redraw){
     viewport(answers,margin,answerY,content,answerH,depth,start=>{
       let y=start+6;
       for(const row of choices){
-        let x=cx-row.w/2;
+        let x=left?margin:margin+(content-row.w)/2;
         for(const {run,w} of row.items){
           const el=run.el,selected=el===active;
           hit(el,x,y,w,buttonH,answerY,answerY+answerH);
@@ -217,7 +310,7 @@ export function createTextOverlay(g,hit,input,redraw){
             if(selected||el.classList.contains('directions'))rect(x,y+buttonH,w,1,selected?'#dab78698':'#efc77a80');
             inline(run,x+w/2,y+buttonH/2,selected?'white':gold,w-buttonSize*1.1);
           }
-          x+=w+24;
+          x+=w+(left?14:24);
         }
         y+=buttonH+7;
       }
@@ -628,7 +721,8 @@ export function createTextOverlay(g,hit,input,redraw){
   function notices(now,cinematic){
     const W=innerWidth,H=innerHeight,cx=W/2;
     const place=$('place'),notice=$('notice');
-    if(visible(place)&&!$('hud').matches('.engaged,.crystal-vision')){
+    const overhead=$('speech').matches('.overhead:not([hidden])');
+    if(!overhead&&visible(place)&&!$('hud').matches('.engaged,.crystal-vision')){
       const name=read(place.querySelector('strong'));
       if(placeName!==name){placeSince=now;placeName=name;}
       const t=(now-placeSince)/5000,size=H<=570?26:clamp(25,W*.035,48);
@@ -644,7 +738,7 @@ export function createTextOverlay(g,hit,input,redraw){
     }else placeName=null;
     const message=value('notice');
     if(message&&!$('hud').matches('.crystal-vision')){
-      const y=cinematic?H*.05+20:notice.dataset.picks?H*.796+9:$('target').matches('.placing,.readingSign')?H*.22:$('target').matches('.sailing')?H*.7:H*.82-11;
+      const y=overhead?H*.5:cinematic?H*.05+20:notice.dataset.picks?H*.796+9:$('target').matches('.placing,.readingSign')?H*.22:$('target').matches('.sailing')?H*.7:H*.82-11;
       if(cinematic||notice.dataset.picks){
         const w=Math.min(W,Math.max(260,width(message,18)+100));
         fade(cx-w/2,y-21,w,notice.dataset.picks?56:40,'#091218de');

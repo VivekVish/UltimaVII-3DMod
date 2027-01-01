@@ -190,6 +190,53 @@ test('clock and route changes only upload the text strip, even at ultrawide reso
   }
 });
 
+test('overhead portraits leave the world clear and long replies scroll independently of the speaker',()=>{
+  const line=$('line'),answers=$('answers'),speech=$('speech');
+  const speaker=$('speakerPortrait'),avatar=$('avatarPortrait');
+  $('hud').className='cinematic';
+  speech.className='overhead replying question';
+  speech.hidden=speaker.hidden=avatar.hidden=false;
+  $('speaker').textContent='Traveller';
+  $('respondent').textContent='Avatar';
+  line.textContent=Array.from({length:28},(_,i)=>'Line '+i).join('\n');
+  answers.innerHTML=Array.from({length:65},(_,i)=>'<button>Tell me about '+i+'</button>').join('');
+  const last=answers.lastElementChild;
+  last.className='active';
+  let selected=false;
+  last.onclick=()=>{selected=true;};
+  try{
+    for(const [w,h] of [[1280,760],[640,360],[480,800],[1920,1080]]){
+      hud.event({type:'resize',width:w,height:h});
+      const alpha=paint();
+      assert.ok(alpha(w/2,h/2)<20,'only the edge of a drop shadow may reach the center');
+      assert.ok(line.nativeRect.bottom<h/2&&answers.nativeRect.top>h/2);
+      assert.ok(line.nativeRect.left>Math.min(w*.16,h*.21,244));
+      assert.ok(hud.reachable(last));
+      const offset=answers.scrollTop;
+      assert.ok(offset>0);
+      line.scrollTop=0;
+      pointer(line,'wheel',80);
+      paint();
+      assert.equal(line.scrollTop,80);
+      assert.equal(answers.scrollTop,offset);
+    }
+    click(last);
+    assert.ok(selected);
+    speech.className='overhead';
+    speaker.hidden=avatar.hidden=true;
+    answers.innerHTML='<button>Continue</button>';
+    line.textContent='You hear a voice.';
+    paint();
+    assert.ok(line.nativeRect.left<100,'no blank frame for an unseen speaker');
+    assert.ok(hud.reachable(answers.firstElementChild));
+  }finally{
+    speech.className='';
+    speech.hidden=speaker.hidden=avatar.hidden=true;
+    line.scrollTop=answers.scrollTop=0;
+    hud.event({type:'resize',width:1280,height:760});
+  }
+});
+
 test('dialogue uses a full-width fade, centered text and compact inline choices',()=>{
   $('hud').className='cinematic';
   $('speech').hidden=false;

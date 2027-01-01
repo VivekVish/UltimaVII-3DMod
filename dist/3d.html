@@ -131,9 +131,20 @@
   <button type="button" id="next" hidden>Click to continue <kbd>Space</kbd></button>
   <div id="place" hidden><span>Britannia</span><strong>Trinsic</strong></div>
   <div id="speech" hidden>
-    <h2 id="speaker"></h2>
-    <p id="line"></p>
-    <div id="answers"></div>
+    <div class="statement">
+      <canvas id="speakerPortrait" width="320" height="320" aria-hidden="true" hidden></canvas>
+      <div class="words">
+        <h2 id="speaker"></h2>
+        <p id="line"></p>
+      </div>
+    </div>
+    <div class="response">
+      <canvas id="avatarPortrait" width="320" height="320" aria-hidden="true" hidden></canvas>
+      <div class="words">
+        <h2 id="respondent"></h2>
+        <div id="answers"></div>
+      </div>
+    </div>
   </div>
 </div>
 <dialog id="atlas" aria-label="World atlas">

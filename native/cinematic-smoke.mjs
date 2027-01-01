@@ -27,6 +27,50 @@ export function campaignTest({engine,hud,window,cinematics:director,mode}){
     phase=label
     console.log('Cinematic smoke · '+phase)
   }
+  function* conversation(initial){
+    next('isometric conversation with Iolo')
+    const iolo=initial.companions.find(o=>o.name==='Iolo')
+    assert.ok(iolo?.id)
+    assert.equal(engine._u7_fp_use(iolo.id),1)
+    const speech=el('speech'),answers=el('answers')
+    function portrait(id){
+      const canvas=el(id)
+      assert.ok(!canvas.hidden,id+' should be visible')
+      const pixels=Buffer.from(canvas.nativeImage.data())
+      let opaque=0
+      for(let i=3;i<pixels.length;i+=68)if(pixels[i]>96)opaque++
+      assert.ok(opaque>10,id+' should contain a rendered face')
+      return pixels
+    }
+    // Iolo greets the Avatar, offers several topics, then says goodbye.
+    // Exercise the native hit regions and the gaps between engine waits.
+    let last,greeted,bye
+    for(;;){
+      yield
+      assert.equal(el('world').dataset.view,'isometric','Conversation changed the player camera')
+      if(bye&&speech.hidden&&hud.capture()&&!read().locked)break
+      const first=answers.firstElementChild
+      if(first===last||!ready(first))continue
+      assert.ok(speech.classList.contains('overhead'))
+      assert.match(el('speaker').textContent,/Iolo/i)
+      assert.ok(el('line').textContent)
+      const speaker=portrait('speakerPortrait')
+      if(engine.fpAnswers.length){
+        assert.ok(greeted&&!bye)
+        assert.ok(!speaker.equals(portrait('avatarPortrait')),'Both portraits show the same character')
+        bye=[...answers.children].find(o=>/\bbye$/i.test(o.textContent))
+        yield 'isometric-replies'
+        hit(bye)
+      }else{
+        assert.ok(el('avatarPortrait').hidden)
+        if(!greeted)yield 'isometric-speaker'
+        greeted=true
+        hit(first)
+      }
+      last=first
+    }
+    yield 'isometric-return'
+  }
   function* run(){
     next('new adventure')
     while(!ready(el('start')))yield
@@ -75,6 +119,7 @@ export function campaignTest({engine,hud,window,cinematics:director,mode}){
       press('KeyV','v');yield
       assert.equal(el('world').dataset.view,'isometric')
       yield 'isometric-street'
+      yield* conversation(initial)
       // Send real relative mouse events. Project road tiles to the
       // arrow tip in the default view, centred a metre above ground.
       const centre={x:window.innerWidth/2,y:window.innerHeight/2}
