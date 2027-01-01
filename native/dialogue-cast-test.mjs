@@ -182,9 +182,8 @@ test('a new speaker can take over while the previous face is still loading',asyn
   const caine=place(247,'Caine')
   assert.equal(draw()[0][caine.id].size,0,'no placeholder in the frame held at interaction range')
   assert.deepEqual(draw(caine.page),[])
-  const guard=place(-1,'Guard',806)
-  // Face 259 addresses a guard sharing a shape, not the named NPC 259.
-  const page={...guard.page,face:259,targetId:499,multiple:true}
+  const guard=place(-1,'Guard',946)
+  const page={...guard.page,face:258,targetId:499,multiple:true}
   assert.deepEqual(draw(page),[])
   guard.gate.resolve(true)
   assert.ok(await guard.actor.userData.castReady)
@@ -194,6 +193,18 @@ test('a new speaker can take over while the previous face is still loading',asyn
   caine.gate.resolve(true)
   assert.ok(await caine.actor.userData.castReady)
   fitted(draw(page),guard.id)
+})
+
+test('face 259 shows the original guard immediately during dialogue',t=>{
+  const {draw,state,view}=smithy(t)
+  state.objects.push({npc:-1,id:499,shape:806,name:'Guard',x:233,y:1588,z:0,
+    actor:1,human:1,frame:0,facing:0,hp:30,w:1,d:1,h:3})
+  view.updatePeople(state)
+  const guard=world.children.find(m=>m.userData.talkingPortrait)
+  assert.ok(guard)
+  assert.equal(draw({active:true,face:259,targetId:499,multiple:true,line:'Halt!',lineId:1}).length,1)
+  assert.equal(guard.userData.castId,undefined)
+  assert.ok(guard.visible&&guard.children[0].layers.isEnabled(0))
 })
 
 test('a missing cast file releases the camera without revealing the old face',async t=>{
@@ -235,17 +246,16 @@ test('a hostile cyclops remains visible while the fitted model loads in combat',
   assert.deepEqual(draw()[0][id],new Set(['Monster body','Monster face']))
 })
 
-test('the remote Time Lord waits for the fitted face before drawing his projection',async t=>{
+test('the remote Time Lord projects his original face and hood on the first frame',t=>{
   const {draw}=smithy(t)
   const page={active:true,face:284,freed:true,line:'Avatar!',lineId:284}
-  assert.deepEqual(draw(page),[{}],'only the world should draw until the portrait is ready')
-  // Join the existing file request and let the live rig finish binding.
-  const {acquireCast}=await import('../dist/first-person/cast-assets.js')
-  const ticket=acquireCast('time-lord')
-  t.after(()=>ticket.release())
-  assert.ok(await ticket.ready)
-  await new Promise(resolve=>setImmediate(resolve))
-  const [scene,...portrait]=draw(page)
-  assert.deepEqual(scene,{})
-  fitted(portrait,'time-lord')
+  assert.equal(draw(page).length,2,'the world and projection both render immediately')
+  const lord=world.getObjectByName('Time Lord')
+  assert.ok(lord)
+  assert.equal(lord.userData.castId,undefined)
+  assert.equal(lord.userData.castFit,undefined)
+  const shown=new Set()
+  lord.traverseVisible(mesh=>{if(mesh.isMesh&&mesh.layers.isEnabled(0))shown.add(mesh)})
+  assert.ok(shown.has(lord.userData.rig.portrait))
+  assert.ok(shown.has(lord.getObjectByName('Ivory hood')))
 })

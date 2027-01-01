@@ -190,7 +190,7 @@ function* variants(scene,state,camera,renderer,weather){
   for(const frame of [3,7])monsters.add(fallenBody(
     {id:31,shape:778,frame,x:0,y:0,z:0,body:1,container:1,w:5,d:7,h:1},0,0))
   yield ['creatures and spirits',monsters]
-  yield ['fitted monsters',actors([337,354,[519,141],501,[380,107],513,514,528,532,533,
+  yield ['close monsters',actors([337,354,[519,141],501,[380,107],513,514,528,532,533,
     [753,261],[861,111],[861,154],883,[805,274],952,1015])]
   const bodies=new T.Group()
   for(const [shape,frame] of [[762,8],[762,16],[762,4],[762,5],[762,6],[762,20],
@@ -204,7 +204,7 @@ function* variants(scene,state,camera,renderer,weather){
     [466,23],[467,25],[617,24],[506,291],[469,5],[485,10],[451,12],[394,225],[403,26]])]
   // Record both the immediate distant actors above and the fitted clothes,
   // portrait morphs and spectral materials that arrive at conversation range.
-  yield ['fitted cast',actors([[465,1],[864,31],[317,142],[299,144],[317,141],
+  yield ['close cast',actors([[465,1],[864,31],[317,142],[299,144],[317,141],
     [317,146],[467,25],[506,291],[451,12],[720,225],[403,301],[458,138]])]
   const {group,companions}=adventurers(state)
   yield ['companions and avatars',group,{world:true}]
@@ -263,18 +263,18 @@ export function createTest({window,engine}){
       return 'done'
     }
     const [name,batch,{world,closeUps:overlay,companions}={}]=frame.value
-    if(name==='fitted monsters'){
+    if(name==='close monsters'){
       await Promise.all(batch.children.map(async actor=>{
         actor.userData.animate(1,false,0,0,false,{distance:3})
-        assert.equal(await actor.userData.monsterReady,true,'Missing fitted monster')
+        if(actor.userData.monsterId)assert.equal(await actor.userData.monsterReady,true,'Missing fitted monster')
       }))
     }
     if(name==='resting monsters'){
       for(const {userData} of batch.children)if(userData.monsterId)assert.ok(await userData.monsterReady)
     }
-    if(name==='fitted cast'||name==='companions and avatars'){
+    if(name==='close cast'||name==='companions and avatars'){
       await Promise.all(batch.children.map(async actor=>{
-        if(name==='fitted cast'||actor.userData.castId)
+        if(actor.userData.castId)
           assert.equal(await actor.userData.castReady,true,'Unable to load '+actor.userData.castId)
       }))
     }

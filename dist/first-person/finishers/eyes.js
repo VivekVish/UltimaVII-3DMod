@@ -53,7 +53,7 @@ function sockets(model,rig){
         kind==='skeleton'||kind==='ferryman'?v(side*.057,.138,.16):
         kind==='lich'?v(side*.057,.15,.155):
         kind==='horance'?v(side*.048,.175,.174):
-        kind==='troll'?v(side*.069,.124,.233):v(side*.063,.169,.159)
+        rig.root.userData.trollWear?v(side*.069,.124,.233):v(side*.063,.169,.159)
     }
   }
   return rig.sockets=pair

@@ -2,6 +2,7 @@
 // creature they belong to. No second pose controller or animation clock.
 import * as T from 'three';
 import {acquireCast} from './cast-assets.js';
+import {useOriginalModel} from './model-selection.js';
 import {mouthOpening} from './people-speech.js';
 
 // Dialogue can cut to a speaker beyond the normal survey distance.
@@ -54,7 +55,8 @@ function spectralMask(geometry){
 }
 
 export function fitMonster(model,obj,look=monsterLook(obj),ornaments){
-  if(!look||obj.remains||typeof createImageBitmap!=='function'||typeof DecompressionStream!=='function')return model;
+  if(!look||obj.remains||useOriginalModel(look))return model;
+  if(typeof createImageBitmap!=='function'||typeof DecompressionStream!=='function')return model;
   const ghost=look==='ghost',gargoyle=look.startsWith('gargoyle')||look==='forskis';
   const whole=['cyclops','iskander','hill-troll','lich','horance','ferryman'].includes(look);
   const skin=ghost?model.children[0].userData.cowl:model.children[0];

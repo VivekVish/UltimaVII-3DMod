@@ -91,13 +91,26 @@ async function checkFerryman(model,pose,draw){
   }finally{boat.root.userData.dispose();}
 }
 
+const original=new Set([337,513,533,1015]);
+
 function checkPose(model,name,shape,base){
   const bounds=new T.Box3(),p=new T.Vector3();
   model.updateMatrixWorld(true);
+  if(original.has(shape)){
+    const skin=model.children[0],face=skin.userData.cowl??skin;
+    assert.equal(model.userData.monsterId,undefined,name);
+    assert.equal('monsterReady' in model.userData,false,name+' requested a fit');
+    assert.equal(model.getObjectByName('Monster face'),undefined,name);
+    assert.equal(skin.geometry,base,name+' original body');
+    assert.ok(face.layers.isEnabled(0)&&face.geometry.drawRange.count===Infinity,name+' original face');
+  }
   let points=0;
   model.traverseVisible(m=>{
     if(!m.isMesh||!m.layers.isEnabled(0))return;
-    if(!m.name.startsWith('Monster ')&&m.name!=='Headless'&&!(shape===528&&m.geometry!==base))return;
+    if(original.has(shape)){
+      // The ghost's mist uses vertex Z for a particle index, not depth.
+      if(m.geometry!==base&&m!==model.children[0].userData.cowl)return;
+    }else if(!m.name.startsWith('Monster ')&&m.name!=='Headless'&&!(shape===528&&m.geometry!==base))return;
     const {position,normal,skinWeight,skinIndex}=m.geometry.attributes;
     for(let i=0;i<position.count;i++){
       if(m.isSkinnedMesh){
@@ -121,7 +134,7 @@ function checkPose(model,name,shape,base){
 }
 
 const skip=process.env.NODE_TEST_CONTEXT?'Run node native/monster-test.mjs after native/build.ps1':false;
-test('fitted humanoids animate, render, switch distance and release in DirectX',{skip},async t=>{
+test('selected humanoids animate, render, switch distance and release in DirectX',{skip},async t=>{
   const dir=mkdtempSync(resolve(import.meta.dirname,'../build/dx12/test-monsters-'));
   t.diagnostic('Creature frames in '+dir);
   const {studio}=await import('./actor-studio.mjs');
@@ -136,8 +149,10 @@ test('fitted humanoids animate, render, switch distance and release in DirectX',
     };
     try{
       pose(.01,3);
-      assert.equal(await data.monsterReady,true,name);
-      assert.ok(data.monsterId,name+' dialogue appearance');
+      if(!original.has(shape)){
+        assert.equal(await data.monsterReady,true,name);
+        assert.ok(data.monsterId,name+' dialogue appearance');
+      }
       pose(.23,3);
       const bounds=checkPose(model,name,shape,base);
       const height=Math.max(data.eyeHeight+.4,bounds.max.y+.1);
@@ -160,8 +175,9 @@ test('fitted humanoids animate, render, switch distance and release in DirectX',
       pose(.31,3,{},1);
       pose(.44,3,{battle:{thrust:.89,flinch:.18},delivery:{jaw:.8,spread:.27}},6,1);
       checkPose(model,name,shape,base);
-      if([380,501,861,805,1015].includes(shape))
+      if([380,501,861,805].includes(shape))
         assert.ok(model.getObjectByName('Monster face').morphTargetInfluences[0]>.5,name+' jaw');
+      if(shape===1015)assert.ok(model.children[0].skeleton.bones[3].rotation.x>.09,name+' jaw');
       if(name==='horance'){
         assert.equal(data.monsterId,'horance');
         assert.equal(model.getObjectByName('Monster skull'),undefined);
@@ -175,7 +191,7 @@ test('fitted humanoids animate, render, switch distance and release in DirectX',
         assert.ok(beard.geometry.morphAttributes.position[0].array.some(d=>Math.abs(d)>.005));
         draw(model,name+'-speaking',true);
       }
-      if(shape===533)assert.ok(model.getObjectByName('Monster body'),name+' fitted torso');
+      if(shape===533)assert.equal(model.getObjectByName('Monster body'),undefined,name+' original torso');
       model.rotation.y=.65;
       draw(model,name+'-strike',false,height);
       pose(1,36);
@@ -196,7 +212,7 @@ test('fitted humanoids animate, render, switch distance and release in DirectX',
         draw(model,name+'-distant-head',true);
       }
       pose(2,36,{delivery:{jaw:.2}});
-      assert.ok(await data.monsterReady,name+' reload');
+      if(!original.has(shape))assert.ok(await data.monsterReady,name+' reload');
       pose(2.1,36,{delivery:{jaw:.4}});
       checkPose(model,name,shape,base);
       pose(2.3,19);
@@ -205,7 +221,7 @@ test('fitted humanoids animate, render, switch distance and release in DirectX',
       pose(2.6,2);
       const pending=data.monsterReady;
       pose(2.7,36);
-      assert.equal(await pending,false,name+' outdated load');
+      assert.equal(await pending,original.has(shape)?undefined:false,name+' outdated load');
     }finally{data.dispose();}
   }
   t.diagnostic('Checked '+forms.length+' humanoid encounters');

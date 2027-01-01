@@ -169,24 +169,26 @@ test('the musket, blowgun and sling all track a low or airborne enemy',()=>{
   }
 })
 
-test('a companion keeps articulated sleeves and the same face through recoil',async()=>{
+for(const [name,npc,shape,fitted] of [['Iolo',1,465,false],['Sentri',7,462,true]])
+test(name+' keeps articulated sleeves and the selected face through recoil',async()=>{
   const {createPerson}=await import('../dist/first-person/people.js')
   const group=new T.Group(),weapon=278,kind='musket'
-  const hero={id:50,shape:465,npc:1,hp:30,party:1,frame:0,outfit:{3:weapon}}
+  const hero={id:50,shape,npc,hp:30,party:1,frame:0,outfit:{3:weapon}}
   const state={hero,hp:30,companion:true,outfit:hero.outfit}
   const shot={kind,weapon,...strikes[kind],height:1.22}
   const live=createPerson(hero)
   try{
     await live.userData.castReady
-    assert.ok(live.getObjectByName('Cast face'))
+    assert.equal(!!live.getObjectByName('Cast face'),fitted)
     const f=createFighter(group,state,shot)
     try{
       f.update(0)
       const face=f.model.getObjectByName('Cast face')
-      assert.ok(face)
+      assert.equal(!!face,fitted)
       for(const t of [shot.release,shot.release+.12,shot.hit]){
         f.update(t)
         assert.equal(f.model.getObjectByName('Cast face'),face)
+        assert.equal(f.model.userData.rig.portrait.layers.isEnabled(0),!fitted)
         assert.equal(f.model.getObjectByName('Cast body'),undefined)
         assert.ok(f.model.children[0].layers.isEnabled(0))
       }

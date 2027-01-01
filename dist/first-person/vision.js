@@ -1,4 +1,5 @@
 import {fireVision} from './fire-isle.js';
+import {useOriginalModel} from './model-selection.js';
 export const orreryVision=state=>state.x===2892&&state.y===1420;
 
 // display_area paints a 320 x 200 window at eight pixels per tile and
@@ -17,7 +18,10 @@ export function visionFrame(state){
   return {x:(left+right)/2,z:(top+bottom)/2,span:Math.max(8,Math.hypot(right-left,bottom-top)+2.5)};
 }
 
-// The two scenes contain stand-ins for the same sage. Use his fitted
-// appearance but keep their own pose and identity in the simulation.
-export const visionActor=o=>o.shape===227&&(o.npc===270||o.npc===272)?
-  {...o,castNpc:o.npc,npc:246,shape:318,human:1}:o;
+// Only a fitted stand-in borrows the sage's rig. The original models
+// have their own faces and robes on shape 227.
+export function visionActor(o){
+  if(o.shape!==227||(o.npc!==270&&o.npc!==272))return o;
+  if(useOriginalModel('npc-'+o.npc))return {...o,human:1};
+  return {...o,castNpc:o.npc,npc:246,shape:318,human:1};
+}

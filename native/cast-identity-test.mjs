@@ -5,6 +5,31 @@ import {registerModules} from './modules.mjs';
 
 registerModules(resolve(import.meta.dirname,'../dist'));
 const {castId,isCastSpirit}=await import('../dist/first-person/cast-identity.js');
+const {useOriginalModel}=await import('../dist/first-person/model-selection.js');
+const {visionActor}=await import('../dist/first-person/vision.js');
+
+test('the selected model follows the appearance across party and costume changes',()=>{
+  for(const [npc,shape] of [[1,465],[4,488],[23,466],[83,459],[137,265],[234,469]]){
+    for(const party of [true,false])
+      assert.ok(useOriginalModel(castId({npc,shape,party})),String(npc));
+  }
+  assert.ok(useOriginalModel(castId({npc:26,shape:403})));
+  assert.ok(useOriginalModel(castId({npc:301,shape:482})));
+  assert.ok(useOriginalModel(castId({npc:-1,shape:720})));
+  assert.equal(useOriginalModel(castId({npc:14,shape:720})),false);
+  assert.ok(useOriginalModel(castId({npc:268,shape:154})));
+  assert.equal(useOriginalModel(castId({npc:-1,shape:154})),false);
+});
+
+test('only the fitted Alagner vision borrows the sage rig',()=>{
+  const first=visionActor({npc:270,shape:227}),second=visionActor({npc:272,shape:227});
+  assert.equal(first.shape,227);
+  assert.equal(castId(first),'npc-270');
+  assert.ok(useOriginalModel(castId(first)));
+  assert.equal(second.shape,318);
+  assert.equal(castId(second),'npc-272');
+  assert.equal(useOriginalModel(castId(second)),false);
+});
 
 test('named appearances stay with the actor and original shape',()=>{
   for(const [npc,shape] of [[1,465],[2,489],[31,864],[32,864],[33,864],[248,318],[249,318],

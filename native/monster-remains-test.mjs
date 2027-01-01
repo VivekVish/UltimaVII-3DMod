@@ -26,31 +26,41 @@ function grounded(figure,y){
   return box
 }
 
-test('every anonymous body sheet keeps the fitted look of its living creature',async t=>{
-  let pairs=0
-  // Discover the fitted species from the actual actor factory. A new
-  // appearance must also work when a save contains only the body art.
+test('every anonymous body sheet keeps the selected look of its living creature',async t=>{
+  let pairs=0,originals=0
+  // Trolls, gremlins and stone golems keep their original articulated rigs.
+  // The fourth original creature, the ghost, leaves no body sheet.
   for(const shape of [414,762,778,892])for(let frame=0;frame<32;frame++){
     const o={body:1,id:4123,shape,frame,x:32,y:42,z:4}
     const species=animalRemains(o)?.[0]
     if(!species)continue
     const live=createPerson({shape:species,id:species,npc:-1,hp:20,frame:0})
     const look=live.userData.monsterId
+    const original=[513,533,1015].includes(species)
     live.userData.dispose()
-    if(!look)continue
+    if(!look&&!original)continue
     pairs++
     const body=fallenBody(o,32,42)
     try{
       assert.equal(body.userData.monsterId,look,shape+'/'+frame)
-      assert.ok(await body.userData.monsterReady,look)
+      if(!original)assert.ok(await body.userData.monsterReady,look)
       const center=grounded(body,2).getCenter(new T.Vector3())
       assert.ok(Math.abs(center.x-32)<.001&&Math.abs(center.z-42)<.001,look)
+      if(original){
+        assert.equal(look,undefined)
+        assert.equal(body.userData.monsterReady,undefined)
+        assert.ok(body.userData.restingCreature&&body.children[0].isSkinnedMesh)
+        assert.equal(body.getObjectByName('Monster face'),undefined)
+        originals++
+        continue
+      }
       if(look==='skeleton')assert.equal(body.children[0].geometry.name,'Monster skeleton')
       else assert.ok(body.getObjectByName(look==='headless'?'Headless':look==='lich'?'Monster skull':'Monster face'),look)
     }finally{body.userData.dispose?.()}
   }
   assert.ok(pairs>=19)
-  t.diagnostic('Fitted body frames checked: '+pairs)
+  assert.equal(originals,5)
+  t.diagnostic('Body frames checked: '+originals+' original, '+(pairs-originals)+' fitted')
 })
 
 test('a restored or reflected liche has empty sockets in every pose, while nearby liches keep their glow',async()=>{

@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {castId,isCastSpirit} from './cast-identity.js';
+import {useOriginalModel} from './model-selection.js';
 import {acquireCast} from './cast-assets.js';
 import {castSpirit} from './people-spirits.js';
 import {supportsWear} from './avatar-outfit.js';
@@ -83,7 +84,8 @@ function raisedSleeves(source){
 // studio pose. A camera or item can therefore follow the actor during a load.
 export function dressCast(actor,obj,portrait){
   const id=castId(obj);
-  if(!id)return actor;
+  // A castId on the live rig tells the camera to wait for a fitting.
+  if(!id||useOriginalModel(id))return actor;
   actor.userData.castId=id;
   if(typeof createImageBitmap!=='function'||typeof DecompressionStream!=='function')return actor;
   const spirit=isCastSpirit(obj),skin=actor.children[0],bones=skin.skeleton.bones;

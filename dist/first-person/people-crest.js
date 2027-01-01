@@ -3,6 +3,7 @@
 import * as T from 'three'
 import {acquireCast} from './cast-assets.js'
 import {monsterDistance} from './people-monsters.js'
+import {useOriginalModel} from './model-selection.js'
 
 const {abs,min,max,exp,hypot,sin,atan2}=Math
 const {smoothstep,lerp}=T.MathUtils
@@ -153,9 +154,11 @@ function tailor(file,shape){
 }
 
 export function fitCrest(model,obj,head,regions,signal,jaw){
-  if(obj.remains||typeof createImageBitmap!=='function'||typeof DecompressionStream!=='function')return model
+  const look=jaw?'gremlin':obj.shape===532?'harpie':'stone-harpie'
+  if(obj.remains||useOriginalModel(look))return model
+  if(typeof createImageBitmap!=='function'||typeof DecompressionStream!=='function')return model
   const {shape}=obj,data=model.userData,body=model.children[0].geometry
-  data.monsterId=jaw?'gremlin':shape===532?'harpie':'stone-harpie'
+  data.monsterId=look
   const {animate,dispose}=data
   let ticket,ready,design,retired=false,count
   const meshes=[]

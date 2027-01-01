@@ -10,6 +10,7 @@ registerModules(dist);
 const {studio}=await import('./actor-studio.mjs');
 const T=await import('./three.mjs');
 const {castId}=await import('../dist/first-person/cast-identity.js');
+const {useOriginalModel}=await import('../dist/first-person/model-selection.js');
 
 // Enumerate the game's accepted slot/shape pairs without shipping a second
 // copy of the game's NPC records. Prefer each original over costume aliases.
@@ -35,9 +36,10 @@ function checkPose(model,id){
   let face=false,torso=false;
   model.traverseVisible(mesh=>{
     if(!mesh.isMesh||!mesh.layers.isEnabled(0))return;
-    if(mesh.name==='Cast face')face=true;
+    const portrait=mesh.userData.detailedSpeech!=null&&useOriginalModel(id);
+    if(portrait||mesh.name==='Cast face')face=true;
     if(mesh.name==='Cast body'||mesh===model.children[0])torso=true;
-    if(!mesh.name.startsWith('Cast ')&&mesh!==model.children[0])return;
+    if(!portrait&&!mesh.name.startsWith('Cast ')&&mesh!==model.children[0])return;
     const {position}=mesh.geometry.attributes;
     assert.ok(position.count>0,id);
     for(let i=0;i<position.count;i+=Math.max(1,Math.floor(position.count/96))){
@@ -51,30 +53,11 @@ function checkPose(model,id){
   return bounds;
 }
 
-function exercise(model,id,actor,shot){
-  const data=model.userData;
-  const eye=new T.Vector3(0,1.75,3);
-  let seconds=0;
-  function pose(frame,walking=false,voice=0,context={}){
-    actor.frame=frame;
-    const cue=context.delivery??{mouth:voice,jaw:.46*voice,spread:-.5*voice,smile:.6*voice,nod:.35*voice};
-    for(let i=0;i<6;i++){
-      seconds+=.1;
-      if(id==='time-lord')data.animate(seconds,eye,voice,cue);
-      else data.animate(seconds,walking,voice,frame,!!voice,
-        {actor,delivery:cue,distance:2,viewer:eye,...context});
-    }
-    return checkPose(model,id);
-  }
-  const rest=pose(0);
-  assert.ok(rest.min.y<.32&&rest.max.y>data.eyeHeight,id+' standing height');
-  if(actor.shape===864)assert.ok(rest.max.y<1.1,id+' nursery scale');
-  shot?.(model,id);
-  pose(0,false,1);
+function fittedSpeech(model,id,actor,shot,pose){
   const face=model.getObjectByName('Cast face'),beard=model.getObjectByName('Cast beard');
   const [jaw,,,,,spread]=face.morphTargetInfluences;
   assert.ok(jaw>0&&spread<0,id+' speaking');
-  if([1,11,31,142].includes(actor.npc))
+  if([7,11,31,142].includes(actor.npc))
     assert.equal(jaw,.46*(actor.shape===864?.3:.6),id+' follows the filtered jaw cue');
   if(beard)assert.equal(beard.morphTargetInfluences[5],spread,id+' beard follows lips');
   assert.ok(face.geometry.morphAttributes.position[5].array.some(x=>x!==0),id+' lip shape');
@@ -120,9 +103,39 @@ function exercise(model,id,actor,shot){
       id+' contact during a smile');
     if(contact&&actor.npc===226)assert.equal(face.morphTargetInfluences[3],0,'grin yields to contact');
   }
+}
+
+function exercise(model,id,actor,shot){
+  const data=model.userData;
+  const eye=new T.Vector3(0,1.75,3);
+  let seconds=0;
+  function pose(frame,walking=false,voice=0,context={}){
+    actor.frame=frame;
+    const cue=context.delivery??{mouth:voice,jaw:.46*voice,spread:-.5*voice,smile:.6*voice,nod:.35*voice};
+    for(let i=0;i<6;i++){
+      seconds+=.1;
+      if(id==='time-lord')data.animate(seconds,eye,voice,cue);
+      else data.animate(seconds,walking,voice,frame,!!voice,
+        {actor,delivery:cue,distance:2,viewer:eye,...context});
+    }
+    return checkPose(model,id);
+  }
+  const rest=pose(0);
+  assert.ok(rest.min.y<.32&&rest.max.y>data.eyeHeight,id+' standing height');
+  if(actor.shape===864)assert.ok(rest.max.y<1.1,id+' nursery scale');
+  shot?.(model,id);
+  pose(0,false,1);
+  const original=useOriginalModel(id),face=model.getObjectByName('Cast face');
+  if(original){
+    assert.equal(face,undefined,id);
+    let portrait;
+    model.traverseVisible(mesh=>{if(mesh.userData.detailedSpeech!=null)portrait=mesh;});
+    assert.ok(portrait.morphTargetInfluences[0]>0,id+' speaking');
+    shot?.(model,id+'-portrait',true);
+  }else fittedSpeech(model,id,actor,shot,pose);
   if(id==='time-lord')return;
   if(actor.npc===131){
-    const locket=model.getObjectByName('Cast locket');
+    const locket=model.getObjectByName(original?'Gold locket':'Cast locket');
     assert.ok(locket.visible);
     actor.gaveLocket=true;
     pose(0);
@@ -137,7 +150,7 @@ function exercise(model,id,actor,shot){
     shot?.(model,id+'-reunited',true);
   }
   pose(1,true);
-  assert.equal(face.morphTargetInfluences[5],0,id+' releases lips in silence');
+  if(face)assert.equal(face.morphTargetInfluences[5],0,id+' releases lips in silence');
   pose(10);
   pose(12);
   const lying=pose(13);
@@ -177,12 +190,13 @@ test('cast models load, animate and render in the DirectX player',{skip},async t
       x:0,y:0,z:0,frame:0,party:a.npc>0&&a.npc<=10,outfit:[],...a};
     const model=id==='time-lord'?createTimeLord({x:0,y:0,z:0},{x:0,y:2}):createPerson(actor);
     try{
-      assert.equal(await model.userData.castReady,true,id+' assets');
-      assert.equal(model.userData.castId,id);
+      const original=useOriginalModel(id);
+      assert.equal(await model.userData.castReady,original?undefined:true,id+' assets');
+      assert.equal(model.userData.castId,original?undefined:id);
       const capture=process.env.U7_CAST_IDS||actor.party||actor.shape===864||
         [299,317,519].includes(actor.shape)||['erethian','time-lord','shape-806','npc-291'].includes(id);
       exercise(model,id,actor,capture?draw:null);
-      if(actor.npc===1||actor.npc===141){
+      if(actor.npc===1||actor.npc===7||actor.npc===141){
         // Swapping distance bands must restore the inexpensive figure, then
         // recover the fitted wardrobe on the same live skeleton.
         const step=(time,distance)=>model.userData.animate(time,false,0,0,false,{actor,distance});
@@ -190,7 +204,7 @@ test('cast models load, animate and render in the DirectX player',{skip},async t
         assert.ok(model.children[0].layers.isEnabled(0));
         assert.equal(model.getObjectByName('Cast face'),undefined);
         step(8,1);
-        assert.ok(await model.userData.castReady);
+        assert.equal(await model.userData.castReady,original?undefined:true);
         checkPose(model,id);
       }
     }finally{

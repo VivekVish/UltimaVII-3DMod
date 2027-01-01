@@ -30,6 +30,16 @@ test('Starburst breaks articulated targets into independent pieces on a translat
     await model.userData.castReady
     await model.userData.monsterReady
     const skin=model.children[0],source=skin.geometry
+    // The fitted skeleton swaps to a second shared mesh with dark eye
+    // sockets on defeat. Check the exact source for both states.
+    let defeated=source
+    if(shape===528){
+      foe.update(shot.hit+1)
+      defeated=skin.geometry
+      assert.notEqual(defeated,source)
+      foe.update(0)
+      assert.equal(skin.geometry,source)
+    }
     const bones=skin.skeleton?.bones.length>1?skin.skeleton.bones:null
     const prior=source.index?.array.slice()
     const skipped=detonate(stage,model,shot)
@@ -65,6 +75,8 @@ test('Starburst breaks articulated targets into independent pieces on a translat
     assert.deepEqual(source.index?.array,prior)
     move.dispose()
     move.dispose()
+    assert.equal(skin.geometry,defeated)
+    if(shape===528)foe.update(0)
     assert.equal(skin.geometry,source)
     assert.equal(pile.parent,null)
     foe.dispose()

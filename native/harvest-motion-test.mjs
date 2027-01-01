@@ -18,7 +18,8 @@ const crop=Object.freeze({id:1340,x:814,y:1651,z:0,shape:423,frame:25});
 
 function fieldTest(){
   const scene=new T.Scene(),field=harvestField(scene),mem={};
-  const actor={id:989,npc:177,shape:452,actor:1,human:1,female:1,hp:9,frame:0,
+  // Nastassia wears the same dress as Camille with a fitted wrist rig.
+  const actor={id:989,npc:75,shape:452,actor:1,human:1,female:1,hp:9,frame:0,
     x:812,y:1650,z:0,schedule:6};
   const tool={shape:618,held:1};
   function layer(frame=crop.frame){

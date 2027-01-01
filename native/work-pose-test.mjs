@@ -18,11 +18,12 @@ after(async()=>{
 const {createPerson}=await import('../dist/first-person/people.js');
 const {workPose}=await import('../dist/first-person/work-pose.js');
 
-async function worker(t,npc,shape){
+async function worker(t,npc,shape,fitted=true){
   const actor={npc,id:npc,shape,actor:1,human:1,frame:0,x:0,y:0,z:0,hp:17};
   const model=createPerson(actor),data=model.userData;
   t.after(()=>data.dispose());
-  assert.ok(await data.castReady);
+  if(fitted)assert.ok(await data.castReady);
+  else assert.equal(data.castReady,undefined);
   model.position.set(71,.5,162);
   model.rotation.y=1.7;
   const skin=model.children[0],body=model.getObjectByName('Cast body');
@@ -55,7 +56,7 @@ function contact(body,hand,index){
 }
 
 test('fitted palms follow the work surface, drop to the floor and release cleanly',async t=>{
-  for(const [npc,shape] of [[52,455],[118,454],[74,445],[178,471]]){
+  for(const [npc,shape] of [[52,455],[22,452],[74,445],[178,471]]){
     const {skin,body,bones,at,frame}=await worker(t,npc,shape);
     const {geometry,skeleton}=body;
     const indices=geometry.attributes.skinIndex.array.slice();
@@ -81,21 +82,42 @@ test('fitted palms follow the work surface, drop to the floor and release cleanl
   }
 });
 
-test('the two different loom heights stay within reach through a full turn',async t=>{
-  const {at,frame,bones,body}=await worker(t,118,454);
+// Carlyn keeps her original sleeves. The palms are part of each forearm
+// mesh, so measure the skin directly instead of looking for a wrist bone.
+function originalPalm(skin,hand,index){
+  const {position,skinIndex,skinWeight}=skin.geometry.attributes;
+  const centre=new T.Vector3(),point=new T.Vector3();
+  let count=0;
+  for(let i=0;i<position.count;i++){
+    if(skinIndex.getZ(i)!==index||skinWeight.getZ(i)<.75||position.getY(i)>.07)continue;
+    centre.add(skin.getVertexPosition(i,point).applyMatrix4(skin.matrixWorld));
+    count++;
+  }
+  assert.ok(count>30);
+  assert.ok(centre.divideScalar(count).distanceTo(hand)<.028);
+}
+
+for(const [npc,shape,fitted] of [[118,454,false],[22,452,true]])
+test('both loom heights stay within reach through a full turn for NPC '+npc,async t=>{
+  const {at,frame,bones,body,skin}=await worker(t,npc,shape,fitted);
   for(let n=0;n<32;n++){
     const a=n*Math.PI/16;
     const left=at(.304+.162*Math.sin(a),1.11,.629);
     const right=at(-.363+.142*Math.sin(a),.657+.142*Math.cos(a),.284);
     frame({left,right,look:at(0,1,1),twist:.067*Math.cos(a)});
     assert.ok(bones[1].rotation.x<.9,'shoulders above the loom');
-    contact(body,left,16);
-    contact(body,right,14);
+    if(fitted){
+      contact(body,left,16);
+      contact(body,right,14);
+    }else{
+      originalPalm(skin,left,10);
+      originalPalm(skin,right,5);
+    }
   }
 });
 
 test('the spindle follows a seated hand and a carried load leaves the gait intact',async t=>{
-  const {at,frame,body}=await worker(t,118,454);
+  const {at,frame,body}=await worker(t,22,452);
   const left=at(.16,.91,.37),right=at(-.09,.85,.58);
   for(let n=0;n<15;n++)frame({left,right,seated:true});
   contact(body,left,16);
