@@ -1,7 +1,7 @@
 // Buccaneer's Den, House of Games. The moving pieces are native records.
 // Their frame, rather than an independent animation clock, selects the pose.
 import {CylinderGeometry,LatheGeometry,PlaneGeometry,RingGeometry,Shape,ShapeGeometry,SphereGeometry,Vector2} from './lib/three.module.min.js'
-import {gamePiece,gameTable} from './den-games.js'
+import {gamePiece,gameTable,triplesCenter,reelPitch,reelX} from './den-games.js'
 
 const {PI,sin,cos,atan2}=Math,half=PI/2,quarter=PI/4,turn=PI*2,sides=[-1,1]
 const gold=0xf4c667,brass=0xc08a41,bronze=0x85502b,ebony=0x231820,iron=0x343139
@@ -85,15 +85,12 @@ export function wheelRotor(b,f=0){
 
 function reel(b,f){
   drum??=new CylinderGeometry(.5,.5,1,32)
-  b.shade(0,0,0,1.39,1.48)
-  b.block('wood',mahogany,0,.05,0,.992,.1,.95)
-  b.primitive(drum)('polished',ivory,0,.273,0,.465,.714,.465,half)
+  b.primitive(drum)('polished',ivory,0,.273,0,.465,.472,.465,half)
   for(const s of sides){
-    b.primitive(drum)('brass',gold,s*.356,.273,0,.483,.043,.483,half)
-    b.primitive(drum)('wood',walnut,s*.395,.273,0,.431,.046,.431,half)
-    b.block('wood',cherry,s*.435,.192,0,.11,.31,.734)
-    b.cylinder('brass',brass,s*.435,.346,0,.112,.113,.112)
-    b.block('brass',brass,0,.117,s*.418,.995,.042,.066)
+    b.primitive(drum)('brass',gold,s*.236,.273,0,.483,.032,.483,half)
+    b.primitive(drum)('wood',walnut,s*.264,.273,0,.431,.029,.431,half)
+    b.block('wood',cherry,s*.296,.192,0,.072,.31,.734)
+    b.cylinder('brass',brass,s*.296,.346,0,.071,.113,.071)
   }
   for(let j=0;j<3;j++){
     // A player standing above the lever reads the upper quadrant.
@@ -138,7 +135,7 @@ export function denMoving(b,o){
     wheelBase(b)
     wheelRotor(b,frame)
   }else if(type==='reel'){
-    b.origin(x,0,y)
+    b.origin(reelX(x),0,y)
     reel(b,frame)
   }else if(type==='runner'){
     b.origin(1542.5,1,y)
@@ -223,7 +220,7 @@ function triplesBoard(b){
   for(let j=0;j<7;j++){
     const x=j-3,heading=['9','78','222','ANY','123','45','3'][j]
     const split=j===1||j===5
-    const w=j===0||j===6?.82:.92
+    const w=split||j===0||j===6?.82:.92
     if(split){
       b.panel('linen',0x16412f,x,.998,0,.92,.91,1,0,-half)
       for(const a of sides)b.panel('brass',brass,x,1.002,0,.43,.43,1,a*quarter*.5,-half)
@@ -231,7 +228,7 @@ function triplesBoard(b){
       b.panel('brass',gold,x,1.004,0,.117,.117,1,quarter,-half)
     }
     for(let k=0;k<(split?2:1);k++){
-      const z=split?k*1.91-.955:0,d=split?.826:2.706
+      const z=split?k*2-1:0,d=split?w:2.82
       border(b,x,z,w,d,gold,1)
       for(const s of sides)for(const t of sides){
         b.panel('brass',thread,x+(w/2-.064)*s,1.001,z+(d/2-.064)*t,.066,.066,1,quarter,-half)
@@ -239,7 +236,7 @@ function triplesBoard(b){
       if(split)mark(b,heading[k],x,1.004,z,.487,ivory)
     }
     if(!split)for(let i=0;i<heading.length;i++){
-      mark(b,heading[i],x,1.004,(i-(heading.length-1)*.5)*.971,heading.length===1?.702:.497,
+      mark(b,heading[i],x,1.004,i-(heading.length-1)*.5,heading.length===1?.702:.497,
         j===3?ivory:gold)
     }
   }
@@ -280,24 +277,43 @@ function raceTable(b,east){
   }
 }
 
+// Round end mounts follow the staggered footprint of the two rows.
+function endMount(b,s){
+  b.origin(triplesCenter+1.46*s,0,1958.5+.46*s)
+  b.shade(0,0,0,1.6,1.6)
+  b.box('wood',walnut,-s*.34,.146,0,.292,.278,.586)
+  b.cylinder('wood',cherry,0,.159,0,.86,.318,.86)
+  b.cylinder('brass',brass,0,.053,0,.878,.046,.878)
+  b.cylinder('wood',walnut,0,.33,0,.908,.088,.908)
+  b.cylinder('brass',brass,0,.377,0,.918,.027,.918)
+  b.cylinder('wood',ebony,0,.401,0,.858,.049,.858)
+}
+
 function lever(b){
-  b.origin(1517,0,1959)
-  b.shade(0,0,0,4.8,1.5)
-  b.box('wood',cherry,0,.164,0,2.971,.328,.947)
-  b.block('wood',walnut,0,.345,0,2.983,.103,.969)
-  b.block('brass',brass,0,.382,0,2.986,.022,.979)
-  b.block('wood',ebony,0,.41,0,2.87,.041,.841)
+  b.origin(triplesCenter,0,1958)
+  b.shade(0,0,.5,3.3,3)
+  b.block('wood',mahogany,0,.05,.5,1.992,.1,1.98)
+  for(const s of sides)b.block('brass',brass,0,.117,s*.418,1.995,.042,.066)
+  b.box('wood',cherry,0,.194,.964,1.971,.268,1.019)
+  b.block('wood',walnut,0,.345,.964,1.983,.103,1.041)
+  b.block('brass',brass,0,.382,.964,1.986,.022,1.051)
+  b.block('wood',ebony,0,.41,1,1.92,.041,.857)
+  for(const x of [-reelPitch,0,reelPitch]){
+    border(b,x,1,.482,.56,brass,.433)
+    b.panel('brass',gold,x,.434,1,.202,.202,1,quarter,-half)
+  }
+  endMount(b,-1)
+  b.cylinder('brass',brass,0,.432,0,.71,.048,.71)
+  b.cylinder('wood',walnut,0,.461,0,.608,.024,.608)
+  for(let i=0;i<3;i++)b.block('brass',gold,0,.479,0,.627,.026,.049,0,0,i*PI/3)
+  b.tower('brass',gold,0,.482,0,.178,.047,.178)
+  endMount(b,1)
   for(const s of sides){
-    b.cylinder('brass',gold,.79,.428,.13*s,.18,.073,.18,half)
-    b.cylinder('forged',iron,1.26,.427,.123*s,.137,.053,.137,half)
+    b.cylinder('brass',gold,-.16,.428,.13*s,.18,.073,.18,half)
+    b.cylinder('forged',iron,.26,.427,.123*s,.137,.053,.137,half)
   }
-  b.cylinder('brass',brass,1.01,.443,0,.086,.667,.086,half)
-  b.cylinder('wood',cherry,.632,.462,0,.107,.524,.107,0,half)
-  for(const i of [0,1]){
-    const x=i-1
-    border(b,x,0,.667,.57,brass,.438)
-    b.panel('brass',gold,x,.44,0,.228,.228,1,quarter,-half)
-  }
+  b.cylinder('brass',brass,.025,.443,0,.086,.599,.086,half)
+  b.cylinder('wood',cherry,-.293,.462,0,.107,.439,.107,0,half)
 }
 
 // Small ship's lanterns hang just under the joists. The bowls and
@@ -432,7 +448,7 @@ function bar(b,o){
 
 const lamps=new Map([
   [1955,[[1543,1955.6]]],
-  [1959,[[1510,1956],[1516,1958.6],[1525,1959],[1529,1959],[1538,1959.5]]],
+  [1959,[[1510,1956],[triplesCenter,1958.6],[1525,1959],[1529,1959],[1538,1959.5]]],
   [1963,[[1510,1962],[1514,1963],[1533,1963]]],
   [1967,[[1527.5,1965.6],[1543,1965]]],
   [1971,[[1543,1969]]],

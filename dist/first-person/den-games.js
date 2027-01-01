@@ -15,6 +15,11 @@ export function gamePiece(o){
   if(shape===809&&x>=1515&&x<=1517&&y===1958&&z===0)return 'reel';
   if(shape===764&&x===1545&&y>=1954&&y<=1957&&z===2)return 'runner';
 }
+// The reels occupy columns 1515–1517 and the lever occupies 1516–1518.
+// Fit all three drums and their inlays across the two shared columns.
+export const triplesCenter=1516.5,reelPitch=2/3;
+export const reelX=x=>triplesCenter+(x-1516)*reelPitch;
+
 export function gameTable(o){
   if(!o||o.actor||o.z!==0)return;
   const {shape,x,y}=o;

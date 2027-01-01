@@ -7,7 +7,7 @@ import {gateThrone} from './arch-thrones.js';
 import {partitionSwitch,partitionHeight,mountainSwitch} from './arch-shutters.js';
 import {doorOpen} from './door-motion.js';
 import {isCurtain} from './curtain.js';
-import {gameTable,gamePiece,gamingHall} from './den-games.js';
+import {gameTable,gamePiece,gamingHall,reelX,reelPitch} from './den-games.js';
 import {truthLever,courageLever,exchangeFloor,trialHelm} from './fire-isle.js';
 import {museumLens} from './infinity.js';
 import {ritualStone,stoneHeart} from './castambre.js';
@@ -58,6 +58,11 @@ export function paintingBox(o,objects) {
 }
 
 export function switchBox(o){
+  if(o.shape===809&&gamePiece(o)==='reel'){
+    // The winding gear on the west end belongs to the first reel.
+    const x=reelX(o.x),left=o.x===1515?o.x-.5:x-reelPitch/2;
+    return new Box3(new Vector3(left,0,o.y-.5),new Vector3(x+reelPitch/2,.54,o.y+.5));
+  }
   const mount=mountainSwitch(o);
   if(mount)return new Box3().setFromCenterAndSize(
     new Vector3(mount.x-(mount.east?.23:0),mount.y,mount.z-(mount.east?0:.23)),
