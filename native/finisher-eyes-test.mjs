@@ -93,6 +93,7 @@ async function volleys(shape,early){
       check()
     }
     assert.ok(eyeTarget(group,foe,-1).y<left.y/3)
+    if(shape===354||shape===519)assert.equal(model.getObjectByName('Monster sparks').visible,false)
   }finally{
     impact.dispose()
     assert.ok(!rig.head.getObjectByName('Eye puncture'))
@@ -103,8 +104,8 @@ async function volleys(shape,early){
 }
 
 test('arrows and crossbow bolts stay in opposing sockets as the head rotates and falls',async()=>{
-  for(const shape of [533,528,461,247,861])await volleys(shape,false)
+  for(const shape of [533,528,461,247,861,354])await volleys(shape,false)
 })
 test('a late fitted face or skull carries both missiles and their wounds',async()=>{
-  for(const shape of [533,528,247])await volleys(shape,true)
+  for(const shape of [533,528,247,519])await volleys(shape,true)
 })

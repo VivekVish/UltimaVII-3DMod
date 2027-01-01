@@ -73,6 +73,10 @@ export function createPlacement(scene,item,check) {
   const model={...item,w,d,h:item.h??1,x:cx,y:cz,z:0,bedPose:undefined,fallPose:undefined};
   const stock=materials(),{batches,figures}=planArchitecture([model],model);
   const originals=new Map(),finishes=[];
+  let fixed=[],legal,checked,destination,support,blocker;
+  function highlight(material){
+    if(material.emissive)material.emissive.copy(mark.material.color).multiplyScalar(legal?.17:.38);
+  }
   function tint(source) {
     const material=source.clone();
     // Three does not clone the fitted clothing and portrait shaders.
@@ -81,12 +85,13 @@ export function createPlacement(scene,item,check) {
     material.transparent=true;
     material.opacity=.63;
     if(material.uniforms?.opacity)material.uniforms.opacity.value=.63;
+    if(legal!==undefined)highlight(material);
     finishes.push(material);
     return material;
   }
-  function addGhost(ghost) {
+  function tintMeshes(ghost) {
     ghost.traverse(mesh=>{
-      if(!mesh.isMesh)return;
+      if(!mesh.isMesh||originals.has(mesh))return;
       const {material}=mesh;
       // The figure's disposer needs its own materials back. Ordinary
       // scenery meshes only borrow their original shared finish.
@@ -95,7 +100,14 @@ export function createPlacement(scene,item,check) {
       mesh.castShadow=mesh.receiveShadow=false;
       mesh.renderOrder=3;
     });
+  }
+  function addGhost(ghost) {
+    tintMeshes(ghost);
     root.add(ghost);
+    // A fitted body adds meshes after the first placement check. Give
+    // them the current tint even when the pointer hasn't moved.
+    const ready=ghost.userData.monsterReady??ghost.userData.castReady;
+    ready?.then(ok=>{if(ok&&root.parent)tintMeshes(ghost);});
   }
   function addBatches(parts) {
     for(const batch of parts) {
@@ -106,7 +118,6 @@ export function createPlacement(scene,item,check) {
   addBatches(batches);
   for(const args of figures)addGhost(fallenBody(...args));
   scene.add(root);
-  let fixed=[],legal,checked,destination,support,blocker;
   // A lens lies flat except on its museum stand or by the Core. Cache
   // each pose on first use and keep the engine's placement test intact.
   const views=item.shape===726&&(item.frame===0||item.frame===1)?
@@ -136,9 +147,7 @@ export function createPlacement(scene,item,check) {
       legal=result===1;
       mark.geometry.setDrawRange(0,legal?mark.userData.validCount:Infinity);
       mark.material.color.setHex(legal?0x75ffcf:0xff7459);
-      for(const material of finishes)if(material.emissive) {
-        material.emissive.copy(mark.material.color).multiplyScalar(legal?.17:.38);
-      }
+      for(const material of finishes)highlight(material);
     }
     return {x,y,z,result};
   }

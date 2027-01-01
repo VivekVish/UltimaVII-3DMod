@@ -43,20 +43,27 @@ function checkGargoyle(model,shape){
   assert.ok(pits.every(z=>center-z>.006),look+' paired nasal slits');
 }
 
-async function checkFerryman(model,pose,draw){
+function checkSkull(model,pose,head,chin){
   const skull=model.getObjectByName('Monster skull'),jaw=model.getObjectByName('Monster mandible');
   assert.equal(model.getObjectByName('Monster face'),undefined);
-  assert.ok(model.getObjectByName('Monster robe'));
-  assert.equal(skull.geometry.attributes.skinIndex.getX(0),2);
-  assert.equal(jaw.geometry.attributes.skinIndex.getX(0),3);
-  const limbs=model.getObjectByName('Monster bones').geometry.attributes.skinIndex;
-  const joints=new Set(Array.from({length:limbs.count},(_,i)=>limbs.getX(i)));
-  for(const joint of [6,9,12,15])assert.ok(joints.has(joint),'Ferryman hands and feet');
-  const hinge=jaw.skeleton.bones[3];
+  assert.equal(skull.geometry.attributes.skinIndex.getX(0),head);
+  assert.equal(jaw.geometry.attributes.skinIndex.getX(0),chin);
+  const hinge=jaw.skeleton.bones[chin],pivot=hinge.position.clone();
   pose(.23,3,{delivery:{jaw:0}});
   const closed=hinge.rotation.x;
   pose(.23,3,{delivery:{jaw:1}});
   assert.ok(hinge.rotation.x>closed+.15);
+  assert.deepEqual(hinge.position,pivot);
+  assert.ok(model.getObjectByName('Monster sparks').visible);
+}
+
+async function checkFerryman(model,pose,draw){
+  const skull=model.getObjectByName('Monster skull'),jaw=model.getObjectByName('Monster mandible');
+  checkSkull(model,pose,2,3);
+  assert.ok(model.getObjectByName('Monster robe'));
+  const limbs=model.getObjectByName('Monster bones').geometry.attributes.skinIndex;
+  const joints=new Set(Array.from({length:limbs.count},(_,i)=>limbs.getX(i)));
+  for(const joint of [6,9,12,15])assert.ok(joints.has(joint),'Ferryman hands and feet');
 
   // The scripted crossing has its own prop, pose and dialogue controller.
   const {buildFerryman}=await import('../dist/first-person/ferryman.js');
@@ -120,6 +127,7 @@ test('fitted humanoids animate, render, switch distance and release in DirectX',
   const {studio}=await import('./actor-studio.mjs');
   const draw=await studio(t,dir);
   const {createPerson}=await import('../dist/first-person/people.js');
+  const {fallenBody}=await import('../dist/first-person/arch-body.js');
   for(const [shape,npc,name] of forms){
     const actor={actor:1,id:npc>0?npc:1000+shape,hp:30,shape,npc,frame:0,x:0,y:0,z:0};
     const model=createPerson(actor),data=model.userData,base=model.children[0].geometry;
@@ -136,6 +144,10 @@ test('fitted humanoids animate, render, switch distance and release in DirectX',
       draw(model,name,false,height);
       draw(model,name+'-head',true);
       if(shape===952)await checkFerryman(model,pose,draw);
+      if(shape===354||shape===519){
+        checkSkull(model,pose,3,5);
+        draw(model,name+'-speaking',true);
+      }
       if([226,274,473,475,480,805,883].includes(shape))checkGargoyle(model,shape);
       if(shape===501||shape===380){
         assert.equal(model.getObjectsByProperty('name','Monster eye').length,1);
@@ -147,14 +159,13 @@ test('fitted humanoids animate, render, switch distance and release in DirectX',
       pose(.31,3,{},1);
       pose(.44,3,{battle:{thrust:.89,flinch:.18},delivery:{jaw:.8,spread:.27}},6,1);
       checkPose(model,name,shape,base);
-      if([380,501,519,861,805,1015].includes(shape))
+      if([380,501,861,805,1015].includes(shape))
         assert.ok(model.getObjectByName('Monster face').morphTargetInfluences[0]>.5,name+' jaw');
       if(name==='horance'){
         assert.ok(model.getObjectByName('Monster hood'));
         assert.ok(model.getObjectByName('Monster cloak'));
         const beard=model.getObjectByName('Monster beard');
-        assert.deepEqual(beard.morphTargetInfluences,model.getObjectByName('Monster face').morphTargetInfluences);
-        assert.ok(beard.geometry.morphAttributes.position[0].array.some(d=>Math.abs(d)>.005));
+        assert.equal(beard.geometry.attributes.skinIndex.getX(0),5);
       }
       if(shape===533)assert.ok(model.getObjectByName('Monster body'),name+' fitted torso');
       model.rotation.y=.65;
@@ -169,10 +180,12 @@ test('fitted humanoids animate, render, switch distance and release in DirectX',
         assert.ok(model.children[0].layers.isEnabled(0));
         draw(model,name+'-distant',false,height);
       }
-      if(name==='horance'){
+      if(shape===354||shape===519){
+        assert.equal(model.getObjectByName('Monster skull'),undefined);
         assert.equal(model.getObjectByName('Monster hood'),undefined);
         assert.equal(model.getObjectByName('Monster beard'),undefined);
         draw(model,name+'-distant',false,height);
+        draw(model,name+'-distant-head',true);
       }
       pose(2,36,{delivery:{jaw:.2}});
       assert.ok(await data.monsterReady,name+' reload');
@@ -188,4 +201,20 @@ test('fitted humanoids animate, render, switch distance and release in DirectX',
     }finally{data.dispose();}
   }
   t.diagnostic('Checked '+forms.length+' humanoid encounters');
+  // Look down at the actual body containers, including a corpse without
+  // a live actor handle and the named wizard on the same sheet.
+  for(const [shape,frame,name,liveShape,liveNpc] of [
+    [762,8,'lich'],[762,8,'horance',519,141],[778,4,'cyclops'],[778,5,'hill-troll',861,154],
+    [762,16,'skeleton'],[762,6,'headless'],[414,1,'gargoyle'],[762,5,'harpie']
+  ]){
+    const figure=fallenBody({body:1,shape,frame,x:0,y:0,z:0,liveShape,liveNpc},0,0);
+    try{
+      assert.ok(await figure.userData.monsterReady,name+' remains');
+      const stage=new T.Group(),height=shape===778?3.25:2.67;
+      stage.add(figure);
+      stage.rotation.x=1.19;
+      stage.position.y=height/2;
+      draw(stage,name+'-remains',false,height);
+    }finally{figure.userData.dispose();}
+  }
 });

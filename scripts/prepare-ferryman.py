@@ -4,8 +4,6 @@ The actor uses the skeleton's 16 joints. Export the skull and lower teeth
 separately so the boatman can pivot them in deck space on the moving ferry.
 Measurements below are in millimetres in the skeleton's rest pose.
 """
-import gzip
-import struct
 from importlib import import_module
 from io import BytesIO
 
@@ -15,38 +13,6 @@ from PIL import Image
 
 monsters = import_module('prepare-monsters')
 smooth = monsters.smooth
-
-
-def anatomy(model):
-    raw = gzip.decompress((monsters.OUT/'skeleton.bin').read_bytes())
-    magic, n, start, end = struct.unpack_from('<4sIII', raw)
-    assert magic == b'SKL1' and 0 < start < end < n
-    v = np.frombuffer(raw, '<i2', 3*n, 16).reshape(-1, 3)/16000
-    color = np.frombuffer(raw, 'u1', 3*n, 16+6*n).reshape(-1, 3)/255
-    joint = np.frombuffer(raw, 'u1', n, 16+9*n)
-    faces = np.frombuffer(raw, '<u2', offset=16+10*n).reshape(-1, 3)
-    spark = np.zeros(n, bool)
-    spark[start:end] = True
-    # Both cowls shade the crown, temples and the back of the jaw.
-    x, y, z = v.T
-    shade = .51*smooth((y-1.789)/.125)+.27*smooth((abs(x)-.067)/.055)
-    under = (joint == 2) | (joint == 3)
-    shade = (1-shade)*(.44+.56*smooth((z+.053)/.16))
-    color[under] *= shade[under, None]
-    # Cold light in the sockets, like the lamps on deck.
-    color[spark] = [.045, .59, .69]
-    color[spark & (v[:, 2] > .108)] = [.51, .98, 1]
-    # Omit the rib cage, pelvis and thighs entirely enclosed by wool.
-    limbs = np.isin(joint, [5, 6, 8, 9, 11, 12, 14, 15])
-    for slot, take, bone in [('skull', (joint == 2) & ~spark, 2), ('mandible', joint == 3, 3),
-                             ('sparks', spark, 2), ('bones', limbs, None)]:
-        visible = faces[take[faces].all(1)]
-        used, compact = np.unique(visible.ravel(), return_inverse=True)
-        skin = None
-        if bone is None:
-            skin = np.zeros((len(used), 8), 'u1')
-            skin[:, 0], skin[:, 4] = joint[used], 255
-        model.add(slot, v[used], compact.reshape(-1, 3), color[used], bone, skin=skin)
 
 
 def weave():
@@ -265,7 +231,7 @@ def regalia(cloth):
 
 if __name__ == '__main__':
     model = monsters.Model('ferryman')
-    anatomy(model)
+    monsters.anatomy(model)
     cloth = Cloth()
     robe(cloth)
     sleeves(cloth)

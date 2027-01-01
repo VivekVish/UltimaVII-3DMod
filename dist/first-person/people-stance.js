@@ -11,20 +11,23 @@ export const isProne=actor=>actor.hp<=0||!!actor.asleep
 
 // The tailor trims the index. Ignore unused vertices and hidden equipment
 // both when fitting a saved body and when picking one that has just fallen.
-export function fallenBounds(model){
+export function fallenBounds(model,relativeTo){
   model.updateMatrixWorld(true)
+  const inverse=relativeTo?.matrixWorld.clone().invert()
   const box=new T.Box3(),p=new T.Vector3()
   const measure=mesh=>{
-    if(!mesh.isMesh)return
-    const {index,attributes:{position}}=mesh.geometry
+    if(!mesh.isMesh||!mesh.layers.isEnabled(0))return
+    const {index,attributes:{position},drawRange:{start,count}}=mesh.geometry
+    const end=Math.min(start+count,index?.count??position.count)
+    const transform=inverse?mesh.matrixWorld.clone().premultiply(inverse):mesh.matrixWorld
     const seen=index&&new Uint8Array(position.count)
-    for(let i=0;i<(index?.count??position.count);i++){
+    for(let i=start;i<end;i++){
       const j=index?index.getX(i):i
       if(seen){
         if(seen[j])continue
         seen[j]=1
       }
-      box.expandByPoint(mesh.getVertexPosition(j,p).applyMatrix4(mesh.matrixWorld))
+      box.expandByPoint(mesh.getVertexPosition(j,p).applyMatrix4(transform))
     }
   }
   // The camera can temporarily hide the entire actor on a different
@@ -70,12 +73,21 @@ export function keepFallenPoses(objects,people,fallen,dispose){
         if(entry.sleeping)model.userData.falling?.(1)
         if(entry.prints)for(const {patch} of entry.prints)patch.visible=false
         if(entry.contact)entry.contact.visible=true
-      }else{
-        if(articulatedRemains(actor.shape)||actor.shape===805){
-          model.userData.animate(0,false,0,13,false,{actor:{...actor,hp:0,fallVariant:fallVariant(o)}})
-          const floor=fallenBounds(model).min.y
-          model.position.y+=o.z*.5+.012-floor
+      }else if(articulatedRemains(actor.shape)){
+        model.userData.animate(0,false,0,13,false,{actor:{...actor,hp:0,fallVariant:fallVariant(o)}})
+        box=new T.Box3()
+        const ground=()=>{
+          box.copy(fallenBounds(model))
+          const dy=o.z*.5+.012-box.min.y
+          model.position.y+=dy
+          box.min.y+=dy
+          box.max.y+=dy
         }
+        ground()
+        model.userData.monsterReady?.then(ok=>{
+          if(ok&&fallen.get(id)?.entry===entry)ground()
+        })
+      }else{
         model.updateMatrixWorld(true)
         box=new T.Box3().setFromObject(model,true)
       }

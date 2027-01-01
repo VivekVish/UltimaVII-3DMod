@@ -66,10 +66,10 @@ export function fitMonster(model,obj,look=monsterLook(obj),ornaments){
   data.monsterId=look;
 
   function pose(time,walking,speech=0,frame=obj.frame,framed,ctx){
-    const actor=ctx?.actor??obj,fallen=actor.fallVariant!=null||actor.hp<=0;
+    const actor=ctx?.actor??obj,fallen=actor.fallVariant!=null||actor.hp<=0||ctx?.defeated;
     if(sparks){
       // The skeleton rig animates the jaw directly, with no face morphs.
-      sparks.visible=!fallen;
+      sparks.visible=!fallen&&!actor.asleep&&(walking||(frame&15)!==13);
       return;
     }
     const cue=ctx?.delivery,attack=ctx?.battle?.thrust||0;
@@ -88,7 +88,7 @@ export function fitMonster(model,obj,look=monsterLook(obj),ornaments){
   function release(){
     for(const m of meshes){
       m.removeFromParent();
-      if(ghost)m.geometry.dispose();
+      if(ghost||m.userData.settled)m.geometry.dispose();
     }
     meshes.length=0;
     skin.layers.mask=mask;
@@ -115,15 +115,13 @@ export function fitMonster(model,obj,look=monsterLook(obj),ornaments){
         else partial.setIndex(selectPanels(old,first,last,ornaments));
       }
       for(const {slot,geometry,material} of file.parts.concat(bodyFile?.parts??[])){
-        const m=new T.SkinnedMesh(geometry,material);
-        if(look==='ferryman'){
-          // Use the skeleton's bone grain and the cool light of the ferry lamps.
-          if(slot==='sparks'){
-            sparks=m;
-            material.emissive.setHex(0x65d8ed);
-          }
-          else if(slot!=='robe')m.material=skin.material;
-        }
+        const settled=skin.userData.settle?.(geometry)??geometry;
+        const m=new T.SkinnedMesh(settled,material);
+        m.userData.settled=settled!==geometry;
+        if(slot==='sparks'){
+          sparks=m;
+          material.emissive.setHex(look==='lich'?0xff5016:0x65d8ed);
+        }else if(look==='ferryman'&&slot!=='robe')m.material=skin.material;
         m.name='Monster '+slot;
         m.bind(skin.skeleton,skin.bindMatrix);
         m.boundingSphere=skin.boundingSphere.clone();

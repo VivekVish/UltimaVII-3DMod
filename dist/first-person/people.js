@@ -25,7 +25,8 @@ import {createWolf} from './people-wolf.js';
 import {createFowl} from './people-fowl.js';
 import {createSheep} from './people-sheep.js';
 import {createHooved} from './people-hooves.js';
-import {createDepthsFoe} from './people-depths.js';
+import {createDepthsFoe,skull,skullHood} from './people-depths.js';
+import {mouthOpening} from './people-speech.js';
 import {createGazer} from './people-gazer.js';
 import {createGargoyle,isGargoyle} from './people-gargoyles.js';
 import {createGuardian} from './people-guardian.js';
@@ -170,7 +171,7 @@ function costume({ shape: s, npc }) {
   const bard = s === 465, mayor = npc === 12 && s === 451;
   const g = [226,274,473,475,480,805,883].includes(s);
   const emp = [479,784].includes(s);
-  const undead = [354,519,528].includes(s);
+  const undead = s===354 || s===519;
   const ghost = [299,317,337].includes(s);
   const monk = [227,318,448,403,482,881,882,884,929].includes(s);
   const noble = [451,456,466,472].includes(s);
@@ -178,7 +179,7 @@ function costume({ shape: s, npc }) {
   const mage = horance || [154,445,446,490,617].includes(s);
   const giant = [380,501,533,861,1015].includes(s);
   const cape = noble || guard || bard || mage || [460,461,487,488].includes(s);
-  const skirt = monk || mage || (woman && !armored && ![461,989].includes(s));
+  const skirt = undead || monk || mage || (woman && !armored && ![461,989].includes(s));
   const hair = [0x4b3027,0x7a3821,0x221c1d,0x644233,0xa65e2d,0x342629,0xb18851,0x76645a];
   const skin = [0xe1a277,0xc37e57,0xf0bb91,0xda946d,0xad6848,0x8a5036,0xe0a071];
   const dyes = [0x633342,0x4c6b57,0x335072,0x8f4231,0xa67938,0x517978,0x654365,0x825035];
@@ -203,34 +204,16 @@ function face(rig, c, neck) {
   const { bone, bind, oval, profile, path } = rig;
   const { id, s, bard, mayor, child, guard, woman, beard, g, giant, complexion: skin, locks: hair } = c;
   const head = bone(neck, 0, 1595, 5);
-  if (c.undead || s === 514) {
+  if (c.undead) {
+    if(c.horance)skullHood(rig,c.trim);
+    const eye=bone(head,0,1745,154);
+    const lip=skull(rig,head,linen,{cool:c.horance,eye});
     if (c.horance) {
-      // Keep the hood and beard in the distant silhouette as the fitted model unloads.
-      profile(c.trim,[[1504,122,131,-17],[1630,177,174,-42],[1790,188,180,-35],
-        [1916,163,188,-10],[1971,87,132,20],[1993,20,44,22]],16,.025);
-      oval(0xa2a88c,0,1746,95,119,155,74);
-      oval(0x85886e,0,1721,164,19,43,22,8);
-      for (const k of sides) {
-        path(c.trim,[[k*74,1543,117,48],[k*131,1680,113,54],[k*132,1803,112,53],
-          [k*84,1878,136,56],[0,1918,140,55]],8,1.5);
-        oval(ink,k*48,1770,158,37,25,16);
-        oval(0x8edfe8,k*48,1770,174,12,8,5,6);
-        path(0xbabdc3,[[k*3,1691,165,10],[k*27,1682,175,13],[k*65,1642,157,8]]);
-        path(0x999ba0,[[k*92,1724,134,19],[k*63,1641,164,39],[k*15,1550,204,19]]);
-      }
-      profile(0xbabdc3,[[1496,8,13,243],[1562,53,32,201],[1647,76,46,151],[1668,46,20,146]]);
-      oval(ink,0,1668,171,32,6,7,8);
-    } else if (c.undead) {
-      oval(linen,0,1815,0,174,167,169,14);
-      oval(linen,0,1699,54,120,88,91);
-      for (const k of sides) {
-        oval(ink,k*78,1782,135,54,62,38);
-        oval(0xd34116,k*75,1786,168,14,12,7);
-      }
-      oval(0x3d3428,0,1721,145,22,35,14);
-      for (let i=-3;i<=3;i++) oval(linen,i*25,1634,119-i*i*2,13,34,17,6);
+      // The silver beard follows the lower jaw and leaves both arches exposed.
+      for (const k of sides)path(0x999ba0,[[k*88,1642,66,16],[k*64,1581,123,24],[k*14,1493,210,11]]);
+      profile(0xbabdc3,[[1451,6,11,225],[1503,44,30,186],[1574,62,25,135],[1584,35,17,133]]);
     }
-    return {head, eye:bone(head,0,1770,150), lip:bone(head,0,1654,150)};
+    return {head,eye,lip};
   }
   const shadow = g ? 0x842720 : new THREE.Color(skin).multiplyScalar(.52).getHex();
   const brows = new THREE.Color(hair).multiplyScalar(.53).getHex();
@@ -525,7 +508,7 @@ function human(rig, obj) {
     rig.path(0x86542b,[[0,939,-95,53],[0,633,-495,45],[0,740,-822,26],[0,901,-779,9]]);
   }
   const {head, eye, lip, sculpt, perform} = spiritPortrait(rig,c,trunk)??face(rig, c, trunk);
-  const troll=c.gharl||c.s===861&&c.id===154,liche=c.horance;
+  const troll=c.gharl||c.s===861&&c.id===154;
   const cyclops=c.s===380&&c.id===107;
   let expression;
   const limbs = sides.map(k => ({k, ...makeArm(rig,c,trunk,k), ...makeLeg(rig,c,root,k)}));
@@ -542,7 +525,6 @@ function human(rig, obj) {
     sculpt(mesh){
       sculpt?.(mesh);
       if(troll)expression=mouthCurve(mesh,1.66,.046,.113,head,lip);
-      if(liche)expression=mouthCurve(mesh,1.634,.075,.078,head,lip);
     },
     get eyeHeight() {
       return (root.rotation.x ? .38 : root.position.y + .711 + .175*head.scale.y) * size;
@@ -569,17 +551,26 @@ function human(rig, obj) {
       head.rotation.x = .012*gaze*sin(t*1.77)+speaking*.006*sin(t*2.35) - .065*Number(walking);
       head.rotation.y = gaze*.099*sin(t*1.31);
       head.rotation.z = gaze*.027*cos(t*1.45);
-      eye.scale.y = sleeping ? .06 : Math.min(1, Math.abs((t % 4.17) - .55)*15+.05);
-      lip.position.y = .059 - speaking*.008*(1+sin(17*t));
-      const cue=!sleeping&&(troll||liche||cyclops)?context?.delivery:null;
+      const cue=!sleeping&&(troll||c.undead||cyclops)?context?.delivery:null;
+      if(c.undead){
+        const fallen=sleeping||isProne(context?.actor??obj)||context?.defeated;
+        eye.position.z=fallen?.08:.149;
+        const open=cue?.jaw??cue?.mouth??mouthOpening(time,speaking);
+        lip.rotation.x=fallen?.16:.024+.24*open+.17*thrust+.09*flinch;
+      }else{
+        eye.scale.y = sleeping ? .06 : Math.min(1, Math.abs((t % 4.17) - .55)*15+.05);
+        lip.position.y = .059 - speaking*.008*(1+sin(17*t));
+      }
       expression?.(cue?.smile||0);
       if(cue){
         const laugh=cue.laugh||0;
         head.rotation.x+=.23*(cue.pitch||0)+.17*(cue.nod||0)-.087*laugh;
         head.rotation.y+=.29*(cue.shake||0)+.31*(cue.glance||0);
         head.rotation.z+=.21*(cue.tilt||0);
-        eye.scale.y=Math.min(eye.scale.y,1-.97*(cue.blink||0));
-        lip.position.y-=.018*laugh;
+        if(!c.undead){
+          eye.scale.y=Math.min(eye.scale.y,1-.97*(cue.blink||0));
+          lip.position.y-=.018*laugh;
+        }
       }
       for (const {k, shoulder, elbow, hip, knee, foot} of limbs) {
         const swing = walk*k;
@@ -605,7 +596,7 @@ function human(rig, obj) {
       if(obj.fallVariant!=null){
         const sides=limbs.map(({k,shoulder,elbow,hip,knee,foot})=>
           ({k,upper:shoulder,fore:elbow,thigh:hip,shin:knee,foot}));
-        poseHuman({root,trunk,head,sides,robe:c.skirt,winged},obj.fallVariant);
+        poseHuman({root,trunk,head,sides,robe:c.skirt,body:c.undead?'lich':undefined,winged},obj.fallVariant);
       }
     }
   };
@@ -1030,7 +1021,7 @@ export function createPerson(obj) {
     actor.geometry.dispose();
   };
   group.userData.animate(0, false, false);
-  if(pose.human&&obj.fallVariant!=null)settleHuman(actor);
+  if(pose.human&&obj.fallVariant!=null)actor.userData.settle=settleHuman(actor);
   if(spirit)dressCast(group,obj);
   else fitMonster(group,obj);
   return pose.human?humanFalls(group,obj,createPerson):group;

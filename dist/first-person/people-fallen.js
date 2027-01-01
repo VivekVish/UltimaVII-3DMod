@@ -62,11 +62,12 @@ export function poseHuman({root,trunk,head,cape,sides,body,robe,rigid,winged},va
     const i=k>0?1:0;
     const [reach,spread,bend,sweep]=p.arms[i];
     const [lift,splay,knee,toe]=p.legs[i];
-    const freedom=robe||rigid?.46:1;
+    // The liche's hem hangs from the pelvis. Keep both shins inside it.
+    const freedom=body==='lich'?.09:robe||rigid?.46:1;
     const arm=body==='innkeeper'?.38:body==='monk'?.46:robe?.68:1;
     upper.rotation.set(reach*arm,0,k*spread*arm,'ZXY');
     fore.rotation.set(bend*arm,k*.22,k*sweep*arm,'ZXY');
-    thigh.rotation.set(-lift*freedom,k*toe*.31,k*splay*freedom,'ZXY');
+    thigh.rotation.set(-lift*freedom,k*toe*(body==='lich'?.08:.31),k*splay*freedom,'ZXY');
     shin.rotation.set(knee*freedom,0,-k*knee*.34*freedom);
     foot.rotation.set(-.16,k*toe*.69,k*.07);
     if(body==='innkeeper'){
@@ -113,25 +114,44 @@ export function settleHuman(skin,extra,locks){
       p.setXYZ(i,point.x,point.y,point.z);
     }
   });
-  const {position,skinIndex,skinWeight}=skin.geometry.attributes;
-  const joints=skin.skeleton.bones.map((bone,i)=>new T.Matrix3().setFromMatrix4(
-    new T.Matrix4().multiplyMatrices(bone.matrixWorld,skin.skeleton.boneInverses[i])));
-  const blend=new T.Matrix3();
-  for(let i=0;i<position.count;i++){
-    skin.getVertexPosition(i,point).applyMatrix4(skin.matrixWorld);
-    if(point.y>=cushion)continue;
-    blend.elements.fill(0);
-    for(let j=0;j<4;j++){
-      const weight=skinWeight.getComponent(i,j);
-      if(!weight)continue;
-      const basis=joints[skinIndex.getComponent(i,j)].elements;
-      for(let k=0;k<9;k++)blend.elements[k]+=weight*basis[k];
+  // Capture the final pose now. A fitted outfit may arrive mid-fall, or
+  // after the entire model has moved into a rotated inventory preview.
+  const joints=skin.skeleton.bones.map((bone,i)=>new T.Matrix4()
+    .multiplyMatrices(bone.matrixWorld,skin.skeleton.boneInverses[i]).multiply(skin.bindMatrix));
+  const blend=new T.Matrix4(),basis=new T.Matrix3();
+  function settle(geometry){
+    const shared=geometry!==skin.geometry;
+    let {position,skinIndex,skinWeight}=geometry.attributes;
+    let result=geometry;
+    for(let i=0;i<position.count;i++){
+      if(!shared){
+        skin.getVertexPosition(i,point).applyMatrix4(skin.matrixWorld);
+        if(point.y>=cushion)continue;
+      }
+      blend.elements.fill(0);
+      for(let j=0;j<4;j++){
+        const weight=skinWeight.getComponent(i,j);
+        if(!weight)continue;
+        const transform=joints[skinIndex.getComponent(i,j)].elements;
+        for(let k=0;k<16;k++)blend.elements[k]+=weight*transform[k];
+      }
+      if(shared){
+        point.fromBufferAttribute(position,i).applyMatrix4(blend);
+        if(point.y>=cushion)continue;
+        // Fitted meshes share their source with standing creatures.
+        if(result===geometry){
+          result=geometry.clone();
+          position=result.attributes.position;
+        }
+      }
+      delta.set(0,surface(point.y)-point.y,0).applyMatrix3(basis.setFromMatrix4(blend).invert());
+      point.fromBufferAttribute(position,i).add(delta);
+      position.setXYZ(i,point.x,point.y,point.z);
     }
-    const y=surface(point.y);
-    delta.set(0,y-point.y,0).applyMatrix3(blend.invert());
-    point.fromBufferAttribute(position,i).add(delta);
-    position.setXYZ(i,point.x,point.y,point.z);
+    return result;
   }
+  settle(skin.geometry);
+  return settle;
 }
 
 // The guard scan has a clenched fist fused to the pole. Give the fallen

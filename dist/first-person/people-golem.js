@@ -36,7 +36,6 @@ stone.onBeforeCompile=s=>{
     diffuseColor.rgb+=vec3(.087,.075,.056)*smoothstep(.39,.5,fleck);
   `);
 };
-export const fallenGolem=()=>stone;
 
 // Shape 1015 has a low, broad head seated between two great shoulder
 // stones. The overhanging brows rise toward the centre of the face.

@@ -263,7 +263,7 @@ function drapeFerrymanSkirt(mesh,root,limbs){
   }
 }
 
-function ferrymanHood({sheet,path}){
+export function skullHood({sheet,path},cloth=wool){
   // Sweep from the dark lining out over the brass binding, then back
   // around the skull. Give the opening an overhang at the brow.
   const rings=[[-38,2,2,.15],[88,145,198,.24],[172,149,209,.43],
@@ -274,25 +274,16 @@ function ferrymanHood({sheet,path}){
     const peak=Math.max(0,t)**20
     return [w*sin(a)*(1-.09*t),1736+h*t+13*peak,z+29*t+14*peak,light]
   }
-  sheet(wool,size,rings.length-1,(u,v)=>point(u,Math.round(v*(rings.length-1))))
+  sheet(cloth,size,rings.length-1,(u,v)=>point(u,Math.round(v*(rings.length-1))))
   path(brass,Array.from({length:size+1},(_,i)=>[...point(i/size,3).slice(0,3),6]))
 }
 
-function skeleton(r,seed,robed){
-  const {bone,profile,oval,path}=r
-  const eyes=[]
-  const boneWhite=[0xd4c8ad,0xc8bda3,0xd8cdb0][seed%3],joint=0xa59375,shade=0x7b6853
-  function shaft(x,y,z,X,Y,Z,w) {
-    path(boneWhite,[[x,y,z,w*1.53,.69],[x*.86+X*.14,y*.86+Y*.14,z*.86+Z*.14,w],
-      [x*.46+X*.54,y*.46+Y*.54,z*.46+Z*.54,w*.83],
-      [x*.16+X*.84,y*.16+Y*.84,z*.16+Z*.84,w*.99],[X,Y,Z,w*1.49,.75]],8)
-  }
-  const root=bone(null,0,914,0)
-  const back=bone(root,0,988,-45)
-  if(robed)ferrymanRobe(r,root)
-  else bareTorso(r,root,back,boneWhite,joint)
-  const head=bone(back,0,1608,0)
-  if(robed)ferrymanHood(r)
+// The distant skeleton and liche share a cranium and two dental arches.
+// The liche's human rig has a separate eye joint before the jaw.
+export function skull(r,head,boneWhite,{cool,embers,eye}){
+  const {bone,profile,oval,path,bind}=r
+  const joint=0xa59375,shade=0x7b6853
+  bind(head)
   profile(boneWhite,[[1617,57,56,21,0,.56],[1658,109,104,9],[1702,129,128,7],
     [1796,143,133,2],[1854,133,129,1],[1899,101,99,-9],[1923,56,51,-11],
     [1929,18,19,-13]],25)
@@ -300,9 +291,11 @@ function skeleton(r,seed,robed){
   for(const k of sides){
     oval(0x1b1716,k*59,1750,121,51,48,31,16)
     const start=r.count
-    oval(robed?0x3dcad8:0x813411,k*57,1744,154,11,12,4)
-    oval(robed?0xbbfeff:0xffed14,k*57,1746,158,4,6,2,7)
-    eyes.push([start,r.count])
+    if(eye)bind(eye)
+    oval(cool?0x3dcad8:0x813411,k*57,1744,154,11,12,4)
+    oval(cool?0xbbfeff:0xffed14,k*57,1746,158,4,6,2,7)
+    embers?.push([start,r.count])
+    bind(head)
     path(boneWhite,[[k*2,1786,146,12],[k*38,1791,148,15],[k*89,1804,121,14],
       [k*114,1783,95,13],[k*121,1733,79,8]],11)
     path(boneWhite,[[k*26,1708,147,12],[k*74,1701,138,14],[k*106,1718,118,24],
@@ -314,12 +307,31 @@ function skeleton(r,seed,robed){
   path(shade,[[-8,1901,84,1],[-32,1871,114,2],[-24,1851,125,1],[-49,1832,124,2],[-40,1802,133,1]],5)
   oval(ink,0,1615,101,65,33,47)
   for(let j=-5;j<=5;j++)oval(ivory,j*11,1632+abs(j),154-1.3*j*j,6,13,9,7)
-  const jaw=bone(head,0,1677,6)
+  const jaw=eye?bone(head,0,1708.5,59.5):bone(head,0,1677,6)
   for(const k of sides){
     path(boneWhite,[[k*107,1706,24,14],[k*99,1651,38,23],[k*86,1606,59,23],
       [k*42,1581,125,20],[0,1582,143,21]],10)
   }
   for(let j=-5;j<=5;j++)oval(ivory,j*10,1604,148-j*j,6,12,9,7)
+  return jaw
+}
+
+function skeleton(r,seed,robed){
+  const {bone,profile,oval,path}=r
+  const eyes=[]
+  const boneWhite=[0xd4c8ad,0xc8bda3,0xd8cdb0][seed%3],joint=0xa59375
+  function shaft(x,y,z,X,Y,Z,w) {
+    path(boneWhite,[[x,y,z,w*1.53,.69],[x*.86+X*.14,y*.86+Y*.14,z*.86+Z*.14,w],
+      [x*.46+X*.54,y*.46+Y*.54,z*.46+Z*.54,w*.83],
+      [x*.16+X*.84,y*.16+Y*.84,z*.16+Z*.84,w*.99],[X,Y,Z,w*1.49,.75]],8)
+  }
+  const root=bone(null,0,914,0)
+  const back=bone(root,0,988,-45)
+  if(robed)ferrymanRobe(r,root)
+  else bareTorso(r,root,back,boneWhite,joint)
+  const head=bone(back,0,1608,0)
+  if(robed)skullHood(r)
+  const jaw=skull(r,head,boneWhite,{cool:robed,embers:eyes})
   const limbs=[]
   for(const k of sides) {
     const hip=bone(root,k*119,914,0)

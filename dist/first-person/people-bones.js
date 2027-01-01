@@ -81,7 +81,7 @@ export function fitBones(group,mesh,eyes,obj){
     ready=detail=undefined
   }
   data.animate=(t,walking,speech,frame,framed,ctx)=>{
-    const cold=(ctx?.actor??obj).fallVariant!=null
+    const cold=(ctx?.actor??obj).fallVariant!=null||!!ctx?.defeated
     if(cold!==fallen){
       fallen=cold
       show()

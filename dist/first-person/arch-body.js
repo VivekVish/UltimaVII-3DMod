@@ -5,13 +5,10 @@ import { createPerson } from './people.js'
 import {fallenBounds} from './people-stance.js'
 import { alligatorHide } from './people-alligator.js'
 import { fallenSlime } from './people-slime.js'
-import { fallenStone } from './people-guardian.js'
 import { fallenDragon } from './people-dragon.js'
 import { fallenHydra } from './people-hydra.js'
-import { fallenGolem } from './people-golem.js'
 import { hide } from './people-hide.js'
 import { animalRemains, humanRemains, creatureYaw, dragonYaw, fallVariant, articulatedRemains } from './arch-remains.js'
-import {isGargoyle} from './people-gargoyles.js'
 import {workshopVictim} from './arch-workshop.js'
 import {fallenScholar} from './arch-alagner.js'
 import {isMillVictim} from './stable-layout.js'
@@ -121,19 +118,31 @@ function destardSkeleton(){
 // down, while the alligator and dragon are already posed on the ground.
 const proneHeight={
   381:.579,491:.52,492:1,494:.41,499:.39,504:1,505:.55,517:.41,524:.28,
-  529:.12,661:.58,706:.41,1015:1
+  529:.12,661:.58,706:.41
 }
 
 // Frame 13 closes the eyes. Only actual remains get the additional pose,
 // so people asleep in beds still use their usual animation.
-function restingFigure(o,shape,x,z){
+function restingFigure(o,shape,x,z,variant){
   const npc=o.liveNpc??-1
   const model=createPerson({npc,shape,id:npc>0?npc:o.fallenActor??shape,
     x:o.x,y:o.y,actor:1,frame:13,hp:0,fallVariant:fallVariant(o)})
+  model.userData.restingCreature=articulatedRemains(shape)
   model.rotation.y=o.bedPose?.yaw??creatureYaw(o)
-  const box=fallenBounds(model),center=box.getCenter(new THREE.Vector3())
-  if(o.bedPose)model.position.set(x,o.bedPose.y+.012-box.min.y,z)
-  else model.position.set(x-center.x,o.z*.5+.012-box.min.y,z-center.z)
+  const floor=variant==='shrine'?0:o.bedPose?.y??o.z*.5
+  function place(){
+    // A robe or folded wing can extend past the initial mesh. Measure
+    // in the parent frame even in a rotated inventory or placement view.
+    const box=fallenBounds(model,model.parent)
+    model.position.y+=floor+.012-box.min.y
+    if(o.bedPose)return
+    const center=box.getCenter(new THREE.Vector3())
+    model.position.x+=x-center.x
+    model.position.z+=z-center.z
+  }
+  if(o.bedPose)model.position.set(x,0,z)
+  place()
+  model.userData.monsterReady?.then(ok=>{if(ok)place()})
   return model
 }
 
@@ -164,13 +173,15 @@ export function fallenBody(o, x, z, variant) {
   // Inamo has a dedicated scene in the stable. Once moved, use the
   // same grounded gargoyle pose as other bodies of his kind.
   const animal=animalRemains(o)?.[0]??(o.shape===414&&frame===26?274:null)
-  // Named creatures can have their own rig or share a body sprite with
-  // another species. Keep the dedicated death poses for ordinary monsters.
+  // A single baked mesh loses the fitted head, clothes and sometimes the
+  // entire body. Keep the rig even when only the body sheet survived a save.
+  // Anonymous faeries use the small winged pose, not the human shape 382.
   const source=o.liveShape??(o.body&&humanRemains(o))
-  if(source&&(source!==animal||isGargoyle({npc:o.liveNpc,shape:source})||
-      [375,382,477,478,479,784].includes(source)))return restingFigure(o,source,x,z)
+  if(source&&(source!==animal||[375,382,477,478].includes(source)))
+    return restingFigure(o,source,x,z,variant)
+  if(animal!==382&&articulatedRemains(animal))return restingFigure(o,animal,x,z,variant)
   const shape=animal||319
-  const fall=!animal||articulatedRemains(shape)?fallVariant(o):undefined
+  const fall=!animal||shape===382?fallVariant(o):undefined
   const key=fall==null?shape:shape+'/'+fall
   if (!poses.has(key)) {
     // Slime frames encode neighbouring colonies. Use an isolated pool.
@@ -200,7 +211,7 @@ export function fallenBody(o, x, z, variant) {
       const {min,max}=geometry.boundingBox
       geometry.translate(-(min.x+max.x)/2,-min.y,-(min.z+max.z)/2)
       // The prone reptiles' feet and tails are already fitted to the floor.
-      const floor=shape===504||shape===381||shape===1015||shape===492 ? 0 : (max.y-min.y)*.105
+      const floor=shape===504||shape===381||shape===492 ? 0 : (max.y-min.y)*.105
       for(let i=0;i<positions.count;i++){
         let y=Math.max(floor,positions.getY(i))
         if(shape===504){
@@ -224,7 +235,7 @@ export function fallenBody(o, x, z, variant) {
   }
   const finish=poses.get(key).hasAttribute('coatPosition')?hide:
     animal===492?alligatorHide:animal===529?fallenSlime:
-    animal===753?fallenStone():animal===504?fallenDragon():animal===381?fallenHydra():animal===1015?fallenGolem():materials().iron
+    animal===504?fallenDragon():animal===381?fallenHydra():materials().iron
   const subject = new THREE.Mesh(poses.get(key).clone(),finish)
   subject.castShadow = subject.receiveShadow = true
   subject.position.set(x,variant==='shrine'?0:o.z*.5,z)

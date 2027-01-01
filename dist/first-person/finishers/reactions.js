@@ -352,6 +352,9 @@ export function createReaction(stage,victim,shot){
     const wind=pulse(first,-1.042,-.29,.04)
     const thrust=pulse(first,-.325,-.06,.21)
     actor.hp=!rig&&!split&&age>delay?0:20
+    // A biped uses the staged fall while its rig still has positive HP.
+    // Let the eyes go dark without starting a second collapse.
+    ctx.defeated=age>delay
     actor.frame=actor.hp?0:13
     ctx.battle.wind=family==='gazer'?.62*(1-smoothstep(age,-.08,.05)):split?.69*wind:wind
     ctx.battle.thrust=family==='gazer'?.03:split?.06*thrust:thrust

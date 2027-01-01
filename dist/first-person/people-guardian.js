@@ -120,11 +120,6 @@ function porphyry(light){
   return material
 }
 
-let fallen
-export function fallenStone(){
-  return fallen??=porphyry({value:new T.Vector2()})
-}
-
 // Each vane has a tapered blade and a raised shaft. Sweep along the
 // leading edge first, so the next feather can overlap the trailing one.
 function feather(r,c,start,end,width,bow,ridge=1){
@@ -348,7 +343,7 @@ export function createGuardian(rig,o){
     feather(r,[onyx,ash,shade,ash,stone,marble][row],
       spot(y,0,0),spot(y-193+18*sin(i*6.92+row),51,-.083*i/6),44+u*14,0,false)
   }
-  const locks=[],regions=[],head=crest(face,spine,o.remains,locks,regions)
+  const locks=[],regions=[],head=crest(face,spine,o.remains||o.fallVariant!=null,locks,regions)
   const limbs=[-1,1].map(s=>({s,...wing(r,spine,s),...leg(r,root,s,rig)}))
   const group=new T.Group(),mesh=rig.finish({padding:2.25})
   const light={value:new T.Vector2()}
@@ -369,7 +364,8 @@ export function createGuardian(rig,o){
     const actor=ctx?.actor??o,dt=clamp(time-(last??time),0,.1)
     last=time
     const {wind=0,thrust=0,flinch=0}=ctx?.battle??{}
-    if(prone(actor))drop=min(1,drop+dt*2.16)
+    if(actor.fallVariant!=null)drop=1
+    else if(prone(actor))drop=min(1,drop+dt*2.16)
     else if(living)drop=max(0,drop-dt*1.93)
     if(active(actor)||walking)awake=min(1,awake+dt*1.67)
     const down=smoothstep(drop,0,1),live=1-down

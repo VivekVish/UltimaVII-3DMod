@@ -58,8 +58,8 @@ export function fallVariant(o){
   const shape=o.liveShape??humanRemains(o)??animalRemains(o)?.[0]??o.shape??0
   return Math.abs(Math.floor(x)+3*Math.floor(y)+shape)%6
 }
-// These body sheets use a single baked mesh per species and pose.
-export const articulatedRemains=shape=>[226,274,354,380,382,473,475,479,480,501,513,514,528,533,784,883,1015].includes(shape)
+// These creatures can take a final pose on their own animation rig.
+export const articulatedRemains=shape=>[226,274,354,380,382,473,475,479,480,501,513,514,519,528,532,533,753,784,805,861,883,952,1015].includes(shape)
 // The engine can leave the new body on an empty frame during the fall.
 export const blankBody=o=>o.body&&(o.shape===400||creatures[o.shape])&&
   ((o.frame&31)===0||o.shape===762&&(o.frame&31)===3)

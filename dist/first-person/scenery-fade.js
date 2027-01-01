@@ -148,9 +148,13 @@ export function drawCompanions(people,camera,foot,itemDepth,draw){
 }
 
 export function fadeScenery(group){
-  group.traverse(o=>{
-    if(!o.isMesh)return;
-    o.material=Array.isArray(o.material)?o.material.map(fadeMaterial):fadeMaterial(o.material);
-  });
+  function visit(o){
+    // A resting creature keeps its actor materials. Its fitted parts can
+    // arrive after this pass, so fading just the initial skin splits the rig.
+    if(o.userData.restingCreature)return;
+    if(o.isMesh)o.material=Array.isArray(o.material)?o.material.map(fadeMaterial):fadeMaterial(o.material);
+    for(const child of o.children)visit(child);
+  }
+  visit(group);
   return group;
 }

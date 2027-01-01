@@ -1,11 +1,13 @@
 """Build fitted monster heads and costumes from the mod's MetaHuman cast.
 
-Run with Python, NumPy, SciPy and Pillow. No installed game data or Unreal project
-is needed. Face measurements below are in mm in a local interocular frame.
+Run with Python, NumPy, SciPy and Pillow using the checked-in skeleton.bin.
+No installed game data or Unreal project is needed. Face measurements are in mm
+in a local interocular frame.
 The exported bind pose uses the same metres and bone order as people.js.
 """
 import gzip
 import json
+import struct
 from io import BytesIO
 from pathlib import Path
 
@@ -169,8 +171,6 @@ SCULPTS = {
     'gargoyle-warrior': ('npc-087', 1914, 158, 1.87, 1.80, 1.66, [175, 46, 40], 4),
     'gargoyle-wingless': ('npc-016', 1914, 158, 1.94, 1.77, 1.70, [194, 55, 43], 4),
     'forskis': ('npc-018', 1914, 158, 1.88, 1.77, 1.68, [170, 46, 38], 4),
-    'lich': ('npc-001', 1770, 114, 1.48, 1.47, 1.43, [168, 152, 110], 3),
-    'horance': ('npc-141', 1770, 114, 1.47, 1.48, 1.45, [162, 168, 140], 3),
     'golem': ('shape-247', 1981, 291, 2.81, 2.25, 2.18, [169, 162, 152], 2),
     'ghost': ('npc-001', 14, 110, 1.25, 1.27, 1.10, [106, 180, 166], 0),
 }
@@ -187,7 +187,7 @@ def head_frame(parts):
 
 
 
-def separate_sleeves(v, ids, color, uv, skin):
+def separate_sleeves(v, ids, color, uv, skin, texture):
     """Split the scan's welded cuffs at the side seam, keeping a soft shoulder."""
     # Each triangle below the armpit belongs either to a sleeve or the body.
     # Make two copies of vertices along that cut so the two sides can part.
@@ -204,20 +204,21 @@ def separate_sleeves(v, ids, color, uv, skin):
     dye = color[pts].copy()
     coords = uv[pts]
     weights = skin[pts].copy()
-    # Inside of each sleeve and ribs have separate, dark lining. Each strip
-    # tapers to an inset point at the armpit instead of a hole into the mesh.
+    # Each side of the sleeve seam gets its own lining, so turning the
+    # elbow can't stretch the costume from the wrist back to the ribs.
     side = np.sign(pos[:, 0])
     upper_arm = np.where(side>0, 11, 6)
     fore = smooth((1.19-pos[:, 1])/.171)
     outer = sources >= len(v)
     join = smooth((1.36-pos[:, 1])/.175)
     coverage = join*outer + (1-join)*arm_weight[pts]
-    mixed = np.c_[1-coverage, coverage*(1-fore), coverage*fore]
+    hip = smooth((1.115-pos[:, 1])/.196)*(1-coverage)
+    mixed = np.c_[1-coverage-hip, coverage*(1-fore), coverage*fore, hip]
     change = (arm_weight[pts] > 0) | outer
     w = np.rint(mixed[change]*255).astype(int)
     w[np.arange(len(w)), w.argmax(1)] += 255-w.sum(1)
     weights[change, :4] = np.c_[np.full(len(w), 2), upper_arm[change], upper_arm[change]+1, np.zeros(len(w))]
-    weights[change, 4:] = np.c_[w, np.zeros(len(w))]
+    weights[change, 4:] = w
     # Close only the new cuts, not the garment openings or UV seams.
     welded = np.unique(np.round(pos, 4), axis=0, return_inverse=True)[1].ravel()
     weld_class = welded + outer*(welded.max()+1)
@@ -227,27 +228,94 @@ def separate_sleeves(v, ids, color, uv, skin):
     seam = np.intersect1d(welded[outer], welded[~outer])
     edge_mask = np.isin(welded[border], seam).any(axis=1)
     border = border[edge_mask]
+    seam_start = len(pos)
+    cloth_map = np.asarray(Image.open(BytesIO(texture)).convert('RGB'))
+    u, t = np.floor(uv*[cloth_map.shape[1], cloth_map.shape[0]]).astype(int).T
+    swatches = cloth_map[t % cloth_map.shape[0], u % cloth_map.shape[1]]
     for sign in (-1, 1):
         for cloth in (False, True):
             ring = border[(side[border[:, 0]]==sign)&(outer[border].any(1)==cloth)]
             if not len(ring):
                 continue
-            # Bridge the inner edge to an inset row at each vertex's own
-            # height, so flexing the elbow also flexes the sleeve lining.
             unique, inverse = np.unique(ring, return_inverse=True)
             inset = pos[unique].copy()
-            inset[:, 0] += sign*(.042 if cloth else -.053)
-            inset[:, 2] *= .28
-            new = inverse.reshape(-1, 2)+len(pos)
-            a, b = ring.T
-            c, d = new.T
+            # Round the hollows toward the chest and sleeve, avoiding
+            # the hard crease of an inset strip inside a raised arm.
+            long = inset[:, 1].min() < 1.
+            offset = .024 if cloth else -.012
+            inset[:, 0] -= sign*offset
+            inset[:, 2] = .47*inset[:, 2]+.53*(.05 if long else -.037)
+            # A seam can cross dozens of unrelated patches on the scan's
+            # atlas. Duplicate the rim and use one fabric swatch for it.
+            samples = (abs(v[:, 1]-1.15)<.09) & (v[:, 0]*sign > .28 if cloth else abs(v[:, 0]) < .2)
+            target = np.median(swatches[samples], axis=0)
+            swatch = uv[samples][np.argmin(np.linalg.norm(swatches[samples]-target, axis=1))]
+            start = len(pos)
+            a, b = inverse.reshape(-1, 2).T+start
+            c, d = a+len(unique), b+len(unique)
             index = np.vstack([index, np.c_[a, c, b], np.c_[b, c, d]])
-            pos = np.vstack([pos, inset])
-            dye = np.vstack([dye, dye[unique]*.43])
-            coords = np.vstack([coords, coords[unique]])
-            weights = np.vstack([weights, weights[unique]])
-    return pos, index, dye, coords, weights
+            pos = np.vstack([pos, pos[unique], inset])
+            dye = np.vstack([dye, dye[unique], dye[unique]*.85])
+            weights = np.vstack([weights, weights[unique], weights[unique]])
+            # Close both sides under the armpit. Long sleeves need two
+            # extra vertices so the lining can bend at the elbow.
+            upper = 6 if sign < 0 else 11
+            centers = np.array([[sign*(.211 if cloth else .225), 1.302, -.025], [sign*.222, 1.13, .031],
+                                [sign*.23, .905, .063]])
+            if not long:
+                centers = centers[:1]
+            line = np.argmin(abs(inset[:, 1, None]-centers[:, 1]), axis=1)
+            station = line[inverse.reshape(-1, 2)]+len(pos)
+            i, j = station.T
+            bridge = i != j
+            index = np.vstack([index, np.c_[c, i, d], np.c_[d[bridge], i[bridge], j[bridge]]])
+            pos = np.vstack([pos, centers])
+            dye = np.vstack([dye, np.repeat([dye[unique].mean(0)*.82], len(centers), axis=0)])
+            coords = np.vstack([coords, np.tile(swatch, (len(pos)-start, 1))])
+            anchor = 220 if cloth else 35
+            weights = np.vstack([weights, np.array([[2, upper, 0, 0, 255-anchor, anchor, 0, 0],
+                [upper if cloth else 2, 0, 0, 0, 255, 0, 0, 0],
+                [upper+1 if cloth else 0, 0, 0, 0, 255, 0, 0, 0]], dtype='u1')[:len(centers)]])
+    return smooth_seams(pos, index, weights, border, seam_start), index, dye, coords, weights
 
+
+def smooth_seams(pos, index, weights, border, seam_start):
+    # Smooth the new lining through the nearest ring of the scan.
+    # UV copies must follow exactly the same fold when the arm rises.
+    from scipy.sparse import csr_matrix
+    _, weld = np.unique(np.c_[pos.round(5), weights], axis=0, return_inverse=True)
+    weld = weld.ravel()
+    edges = weld[index[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2)]
+    edges = np.unique(np.vstack([edges, edges[:, ::-1]]), axis=0)
+    graph = csr_matrix((np.ones(len(edges)), edges.T), shape=(weld.max()+1,)*2)
+    factor = .52/np.asarray(graph.sum(axis=1)).ravel()
+    rim = np.zeros(len(factor))
+    rim[weld[border]] = .69
+    rim[weld[seam_start:]] = 1
+    rim = np.maximum(rim, .23*(graph@rim > 0))
+    points = np.zeros((len(factor), 3))
+    points[weld] = pos
+    for _ in range(6):
+        points += rim[:, None]*(factor[:, None]*(graph@points)-.52*points)
+    return points[weld]
+
+
+def trim_robe(v, ids, color, uv, skin):
+    # Both scanned robes include the wearer's hands and sandalled feet.
+    # End the sleeves in rolled cuffs and leave room for the finger bones.
+    arm = (np.isin(skin[:, :4], [7, 12])*skin[:, 4:]).any(axis=1)
+    cut = (arm & (v[:, 1] < .968)) | (v[:, 1] < .123)
+    keep = ids[~cut[ids].all(1)]
+    used, index = np.unique(keep, return_inverse=True)
+    cuff = arm & (v[:, 1] < 1.125)
+    t = smooth((1.125-v[cuff, 1])/.157)
+    v[cuff, 1] = np.maximum(v[cuff, 1], .968)-.094*t
+    edge = arm & cut
+    v[edge, 1] += .005
+    v[edge, 0] = .7*v[edge, 0]+.3*np.sign(v[edge, 0])*.34
+    v[edge, 2] = .7*v[edge, 2]+.3*.077
+    color[edge] *= .35
+    return v[used], index.reshape(-1, 3), color[used], uv[used], skin[used]
 
 
 def costume(model, key, robe=False):
@@ -269,13 +337,13 @@ def costume(model, key, robe=False):
             color = np.outer(color[:, 0], [.26, .343, .49])
         elif robe:
             color *= [.44, .48, .59] if model.name!='horance' else [.6, .33, .53]
-            exposed = (v[:, 1]<.1)|((abs(v[:, 0])>.26)&(v[:, 1]<1.02))
-            color[exposed] *= [.89, 1.45, 1.1]
         elif p['slot']=='cloak':
             color *= [1., .42, .25] if model.name=='cyclops' else [.63, .73, .49]
         ids, uv = p['ids'], p['uv']
         if skin is not None:
-            v, ids, color, uv, skin = separate_sleeves(v, ids, color, uv, skin)
+            v, ids, color, uv, skin = separate_sleeves(v, ids, color, uv, skin, p['texture'])
+            if robe:
+                v, ids, color, uv, skin = trim_robe(v, ids, color, uv, skin)
         model.add(p['slot'], v, ids, color, int(bones[p['bone'] or 0]),
                   uv=uv, texture=p['texture'], skin=skin, rough=.86,
                   fallback_normals=p['normal']/stretch if skin is None else None)
@@ -486,6 +554,78 @@ def gargish(model, parts, origin, size, pigment, head):
         model.add('fang', np.column_stack([x, y, z])*size+origin, loops(steps, n), tooth, head)
 
 
+def skeleton():
+    """Read the baked bone grain, dental arches and eye cores from shape 528."""
+    raw = gzip.decompress((OUT/'skeleton.bin').read_bytes())
+    magic, n, start, end = struct.unpack_from('<4sIII', raw)
+    assert magic == b'SKL1' and 0 < start < end < n
+    v = np.frombuffer(raw, '<i2', 3*n, 16).reshape(-1, 3)/16000
+    color = np.frombuffer(raw, 'u1', 3*n, 16+6*n).reshape(-1, 3)/255
+    joint = np.frombuffer(raw, 'u1', n, 16+9*n)
+    faces = np.frombuffer(raw, '<u2', offset=16+10*n).reshape(-1, 3)
+    spark = np.zeros(n, bool)
+    spark[start:end] = True
+    return v, faces, color, joint, spark
+
+
+def anatomy(model):
+    """Fit the skeleton's visible bones in the Ferryman and liche robes."""
+    ferryman = model.name == 'ferryman'
+    v, faces, color, joint, spark = skeleton()
+    x, y, z = v.T
+    if model.name in ('horance', 'ferryman'):
+        # Shade the crown and temples under each hood. The cold light
+        # in the sockets stays separate so it can go out on death.
+        crown, temple = (.51, .27) if ferryman else (.49, .24)
+        shadow = crown*smooth((y-1.789)/.125)+temple*smooth((abs(x)-.067)/.055)
+        shade = (1-shadow)*(.44+.56*smooth((z+.053)/.16))
+        under = (joint == 2) | (joint == 3)
+        color[under] *= shade[under, None]
+        color[spark] = [.045, .59, .69]
+        color[spark & (z > .108)] = [.51, .98, 1]
+    if ferryman:
+        # Keep the skeleton rig. The wool entirely encloses the rib cage,
+        # pelvis and thighs.
+        limbs = np.isin(joint, [5, 6, 8, 9, 11, 12, 14, 15])
+        joints = np.arange(16)
+    else:
+        limbs = fit_lich(v, color, joint)
+        joints = np.array([0, 2, 3, 5, 8, 9, 10, 6, 7, 7, 13, 14, 15, 11, 12, 12])
+    for slot, take, bone in [('skull', (joint == 2) & ~spark, 2), ('mandible', joint == 3, 3),
+                             ('sparks', spark, 2), ('bones', limbs, None)]:
+        visible = faces[take[faces].all(1)]
+        used, compact = np.unique(visible, return_inverse=True)
+        skin = None
+        if bone is None:
+            skin = np.zeros((len(used), 8), 'u1')
+            skin[:, 0], skin[:, 4] = joints[joint[used]], 255
+        else:
+            bone = int(joints[bone])
+        model.add(slot, v[used], compact.reshape(-1, 3), color[used], bone, skin=skin)
+
+
+LICH_EYES = np.array([0., 1.77, .142])
+
+
+def fit_lich(v, color, joint):
+    # The human rig has separate drape, eyelid and lip controls. The last
+    # becomes a jaw hinge at (0, 1.7085, .0595), through the two condyles.
+    x, y, z = v.T
+    # Match the fitted robe collar and bring the jaw clear of the clasp.
+    neck = (joint == 1) & (y > 1.51) & (abs(x) < .09)
+    # The vertebrae sit in shadow behind the dental arches.
+    color[neck] *= .065
+    v[neck | (joint == 2) | (joint == 3)] += LICH_EYES-[0, 1.75, .122]
+    # Place each wrist inside its cuff. The forearm and hand share an
+    # elbow joint on this rig, while the toes retain their own foot joint.
+    arms = np.isin(joint, [8, 9, 14, 15])
+    legs = np.isin(joint, [5, 6, 11, 12]) & (y < .22)
+    x[arms] += np.sign(x[arms])*(.093-.033*smooth((y[arms]-.84)/.26))
+    z[arms] += .087-.11*smooth((y[arms]-.84)/.26)
+    x[legs] += .022*np.sign(x[legs])
+    return arms | legs | neck
+
+
 def sculpt(model, spec):
     source_id, height, depth, sx, sy, sz, pigment, head = spec
     parts, _ = source(source_id)
@@ -498,9 +638,8 @@ def sculpt(model, spec):
     troll = name in ('troll', 'hill-troll', 'gharl')
     stone = name == 'golem'
     ghost = name == 'ghost'
-    dead = name in ('lich', 'horance') or ghost
 
-    def warp(coords, drape_beard):
+    def warp(coords):
         x, y, z = coords.T
         a = abs(x)
 
@@ -537,7 +676,7 @@ def sculpt(model, spec):
             Y += 32*pinna
             Z += .002*(a-30)**2*nose + 10*nose + 8*jaw
             Y -= 8*mass(0, -75, 58, 33)
-        elif dead:
+        elif ghost:
             X += x*(.08*cheek-.20*mass(48, -61, 26, 23)-.18*jaw)
             Z += 8*cheek - 12*orbit + 6*brow - 15*nose - 12*mass(42, -57, 20, 20)
             Y -= 9*jaw + 6*muzzle
@@ -547,13 +686,6 @@ def sculpt(model, spec):
             Y -= 7*brow
             Z += np.sin(.12*y+.23*x)*np.sin(.4*z)*1.35
             Y += y*.48*orbit
-        if drape_beard:
-            # Lay the point over the collar, clear of the clasp as the jaw opens.
-            drape = smooth((-y-88)/119)
-            Z += 59*drape
-            X *= 1-.32*smooth((-y-96)/60)
-            Y += 19*drape
-            return np.column_stack([X, Y, Z])*size + origin
         # Gather the low edge of the MetaHuman shoulder bib inside the collar.
         tuck = smooth((-y-102)/83)
         X *= 1-.72*tuck
@@ -567,25 +699,20 @@ def sculpt(model, spec):
             continue
         if ghost and slot!='face':
             continue
-        if slot=='hair' and name not in ('iskander',):
+        if slot in ('hair', 'beard') and name!='iskander':
             continue
-        if slot=='beard' and name not in ('iskander', 'horance'):
-            continue
-        if slot in ('brows', 'eyes', 'lashes') and (giant or (slot!='eyes' and (stone or dead))):
+        if slot in ('brows', 'eyes', 'lashes') and (giant or (slot!='eyes' and stone)):
             continue
         coords = (p['v']-center)@frame
         x, y, z = coords.T
-        drape_beard = slot=='beard' and name=='horance'
         color = p['color'].copy()
-        if drape_beard:
-            horance_beard(coords, color)
-        v = warp(coords, drape_beard)
-        poses = [warp(coords+d@frame, drape_beard)-v for d in p['poses']]
+        v = warp(coords)
+        poses = [warp(coords+d@frame)-v for d in p['poses']]
         texture = p['texture']
         if slot=='face':
-            texture = granite() if stone else albedo(texture, pigment, .04 if dead else .23, 1.23 if dead else 1.06)
+            texture = granite() if stone else albedo(texture, pigment, .04 if ghost else .23, 1.23 if ghost else 1.06)
             color = np.sqrt(color)
-            if dead:
+            if ghost:
                 # Fade away the donor's painted hairline and stubble.
                 top = smooth((y-52)/34)
                 value = np.asarray(Image.open(BytesIO(texture)), dtype=float)
@@ -600,7 +727,7 @@ def sculpt(model, spec):
                                                            p['uv'], texture, origin, size, pigment)
                 model.add(slot, v, ids, color, head, poses, uv, texture)
                 continue
-            if dead:
+            if ghost:
                 eye = np.hypot((abs(x)-33)/24, y/16)
                 shade = np.minimum(smooth((eye-.48)/1.09), smooth(np.hypot(x/16, (y+40)/19)))
                 shade *= .33+.67*smooth(np.hypot(x/40, (y+76)/13))
@@ -616,13 +743,9 @@ def sculpt(model, spec):
         if slot=='eyes':
             # The original glint and limbal ring survive the change in iris.
             r = np.hypot(abs(x)-33, y)
-            if dead or stone or troll:
+            if stone or troll:
                 texture = None
-                dark = [.016, .005, .003] if dead else [.09, .073, .061]
-                light = [1., .19, .016] if dead else [.89, .69, .29]
-                if name=='horance':
-                    light = [.29, .92, 1.]
-                color = np.array(dark)+np.outer(np.exp(-(r/4.8)**2), light)
+                color = np.array([.09, .073, .061])+np.outer(np.exp(-(r/4.8)**2), [.89, .69, .29])
                 if troll:
                     pupil = smooth((r-1.5)/2.1)
                     sclera = smooth((r-6.8)/1.8)
@@ -640,27 +763,43 @@ def sculpt(model, spec):
             color *= [.47, .38, .33]
         model.add(slot, v, p['ids'], color, head, poses, p['uv'], texture, rough=.26 if slot=='eyes' else .69)
 
-    if name=='horance':
-        horance_hood(model, head, origin, size)
     if giant:
         single_eye(model, head, origin, size)
     if troll:
         tusks(model, head, origin, size)
 
 
-def horance_beard(coords, color):
-    # His own silver beard has five pairs of vertices per lock, from root
-    # to tip. Fan the locks over the hollow cheeks, keeping the lips clear.
+def horance_beard(model, origin):
+    # Keep the wizard's silver chin locks. Attach each root to the arc
+    # of the mandible below the lower teeth and drape it over the collar.
+    parts, _ = source('npc-141')
+    center, frame = head_frame(parts)
+    beard = next(p for p in parts if p['slot']=='beard')
+    coords = (beard['v']-center)@frame
     locks = coords.reshape(-1, 5, 2, 3)
+    roots = locks[:, 0].mean(1)
+    keep = (roots[:, 1] < -86) & (roots[:, 2] > -42)
+    locks, roots = locks[keep], roots[keep]
+    x = .73*roots[:, 0]
+    base = np.c_[x, -107+.16*abs(x), 18-.021*x*x]
+    locks += (base-roots)[:, None, None, :]
     t = np.linspace(0, 1, 5)[None, :, None]
-    y = locks[..., 1]
-    short = 1-smooth((y[:, :1]-y[:, -1:]-10)/36)
-    lip = (1-smooth((abs(locks[:, :1, :, 0])-6)/18))*smooth((y[:, :1]+81)/16)
-    y -= t*short*(10-10*lip)
-    locks[..., 2] += 5*np.sin(2.2*t)+2*t
+    drape = smooth((-locks[..., 1]-104)/83)
+    locks[..., 0] *= 1-.39*drape
+    locks[..., 2] += 8*np.sin(2.2*t)+59*drape
     locks += (locks-locks.mean(axis=2, keepdims=True))*1.3
     light = (.43+.65*smooth((locks[..., 2]+26)/64))*(.26+.74*smooth(t*2))
+    points = np.repeat(keep, 10)
+    color = beard['color'][points]
     color *= np.outer(light, [.89, 1., 1.13])
+    ids = beard['ids']
+    ids = np.cumsum(points)[ids[points[ids].all(1)]]-1
+    # The loose ends trail the lower teeth as the jaw opens.
+    tip = np.rint(230*drape.ravel()).astype('u1')
+    skin = np.zeros((len(tip), 8), 'u1')
+    skin[:, 0], skin[:, 1], skin[:, 4], skin[:, 5] = 5, 3, 255-tip, tip
+    model.add('beard', locks.reshape(-1, 3)*.0015+origin, ids, color, 5,
+              uv=beard['uv'][points], texture=beard['texture'], skin=skin)
 
 
 def horance_hood(model, head, origin, size):
@@ -832,6 +971,12 @@ if __name__ == '__main__':
             costume(model, 'shape-401' if name=='cyclops' else 'npc-018')
         if name=='hill-troll':
             costume(model, 'npc-061')
-        if name in ('lich', 'horance'):
-            costume(model, 'shape-154' if name=='horance' else 'shape-884', True)
+        model.save()
+    for name, robe in [('lich', 'shape-884'), ('horance', 'shape-154')]:
+        model = Model(name)
+        anatomy(model)
+        if name == 'horance':
+            horance_beard(model, LICH_EYES)
+            horance_hood(model, 3, LICH_EYES, np.array([.00147, .00148, .00145]))
+        costume(model, robe, True)
         model.save()

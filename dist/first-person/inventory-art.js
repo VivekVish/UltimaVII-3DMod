@@ -26,9 +26,10 @@ import {oreMaterial} from './mine-ore.js';
 import {chipMaterial} from './stone-chips.js';
 import {sealedPaper} from './arch-sage.js';
 
-// Only the WebGL studio needs character assets. Keep shape lookups and
+// Only the preview studio needs character assets. Keep shape lookups and
 // layout checks independent of the browser's portrait loading lifecycle.
-const bodyArt=typeof document!=='undefined'&&await import('./arch-body.js');
+const [bodyArt,stance]=typeof document==='undefined'?[]:
+  await Promise.all([import('./arch-body.js'),import('./people-stance.js')]);
 const thumbnails=new Map();
 const props=new Set([729,300,388,675,682,749,823,824,944,
   201,203,336,338,507,522,681,701,715,756,800,804,819,873,923,984,997,998,1023,
@@ -162,8 +163,11 @@ function studio() {
     b.origin(0,0,0);
     // Body containers are posed meshes in the world, independent of the
     // architecture batches. Preserve the same species and pose in the pack.
-    if(item.body)group.add(bodyArt.fallenBody({...item,z:0},0,0));
-    else if(item.shape===937)gargoyleJewelry(b,item.frame);
+    if(item.body){
+      const figure=bodyArt.fallenBody({...item,z:0},0,0);
+      group.add(figure);
+      group.userData.ready=figure.userData.monsterReady??figure.userData.castReady;
+    }else if(item.shape===937)gargoyleJewelry(b,item.frame);
     else if(item.shape===675&&(item.frame===6||item.frame===13))sealedPaper(b,inspect);
     else {
       // Use the native footprint but keep the pack independent of any world anchor.
@@ -224,45 +228,68 @@ function studio() {
   function icon(item){
     const group=build(item,false);
     if(!group)return null;
-    try {
-      const bounds=new THREE.Box3().setFromObject(group,true);
+    const image=document.createElement('canvas'),entry={image};
+    image.width=image.height=size;
+    function paint(){
+      const bounds=item.body?stance.fallenBounds(group):new THREE.Box3().setFromObject(group,true);
       const extent=bounds.getSize(new THREE.Vector3());
       const center=bounds.getCenter(new THREE.Vector3());
-      const image=document.createElement('canvas');
-      image.width=image.height=size;
       const canvas=render(group,size,1.88/Math.max(extent.x,extent.y,.01),center.x,center.y);
-      image.getContext('2d').drawImage(canvas,0,0);
-      return image;
-    } finally { dispose(group); }
+      const ctx=image.getContext('2d');
+      ctx.clearRect(0,0,size,size);
+      ctx.drawImage(canvas,0,0);
+    }
+    try {
+      paint();
+      // Keep the rig until all its fitted parts have been drawn.
+      // The cached icon and all its copies retain only the pixels.
+      entry.ready=group.userData.ready?.then(ok=>{
+        if(ok)paint();
+        return ok;
+      }).catch(error=>console.warn('Unable to refresh inventory preview',error))
+        .finally(()=>{entry.ready=undefined;dispose(group);});
+      return entry;
+    } finally { if(!entry.ready)dispose(group); }
   }
   function inspect(item,canvas){
     const group=build(item,true);
     if(!group)return null;
-    const initial=group.quaternion.clone();
+    const pivot=new THREE.Group(),initial=group.quaternion.clone();
+    pivot.quaternion.copy(initial);
     group.quaternion.identity();
-    const bounds=new THREE.Box3().setFromObject(group,true);
-    const center=bounds.getCenter(new THREE.Vector3());
-    const p=new THREE.Vector3();
-    let radius=item.body?bounds.getSize(p).length()*.5:.01;
-    for(const mesh of group.children) {
-      mesh.position.sub(center);
-      if(item.body)continue;
-      const positions=mesh.geometry.attributes.position;
-      for(let i=0;i<positions.count;i++)radius=Math.max(radius,p.fromBufferAttribute(positions,i).distanceTo(center));
+    // Refit around the final silhouette without resetting the player's
+    // rotation and zoom or moving the rig while its assets load.
+    function frame(){
+      group.removeFromParent();
+      group.position.setScalar(0);
+      const bounds=item.body?stance.fallenBounds(group):new THREE.Box3().setFromObject(group,true);
+      const center=bounds.getCenter(new THREE.Vector3());
+      const p=new THREE.Vector3();
+      let radius=item.body?bounds.getSize(p).length()*.5:.01;
+      if(!item.body)for(const mesh of group.children) {
+        const positions=mesh.geometry.attributes.position;
+        for(let i=0;i<positions.count;i++)radius=Math.max(radius,p.fromBufferAttribute(positions,i).distanceTo(center));
+      }
+      group.position.copy(center).negate();
+      pivot.scale.setScalar(1/radius);
+      pivot.add(group);
     }
-    group.scale.setScalar(1/radius);
-    group.quaternion.copy(initial);
+    frame();
     const pixels=canvas.width=canvas.height=896;
     const ctx=canvas.getContext('2d');
     const pulse=(isEtherGem(item)&&item.frame===13||item.shape===707||item.shape===839)&&
       !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     // Leave the glass foot clear of the zoom buttons.
     const fit=smallVial(item) ? .8 : item.shape===839 ? .83 : .91;
-    let next=0,scale=1;
+    let next=0,scale=1,closed=false;
     function paint(){
+      const surface=render(pivot,pixels,scale*fit);
       ctx.clearRect(0,0,pixels,pixels);
-      ctx.drawImage(render(group,pixels,scale*fit),0,0);
+      ctx.drawImage(surface,0,0);
     }
+    group.userData.ready?.then(ok=>{
+      if(ok&&!closed){frame();paint();}
+    }).catch(error=>console.warn('Unable to refresh inspection view',error));
     // Animate the pulse and falling sand only in the open viewer.
     // Cached pack icons stay still.
     function animate(){
@@ -272,13 +299,13 @@ function studio() {
     }
     return {
       draw(dx,dy,zoom,reset=false){
-        if(reset)group.quaternion.copy(initial);
-        else group.quaternion.premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(dy,dx,0))).normalize();
+        if(reset)pivot.quaternion.copy(initial);
+        else pivot.quaternion.premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(dy,dx,0))).normalize();
         scale=zoom;
         paint();
         if(pulse&&!next)next=setTimeout(animate,65);
       },
-      dispose(){clearTimeout(next);dispose(group);}
+      dispose(){closed=true;clearTimeout(next);dispose(group);}
     };
   }
   // Share the existing WebGL context. The caller keeps a 2D copy while
@@ -316,19 +343,26 @@ export function thumbnail(item) {
       alagnerNotebook(item)?'alagner-notebook':wispWhistle(item)?'wisp-whistle':rowenaRing(item)?'rowena-ring':
       item.shape===842||item.shape===761?[item.shape,item.frame&31].join('/'):
       [item.shape,item.frame,item.name,item.quantity,item.quality].join('/');
-    let image=thumbnails.get(key);
-    if(!image) {
+    let entry=thumbnails.get(key);
+    if(!entry) {
       shared??=studio();
-      image=shared.icon(item);
-      if(!image)return null;
+      entry=shared.icon(item);
+      if(!entry)return null;
       if(thumbnails.size>=96)thumbnails.delete(thumbnails.keys().next().value);
-      thumbnails.set(key,image);
+      thumbnails.set(key,entry);
     }
     const copy=document.createElement('canvas');
     copy.className='inv-model';
     copy.width=copy.height=size;
     copy.setAttribute('aria-hidden','true');
-    copy.getContext('2d').drawImage(image,0,0);
+    const ctx=copy.getContext('2d');
+    ctx.drawImage(entry.image,0,0);
+    entry.ready?.then(ok=>{
+      if(!ok)return;
+      ctx.clearRect(0,0,size,size);
+      ctx.drawImage(entry.image,0,0);
+      if(copy.isConnected)window.invalidateOverlay?.();
+    });
     return copy;
   } catch(error) {
     // Resource-constrained browsers still have the original decoded icons.
