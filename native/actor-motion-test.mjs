@@ -239,6 +239,38 @@ test('speakers rest between brief gestures across page turns and during choices'
   }
 })
 
+test('both wing membranes reach the back when a gargoyle turns to speak',async t=>{
+  const {createPerson}=await import('../dist/first-person/people.js')
+  for(const [npc,shape] of [[180,473],[65,473],[181,274],[187,475]]){
+    const actor={id:npc,npc,shape,actor:1,frame:0,hp:30}
+    const model=createPerson(actor),mesh=model.children[0]
+    t.after(()=>model.userData.dispose())
+    if(model.userData.monsterReady)await model.userData.monsterReady
+    const {index,attributes:{layer}}=mesh.geometry
+    const web=Array.from(index.array).filter(i=>layer.getX(i)===5)
+    assert.equal(web.length===0,shape===475)
+    if(!web.length)continue
+    const points=new Map([...new Set(web)].map(i=>[i,new T.Vector3()]))
+    const ray=new T.Ray(),hit=new T.Vector3()
+    function covered(x,y){
+      ray.origin.set(x,y,2)
+      for(let i=0;i<web.length;i+=3)
+        if(ray.intersectTriangle(points.get(web[i]),points.get(web[i+1]),points.get(web[i+2]),false,hit))return true
+      return false
+    }
+    // Look through the area below each leading edge. A web attached
+    // only to the fingers leaves open air here as the wrist unfolds.
+    for(let i=0;i<=45;i++){
+      model.userData.animate(i/15,false,i>12?.9:0,0,i>3,{actor,distance:2})
+      if(i%5)continue
+      model.updateMatrixWorld(true)
+      for(const [j,p] of points)mesh.getVertexPosition(j,p)
+      for(const side of [-1,1])for(const x of [.33,.46,.57])for(const y of [1.28,1.4,1.5])
+        assert.ok(covered(side*x,y),npc+' wing gap at '+[i,side*x,y])
+    }
+  }
+})
+
 test('scripted actions and short calls keep their own timing',()=>{
   const conversation=conversationMotion(),state={objects:[]}
   const dialogue={face:11,active:true,lineId:1,line:'He shrugs. "Listen."',voice:{level:()=>1}}

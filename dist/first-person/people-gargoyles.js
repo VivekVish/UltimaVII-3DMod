@@ -507,10 +507,12 @@ function visage(r,c,spine){
 function wing(r,c,spine,k){
   const {bone,bind,path,oval,layer,sheet}=r;
   const {skin,light,shadow,king}=c;
-  const arm=bone(spine,k*171,1510,-113);
-  path(skin,[[k*143,1482,-86,91,.64],[k*219,1520,-175,77],[k*299,1549,-278,56],
+  const shoulder=[k*171,1510,-113];
+  const arm=bone(spine,...shoulder);
+  const leading=[[k*143,1482,-86,91,.64],[k*219,1520,-175,77],[k*299,1549,-278,56],
     [k*377,1610,-344,49],[k*418,1673,-355,44],[k*492,1843,-329,45],
-    [k*563,2027,-258,36],[k*627,2155,-217,33],[k*655,2178,-206,38]],14);
+    [k*563,2027,-258,36],[k*627,2155,-217,33],[k*655,2178,-206,38]];
+  path(skin,leading,14);
   path(light,[[k*206,1556,-160,13],[k*378,1646,-325,15],[k*407,1694,-343,12],
     [k*500,1921,-314,9],[k*604,2143,-219,3]],9);
   const wrist=bone(arm,k*647,2172,-203);
@@ -526,8 +528,8 @@ function wing(r,c,spine,k){
     oval(azure,k*659,2165,-162,14,15,5,10);
   }
   const tips=[
-    [177,1060,-184, 271,1693,-401],
-    [430,677,-522, 539,1640,-426],
+    [313,1015,-378, 521,1693,-419],
+    [484,677,-522, 634,1640,-441],
     [737,546,-747, 842,1681,-439],
     [1009,721,-718, 1129,1772,-397],
     [1251,1097,-614, 1209,2005,-277]
@@ -536,6 +538,21 @@ function wing(r,c,spine,k){
     const [x,y,z,h,l,d]=tips[i],a=(1-t)**2,b=2*t*(1-t),f=t*t;
     return [k*(a*654+b*h+f*x),a*2162+b*l+f*y,a*-216+b*d+f*z];
   };
+  // The inner web runs from the first finger to the curved leading
+  // edge, then down the back. Its outer seam shares the finger samples
+  // and its inner edge follows the arm and spine as the hand unfolds.
+  const root=[...leading.slice(1).reverse(),shoulder,
+    [k*141,1378,-126],[k*115,1196,-107],[k*96,1060,-102]];
+  layer(web);
+  r.fold(shadow,arm,14,17,(u,v)=>{
+    const t=.018+.982*v,ray=rib(0,t);
+    const step=v*(root.length-1),i=min(root.length-2,Math.floor(step));
+    const at=j=>lerp(lerp(root[i][j],root[i+1][j],step-i),ray[j],u);
+    const arc=sin(PI*t),stretch=sin(PI*u);
+    const back=T.MathUtils.smoothstep(step,leading.length-2,leading.length);
+    return [at(0),at(1)+t**5*56*stretch,at(2)-arc*stretch*(42+6*sin(8*PI*u)),
+      (.59+.42*stretch+.07*sin(PI*u*8))*(.58+.43*arc),(1-u)*(1-back),(1-u)*back];
+  },k>0,spine);
   for(let i=0;i<tips.length-1;i++){
     const sample=(u,v)=>{
       const t=.018+.982*v,a=rib(i,t),b=rib(i+1,t);
@@ -546,7 +563,7 @@ function wing(r,c,spine,k){
         (.59+.42*stretch+.07*sin(PI*u*8))*(.58+.43*arc)];
     };
     layer(web);
-    sheet(tint(skin,ink,.51),14,17,sample,k>0);
+    sheet(shadow,14,17,sample,k>0);
     layer(hide);
     const edge=[];
     for(let j=0;j<=14;j++)edge.push([...sample(j/14,1).slice(0,3),6.5]);
@@ -978,12 +995,13 @@ export function createGargoyle(rig,obj){
   const r={...rig,
     get count(){return rig.count;},
     layer(kind){ranges.push([rig.count,npc===99&&kind===hide?diseased:kind]);},
-    // Blend a fold's moving edge back into a second, stationary joint.
-    fold(color,anchor,columns,rows,sample,reverse){
-      const weights=[];
-      folds.push({start:rig.count,anchor,weights});
+    // A fold can span two joints, or three where a wing meets the torso.
+    fold(color,anchor,columns,rows,sample,reverse,base){
+      const weights=[],baseWeights=[];
+      folds.push({start:rig.count,anchor,weights,base,baseWeights});
       rig.sheet(color,columns,rows,(u,v)=>{
         const point=sample(u,v);
+        if(base)baseWeights.push(point.pop());
         weights.push(point.pop());
         return point;
       },reverse);
@@ -1009,9 +1027,11 @@ export function createGargoyle(rig,obj){
     for(const {arm} of arms)arm.scale.set(.87,1,.88);
   }
   const {skinIndex,skinWeight,position}=mesh.geometry.attributes;
-  for(const {start,anchor,weights} of folds)for(let i=0;i<weights.length;i++){
+  for(const {start,anchor,weights,base,baseWeights} of folds)for(let i=0;i<weights.length;i++){
     skinIndex.setY(start+i,anchor.userData.index);
-    skinWeight.setXY(start+i,1-weights[i],weights[i]);
+    if(base)skinIndex.setZ(start+i,base.userData.index);
+    const w=baseWeights[i]??0;
+    skinWeight.setXYZ(start+i,1-weights[i]-w,weights[i],w);
   }
   // Both halves of the skirt pivot at the belt and follow the leading
   // and trailing thighs. Weight the side folds to both pivots, so that
@@ -1118,11 +1138,11 @@ export function createGargoyle(rig,obj){
       // Let the crests settle near eye level in close conversation so
       // the horns clear the low beams above the raised Terfin dais.
       arm.rotation.set(.037*breath-.05*g.weight-.15*sleep,
-        k*(.056+.047*pulse+.21*g.weight-.07*emphasis+.23*sleep+.18*attentive),
-        k*(.019+.038*flex-.042*emphasis+.034*k*g.swing-.13*sleep-.55*attentive));
+        k*(.056+.047*pulse+.21*g.weight-.07*emphasis+.23*sleep+.32*attentive),
+        k*(.019+.038*flex-.042*emphasis+.034*k*g.swing-.13*sleep-.365*attentive));
       wrist.rotation.set(.031*flex+.04*g.weight,
         k*(.097+.074*flex+.28*g.weight-.11*emphasis+.34*sleep),
-        k*(-.069+.043*pulse+.058*emphasis-.075*g.weight+.47*attentive));
+        k*(-.069+.043*pulse+.058*emphasis-.075*g.weight+.255*attentive));
     }
     for(const {k,thigh,shin,foot,arm,fore,hand,digits,thumb} of arms){
       const i=k>0?1:0,leg=g.legs[i],swing=g.swing*k;
