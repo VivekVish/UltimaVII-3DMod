@@ -200,7 +200,11 @@ export function dressCast(actor,obj,portrait){
     // Even a held grin or laugh must yield to lip contact. Blend it back
     // in on release, without suppressing the rest of the expression.
     const contact=cue?.contact??0;
-    if(contact)expression[0]+=(cue.jaw-expression[0])*Math.min(1,Math.abs(contact)*1.4);
+    if(contact){
+      const seal=Math.min(1,Math.abs(contact)*1.4);
+      expression[0]+=(cue.jaw-expression[0])*seal;
+      if(id==='npc-226')expression[3]*=1-seal;
+    }
     // Dialogue amplitudes were authored for much smaller, stylized lips.
     // Keep the opening proportional to the shorter lower jaw of the children.
     expression[0]=T.MathUtils.clamp(expression[0],0,1)*(obj.shape===864?.30:.6);

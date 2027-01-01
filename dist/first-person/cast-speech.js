@@ -4,7 +4,7 @@ const {smoothstep}=MathUtils;
 
 // The two dental arches and the tongue share one draw call. Their indices
 // are interleaved, but the arches are disconnected even where they touch.
-function fitTeeth(g,center,right,width){
+function fitTeeth(g,center,right,width,blackTooth,front){
   const {position:p,color}=g.attributes,[jaw,,,smile]=g.morphAttributes.position;
   const parent=Uint16Array.from({length:p.count},(_,i)=>i);
   function root(i){
@@ -36,7 +36,20 @@ function fitTeeth(g,center,right,width){
       color.setXYZ(i,.035,.004,.006);
       continue;
     }
-    const side=Math.abs(point.fromBufferAttribute(p,i).sub(center).dot(right))/width;
+    const x=point.fromBufferAttribute(p,i).sub(center).dot(right)/width;
+    const side=Math.abs(x);
+    // Blacktooth bares the upper arch when introducing himself. Stain one
+    // central incisor and let the light catch the enamel on either side.
+    if(blackTooth&&row===upper){
+      point.add(center).addScaledVector(front,.135*width*(1-smoothstep(side,.45,1)));
+      p.setXYZ(i,point.x,point.y,point.z);
+      if(x>.02&&x<.39)color.setXYZ(i,.041,.045,.049);
+      else{
+        const light=.9-.83*smoothstep(side,.31,1);
+        color.setXYZ(i,light,.84*light,.61*light);
+      }
+      continue;
+    }
     const light=(row===upper?.8:.34)*(1-.85*smoothstep(side,.12,.84));
     color.setXYZ(i,light*color.getX(i),light*color.getY(i),light*color.getZ(i));
   }
@@ -45,7 +58,7 @@ function fitTeeth(g,center,right,width){
 // Work in the actor's own mouth frame. The exports differ in scale, head
 // angle and topology. The widest smile displacements mark the corners,
 // and the full chin displacement gives the direction of the jaw hinge.
-export function fitSpeech(parts){
+export function fitSpeech(parts,blackTooth=false){
   const face=parts.find(part=>part.slot==='face')?.geometry;
   if(!face?.morphAttributes.position)return;
   const p=face.attributes.position,[jaw,,,smile]=face.morphAttributes.position;
@@ -66,7 +79,7 @@ export function fitSpeech(parts){
   const front=new Vector3().crossVectors(down,across).normalize();
   const point=new Vector3(),delta=new Vector3();
   for(const {slot,geometry:g} of parts){
-    if(slot==='teeth')fitTeeth(g,center,across,width);
+    if(slot==='teeth')fitTeeth(g,center,across,width,blackTooth,front);
     if(slot!=='face'&&slot!=='beard')continue;
     const {position,uv,color}=g.attributes,[open]=g.morphAttributes.position;
     const spread=new BufferAttribute(new Float32Array(position.count*3),3);
@@ -93,6 +106,15 @@ export function fitSpeech(parts){
       delta.addScaledVector(down,(move-lower)*travel*rim)
         .addScaledVector(across,-.09*width*x*rim);
       open.setXYZ(i,delta.x,delta.y,delta.z);
+      if(blackTooth){
+        // Draw the moustache up with the lip and spread both corners.
+        const grin=g.morphAttributes.position[3];
+        const lift=(1-smoothstep(lower,.1,.77))*(1-smoothstep(side,.48,1.1));
+        const corner=smoothstep(side,.45,1.1);
+        delta.fromBufferAttribute(grin,i).addScaledVector(down,-width*rim*(.35*lift+.21*corner))
+          .addScaledVector(across,.13*width*x*rim);
+        grin.setXYZ(i,delta.x,delta.y,delta.z);
+      }
       // A separate, signed shape draws the lips forward and together for
       // rounded vowels, or spreads them without turning speech into a grin.
       delta.copy(across).multiplyScalar(.26*x).addScaledVector(front,-.16*arch)

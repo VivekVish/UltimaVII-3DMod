@@ -90,6 +90,27 @@ function exercise(model,id,actor,shot){
   }
   assert.ok(drop<0&&Math.min(fixed,moving)>bite.count/3,id+' rigid tooth rows');
   shot?.(model,id+'-portrait',true);
+  if(actor.npc===226){
+    // Blacktooth's introduction reveals one dark upper incisor between
+    // lighter teeth, even after his voice has fallen silent.
+    pose(0,false,0,{delivery:{jaw:0,smile:1}});
+    const {position,color}=teeth.geometry.attributes;
+    const dark=[],enamel=[];
+    for(let i=0;i<bite.count;i++){
+      if(bite.getY(i)!==0)continue;
+      // Exclude the red tongue vertices fixed at the back of the mouth.
+      if(color.getX(i)<.06&&color.getZ(i)>=color.getX(i))dark.push(position.getX(i));
+      if(color.getX(i)>.4)enamel.push(position.getX(i));
+    }
+    const left=Math.min(...dark),right=Math.max(...dark);
+    assert.ok(right-left>.005&&right-left<.012,'one black incisor');
+    assert.ok(Math.min(...enamel)<left&&Math.max(...enamel)>right,'surrounding enamel');
+    assert.ok(face.morphTargetInfluences[0]>.4,'Blacktooth holds his grin');
+    for(const mesh of [face,beard])
+      assert.ok(mesh.geometry.morphAttributes.position[3].array.some((x,i)=>i%3===1&&x>.007),
+        mesh.name+' lifts clear of teeth');
+    shot?.(model,id+'-grin',true);
+  }
   assert.ok(face.geometry.morphAttributes.position[6].array.some(x=>x!==0),id+' lip contact');
   for(const [contact,jaw,spread] of [[-.78,0,-.06],[1,.12,.12],[0,0,0]]){
     pose(0,false,1,{delivery:{mouth:1,jaw,spread,contact,smile:.6}});
@@ -97,6 +118,7 @@ function exercise(model,id,actor,shot){
     if(beard)assert.equal(beard.morphTargetInfluences[6],contact,id+' facial hair');
     if(contact)assert.ok(Math.abs(face.morphTargetInfluences[0]-jaw*(actor.shape===864?.3:.6))<1e-6,
       id+' contact during a smile');
+    if(contact&&actor.npc===226)assert.equal(face.morphTargetInfluences[3],0,'grin yields to contact');
   }
   if(id==='time-lord')return;
   if(actor.npc===131){

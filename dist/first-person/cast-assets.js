@@ -110,7 +110,7 @@ async function load(id){
       parts.push({slot:part.slot,geometry:geometry(bytes,part),material});
     }
     const eye=id==='npc-192'?fitMenion(parts,file.eye):file.eye;
-    fitSpeech(parts);
+    fitSpeech(parts,id==='npc-226');
     return {maps,parts,eye,origin,inverse:inverse.map(m=>new T.Matrix4().fromArray(m))};
   }catch(err){
     release({maps:maps.filter(Boolean),parts});
