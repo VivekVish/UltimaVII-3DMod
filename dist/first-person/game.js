@@ -1649,8 +1649,10 @@ function chooseTarget(self=false) {
     notice(aimedSpell>=0&&state.targetRange?'Aim at a target within '+state.targetRange+' tiles.':'Aim at a nearby object or the ground.');
     return;
   }
+  const transmuting=!self&&state.blackrockRange&&hover?.shape===914;
   if(!engine._u7_fp_target(self?0:hover?.id||0,ground?.dx||0,ground?.dy||0))
     notice('That target is out of reach.');
+  else if(transmuting)view.transmute(elapsed);
   else if(usingWool&&!self&&hover?.shape===651)watchTextile(hover);
 }
 function offeringAtTarget(){

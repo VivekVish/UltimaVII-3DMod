@@ -310,6 +310,11 @@ export function magicEffects(scene,camera,renderer,compact) {
       recent={id,start};
       enqueue({start,color:affinity(id),duration:1.3});
     },
+    // Rudyom's wand runs usecode, so it never emits a spellbook cast.
+    // Start the hand gesture on a valid target and leave the blast to Exult.
+    transmute(start){
+      enqueue({start,color:violet,duration:1.3});
+    },
     bless(x,y,z,start){
       enqueue({id:7,x,y:z*.5,z:y,start,duration:2.2});
     },

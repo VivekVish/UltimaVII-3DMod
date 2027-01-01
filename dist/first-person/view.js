@@ -1846,7 +1846,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     },
     rebuild,updatePeople,render,contactPosition,canApproach,clearTo,previewGate,
     mechanismsChanged:(objects,state)=>blastChanged||doors.changed(objects)||bridges.changed(objects)||!!state&&hands.changed(state),
-    cast:magic.cast,bless:magic.bless,flights:magic.flights,
+    cast:magic.cast,transmute:magic.transmute,bless:magic.bless,flights:magic.flights,
     spark(id,x,y,z,start){
       if(id!==4)return magic.spark(id,x,y,z,start);
       const o=fixed&&explosionSource(fixed.objects,x,y,z);

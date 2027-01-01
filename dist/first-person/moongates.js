@@ -94,19 +94,14 @@ function turbulence(){
   return map;
 }
 
-// A rolling, two-sided lens. A shallow volume keeps the surface luminous
-// from the side and gives the star field parallax as the viewer moves.
+// The original gate frames are nested rectangles. Give the sheet just
+// enough depth to catch a sliver of light when viewed along its edge.
 const veilVertex=`
-  uniform float time;
   varying vec3 local,eye;
   void main(){
-    vec3 p=position;
-    vec2 face=p.xy*(1.30-.30*p.xy*p.xy);
-    vec2 tide=vec2(sin(face.y*9.+time*1.6+face.x*4.),cos(face.x*12.-time+face.y*6.));
-    vec3 v=vec3(face*(1.105+.014*tide),p.z*(.24+.033*tide.x)+.06*tide.y);
     eye=normalize((cameraPosition-modelMatrix[3].xyz)*mat3(modelMatrix));
-    local=p;
-    gl_Position=projectionMatrix*modelViewMatrix*vec4(v,1.);
+    local=position;
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
   }
 `;
 const veilFragment=`
@@ -114,6 +109,9 @@ const veilFragment=`
   uniform float time,fade,sphere;
   uniform vec3 hue,ice;
   varying vec3 local,eye;
+  float boxRadius(vec2 p){
+    return max(abs(p.x),abs(p.y));
+  }
   float dust(vec2 p){
     vec2 i=floor(p);
     vec4 random=texture2D(turbulence,(i+.5)/128.);
@@ -123,8 +121,7 @@ const veilFragment=`
         (.24*exp(-36.*r)+1.65*exp(-340.*r));
   }
   void main(){
-    // The old gate's concentric colours travel into the centre. Bend
-    // their crests through two streams running at different speeds.
+    // Keep the outside straight. Small eddies move within the bands.
     vec2 p=local.xy;
     vec2 q=p*vec2(1.45,1.);
     float t=time*.12;
@@ -134,44 +131,29 @@ const veilFragment=`
     vec2 c=texture2D(turbulence,q*.21+b*.024+drift*.12).gr-.5;
     vec2 d=texture2D(turbulence,q*.56+a*.074+c*.038-drift*.21).ba-.5;
     vec2 warp=a+.52*b+.26*c+.14*d;
-    float r=length(p);
-    float well=1.-smoothstep(0.,.91,r);
-    vec2 centre=p+.10*well*eye.xy;
-    float phase=length(centre+.105*warp)*26.+t*19.;
-    float ribbons=pow(.5+.5*sin(phase+2.*b.g),5.);
-    float smoke=clamp(.45+.72*warp.x+.42*warp.y,0.,1.);
-    float clouds=smoke*smoke*(.38+.62*ribbons);
-    float wave=r+.067*warp.x+.013*sin(phase*1.6);
-    float delta=abs(wave-.85);
-    float crest=exp(-22.*delta);
-    float filament=exp(-155.*delta)+.47*exp(-190.*abs(wave+.032*warp.y-.798));
-    float edge=exp(-10.*abs(r-.84));
-    vec2 deep=(q+.23*eye.xy)/(1.3-.43*well);
+    float r=boxRadius(p);
+    float well=1.-smoothstep(.08,.96,r);
+    vec2 centre=p+(.063*eye.xy+.042*warp)*well;
+    float depth=boxRadius(centre);
+    float phase=depth*22.+time*3.45+.52*warp.y;
+    float band=.5+.5*cos(phase);
+    float ribbon=band*band*band;
+    float cloud=clamp(.51+.45*warp.x+.3*warp.y,0.,1.);
+    vec2 deep=(q+.21*eye.xy)/(1.3-.43*well);
     float stars=dust(deep*21.+t*.5)+.43*dust(deep*42.-vec2(.2*t,t));
-    float centreGlow=exp(-6.*length(centre+.087*warp));
-    vec3 light=hue*(.07+.64*clouds+.14*ribbons+.82*centreGlow);
-    light+=ice*(stars+.38*centreGlow*smoke+clouds*clouds*.48);
-    light+=hue*(edge*(.44+2.4*smoke)+crest*1.47)+ice*(crest*.91+filament*2.3);
-    float alpha=1.-smoothstep(.85,1.,r+.04*warp.x);
-    if(sphere>.5) {
-      // Bands of the original colour travel inwards. Let the irregular
-      // edge boil independently from the sharper inner line and stars.
-      float pulse=sin(time*1.63-r*7.4+.41*warp.x);
-      float ring=abs(fract(3.5*r+.31*time+.094*warp.y)-.5);
-      float ripple=exp(-ring*30.)*smoothstep(.24,.71,r);
-      float rim=exp(-abs(wave-.837)*24.);
-      float thread=exp(-190.*abs(r+.015*warp.y-.721-.013*pulse));
-      vec3 field=hue*(.037+.5*clouds+1.7*edge+.47*ripple+1.25*rim);
-      field+=ice*(1.13*filament+.55*thread+.72*rim+stars*.9);
-      if(sphere>1.5) {
-        alpha*=.049+.078*clouds+smoothstep(.51,.81,r)*.89;
-        light=field;
-      } else {
-        alpha*=.56+.39*smoothstep(.18,.76,r);
-        light=mix(field,light,.26);
-      }
+    float core=exp(-7.*depth);
+    float edge=1.-r;
+    float rim=exp(-edge*16.);
+    float line=exp(-abs(edge-.047)*105.)+.33*exp(-abs(edge-.128)*149.);
+    float pulse=.81+.19*cos(time*3.45+warp.x);
+    vec3 light=hue*(.09+.29*cloud+(.19+.62*cloud)*ribbon+core+.8*rim);
+    light+=ice*(.78*stars+core*.75+.14*ribbon*ribbon+line*pulse+.39*rim);
+    float alpha=1.;
+    if(sphere>.5){
+      // The islands' blinkers must remain visible through both faces.
+      float border=smoothstep(.57,.94,r);
+      alpha=sphere>1.5?.054+.084*cloud+.86*border:.53+.46*border;
     }
-    if(alpha<.045)discard;
     gl_FragColor=vec4(light,alpha*fade);
     #include <colorspace_fragment>
   }
@@ -187,8 +169,8 @@ const moteVertex=`
     float a=position.x*491.+time*.44;
     float side=position.z>.5?1.:-1.;
     float y=life*2.35-1.;
-    float width=sqrt(max(0.,1.-pow(abs(y*.86),4.)));
-    vec3 p=vec3(side*(width*(.71+position.y*.39)+.096*sin(a+life*7.)),y,.73*sin(a));
+    float width=1.-.32*smoothstep(.94,1.35,y);
+    vec3 p=vec3(side*(width*(.91+position.y*.16)+.057*sin(a+life*7.)),y,.73*sin(a));
     vec4 v=modelViewMatrix*vec4(p,1.);
     gl_Position=projectionMatrix*v;
     gl_PointSize=clamp((24.+position.z*43.)/max(.12,-v.z),2.,54.);
@@ -235,7 +217,7 @@ const contactFragment=`
 
 // On arrival the shoulder camera can be on the far side of a gate.
 // Measure the closest point along the camera-to-chest segment in the
-// lens's local space. Grazing the rim should fade it gradually.
+// gate's local space. Grazing the rim should fade it gradually.
 function sightline(root,width,height,camera,foot) {
   if(!foot)return 1;
   const center=root.position,across=root.rotation.y?'z':'x',depth=across==='x'?'z':'x';
@@ -265,7 +247,7 @@ function makeGate(resources) {
   `,contactFragment);
   base.rotation.x=-Math.PI/2;
   base.renderOrder=-1;
-  const veil=surface(resources.lens,veilVertex,veilFragment);
+  const veil=surface(resources.veil,veilVertex,veilFragment);
   // Leave the light and the pool at the Avatar's feet intact.
   const transmission={value:1};
   veil.material.uniforms={...uniforms,fade:transmission};
@@ -274,16 +256,13 @@ function makeGate(resources) {
   veil.material.depthWrite=true;
   const motes=surface(resources.motes,moteVertex,moteFragment,true);
   motes.renderOrder=1;
-  return {root,hue,set(o,t,opacity,camera,foot){
+  return {root,hue,set(o,t,opacity,camera,foot,open){
     const width=Math.max(o.w,o.d)/2,height=o.h*.25;
-    // Original Orb frames 0..3 unfold from a narrow strip at floor level.
-    // Every frame of 776/777 is open, including frame zero.
-    const open=temporary(o)&&o.frame<4?(o.frame+1)/6:1;
     time.value=t+(o.id%71);
     fade.value=opacity;
     sphere.value=sphereGate(o);
-    hue.value.set(o.shape===777?0x2666ff:0xff2141);
-    ice.value.set(o.shape===777?0x93eaff:0xffb978);
+    hue.value.set(o.shape===777?0x193bff:0xf5092a);
+    ice.value.set(o.shape===777?0x86bcff:0xff888b);
     root.position.set(o.x-(o.w-1)/2,o.z*.5,o.y-(o.d-1)/2);
     root.rotation.y=o.d>o.w?Math.PI*.5:0;
     const clear=sightline(root,width,height*open,camera,foot);
@@ -303,6 +282,23 @@ export function moongates(scene,compact=false){
   const light=new T.PointLight(0x2666ff,0,5.5);
   scene.add(light);
   const pool=[];
+  // The Orb's walk can reach the threshold while Exult still reports
+  // frame 0 or 1. Unfold continuously during the approach, then follow
+  // the descending frames on the way out. A pooled mesh may change owners.
+  const openings=new Map();
+  function aperture(o,t){
+    if(!temporary(o))return 1;
+    let gate=openings.get(o.id);
+    if(!gate||gate.x!==o.x||gate.y!==o.y||t<gate.seen){
+      gate={x:o.x,y:o.y,start:t,frame:o.frame,closing:null};
+      openings.set(o.id,gate);
+    }
+    if(o.frame<4&&o.frame<gate.frame&&gate.closing===null)gate.closing=t;
+    gate.seen=t;
+    gate.frame=o.frame;
+    if(gate.closing!==null)return 1-.94*T.MathUtils.smoothstep(t-gate.closing,0,.65);
+    return o.frame>=4?1:.06+.94*T.MathUtils.smoothstep(t-gate.start,0,.27);
+  }
   let resources,permanent=[],used=0;
   function allocate(){
     if(!resources){
@@ -312,7 +308,7 @@ export function moongates(scene,compact=false){
       motes.setAttribute('position',new T.BufferAttribute(points,3));
       motes.boundingSphere=new T.Sphere(new T.Vector3(),2);
       resources={motes,map:turbulence(),floor:new T.PlaneGeometry(2,2),
-        lens:new T.SphereGeometry(1,compact?32:64,compact?22:38)};
+        veil:new T.BoxGeometry(2,2,.115)};
     }
     const gate=makeGate(resources);
     scene.add(gate.root);
@@ -332,11 +328,11 @@ export function moongates(scene,compact=false){
     const gate=pool[used]||allocate();
     used++;
     gate.root.visible=true;
-    const aperture=gate.set(o,time,opacity,camera,hero);
+    const open=gate.set(o,time,opacity,camera,hero,aperture(o,time));
     if(distance<best){
       focus=gate;
       best=distance;
-      light.intensity=aperture*opacity*(17+2.4*Math.sin(time*3.1));
+      light.intensity=open*opacity*(17+2.4*Math.sin(time*3.1));
     }
   }
   return {
@@ -346,6 +342,7 @@ export function moongates(scene,compact=false){
       time=t;camera=eye;skipLift=state.skipLift;best=Infinity;used=0;focus=null;
       for(const o of permanent)show(o);
       for(const o of state.objects)if(!o.actor&&temporary(o))show(o);
+      for(const [id,gate] of openings)if(gate.seen!==time)openings.delete(id);
       for(let i=used;i<pool.length;i++)pool[i].root.visible=false;
       if(focus){
         light.color.copy(focus.hue.value);

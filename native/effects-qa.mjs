@@ -95,6 +95,27 @@ function fixture(renderer,width,height){
     render()
     yield 'gate-motes'
 
+    // Orb travel can finish before the script advances to its open frames.
+    // Verify both orientations, and reuse the pool for a second crossing.
+    gates.survey([])
+    const veil=group.children.find(o=>o.geometry.type==='BoxGeometry')
+    for(const [shape,w,d] of [[779,4,1],[157,1,4]]){
+      const orb={...gate,shape,w,d}
+      const crossing={...state,objects:[orb]}
+      gates.update(crossing,camera.position,18)
+      assert.ok(veil.scale.y<.2)
+      gates.update(crossing,camera.position,18.3)
+      assert.equal(veil.scale.y,orb.h*.25)
+      assert.equal(group.rotation.y,d>w?Math.PI/2:0)
+      orb.frame=4
+      gates.update(crossing,camera.position,18.5)
+      orb.frame=3
+      gates.update(crossing,camera.position,18.6)
+      gates.update(crossing,camera.position,18.9)
+      assert.ok(veil.scale.y>.2&&veil.scale.y<orb.h*.25)
+      gates.update(state,camera.position,19)
+    }
+
     // This red marker is behind the camera. Only a live off-axis reflection
     // can place it in the viewport. Moving it checks horizontal registration.
     group.visible=false
@@ -189,6 +210,11 @@ function fixture(renderer,width,height){
 
     // Freeze the street and compare simultaneous blasts at the same age.
     const magic=magicEffects(scene,camera,renderer,false)
+    magic.update(state,17)
+    magic.transmute(16.4)
+    assert.equal(magic.gesture(17).extend,1)
+    assert.equal(magic.gesture(17.6),null)
+    magic.clear()
     magic.update(state,17)
     magic.blast(914,x-3,y-12,0,17)
     magic.blast(704,x+3,y-12,0,17)
@@ -321,6 +347,14 @@ async function inspect(directory,width,height){
     return sum/n
   }
   const coast=await pixels('coast'),rain=await pixels('rain')
+  // The four corners of the blue opening should be solid at 90% of
+  // the projected half-span (3 tiles wide at distance 4, FOV 65).
+  const opening=await pixels('gate')
+  const span=.9*1.5*height/(8*Math.tan(65*Math.PI/360))
+  for(const dx of [-span,span])for(const dy of [-span,span]){
+    const i=4*(Math.round(height/2+dy)*width+Math.round(width/2+dx))
+    assert.ok(opening[i+2]>opening[i]+75,'Missing rectangular moongate corner')
+  }
   const trees=await pixels('trees-before')
   const street=await pixels('street-after'),blasts=await pixels('blasts')
   const meadow=await pixels('meadow-no-flowers')
