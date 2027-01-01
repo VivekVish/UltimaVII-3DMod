@@ -885,7 +885,12 @@ function sendMultiplayer(command){
 }
 const multiplayer=multiplayerMenu({
   send:sendMultiplayer,playing:()=>playing,available:!!window.ultimaMultiplayer,
-  onOpen:()=>{if(guest)freeMouse();},onClose:returnToWorld
+  onOpen:()=>{if(guest)freeMouse();},
+  onClose:()=>{
+    if(host&&!playing&&!returning)$('start').click();
+    else returnToWorld();
+  },
+  onRegroup:()=>guestAction(3)
 });
 function leaveGuest(message){
   if(returning)return;
@@ -917,13 +922,13 @@ function receiveMultiplayer(event){
     host=null;
   }
   if(multiplayer.receive(event)===false)return;
-  if(event.type==='warning'&&playing)notice(event.message);
+  if((event.type==='warning'||event.type==='relayStatus')&&playing&&event.message)notice(event.message);
   if(event.type!=='room')return;
   if(event.slot===0){
     host??=worldHost(engine,sendMultiplayer);
     host.roster(event.players);
   }else guest??=worldGuest(event.slot,sendMultiplayer);
-  if(!playing)$('start').click();
+  if(!playing&&!multiplayer.active)$('start').click();
 }
 if(typeof window.ultimaMultiplayer==='function')window.onMultiplayer=receiveMultiplayer;
 else if(window.ultimaMultiplayer)player.addEventListener('message',({data})=>{
@@ -2102,6 +2107,7 @@ function gameKeyDown(event) {
     if(event.repeat)return;
     if(event.code==='Escape'||event.code==='KeyH')return multiplayer.open();
     if(event.code==='KeyV'&&ready)return view.togglePerson();
+    if(event.code==='KeyR')return guestAction(3);
     if(event.code==='KeyE')return guestAction(2);
     if(event.code==='KeyX')return guestAction(1);
     input.add(event.code);
@@ -3838,7 +3844,12 @@ function sample(now,light) {
 }
 const worldFrames=renderFrames();
 function guestAction(action){
-  if(!ready||multiplayer.active||state.follow||state.locked||state.paused)return;
+  if(!ready||multiplayer.active)return;
+  if(state.follow||state.locked||state.paused)return notice('Waiting for the host.');
+  if(action===3){
+    guest.drive(performance.now(),-1,false,3);
+    return;
+  }
   if(action===1&&!hover?.hostile)return notice('Aim at a nearby enemy to strike.');
   if(action===2&&!hover?.door)return notice('Aim at a door to open it. The host handles conversations and items.');
   if(action===2&&hover.locked)return notice('Locked · The host carries the keys.');
@@ -3860,7 +3871,8 @@ function guestFrame(now){
   lastTick=now;
   const update=guest.read();
   if(update){
-    if(state&&state.revision!==update.light.revision)view.reset();
+    if(state&&(state.revision!==update.light.revision||state.map!==update.light.map||
+        Math.max(Math.abs(state.x-update.light.x),Math.abs(state.y-update.light.y))>24))view.reset();
     state=update.light;
     if(update.scene){
       lastScene=update.scene;
@@ -3896,7 +3908,7 @@ function guestFrame(now){
       setHudText($('bark'),state.caption);
       const prompt=state.paused?'The host paused the game':state.follow?'Following the host':
         state.locked?'Waiting for the host':hover?.door?(hover.locked?'Locked':'E · Use door'):
-        hover?.hostile?'Click · Attack '+hover.name:state.atEdge?'Stay within 18 tiles of the host':
+        hover?.hostile?'Click · Attack '+hover.name:
         hover?.host||hover?.guest?'':hover?.name||'';
       setHudText($('target'),prompt);
       mouse.update(!multiplayer.active);

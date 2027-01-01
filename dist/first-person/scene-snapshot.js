@@ -7,10 +7,11 @@ export function explosionSource(objects,x,y,z){
 }
 
 // Older engines provide the same scene via the regular detail-2 snapshot.
-export function sceneSnapshot(engine){
-  if(!engine._u7_fp_scene)
+export function sceneSnapshot(engine,slot=0){
+  if(!slot&&!engine._u7_fp_scene)
     return JSON.parse(engine.ccall('u7_fp_state','string',['number'],[2]));
-  const scene=JSON.parse(engine.ccall('u7_fp_scene','string',[],[]));
+  const scene=JSON.parse(slot?engine.ccall('u7_fp_guest_state','string',['number','number'],[slot,2]):
+    engine.ccall('u7_fp_scene','string',[],[]));
   if(!scene.ready)return scene;
 
   // append_object in first-person.cc leaves the names of plain scenery in

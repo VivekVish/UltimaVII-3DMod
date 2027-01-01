@@ -16,7 +16,8 @@ async function setup(t){
   el('start').disabled=false;
   el('loading').hidden=true;
   const commands=[];
-  const menu=multiplayerMenu({available:true,playing:()=>el('title').hidden,send:command=>commands.push(command)});
+  const menu=multiplayerMenu({available:true,playing:()=>el('title').hidden,send:command=>commands.push(command),
+    onRegroup:()=>commands.push({type:'regroup'})});
   const hud=createHud();
   function redraw(){w.invalidateOverlay();hud.draw();}
   function click(id){
@@ -65,9 +66,13 @@ test('host defaults, four-player roster, live voice, pause menu and stop hosting
   assert.equal(commands.length,0);
   assert.equal(el('multiplayerProtected').checked,true);
   const password=el('multiplayerPassword').value;
-  assert.match(password,/^[a-km-np-z2-9]{12}$/);
+  assert.match(password,/^[a-km-np-z2-9]{6}$/);
+  assert.equal(el('multiplayerRelay').checked,true);
+  click('multiplayerRelay');
+  assert.match(el('multiplayerHint').textContent,/Direct IP/);
+  click('multiplayerName');
   key('Enter');
-  assert.deepEqual(commands,[{type:'host',password,name:'Avatar',voice:true}]);
+  assert.deepEqual(commands,[{type:'host',relay:false,password,name:'Avatar',voice:true}]);
   assert.ok(el('multiplayerConnect').disabled);
   receive(room);
   assert.equal(menu.active,false);
@@ -114,7 +119,7 @@ test('open games require opt-out and Esc cancels a pending connection',async t=>
   click('multiplayerProtected');
   click('multiplayerVoice');
   click('multiplayerConnect');
-  assert.deepEqual(commands.at(-1),{type:'host',name:'Avatar',voice:false,password:''});
+  assert.deepEqual(commands.at(-1),{type:'host',relay:true,name:'Avatar',voice:false,password:''});
   key('Escape');
   assert.deepEqual(commands.at(-1),{type:'leave'});
   assert.equal(receive(room),false);
@@ -140,7 +145,7 @@ test('guest keyboard entry, failed join, retry, voice warning and leave',async t
   type('multiplayerAddress',room.address);
   type('multiplayerKey','abc');
   key('Enter');
-  assert.deepEqual(commands.at(-1),{type:'join',address:room.address,password:'abc',name:'Robin',voice:true});
+  assert.deepEqual(commands.at(-1),{type:'join',relay:false,address:room.address,password:'abc',name:'Robin',voice:true});
   receive({type:'closed',message:'Wrong password'});
   assert.equal(el('multiplayerFeedback').textContent,'Wrong password');
   type('multiplayerKey','xyz');
@@ -155,6 +160,58 @@ test('guest keyboard entry, failed join, retry, voice warning and leave',async t
   assert.match(el('multiplayerHint').textContent,/WASD/);
   assert.equal(el('multiplayerInvite').textContent,'');
   check();
+  click('multiplayerRegroup');
+  assert.equal(commands.at(-1).type,'regroup');
+  assert.ok(!menu.active);
+  menu.open();redraw();
   click('multiplayerLeave');
   assert.deepEqual(commands.at(-1),{type:'leave'});
+});
+
+test('code host sees the invitation before entering, and the same code in play',async t=>{
+  const {el,menu,commands,click,receive,check,redraw}=await setup(t);
+  click('titleMultiplayer');
+  click('multiplayerConnect');
+  const {password,relay}=commands[0];
+  assert.ok(relay);
+  assert.equal(password.length,6);
+  const online={...room,relay:true,address:'ABCD-2345'};
+  receive(online);
+  check();
+  assert.ok(menu.active);
+  assert.equal(el('multiplayerNetwork').textContent,'Game code  ABCD-2345');
+  assert.ok(el('multiplayerInvite').textContent.includes(password));
+  assert.equal(el('multiplayerBack').textContent,'Enter game');
+  assert.ok(el('multiplayerRegroup').hidden);
+  receive({type:'relayStatus',message:'Retrying…'});
+  assert.equal(el('multiplayerFeedback').textContent,'Retrying…');
+  receive({type:'relayStatus',message:''});
+  assert.ok(el('multiplayerFeedback').hidden);
+  click('multiplayerBack');
+  el('title').hidden=true;
+  menu.open();redraw();
+  assert.equal(el('multiplayerNetwork').textContent,'Game code  ABCD-2345');
+  assert.ok(el('multiplayerInvite').textContent.includes(password));
+  click('multiplayerLeave');
+  receive(closed);
+  assert.equal(el('multiplayerNetwork').textContent,'');
+});
+
+test('join accepts mixed case game codes without a dash and rejects ambiguous characters',async t=>{
+  const {el,commands,click,type,receive,menu,redraw}=await setup(t);
+  click('titleMultiplayer');
+  click('multiplayerJoin');
+  type('multiplayerAddress','ABCD-01IL');
+  click('multiplayerConnect');
+  assert.equal(commands.length,0);
+  assert.match(el('multiplayerFeedback').textContent,/game code/);
+  type('multiplayerAddress','aBcd2345');
+  type('multiplayerKey','sandy2');
+  click('multiplayerConnect');
+  assert.deepEqual(commands[0],{type:'join',name:'Guest',voice:true,relay:true,address:'ABCD-2345',password:'sandy2'});
+  receive({...room,slot:1,relay:true,address:'ABCD-2345'});
+  assert.ok(!menu.active);
+  menu.open();redraw();
+  assert.ok(el('multiplayerInvite').hidden);
+  assert.equal(el('multiplayerNetwork').textContent,'Game code  ABCD-2345');
 });

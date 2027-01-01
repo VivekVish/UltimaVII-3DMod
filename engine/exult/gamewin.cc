@@ -3181,6 +3181,10 @@ void Game_window::emulate_cache(Map_chunk* olist, Map_chunk* nlist) {
 	// player's surroundings too. Solo play has just the one, as before.
 	std::vector<Map_chunk*> anchors{nlist};
 	std::vector<Tile_coord> players{main_actor->get_tile()};
+#ifdef U7_FIRST_PERSON
+	extern void u7_fp_guest_anchors(std::vector<Map_chunk*>&, std::vector<Tile_coord>&);
+	u7_fp_guest_anchors(anchors, players);
+#endif
 	if (online_enabled) {
 		const int mover = get_online_slot(main_actor);
 		if (mover > 0 && !online_is_connected(mover)) {

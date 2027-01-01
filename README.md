@@ -36,14 +36,22 @@ For a desktop shortcut, right-click the executable and select **Show more option
 
 Choose **Multiplayer** on the title screen in DirectX 12 or WebGL. Up to **four players** can play together, including the host. Each player needs the same mod version and a compatible local installation of the game.
 
-- **Host a game** starts your current adventure. To invite people while playing, choose **Esc → Multiplayer**. Each game starts with a fresh password. You can edit it or clear **Require a password** to let anyone who can reach the host join.
-- **Share the address and password privately**, for example by phone or email. The host can see both under **Esc → Multiplayer**. On the same network, use the host’s displayed LAN IPv4 address. Over the internet, use the host’s public IPv4 address. The host may need to allow the game through Windows Firewall and forward TCP port **25937** to the hosting PC. If the host has no reachable public address, try a shared private network. There is no server list or relay service.
-- **Join a game** from the title screen. Enter your name, the host’s IPv4 address and the password. Leave the password blank for an open game. The host can keep playing as people join or leave.
+- **Host a game** from the title screen or **Esc → Multiplayer** in your current adventure. Leave **Use a game code** checked and choose **Start hosting**. No public IP address, router changes or relay account are needed.
+- **Share the eight-character code and six-character password** privately, then choose **Enter game**. You can find both again under **Esc → Multiplayer**. Each session gets a fresh code and password. You can change the password before hosting or clear **Require a password** for an open game.
+- **Join a game** from the title screen. Enter your name, the code and the password. The code accepts either case, with or without the dash. The password is case-sensitive. Leave it blank for an open game. If you join before the host enters the world, wait for them to start.
 - **Voice chat** is on by default. Clear the checkbox before connecting or press **F7** during play to switch your microphone and incoming voice together. The game remembers your choice. Voice uses the Windows communications devices when at least two players have voice on. Headphones help prevent echo. If a device fails, check Windows microphone access and turn voice back on.
 
-The host controls the Avatar, conversations, inventory, vehicles and saves. Guests join as temporary fighters near the Avatar. Use **WASD** to move, **Shift** to run, the mouse to look, **V** to change the camera, **E** to use an unlocked door and **left-click** to strike a nearby enemy. Stay within 18 tiles of the host. During travel by ship or carpet, guests follow the host’s view. The host’s pause menu pauses the party.
+Guests start near the Avatar and can head in different directions across Britannia. There is no distance limit. Each player sees their own surroundings in the same world. Use **WASD** to move, **Shift** to run, the mouse to look, **V** to change camera, **E** to use an unlocked door and **left-click** to strike a nearby enemy. Press **R** or choose **Regroup with host** to return to the Avatar. You can stay ashore while the host sails, or regroup to ride along.
+
+The host controls the Avatar, conversations, inventory, quest triggers, vehicles and saves. Story sequences and the host’s pause menu can pause everyone. Normal collision, locked doors and travel requirements still apply.
 
 Guests can press **Esc → Leave game** to return to the title screen. **Stop hosting** disconnects the guests and lets the host continue solo. Save on the host’s PC to keep changes to the world. Guest characters disappear when they leave and joining does not replace a guest’s own adventure.
+
+### Connections and privacy
+
+Online games use the [Magic Wormhole public Transit Relay](https://magic-wormhole.readthedocs.io/en/latest/introduction.html). Both ends make outbound TCP connections on port **4001**. The relay pairs them and forwards encrypted game and voice traffic. It can see connection addresses, timing and traffic volume. There is no public game list. The volunteer service has no uptime guarantee. Groups running a compatible Transit relay can set `U7_TRANSIT_RELAY` to the same `hostname:port` on each PC before launching.
+
+For **direct IP** play, clear **Use a game code** before hosting. On the same network, share the LAN IPv4 address displayed under **Esc → Multiplayer**. Enter that address in place of a code when joining. This mode uses TCP port **25937** and can work offline. Direct connections from outside the network may need firewall or router configuration.
 
 ## Hear your character's name
 
@@ -215,6 +223,8 @@ $bun = Get-PlayerRuntime
 & $bun test --timeout 60000 ./scripts/multiplayer.test.mjs ./native/ui-multiplayer-test.mjs
 & $bun --no-env-file --no-install native/main.mjs --test-multiplayer
 node --test native/multiplayer-engine-test.mjs
+# Optional live relay check with synthetic messages and voice off
+node scripts/check-online-game.mjs
 & $bun test --timeout 60000 ./scripts/updates.test.mjs ./native/ui-title-test.mjs
 & $bun test --timeout 60000 ./scripts/score-reader.test.mjs ./scripts/music.test.mjs ./native/score-test.mjs
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launcher\test.ps1 -GamePath "C:\Program Files\GOG Galaxy\Games\Ultima 7" -Launch -StartupFailures

@@ -59,6 +59,7 @@ extern bool u7_fp_follower_hop(Actor*);
 extern void u7_fp_jump_clear();
 extern std::string u7_fp_jump_state();
 extern bool u7_fp_is_sailor(const Game_object*);
+extern Tile_coord u7_fp_guest_portal(Actor*, const Tile_coord&, const Tile_coord&);
 extern bool u7_fp_file_tick(Game_window*, bool);
 bool u7_fp_manual_combat(Actor*);
 
@@ -1163,13 +1164,49 @@ struct Guest {
     bool connected = false, running = false, left = false;
     unsigned received = 0, step = 0, attack = 0, respawn = 0, target = 0;
     int action = 0;
+    void dismount() {
+        if (!actor || !actor->get_chunk()) return;
+        auto* ship = Game_window::get_instance()->get_moving_barge();
+        actor->remove_this();
+        // A barge keeps its own shared references to deck occupants.
+        // Drop the guest here so the next step cannot put it back.
+        if (ship && ship->contains(actor.get())) ship->gather();
+    }
     void detach() {
-        if (actor && actor->get_chunk()) actor->remove_this();
+        dismount();
         actor.reset();
     }
 };
 Guest guests[4];
 constexpr int guest_weapon = 599;
+
+// The 2D viewport only scrolls with the Avatar. Page in the scenery and
+// collision data at each other player's viewpoint during an engine tick,
+// never inside a snapshot read. The survey plus one chunk of margin fits
+// in less than one superchunk width, so its corners cover every overlap.
+void load_guest_area(Game_map* map, const Tile_coord& pos) {
+    constexpr int reach = radius + c_tiles_per_chunk;
+    static_assert(2 * reach < c_tiles_per_schunk);
+    for (int y : {-reach, reach})
+        for (int x : {-reach, reach})
+            map->ensure_chunk_read((pos.tx + c_num_tiles + x) % c_num_tiles / c_tiles_per_chunk,
+                (pos.ty + c_num_tiles + y) % c_num_tiles / c_tiles_per_chunk);
+    map->get_chunk(pos.tx / c_tiles_per_chunk, pos.ty / c_tiles_per_chunk)->setup_cache();
+}
+
+bool in_guest_view(Game_object* object) {
+    for (const auto& g : guests) {
+        if (g.actor.get() == object) return true; // Keep identity while sailing, too.
+        if (g.actor && g.actor->get_chunk() && object->get_chunk() && g.actor->get_map() == object->get_map()
+            && g.actor->get_tile().distance_2d(object->get_tile()) <= radius) return true;
+    }
+    return false;
+}
+
+bool guest_locked(Game_window* window, Actor* host) {
+    return locked(window) || classic || eye.active || hours_left
+        || window->get_usecode()->in_usecode() || host->is_dead();
+}
 
 // Never enter Exult from network callbacks. Sample the last direction,
 // expire a lost release and recheck every interaction on the host's tick.
@@ -1177,7 +1214,7 @@ void guest_tick(Game_window* window, Actor* host) {
     const unsigned now = Game::get_ticks();
     for (int slot = 1; slot <= 3; ++slot) {
         auto& g = guests[slot];
-        if (!g.connected || window->get_moving_barge()) {
+        if (!g.connected) {
             g.detach();
             continue;
         }
@@ -1185,39 +1222,61 @@ void guest_tick(Game_window* window, Actor* host) {
             g.detach();
             g.respawn = now + 10000;
         }
-        if (locked(window) || classic || eye.active || hours_left || g.respawn > now
-            || window->get_usecode()->in_usecode() || host->is_dead()) {
+        if (guest_locked(window, host) || g.respawn > now) {
             g.action = 0;
             continue;
         }
-        if (!g.actor || !g.actor->get_chunk() || g.actor->get_map() != host->get_map()
-            || g.actor->distance(host) > 20) {
-            g.detach();
+        auto* ship = sailing_ship(window, host);
+        if (ship && g.actor && ship->contains(g.actor.get())) g.dismount();
+        if (!g.actor || !g.actor->get_chunk()) {
+            if (ship || window->get_moving_barge()) continue;
             const int shapes[] = {0, 462, 463, 464};
             const auto pos = Map_chunk::find_spot(host->get_tile(), 6, shapes[slot], 0, 1);
             if (pos.tx < 0) continue;
-            g.actor = std::make_shared<Guest_actor>(shapes[slot]);
-            auto& a = *g.actor;
-            a.set_type_flag(Actor::tf_walk);
-            a.set_flag(Obj_flags::in_party);
-            a.set_alignment(Actor::good);
-            a.set_attack_mode(Actor::manual);
-            for (int prop : {Actor::strength, Actor::dexterity, Actor::intelligence, Actor::combat})
-                a.set_property(prop, host->get_property(prop));
-            a.set_property(Actor::health, a.get_property(Actor::strength));
-            a.set_property(Actor::food_level, 24);
-            a.move(pos.tx, pos.ty, pos.tz, host->get_map_num());
+            if (!g.actor) {
+                g.actor = std::make_shared<Guest_actor>(shapes[slot]);
+                auto& a = *g.actor;
+                a.set_type_flag(Actor::tf_walk);
+                a.set_flag(Obj_flags::in_party);
+                a.set_alignment(Actor::good);
+                a.set_attack_mode(Actor::manual);
+                for (int prop : {Actor::strength, Actor::dexterity, Actor::intelligence, Actor::combat})
+                    a.set_property(prop, host->get_property(prop));
+                a.set_property(Actor::health, a.get_property(Actor::strength));
+                a.set_property(Actor::food_level, 24);
+            }
+            g.actor->move(pos.tx, pos.ty, pos.tz, host->get_map_num());
             g.action = 0;
         }
         auto& a = *g.actor;
+        load_guest_area(a.get_map(), a.get_tile());
         const int action = std::exchange(g.action, 0);
         if (!a.can_act() || a.in_usecode_control()) continue;
         if (action && now >= g.attack && now - g.received < 500) {
+            if (action == 3) {
+                // Regroup at a host-selected free tile without rerolling
+                // health, inventory, status effects or actor identity.
+                if (changing_altitude(ship) || (!ship && u7_fp_is_sailor(boarding_sail.lock().get()))
+                    || u7_fp_jumping()) continue;
+                if (ship) {
+                    g.dismount();
+                } else {
+                    const auto pos = Map_chunk::find_spot(host->get_tile(), 6, a.get_shapenum(), 0, 1);
+                    if (pos.tx < 0) continue;
+                    auto* old = a.get_chunk();
+                    a.move(pos.tx, pos.ty, pos.tz, host->get_map_num());
+                    if (old != a.get_chunk()) window->emulate_cache(old, a.get_chunk());
+                    load_guest_area(a.get_map(), a.get_tile());
+                }
+                g.step = g.attack = now + 400;
+                g.heading = -1;
+                continue;
+            }
             auto target = resolve(g.target);
             if (target && target->get_chunk() && target->get_map() == a.get_map()
                 && !target->get_owner() && visible(target.get(), &a)
                 && a.distance(target.get()) <= 2 && std::abs(a.get_lift()-target->get_lift()) < 5) {
-                if (action == 1 && enemy(target->as_actor(), host)
+                if (action == 1 && enemy(target->as_actor(), &a)
                     && clear_strike(&a, target.get(), false, Tile_coord(-1,-1,-1))) {
                     g.facing = a.get_direction(target.get());
                     a.change_frame(a.get_dir_framenum(g.facing, Actor::strike1_frame));
@@ -1238,10 +1297,20 @@ void guest_tick(Game_window* window, Actor* host) {
         if (g.heading >= 0 && now - g.received < 500) {
             g.facing = g.heading;
             auto to = a.get_tile().get_neighbor(g.facing);
-            // Leave plot triggers, map changes and vehicle control to the
-            // host. Walk on the same collision grid as a normal actor.
-            if (to.distance(host->get_tile()) <= 18 && !a.is_blocked(to)) {
-                a.move(to.tx, to.ty, to.tz, host->get_map_num());
+            // Walk on the world's own collision grid without moving the
+            // host's camera or firing Avatar-only plot triggers.
+            if (!a.is_blocked(to)) {
+                // Repeatable passageways (e.g. Despise) move this actor
+                // alone. Never call the party teleport or a story script.
+                const auto portal = u7_fp_guest_portal(host, a.get_tile(), to);
+                if (portal.tx >= 0 && portal.tx < c_num_tiles && portal.ty >= 0 && portal.ty < c_num_tiles) {
+                    load_guest_area(a.get_map(), portal);
+                    to = Map_chunk::find_spot(portal, 2, a.get_shapenum(), 0, 0, g.facing);
+                    if (to.tx < 0) continue;
+                }
+                auto* old = a.get_chunk();
+                a.move(to.tx, to.ty, to.tz, a.get_map_num());
+                if (old != a.get_chunk()) window->emulate_cache(old, a.get_chunk());
                 g.left = !g.left;
                 a.change_frame(a.get_dir_framenum(g.facing,
                     g.left ? Actor::step_left_frame : Actor::step_right_frame));
@@ -1324,6 +1393,7 @@ void append_object(Game_object* obj, int x, int y, bool aboard, bool bulk = fals
                 && (frame & 15) == Actor::sleep_frame);
         if (asleep) field("asleep", 1);
         auto* avatar = Game_window::get_instance()->get_main_actor();
+        if (origin && actor == avatar) field("host", 1);
         const bool hostile = enemy(actor, avatar);
         const int reserve = hostile ? combat_reserve(actor) : 0;
         const int hp = actor->get_property(Actor::health) + reserve;
@@ -1360,7 +1430,7 @@ void append_object(Game_object* obj, int x, int y, bool aboard, bool bulk = fals
                 field("obstructed", !clear_strike(avatar, actor, ranged, contact));
             }
         }
-        if (actor != avatar && actor->is_in_party() && Game_window::get_instance()->in_combat()) {
+        if ((origin || actor != avatar) && actor->is_in_party() && Game_window::get_instance()->in_combat()) {
             int shape = 0;
             const auto* weapon = equipped(actor, shape);
             field("weapon", dynamic_cast<Guest_actor*>(actor) ? guest_weapon : std::max(0, shape));
@@ -1391,7 +1461,7 @@ void append_object(Game_object* obj, int x, int y, bool aboard, bool bulk = fals
     if (actor && actor->is_in_party()) {
         if (u7_fp_follower_hop(actor)) field("hop", 1);
         if (const auto* hat = actor->get_readied(head)) field("headgear", hat->get_shapenum());
-        if (actor != Game_window::get_instance()->get_main_actor()) append_outfit(actor);
+        if (origin || actor != Game_window::get_instance()->get_main_actor()) append_outfit(actor);
     } else if (actor && actor->get_npc_num() == 1 && actor->get_shapenum() == 465) {
         // Iolo already wears his travelling leathers during the greeting.
         // His recruitment mid-tremor changes allegiance, not clothing.
@@ -1555,14 +1625,16 @@ void append_objects(Game_map* map, Actor* avatar, const Tile_coord& pos, bool de
             append_object(obj, x, y, aboard(ship, obj), bulk, &pos);
         }
     });
-    if (detailed) {
+    if (detailed && avatar == Game_window::get_instance()->get_main_actor()) {
         for (auto it = handles.begin(); it != handles.end();) {
             // A full world refresh does not enumerate items inside bags.
             // Keep handles for these while the object still exists, so an
             // inventory click or drag survives a concurrent scene rebuild.
             if (it->second.seen != generation) {
                 const auto obj = it->second.object.lock();
-                if (!obj || !obj->get_owner()) {
+                // The host's survey may be on the other side of Britannia.
+                // Keep live scenery handles for all guest views as well.
+                if (!obj || (!obj->get_owner() && !in_guest_view(obj.get()))) {
                     it = handles.erase(it);
                     continue;
                 }
@@ -1664,6 +1736,22 @@ bool unlock(Game_window* window, Actor* avatar, Game_object* target) {
     return true;
 }
 } // namespace
+
+// Called when any player crosses a chunk boundary. The moving player's
+// destination is already the first anchor. Include the other viewpoints
+// so caching out an area never evicts a remote player's active objects.
+void u7_fp_guest_anchors(std::vector<Map_chunk*>& anchors, std::vector<Tile_coord>& players) {
+    for (const auto& g : guests) {
+        if (!g.actor || !g.actor->get_chunk()) continue;
+        players.push_back(g.actor->get_tile());
+        auto* chunk = g.actor->get_chunk();
+        if (chunk != anchors.front()) anchors.push_back(chunk);
+    }
+    if (players.size() > 1) {
+        auto* host = Game_window::get_instance()->get_main_actor()->get_chunk();
+        if (host && host != anchors.front()) anchors.push_back(host);
+    }
+}
 
 unsigned u7_fp_object_handle(Game_object* item) { return identify(item); }
 bool u7_fp_classic_mode() { return classic; }
@@ -2957,6 +3045,34 @@ EMSCRIPTEN_KEEPALIVE int u7_fp_party_has(int shape, int frame, int quality) {
 EMSCRIPTEN_KEEPALIVE int u7_fp_stable_key() {
     return u7_fp_party_has(641, -1, 253);
 }
+
+static void append_sky(Game_window* window) {
+    auto* clock = window->get_clock();
+    field("day", clock->get_day());
+    field("hour", clock->get_hour());
+    field("minute", clock->get_minute());
+    field("weather", window->get_effects()->get_weather());
+    field("lightning", lightning_serial);
+    field("fog", clock->get_weather_fog() > 0);
+    field("overcast", clock->get_weather_overcast() > 0);
+}
+
+static const char* append_view(Game_map* map, Actor* viewer, const Tile_coord& pos,
+        int detailed, Barge_object* ship, bool bulk) {
+    state += ",\"terrain\":[";
+    if (detailed) append_terrain(map, pos, detailed == 2);
+    state += "],\"objects\":[";
+    if (bulk) scene_props.clear();
+    append_objects(map, viewer, pos, detailed, ship, bulk);
+    state += "]}";
+    if (bulk) {
+        EM_ASM({
+            Module.fpSceneProps = HEAP32.subarray($0 >> 2, ($0 >> 2) + $1);
+        }, scene_props.data(), scene_props.size());
+    }
+    return state.c_str();
+}
+
 static const char* read_state(int detailed, bool bulk) {
     auto* window = Game_window::get_instance();
     auto* avatar = window ? window->get_main_actor() : nullptr;
@@ -2965,7 +3081,6 @@ static const char* read_state(int detailed, bool bulk) {
         return wait_depth ? "{\"ready\":0,\"dialog\":1}" : "{\"ready\":0,\"dialog\":0}";
     }
     auto* map = eye.vision ? window->get_map() : avatar->get_map();
-    auto* clock = window->get_clock();
     const auto pos = eye.active ? eye.pos : avatar->get_tile();
     // The captain and ship handles belong to this snapshot too.
     if (detailed) ++generation;
@@ -3008,13 +3123,7 @@ static const char* read_state(int detailed, bool bulk) {
     if (eye.vision) field("vision", 1);
     if (pending.verb == magic_verb) field("spellPending", 1);
     if (const auto book = open_book.lock()) field("spellbook", identify(book.get()));
-    field("day", clock->get_day());
-    field("hour", clock->get_hour());
-    field("minute", clock->get_minute());
-    field("weather", window->get_effects()->get_weather());
-    field("lightning", lightning_serial);
-    field("fog", clock->get_weather_fog() > 0);
-    field("overcast", clock->get_weather_overcast() > 0);
+    append_sky(window);
     field("combat", window->in_combat());
     int shape;
     const auto* info = equipped(avatar, shape);
@@ -3114,12 +3223,7 @@ static const char* read_state(int detailed, bool bulk) {
     auto* container = u7_fp_loot();
     field("loot", container ? identify(container) : 0);
     if (!classic && gumps_open(window)) state += u7_fp_panels(window);
-    state += ",\"terrain\":[";
-    if (detailed) append_terrain(map, pos, detailed == 2);
-    state += "],\"objects\":[";
-    append_objects(map, avatar, pos, detailed, ship, bulk);
-    state += "]}";
-    return state.c_str();
+    return append_view(map, avatar, pos, detailed, ship, bulk);
 }
 
 EMSCRIPTEN_KEEPALIVE const char* u7_fp_state(int detailed) {
@@ -3142,12 +3246,46 @@ EMSCRIPTEN_KEEPALIVE void u7_fp_guest(int slot, int connected, int heading, int 
 // The view consumes this borrowed array synchronously before its next
 // engine call. The normal state API retains its JSON for tools and saves.
 EMSCRIPTEN_KEEPALIVE const char* u7_fp_scene() {
-    scene_props.clear();
-    const char* result = read_state(2, true);
-    EM_ASM({
-        Module.fpSceneProps = HEAP32.subarray($0 >> 2, ($0 >> 2) + $1);
-    }, scene_props.data(), scene_props.size());
-    return result;
+    return read_state(2, true);
+}
+
+// A separate read-only camera for each guest. Do not select the Avatar,
+// scroll the 2D renderer or change the host's current roof or dungeon.
+// Detail 0 updates actors, 1 includes inspectable terrain, and 2 fills
+// the same compact arrays as u7_fp_scene.
+EMSCRIPTEN_KEEPALIVE const char* u7_fp_guest_state(int slot, int detailed) {
+    auto* window = Game_window::get_instance();
+    auto* host = window ? window->get_main_actor() : nullptr;
+    auto* guest = slot >= 1 && slot <= 3 && guests[slot].connected ? guests[slot].actor.get() : nullptr;
+    if (!ready || !host || !host->get_chunk() || !guest || !guest->get_chunk())
+        return "{\"ready\":0}";
+    auto* chunk = guest->get_chunk();
+    const auto pos = guest->get_tile();
+    const int tx = guest->get_tx(), ty = guest->get_ty();
+    const int roof = chunk->is_roof(tx, ty, pos.tz);
+    state = "{\"ready\":1";
+    field("x", pos.tx);
+    field("y", pos.ty);
+    field("z", pos.tz);
+    field("map", guest->get_map_num());
+    field("revision", world_revision);
+    field("radius", radius);
+    field("workItems", 1);
+    append_sky(window);
+    field("inside", roof < 31);
+    field("dungeon", chunk->has_dungeon() && chunk->is_dungeon(tx, ty));
+    field("skipLift", roof);
+    field("locked", guest_locked(window, host) || !guest->can_act() || guest->in_usecode_control());
+    field("moving", (guest->get_framenum() & 15) == Actor::step_left_frame
+        || (guest->get_framenum() & 15) == Actor::step_right_frame);
+    field("combat", (guest->get_framenum() & 15) == Actor::strike1_frame);
+    field("weapon", guest_weapon);
+    field("shield", 0);
+    append_health(guest);
+    append_outfit(guest);
+    state += ",\"hero\":";
+    append_object(guest, pos.tx, pos.ty, false);
+    return append_view(guest->get_map(), guest, pos, detailed, nullptr, detailed == 2);
 }
 
 // The short isometric arrow requests a careful step (-1). Existing

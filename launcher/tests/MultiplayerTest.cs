@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
 
@@ -66,6 +67,23 @@ internal static class MultiplayerTest
             Send(new { type = name == "Host" ? "host" : "join", name, address = "127.0.0.1", password, voice });
         }
 
+        internal void Online(string code, string password)
+        {
+            Send(new { type = name == "Host" ? "host" : "join", name, address = code, relay = true, password });
+        }
+
+        internal int OnlineRoster(string code, int count)
+        {
+            for (int i = 0; i < 4; ++i)
+            {
+                var room = Get("room");
+                Check((bool)room["relay"] && (string)room["address"] == code, "Missing game code");
+                Check(!room.ContainsKey("password"), "Room leaked a password");
+                if (((object[])room["players"]).Length == count) return (int)room["slot"];
+            }
+            throw new Exception("Unexpected relay roster");
+        }
+
         internal Dictionary<string, object> Get(string type)
         {
             Dictionary<string, object> next;
@@ -78,6 +96,7 @@ internal static class MultiplayerTest
         {
             var response = Get("room");
             var members = ((object[])response["players"]).Cast<Dictionary<string, object>>().ToArray();
+            Check(!(bool)response["relay"], "Direct room used relay");
             Check((int)response["slot"] == slot && (string)response["address"] == "127.0.0.1", "Wrong slot or address");
             Check(members.Select(x => (int)x["slot"]).SequenceEqual(slots), "Wrong roster");
             Check(members.Any(x => (int)x["slot"] == slot && (string)x["name"] == name), "Name missing from roster");
@@ -107,6 +126,63 @@ internal static class MultiplayerTest
             int id;
             while (d.Sources.TryDequeue(out id)) { }
         }
+    }
+
+    private static void OnlineTests()
+    {
+        const string key = "f4tm2y";
+        using (var server = new TransitTestRelay())
+        using (var host = new Client("Host"))
+        using (var first = new Client("A"))
+        using (var second = new Client("B"))
+        using (var third = new Client("C"))
+        using (var fourth = new Client("D"))
+        {
+            Environment.SetEnvironmentVariable("U7_TRANSIT_RELAY", null);
+            host.Online(null, key);
+            Check(((string)host.Get("closed")["message"]).Contains("loopback"), "Tests must never use the public relay");
+            Environment.SetEnvironmentVariable("U7_TRANSIT_RELAY", server.Endpoint.ToString());
+            first.Online("ABCD-0123", key);
+            Check(((string)first.Get("closed")["message"]).Contains("code"), "Invalid game code accepted");
+            host.Online(null, key);
+            var room = host.Get("room");
+            string code = (string)room["address"];
+            Check((bool)room["relay"] && Regex.IsMatch(code, @"\A[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}-[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}\z"),
+                "Unrecognised invite format");
+            server.WaitForInvitation();
+            first.Online(code, "wrong");
+            Check(((string)first.Get("closed")["message"]).Contains("password"), "Wrong password passed relay");
+            server.DropGuests = 1;
+            first.Online(code.ToLowerInvariant().Replace("-", ""), key);
+            second.Online(code.Replace("-", " "), key);
+            third.Online(code, key);
+            Check(host.OnlineRoster(code, 4) == 0, "Host slot");
+            var guests = new[] { first, second, third };
+            var slots = guests.Select(guest => guest.OnlineRoster(code, 4)).ToArray();
+            Check(slots.OrderBy(x => x).SequenceEqual(new[] { 1, 2, 3 }), "Concurrent guests lost slots");
+            Speak(0, 1, 2, 3);
+            fourth.Online(code, key);
+            Check(((string)fourth.Get("closed")["message"]).Contains("full"), "Fifth player should be denied via relay");
+
+            server.InterruptInvitation();
+            host.Send(new { type = "state", data = "existing players stay online" });
+            foreach (var guest in guests)
+                Check((string)guest.Get("state")["data"] == "existing players stay online", "Lost existing players");
+            first.Send(new { type = "leave" });
+            first.Get("closed");
+            host.OnlineRoster(code, 3);
+            server.WaitForInvitation();
+            fourth.Online(code, key);
+            Check(fourth.OnlineRoster(code, 4) == slots[0], "Could not rejoin after invitation loss");
+            host.OnlineRoster(code, 4);
+            server.CheckCancel(() => host.Send(new { type = "leave" }), true);
+            host.Get("closed");
+            Devices(0);
+            first.Online(code == "ABCD-EFGH" ? "BCDE-FGHJ" : "ABCD-EFGH", "");
+            server.CheckCancel(() => first.Send(new { type = "leave" }), false);
+            first.Get("closed");
+        }
+        Console.WriteLine("Passed relay pairing, cancellation, concurrent joins, limit, TLS, voice and invitation recovery.");
     }
 
     private static void Main()
@@ -209,5 +285,6 @@ internal static class MultiplayerTest
             Devices(0);
         }
         Console.WriteLine("Passed TLS, password, roster, limit, slot reuse, input, state, voice and teardown.");
+        OnlineTests();
     }
 }

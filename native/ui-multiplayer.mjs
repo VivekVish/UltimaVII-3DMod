@@ -8,7 +8,7 @@ export function paintMultiplayer(ui){
   const vertical=compact?16:30,gap=compact?8:16,header=compact?32:48,bh=compact?34:44;
   const px=compact?14:16,line=px*1.4;
   const {find,wrap,measure}=chrome(ui);
-  const rows=all(dialog,'[role=group],label,li,p').map(el=>{
+  const rows=all(dialog,'[role=group],label,li,p,#multiplayerRegroup').map(el=>{
     if(el.matches('p')){
       // Split a long unbroken invitation before word wrapping.
       const text=read(el).replace(/\S+/g,word=>{
@@ -62,6 +62,9 @@ export function paintMultiplayer(ui){
     if(lines){
       const color=el.id==='multiplayerFeedback'?'#ffd29e':el.id==='multiplayerHint'?'#cdcccc':gold;
       lines.forEach((s,i)=>label(s,pad,top+(i+.5)*line,px,color,inside));
+    }else if(el.matches('button')){
+      rect(pad,top,inside,h,'#122930','#bfa56b52');
+      button(el,pad,inside,h);
     }else if(el.matches('[role=group]')){
       const width=(inside-8)/2;
       button(el.children[0],pad,width,h);

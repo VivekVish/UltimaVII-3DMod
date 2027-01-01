@@ -2,18 +2,19 @@
 // Join and voice actions can start them. Keep invitations out of preferences.
 function invitation(){
   const alphabet='abcdefghijkmnpqrstuvwxyz23456789';
-  return Array.from(crypto.getRandomValues(new Uint8Array(12)),n=>alphabet[n&31]).join('');
+  return Array.from(crypto.getRandomValues(new Uint8Array(6)),n=>alphabet[n&31]).join('');
 }
 
-export function multiplayerMenu({send,playing,available,onOpen,onClose}){
+export function multiplayerMenu({send,playing,available,onOpen,onClose,onRegroup}){
   const $=id=>document.getElementById(id);
   const dialog=$('multiplayer'),form=dialog.querySelector('form');
   const field=suffix=>$('multiplayer'+suffix);
   const setup=field('Setup'),host=field('Host'),join=field('Join'),voice=field('Voice');
   const name=field('Name'),address=field('Address'),protect=field('Protected');
+  const relay=field('Relay'),regroup=field('Regroup');
   const password=field('Password'),key=field('Key'),hint=field('Hint'),feedback=field('Feedback');
   const connect=field('Connect'),leave=field('Leave'),back=field('Back'),status=field('Status');
-  const guestControls='Stay near the host. WASD to move, Shift to run, mouse to look, E for doors, click to attack, Esc for multiplayer.';
+  const guestControls='Explore independently. WASD to move, Shift to run, E for doors, click to attack, R to regroup with the host.';
   const tags=Array.from({length:4},()=>{
     const tag=document.createElement('span');
     tag.hidden=true;
@@ -52,8 +53,10 @@ export function multiplayerMenu({send,playing,available,onOpen,onClose}){
     setup.hidden=connect.hidden=!!room;
     field('Room').hidden=leave.hidden=status.hidden=!room;
     field('Count').textContent=room?room.players.length+' / 4 players':'Up to 4 players';
-    back.textContent=room?'Return':'Cancel';
+    back.textContent=room?(playing()?'Return':'Enter game'):'Cancel';
     back.classList.toggle('gold',!!room);
+    regroup.hidden=!room?.slot;
+    regroup.disabled=leaving;
     if(room){
       const mine=room.players.find(p=>p.slot===room.slot);
       guest=room.slot!==0;
@@ -70,23 +73,25 @@ export function multiplayerMenu({send,playing,available,onOpen,onClose}){
         row.append(who,state);
         return row;
       }));
-      field('Network').textContent=(guest?'Host IP':'LAN IP')+'  '+(room.address||'Unavailable');
+      field('Network').textContent=(room.relay?'Game code':guest?'Host IP':'LAN IP')+'  '+(room.address||'Unavailable');
       field('Invite').hidden=guest;
       field('Invite').textContent=guest?'':protect.checked?'Password  '+password.value:'Open game · No password';
-      hint.textContent=guest?guestControls:
-        'Share your LAN IP with local players. For internet play, share your public IPv4 address and forward TCP port 25937 if needed.';
+      hint.textContent=guest?guestControls:room.relay?
+        'Share the code'+(protect.checked?' and password':'')+' privately. Guests can join while you play. Find this invitation again under Esc → Multiplayer.':
+        'Share your LAN IP with players on your network. For internet play without port forwarding, host with a game code.';
     }else{
       if(playing())guest=false;
       host.parentElement.hidden=playing();
       host.setAttribute('aria-pressed',String(!guest));
       join.setAttribute('aria-pressed',String(guest));
       address.parentElement.hidden=key.parentElement.hidden=!guest;
-      protect.parentElement.hidden=guest;
+      relay.parentElement.hidden=protect.parentElement.hidden=guest;
       password.parentElement.hidden=guest||!protect.checked;
       connect.textContent=guest?'Join game':'Start hosting';
-      hint.textContent=guest?'Only the host saves progress. '+guestControls:
-        (protect.checked?'Share the password privately. ':'Anyone with your IP can join. ')+
-        'Host your current adventure for up to three guests. Find your LAN IP under Esc → Multiplayer. Internet games use TCP port 25937.';
+      hint.textContent=guest?'Enter the host’s game code or a direct IPv4 address. Only the host saves progress.':
+        (relay.checked?'Get a code through the Magic Wormhole relay. No port forwarding needed.':
+          'Direct IP mode uses TCP port 25937. Players on your network can use your LAN address.')+
+        (protect.checked?' Share your password privately.':' Anyone with the '+(relay.checked?'code':'address')+' can join.');
     }
     window.invalidateOverlay?.();
   }
@@ -100,6 +105,7 @@ export function multiplayerMenu({send,playing,available,onOpen,onClose}){
     if(!available||dialog.open)return;
     if(!room&&!connecting){
       protect.checked=true;
+      relay.checked=true;
       password.value=invitation();
       choose(false);
     }else update();
@@ -124,7 +130,12 @@ export function multiplayerMenu({send,playing,available,onOpen,onClose}){
   }
   host.onclick=()=>choose(false);
   join.onclick=()=>choose(true);
-  protect.onchange=update;
+  relay.onchange=protect.onchange=update;
+  regroup.onclick=()=>{
+    if(!room?.slot||leaving)return;
+    dialog.close();
+    onRegroup?.();
+  };
   voice.onchange=()=>{
     if(room){
       message();
@@ -145,17 +156,21 @@ export function multiplayerMenu({send,playing,available,onOpen,onClose}){
     const invalid=(input,reason)=>{message(reason);input.select();};
     if(!/^[\x20-\x7e]{1,24}$/.test(name.value.trim()))
       return invalid(name,'Enter a name with up to 24 English letters, numbers, spaces or punctuation marks.');
-    const ip=address.value.trim(),parts=ip.split('.');
-    if(guest&&(parts.length!==4||parts.some(p=>!/^(0|[1-9]\d{0,2})$/.test(p)||Number(p)>255)))
+    const input=address.value.trim(),parts=input.split('.');
+    const code=input.replace(/[- ]/g,'').toUpperCase();
+    const online=guest?parts.length===1:relay.checked;
+    if(guest&&online&&!/^[A-HJKMNP-Z2-9]{8}$/.test(code))
+      return invalid(address,'Enter an eight-character game code or a direct IPv4 address.');
+    if(guest&&!online&&(parts.length!==4||parts.some(p=>!/^(0|[1-9]\d{0,2})$/.test(p)||Number(p)>255)))
       return invalid(address,'Enter the host’s IPv4 address, such as 192.168.1.25.');
     if(!guest&&protect.checked&&!password.value.trim())
       return invalid(password,'Enter a password or clear Require a password to host an open game.');
     connecting=true;
-    message(guest?'Connecting to the host…':'Starting your game…');
+    message(guest?'Connecting to the host…':online?'Getting your game code…':'Starting your game…');
     update();
     back.focus();
-    const command={name:name.value.trim(),voice:voice.checked};
-    send(guest?{...command,type:'join',address:ip,password:key.value}:
+    const command={name:name.value.trim(),voice:voice.checked,relay:online};
+    send(guest?{...command,type:'join',address:online?code.slice(0,4)+'-'+code.slice(4):input,password:key.value}:
       {...command,type:'host',password:protect.checked?password.value:''});
   };
   function receive(event){
@@ -166,7 +181,13 @@ export function multiplayerMenu({send,playing,available,onOpen,onClose}){
       if(connecting)message();
       connecting=false;
       update();
-      if(first&&dialog.open)dialog.close();
+      if(first&&dialog.open){
+        if(room.relay&&!guest)back.focus();
+        else dialog.close();
+      }
+    }else if(event.type==='relayStatus'){
+      message(event.message);
+      window.invalidateOverlay?.();
     }else if(event.type==='warning'){
       message(event.message);
       if(room)status.textContent=(guest?'Guest':'Host')+' · '+room.players.length+'/4 · Check voice';

@@ -20,6 +20,7 @@ internal sealed class MultiplayerLink : IDisposable
     internal const byte Ping = 0, Room = 1, Input = 2, State = 3, Toggle = 4, Full = 5, Voice = 8;
     internal static readonly Encoding Utf8 = new UTF8Encoding(false, true);
     private const int TimeoutMs = 20000;
+    private const byte ProtocolVersion = 2;
     private readonly TcpClient client;
     private readonly Queue<Frame> pending = new Queue<Frame>();
     private SslStream tls;
@@ -77,7 +78,7 @@ internal sealed class MultiplayerLink : IDisposable
     {
         tls = new SslStream(client.GetStream());
         tls.AuthenticateAsServer(certificate, false, SslProtocols.Tls12, false);
-        tls.WriteByte(1); // Protocol version
+        tls.WriteByte(ProtocolVersion);
         tls.Write(proof, 0, 32);
         if (!Verify(proof, 32)) throw new AuthenticationException();
         int size = tls.ReadByte();
@@ -88,15 +89,15 @@ internal sealed class MultiplayerLink : IDisposable
 
     internal void Connect(IPEndPoint endpoint, string password, string name, bool voice)
     {
-        client.Connect(endpoint);
-        // Direct IP has no public CA or server name. Provisionally accept a
+        if (endpoint != null) client.Connect(endpoint); // Relay sockets are already paired.
+        // No public CA or server name is needed. Provisionally accept a
         // self-signed cert, then require its password proof before sending
         // even the player name. Open rooms have no identity guarantee.
         tls = new SslStream(client.GetStream(), false, (sender, cert, chain, errors) => cert != null);
         tls.AuthenticateAsClient("UltimaVII", null, SslProtocols.Tls12, false);
-        if (tls.ReadByte() != 1) throw new RoomError("Use the same mod version as the host.");
+        if (tls.ReadByte() != ProtocolVersion) throw new RoomError("Use the same mod version as the host.");
         byte[] proof = Proof(password, tls.RemoteCertificate);
-        if (!Verify(proof, 0)) throw new RoomError("Incorrect password. Check the address and password.");
+        if (!Verify(proof, 0)) throw new RoomError("Incorrect password. Check the invitation and password.");
         tls.Write(proof, 32, 32);
         var bytes = Utf8.GetBytes(name);
         tls.WriteByte((byte)bytes.Length);

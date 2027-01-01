@@ -5,6 +5,7 @@ using System.Linq;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
@@ -33,6 +34,7 @@ internal sealed class Multiplayer : IDisposable
         public string type { get; set; }
         public string name { get; set; }
         public string address { get; set; }
+        public bool relay { get; set; }
         public string password { get; set; }
         public bool? voice { get; set; }
         public bool? enabled { get; set; }
@@ -108,6 +110,7 @@ internal sealed class Multiplayer : IDisposable
         private readonly Action<string> emit;
         private readonly object sync = new object();
         private readonly bool hosting;
+        private readonly MultiplayerRelay relay;
         private readonly int port;
         private readonly Player self;
         private readonly Player[] players = new Player[4];
@@ -128,6 +131,13 @@ internal sealed class Multiplayer : IDisposable
             // Only an explicit empty string opens a game without a password.
             if (password == null || password.Length > 64)
                 throw new MultiplayerLink.RoomError("Use a password of up to 64 characters.");
+            if (command.relay)
+            {
+                relay = new MultiplayerRelay(hosting, command.address, IPAddress.IsLoopback(bind.Address));
+                address = relay.Code;
+                // Bind the password proof to this particular invitation.
+                password = relay.Code + ":" + password;
+            }
             if (hosting)
             {
                 players[0] = self;
@@ -135,18 +145,43 @@ internal sealed class Multiplayer : IDisposable
             }
             else
             {
-                IPAddress host;
-                if (!IPAddress.TryParse(command.address, out host) || host.AddressFamily != AddressFamily.InterNetwork ||
-                    host.ToString() != command.address)
-                    throw new MultiplayerLink.RoomError("Enter the host's IPv4 address, such as 192.168.1.20.");
-                address = host.ToString();
-                var link = new MultiplayerLink(new TcpClient());
-                links[0] = link;
-                new Thread(() => Run(link, () =>
+                IPEndPoint endpoint = null;
+                if (relay == null)
                 {
-                    link.Connect(new IPEndPoint(host, port), password, self.name, self.voice);
+                    IPAddress host;
+                    if (!IPAddress.TryParse(command.address, out host) || host.AddressFamily != AddressFamily.InterNetwork ||
+                        host.ToString() != command.address || IPAddress.IsLoopback(bind.Address) && !IPAddress.IsLoopback(host))
+                        throw new MultiplayerLink.RoomError("Enter the host's IPv4 address, such as 192.168.1.20.");
+                    address = host.ToString();
+                    endpoint = new IPEndPoint(host, port);
+                }
+                new Thread(() => Join(endpoint, password)) { IsBackground = true }.Start();
+            }
+        }
+
+        private void Join(IPEndPoint endpoint, string password)
+        {
+            TcpClient socket = null;
+            try
+            {
+                socket = relay == null ? new TcpClient() : relay.Join();
+                var link = new MultiplayerLink(socket);
+                lock (sync)
+                {
+                    if (closed) { socket.Close(); return; }
+                    links[0] = link;
+                }
+                Run(link, () =>
+                {
+                    link.Connect(endpoint, password, self.name, self.voice);
                     password = null;
-                })) { IsBackground = true }.Start();
+                });
+            }
+            catch (Exception)
+            {
+                if (socket != null) socket.Close();
+                Close(relay != null ? "Cannot join. Check the game code, the host's connection and your internet connection." :
+                    "Cannot connect to the host.");
             }
         }
 
@@ -173,6 +208,16 @@ internal sealed class Multiplayer : IDisposable
                 {
                     var proof = MultiplayerLink.Proof(password, certificate);
                     password = null;
+                    if (relay != null)
+                    {
+                        relay.Listen(() => { lock (sync) if (!closed) Publish(); },
+                            client => Accept(client, certificate, proof),
+                            message =>
+                            {
+                                lock (sync) if (!closed) emit(Json().Serialize(new { type = "relayStatus", message }));
+                            });
+                        return;
+                    }
                     string lan = LocalAddress(bind.Address);
                     lock (sync)
                     {
@@ -192,27 +237,34 @@ internal sealed class Multiplayer : IDisposable
                                 e.SocketErrorCode == SocketError.ConnectionAborted) continue;
                             throw;
                         }
-                        lock (sync)
-                        {
-                            if (closed || connecting.Count >= 6) { client.Close(); continue; }
-                            MultiplayerLink link;
-                            try { link = new MultiplayerLink(client); }
-                            catch (SocketException) { client.Close(); continue; }
-                            connecting.Add(link);
-                            new Thread(() => Run(link, () =>
-                            {
-                                link.Accept(certificate, proof);
-                                if (!Admit(link))
-                                {
-                                    link.RejectFull();
-                                    throw new IOException();
-                                }
-                            })) { IsBackground = true }.Start();
-                        }
+                        Accept(client, certificate, proof);
                     }
                 }
             }
-            catch (Exception) { Close("Cannot host. Check that TCP port " + bind.Port + " is available."); }
+            catch (MultiplayerLink.RoomError e) { Close(e.Message); }
+            catch (Exception) { Close(relay != null ? "Cannot start an online game." :
+                "Cannot host. Check that TCP port " + bind.Port + " is available."); }
+        }
+
+        private void Accept(TcpClient client, X509Certificate2 certificate, byte[] proof)
+        {
+            lock (sync)
+            {
+                if (closed || connecting.Count >= 6) { client.Close(); return; }
+                MultiplayerLink link;
+                try { link = new MultiplayerLink(client); }
+                catch (SocketException) { client.Close(); return; }
+                connecting.Add(link);
+                new Thread(() => Run(link, () =>
+                {
+                    link.Accept(certificate, proof);
+                    if (!Admit(link))
+                    {
+                        link.RejectFull();
+                        throw new IOException();
+                    }
+                })) { IsBackground = true }.Start();
+            }
         }
 
         private bool Admit(MultiplayerLink link)
@@ -247,8 +299,9 @@ internal sealed class Multiplayer : IDisposable
                 {
                     connecting.Remove(link);
                     if (!closed && !hosting)
-                        Close(error ?? (self.slot < 0 ? "Cannot reach the host. Check the IP address and TCP port " +
-                            port + "." : "Disconnected from the host."));
+                        Close(error ?? (self.slot >= 0 ? "Disconnected from the host." :
+                            relay != null ? "Cannot reach the host. Check the game code and try again." :
+                            "Cannot reach the host. Check the IP address and TCP port " + port + "."));
                     else if (!closed && link.Slot > 0)
                     {
                         links[link.Slot] = null;
@@ -286,7 +339,7 @@ internal sealed class Multiplayer : IDisposable
                     }
                 }
             }
-            emit(Json().Serialize(new { type = "room", slot = self.slot, address, players = members }));
+            emit(Json().Serialize(new { type = "room", slot = self.slot, relay = relay != null, address, players = members }));
             UpdateAudio();
         }
 
@@ -423,6 +476,7 @@ internal sealed class Multiplayer : IDisposable
                 closed = true;
                 UpdateAudio();
                 if (listener != null) listener.Stop();
+                if (relay != null) relay.Dispose();
                 foreach (var peer in connecting) peer.Close();
                 foreach (var peer in links) if (peer != null) peer.Close();
                 if (message != null) emit(Json().Serialize(new { type = "closed", message }));

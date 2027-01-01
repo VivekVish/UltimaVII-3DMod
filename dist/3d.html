@@ -329,7 +329,8 @@
         <button type="button" id="multiplayerJoin" aria-pressed="false">Join a game</button>
       </div>
       <label class="field">Your name<input id="multiplayerName" value="Avatar" maxlength="24" spellcheck="false"></label>
-      <label class="field" hidden>Host IPv4 address<input id="multiplayerAddress" placeholder="192.168.1.25" maxlength="15" spellcheck="false"></label>
+      <label class="field" hidden>Game code or IP<input id="multiplayerAddress" placeholder="ABCD-EFGH" maxlength="15" spellcheck="false"></label>
+      <label class="check"><input id="multiplayerRelay" type="checkbox" checked> Use a game code for online play</label>
       <label class="check"><input id="multiplayerProtected" type="checkbox" checked> Require a password</label>
       <label class="field">Game password<input id="multiplayerPassword" maxlength="64" spellcheck="false"></label>
       <label class="field" hidden>Password<input id="multiplayerKey" type="password" maxlength="64" placeholder="Leave blank for open games" autocomplete="off"></label>
@@ -338,6 +339,7 @@
       <ol id="multiplayerRoster" aria-label="Connected players"></ol>
       <p id="multiplayerNetwork"></p>
       <p id="multiplayerInvite"></p>
+      <button type="button" id="multiplayerRegroup" hidden>Regroup with host · R</button>
     </section>
     <label class="check"><input id="multiplayerVoice" type="checkbox" checked> Voice chat · Share my microphone and hear others</label>
     <p id="multiplayerHint"></p>

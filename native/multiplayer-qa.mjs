@@ -8,6 +8,7 @@ import {worldGuest} from '../dist/first-person/multiplayer.js';
 
 export async function createTest({window,engine,hud}){
   const joining=process.argv.includes('--test-guest');
+  const online=/^127\.0\.0\.1:\d+$/.test(process.env.U7_TRANSIT_RELAY??'');
   const $=id=>window.document.getElementById(id);
   const key=(type,code,key)=>hud.event({type,code,key});
   const press=(code,k)=>{key('keydown',code,k);key('keyup',code,k);};
@@ -34,7 +35,7 @@ export async function createTest({window,engine,hud}){
         if(state&&!state.follow&&state.objects.filter(o=>o.guest).length===2)sawParty=true;
       }
     };
-    peer.ultimaMultiplayer({type:'join',address:'127.0.0.1',name,voice:false,password:$('multiplayerPassword').value});
+    peer.ultimaMultiplayer({type:'join',relay:online,address:room.address,name,voice:false,password:$('multiplayerPassword').value});
     return {close,ready:()=>sawParty};
   }
   function connect(){
@@ -45,19 +46,24 @@ export async function createTest({window,engine,hud}){
     assert.equal($('multiplayerVoice').checked,false);
     if(joining){
       $('multiplayerJoin').click();
-      $('multiplayerAddress').value='127.0.0.1';
+      $('multiplayerAddress').value=process.env.U7_TEST_ADDRESS;
       $('multiplayerKey').value=process.env.U7_TEST_ROOM;
-    }
+    }else if(!online)$('multiplayerRelay').click();
     $('multiplayerConnect').click();
   }
   function hostStep(now){
     if(!started){
       started=true;
+      if(online){
+        assert.ok($('multiplayer').open&&$('multiplayerNetwork').textContent.includes(room.address));
+        assert.equal($('multiplayerBack').textContent,'Enter game');
+        $('multiplayerBack').click();
+      }
       const args=[process.argv[1],'--test-guest'];
       const dir=process.argv.indexOf('--game-dir');
       if(dir>0)args.push('--game-dir',process.argv[dir+1]);
       const child=spawn(process.execPath,args,{windowsHide:true,stdio:'inherit',
-        env:{...process.env,U7_TEST_ROOM:$('multiplayerPassword').value}});
+        env:{...process.env,U7_TEST_ROOM:$('multiplayerPassword').value,U7_TEST_ADDRESS:room.address}});
       child.on('exit',code=>quit=code??1);
       return;
     }
@@ -109,7 +115,7 @@ export async function createTest({window,engine,hud}){
   function guestStep(now){
     if(!window.ultimaStartup.finished)return;
     assert.equal(engine.resume,false);
-    const actor=world?.objects.find(o=>o.guest===1);
+    const actor=world?.world.hero?.guest===1&&world.world.hero;
     if(!actor||world.world.locked)return;
     if(!first){
       first=[actor.x,actor.y];
@@ -127,7 +133,7 @@ export async function createTest({window,engine,hud}){
         key('keyup','KeyW','w');
         key('keydown','KeyD','d');
       }
-    }else if(now-walk>700&&voice===0&&world.objects.filter(o=>o.guest).length===3){
+    }else if(now-walk>700&&voice===0&&room.players.length===4){
       assert.equal($('world').dataset.view,'third');
       // Host voice stays off. No local audio device is used.
       press('F7','F7');

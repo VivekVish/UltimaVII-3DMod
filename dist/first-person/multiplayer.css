@@ -64,6 +64,8 @@
 #multiplayerRoster li{border-bottom:1px solid #bfa56b36;padding:9px 0}
 #multiplayerRoster strong{font:18px Georgia,serif;overflow-wrap:anywhere}
 #multiplayer :is(#multiplayerNetwork,#multiplayerInvite){user-select:text;color:var(--gold);white-space:pre-wrap}
+#multiplayer #multiplayerNetwork{font-size:20px;letter-spacing:.055em}
+#multiplayerRegroup{padding:.5em;border:1px solid #bfa56b52;color:var(--gold)}
 @media(max-width:450px){
   #multiplayer .field{grid-template-columns:1fr;gap:4px}
   #multiplayer .gold{padding-inline:.8em}

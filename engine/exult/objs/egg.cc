@@ -602,8 +602,7 @@ public:
 		data1 = (data1 & 0xFF00) | get_quality();
 	}
 
-	void hatch_now(Game_object* obj, bool must) override {
-		ignore_unused_variable_warning(must);
+	Tile_coord destination() const {
 		Tile_coord pos(-1, -1, -1);    // Get position to jump to.
 		int        eggnum = 255;
 		if (mapnum == -1) {
@@ -618,6 +617,24 @@ public:
 				pos              = path->get_tile();
 			}
 		}
+		return pos;
+	}
+
+#ifdef U7_FIRST_PERSON
+	bool guest_crossing(Actor* avatar, const Tile_coord& from, const Tile_coord& to) {
+		// Only deterministic, repeatable portals on this map. Test the
+		// ordinary Avatar entry conditions without hatching the trigger.
+		return type == teleport && probability == 100 && is_auto_reset() && !is_once()
+			   && (criteria == avatar_near || criteria == party_near
+				   || criteria == avatar_footpad || criteria == party_footpad)
+			   && (from.tz != to.tz || !area.has_world_point(from.tx, from.ty))
+			   && is_active(avatar, to.tx, to.ty, to.tz, from.tx, from.ty);
+	}
+#endif
+
+	void hatch_now(Game_object* obj, bool must) override {
+		ignore_unused_variable_warning(must);
+		const auto pos = destination();
 		cout << "Should teleport to map " << mapnum << ", (" << pos.tx << ", "
 			 << pos.ty << ')' << endl;
 		if (pos.tx != -1 && obj && obj->get_flag(Obj_flags::in_party)) {
@@ -626,6 +643,22 @@ public:
 		}
 	}
 };
+
+#ifdef U7_FIRST_PERSON
+Tile_coord u7_fp_guest_portal(Actor* avatar, const Tile_coord& from, const Tile_coord& to) {
+	// Black Gate's passage triggers use shape 275 and an activation
+	// radius of at most 31. Leave the actual party and script state alone.
+	Egg_vector nearby;
+	Game_object::find_nearby_eggs(nearby, to, 275, 31);
+	for (auto* egg : nearby) {
+		auto* portal = dynamic_cast<Teleport_egg*>(egg);
+		if (portal && portal->guest_crossing(avatar, from, to)) {
+			return portal->destination();
+		}
+	}
+	return Tile_coord(-1, -1, -1);
+}
+#endif
 
 class Weather_egg : public Egg_object {
 	unsigned char weather;    // 0-6
