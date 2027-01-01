@@ -5,7 +5,7 @@ import {sceneSnapshot} from '../dist/first-person/scene-snapshot.js';
 import {hullCenter,vehicleHelm} from '../dist/first-person/voyage.js';
 import {planDock} from '../dist/first-person/docking.js';
 
-export async function checkShip(game){
+export async function checkShip(game,passenger=false){
   // Replace only Iolo’s double-click in memory. Give the Avatar the deed
   // to the Golden Ankh and start on deck at the pier south of Vesper.
   const fs=game.FS,cfg=root+'/exult.cfg',patch='/blackgate/patch/usecode';
@@ -24,6 +24,11 @@ export async function checkShip(game){
   use(o=>o.npc===1);
   while(world().x!==2188||world().locked)await delay(20);
   assert.ok(game._u7_fp_party_has(797,-1,44));
+  if(passenger){
+    game._u7_fp_coop(1);
+    game._u7_fp_guest(1,1,-1,0,0,0);
+    while(world().players.length<2)await delay(20);
+  }
 
   // Advance SDL's clock once per poll, enough for a diagonal at speed.
   const clock=Date.now;
@@ -40,6 +45,10 @@ export async function checkShip(game){
     use(o=>o.shape===251&&o.quality===44);
     for(let n=0;n<30&&!world().ship;n++)await tick(200);
     assert.equal(world().ship?.dir,2);
+    if(passenger){
+      game._u7_fp_guest(1,1,-1,0,3,0);
+      for(let n=0;n<10&&!world().players[1]?.aboard;n++)await tick();
+    }
     const survey=()=>{
       const scene=sceneSnapshot(game);
       scene.cells=game.fpGround;
@@ -78,8 +87,20 @@ export async function checkShip(game){
       assert.deepEqual(hullCenter((await tick(168)).ship),{x,z});
     }
     game._u7_fp_move(0,0,0,0);
+    if(passenger){
+      const [host,guest]=world().players;
+      assert.ok(host.aboard&&guest?.aboard);
+      assert.notEqual(guest.id,host.id);
+      assert.deepEqual([guest.x,guest.y,guest.z],[host.x,host.y,host.z]);
+      assert.ok(game._u7_fp_travel_to(0,1,guest.id)<0);
+    }
     assert.equal(game._u7_fp_use(world().ship.sail),1);
     assert.ok(!(await tick()).ship);
+    if(passenger){
+      for(let n=0;n<10&&world().players.length<2;n++)await tick();
+      assert.equal(world().players.length,2);
+      assert.ok(world().players.every(p=>!p.aboard));
+    }
     const sails=sceneSnapshot(game).objects.filter(o=>o.shape===251&&o.quality===44);
     assert.equal(sails.length,2);
     assert.ok(sails.every(o=>o.frame&4));

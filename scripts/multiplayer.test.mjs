@@ -31,6 +31,39 @@ function party(){
   return {host,guest,packets,commands,engine,change(next){stones=next;},move(n){shift=n;},reload(){revision++;}};
 }
 
+test('maps and gates use other live players across the world and bind travel to the caller',()=>{
+  const {host,guest,packets,engine}=party(),jumps=[];
+  engine._u7_fp_travel_to=(...args)=>{jumps.push(args);return 1;};
+  const state={...live,players:actors.map(({guest:slot,id,y,z})=>({slot,id,x:slot*800,y,z,map:0,dungeon:slot===2}))};
+  host.roster(players.map(p=>({...p,identity:'private'})));
+  assert.deepEqual(host.locations(state).map(p=>p.slot),[1,2,3]);
+  guest.receive(JSON.stringify(packets[0]));
+  function tick(now){
+    host.update(now,state,scene,false,'');
+    const packet=packets.findLast(p=>p.slot===1);
+    guest.receive(JSON.stringify(packet));
+    return guest.read();
+  }
+  const {light}=tick(200);
+  assert.deepEqual(light.players.map(p=>[p.slot,p.name,p.x]),[[0,'Player 0',0],[2,'Player 2',1600],[3,'Player 3',2400]]);
+  assert.ok(light.players[1].dungeon);
+  assert.ok(light.players.every(p=>!('identity' in p)));
+  for(const [id,slot] of [[21,1],[22,3],[23,4]]){
+    assert.ok(guest.request(29,id,slot));
+    assert.equal(tick(300+slot*100).receipt.result,-1);
+  }
+  assert.ok(guest.request(29,22,2));
+  assert.equal(tick(800).receipt.result,1);
+  assert.equal(host.travel(1,21,state),1);
+  assert.deepEqual(jumps,[[1,2,22],[0,1,21]]);
+  state.players[2].aboard=1;
+  assert.equal(host.locations(state)[1].aboard,1,'passengers stay on the map');
+  assert.equal(host.travel(2,22,state),-1,'passengers cannot be a landing point');
+  host.roster(players.slice(0,2));
+  assert.equal(host.travel(2,22,state),-1);
+  assert.deepEqual(tick(900).light.players.map(p=>p.slot),[0]);
+});
+
 test('guest scenes keep ordered deltas, even across skipped renders and late joins',()=>{
   const {guest,host,packets,change,move,reload}=party();
   const later=[{id:37,shape:101},scene.objects[1]];

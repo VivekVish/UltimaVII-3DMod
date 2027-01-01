@@ -91,7 +91,7 @@ export function paintStones(ui){
       em*.92,'#bfced7',span,'center','',system));
   }
   rect(x,bottom,w,foot,'#040a108a');rect(x,bottom,w,1,rim);
-  const bw=Math.min((span-gap)/buttons.length,em*8.5),bh=foot*.69,cy=bottom+foot/2;
+  const bw=Math.min((span-gap*(buttons.length-1))/buttons.length,em*8.5),bh=foot*.69,cy=bottom+foot/2;
   buttons.forEach((el,i)=>{
     const bx=W/2+(i-buttons.length/2)*(bw+gap)+gap/2,by=cy-bh/2;
     const primary=el.dataset.action==='cast'&&!el.disabled,hot=(hover(el)||focus(el))&&!el.disabled;

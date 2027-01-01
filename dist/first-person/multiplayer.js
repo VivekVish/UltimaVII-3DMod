@@ -5,7 +5,7 @@ import {sceneSnapshot} from './scene-snapshot.js';
 const fields=('x y z map revision radius inside dungeon skipLift day hour minute weather lightning fog overcast '+
   'hero ship moving hp maxHp weapon shield outfit outfitFrames combat torch magicLight locked vision '+
   'wizardEye boarding workItems lastFallenBody reunited reach ranged mana maxMana sextant flags '+
-  'waitHours waitReason asleep poisoned paralyzed charmed food').split(' ');
+  'waitHours waitReason asleep poisoned paralyzed charmed food moongates').split(' ');
 const itemFlags=[3,4,5,0x12b,0x1af,0x317,0x32f,0x330,0x333,0x338];
 function environment(state){
   const data={};
@@ -27,9 +27,27 @@ function delta(objects,previous){
   return {next,changed,order};
 }
 
-export function worldHost(engine,send,remote,changed){
+export function worldHost(engine,send,remote,changed,journal){
   let players=[],revision;
   const controls=new Map(),views=new Map();
+  // Use the complete host roster even when two players are outside each
+  // other's scenery snapshots. Never forward a connection's saved identity.
+  function locations(state,except=0){
+    const result=[];
+    for(const {slot,name} of players){
+      if(slot===except)continue;
+      const at=state?.players?.find(p=>p.slot===slot);
+      if(!at?.id)continue;
+      const {id,x,y,z,map,dungeon,inside,aboard}=at;
+      result.push({slot,name,id,x,y,z,map,dungeon,inside,aboard});
+    }
+    return result;
+  }
+  function travel(slot,target,id,state){
+    if(!locations(state,slot).some(p=>p.slot===target&&p.id===id&&!p.aboard))return -1;
+    controls.delete(slot);
+    return engine._u7_fp_travel_to(slot,target,id);
+  }
   function roster(next){
     if(!!players.length!==!!next.length)engine._u7_fp_coop?.(next.length?1:0);
     remote?.roster(next);
@@ -39,6 +57,7 @@ export function worldHost(engine,send,remote,changed){
       if(revision!==undefined)engine._u7_fp_guest(slot,0,-1,0,0,0);
     }
     players=next;
+    journal?.roster(next);
   }
   function input(slot,data,now){
     if(!slot||!players.some(p=>p.slot===slot))return;
@@ -58,7 +77,7 @@ export function worldHost(engine,send,remote,changed){
     if(event?.type==='act'){
       const view=views.get(slot),{serial,verb,id,arg,x,y,z}=event;
       if(!view||view.work||![serial,verb,id,arg,x,y,z].every(n=>Number.isInteger(n)&&Math.abs(n)<=0x7fffffff)||
-          ![1,2,3,4,5,6,7,8,12,20,21,22,23,24,25,26,27,28].includes(verb)||serial<1||id<0||
+          ![1,2,3,4,5,6,7,8,12,20,21,22,23,24,25,26,27,28,29].includes(verb)||serial<1||id<0||
           serial<=view.lastRequest||view.follow)return;
       view.lastRequest=serial;
       view.work={serial,verb,id,arg,x,y,z,now};
@@ -92,7 +111,12 @@ export function worldHost(engine,send,remote,changed){
     let receipt,pack;
     const readPack=()=>engine.ccall('u7_fp_guest_pack','string',['number'],[slot]);
     if(follow||view.sleeping||prompt?.slot===slot)view.openPack=null;
-    if(view.work){
+    if(view.work?.verb===29){
+      const {serial,verb,id,arg}=view.work;
+      const result=follow||paused||prompt||guest.locked||now-view.work.now>=2000?-2:travel(slot,arg,id,state);
+      receipt={serial,verb,result};
+      view.work=null;
+    }else if(view.work){
       const {serial,verb,id,arg,x,y,z,queued}=view.work;
       if(!queued&&!follow&&!paused&&!prompt&&!guest.locked&&now-view.work.now<2000){
         view.work.queued=!!engine._u7_fp_guest_request(slot,serial,verb,id,arg,x,y,z);
@@ -149,6 +173,7 @@ export function worldHost(engine,send,remote,changed){
     }
     const actors=delta(live.objects,reset?null:view.actors);
     const packet={world:environment(live),follow,objects:actors.changed,order:actors.order,paused,
+      players:locations(state,slot),talks:journal?.share(view),
       line:engine._u7_fp_talking?.(0)||remote?.owned?'':line,receipt,pack,
       prompt:prompt?.slot===slot?prompt:undefined};
     if(survey){
@@ -196,7 +221,7 @@ export function worldHost(engine,send,remote,changed){
       sample(slot,view,now,state,scene,paused,line);
     }
   }
-  return {roster,input,update,identify,close:()=>roster([])};
+  return {roster,input,update,identify,locations,travel:(target,id,state)=>travel(0,target,id,state),close:()=>roster([])};
 }
 
 function merge(previous,changed,order){
@@ -217,6 +242,7 @@ function merge(previous,changed,order){
 export function worldGuest(slot,send){
   let items=new Map(),actors=new Map(),cells,scene,light,last,previous='',sent=-Infinity;
   let serial=0,pending=0,receipt,pack;
+  let talks=[];
   function command(message){
     send({type:'input',data:JSON.stringify(message)});
   }
@@ -232,6 +258,7 @@ export function worldGuest(slot,send){
     if(!world||!Number.isInteger(world.revision)||!Number.isFinite(world.x)||!Number.isFinite(world.y)||
         (!follow&&world.hero?.guest!==slot))throw Error('Invalid multiplayer frame');
     if(last&&(world.revision!==last.revision||follow&&!last.follow)){
+      if(world.revision!==last.revision)talks=[];
       pending=0;
       receipt=null;
       pack=null;
@@ -249,6 +276,7 @@ export function worldGuest(slot,send){
       items=merge(items,changed,order);
     }
     if(!cells)return;
+    if(packet.talks)talks.push(packet.talks);
     if(pending&&packet.receipt?.serial===pending){
       receipt=packet.receipt;
       pack=null;
@@ -263,6 +291,7 @@ export function worldGuest(slot,send){
       scene.spikes=scenery.filter(o=>o.shape===756);
     }
     const state={...world,ready:1,terrain:[],objects,paused:!!paused,follow:!!follow,prompt:packet.prompt??null,
+      players:Array.isArray(packet.players)?packet.players.filter(p=>p&&p.slot!==slot).slice(0,3):[],
       caption:typeof line==='string'?line.slice(0,1000):''};
     if(!follow){
       const self=world.hero,strike=(self.frame&15)===6;
@@ -275,7 +304,8 @@ export function worldGuest(slot,send){
   }
   function read(){
     if(!light)return;
-    const sample={scene,light,receipt,pack};
+    const sample={scene,light,receipt,pack,talks};
+    talks=[];
     receipt=pack=null;
     scene=light=null;
     return sample;
@@ -287,5 +317,5 @@ export function worldGuest(slot,send){
     sent=now;
     send({type:'input',data:JSON.stringify([heading,+run,action,target])});
   }
-  return {receive,read,drive,request,command,get pending(){return !!pending;}};
+  return {slot,receive,read,drive,request,command,get pending(){return !!pending;}};
 }

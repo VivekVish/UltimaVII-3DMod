@@ -157,13 +157,59 @@ function returningSpeaker(lines,face,index){
   if(face===288&&lines[0]?.face===289&&lines.slice(0,index).some(l=>l.reply))return lines[0];
 }
 
+// Publish only words already spoken, accepted replies and the meeting
+// details used by the journal. The save also contains private pins, clues
+// and travel history, so never send the chronicle object itself.
+function conversationFeed(talks){
+  const changes=[],encoder=new TextEncoder(),source={};
+  function append(id,talk,line,first){
+    const {x,y,map,dungeon,day,hour,minute,player}=talk;
+    const event={id,speaker:line.speaker,text:line.text};
+    if(line.reply){event.reply=true;event.speaker=player||'Host';}
+    else event.face=line.face;
+    if(first)event.meeting={x,y,map,dungeon,day,hour,minute,player};
+    changes.push({event,size:encoder.encode(JSON.stringify(event)).length+1});
+  }
+  talks.forEach((talk,id)=>talk.lines.forEach((line,i)=>append(id,talk,line,i===0)));
+  return {
+    add(talk,line){
+      // A speaker can return to a conversation after several other
+      // players have started theirs. Slots can be reused on disconnect.
+      append(talks.lastIndexOf(talk),talk,line,talk.lines.length===1);
+    },
+    share(view){
+      const fresh=view.talkCursor?.source!==source;
+      if(fresh)view.talkCursor={source,next:0};
+      const cursor=view.talkCursor,from=cursor.next;
+      if(!fresh&&from===changes.length)return;
+      // Backfill late joiners in small batches alongside the game frames.
+      // Keep a single statement intact, including one spanning many pages.
+      const lines=[];
+      let size=0;
+      while(cursor.next<changes.length){
+        const next=changes[cursor.next];
+        if(lines.length&&size+next.size>12000)break;
+        lines.push(next.event);
+        size+=next.size;
+        cursor.next++;
+      }
+      return {from,lines};
+    }
+  };
+}
+
 export function createChronicle(engine,clean){
   const caves=createCaveMap(),carpet=carpetMarker(engine),vehicles=vehicleMarkers(engine);
   let record=empty(),active=null,speaking,partner,restored=true;
   // The campaign remembers every encounter, but corrections, answers
   // and the next suggested topic belong to the current conversation.
   const conversations=[];
-  let slot=0;
+  let slot=0,players=[],feed,revision=0;
+  function append(line){
+    active.lines.push(line);
+    feed?.add(active,line);
+    revision++;
+  }
   engine.fpTranscriptContext=next=>{
     if(slot===next)return;
     conversations[slot]={active,speaking,partner};
@@ -190,6 +236,8 @@ export function createChronicle(engine,clean){
     !line.reply&&line.text.includes('I killed Kalideth in self-defense')));
   engine.fpReadChronicle=encoded=>{
     conversations.length=0;
+    feed=undefined;
+    revision++;
     slot=0;
     active=null;
     restored=true;
@@ -204,6 +252,7 @@ export function createChronicle(engine,clean){
       if(saved?.version!==1||!Array.isArray(saved.talks))return;
       record.talks=saved.talks.filter(t=>validPlace(t)&&Array.isArray(t.lines)&&t.lines.length&&
         t.lines.every(line=>typeof line?.text==='string'&&typeof line.speaker==='string'));
+      for(const talk of record.talks)if(typeof talk.player!=='string')delete talk.player;
       for(const talk of record.talks)for(const [i,line] of talk.lines.entries()){
         if(line.reply)continue;
         const lead=returningSpeaker(talk.lines,line.face,i);
@@ -247,6 +296,8 @@ export function createChronicle(engine,clean){
     if(!active){
       speaking=partner=undefined;
       active={day,hour,minute,x,y,map,dungeon,lines:[]};
+      const player=players.find(p=>p.slot===slot)?.name;
+      if(player)active.player=player;
       record.talks.push(active);
     }
     const lead=returningSpeaker(active.lines,raw,active.lines.length);
@@ -261,18 +312,24 @@ export function createChronicle(engine,clean){
     // other speakers' pages. Portrait frames are only needed for this visit.
     if(face>0&&face!==5000&&(!partner||partner.face===face))
       partner={...line,portraitFrame:engine.fpPortraitFrame};
-    active.lines.push(line);
+    append(line);
     if(royalGrant(line))engine.fpRoyalGift=true;
   };
   engine.fpReplyAccepted=words=>{
     const text=clean(words);
-    if(active&&text)active.lines.push({reply:true,speaker:'You',text});
+    if(active&&text)append({reply:true,speaker:active.player||'You',text});
   };
   engine.fpConversationEnded=()=>{active=null;};
   const read=(shape,frame=-1,quality=-1)=>record.documents.some(([s,f,q])=>
     shape===s&&(frame===-1||frame===f)&&(quality===-1||quality===q));
   return {
     caves,carpet,vehicles,
+    roster(next){
+      players=next;
+      if(!next.length)feed=undefined;
+    },
+    share(view){return (feed??=conversationFeed(record.talks)).share(view);},
+    get revision(){return revision;},
     // Watch the handover before the next movement or deferred quicksave.
     // A journal refresh can come too late to recognize the original berth.
     observeTravel(at,objects){

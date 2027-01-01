@@ -1705,7 +1705,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     if(spellLight)nearby.push(spellLight);
     if(state.dungeon)hallLights(nearby,architecture.userData.lights,lightOrigin);
     weather(camera,state,time,nearby,hull,fromDeck,architecture.userData.daylight,foot,lightOrigin);
-    gates.update(state,camera.position,time,behind&&hero?.model.visible?foot:null);
+    gates.update(state,camera.position,time,behind&&hero?.model.visible?foot:null,bearing,reduceMotion.matches);
     animateFields(reduceMotion.matches?0:time);
     // Cool daylight through leaded panes gives way to amber firelight.
     const daylight=T.MathUtils.smoothstep(Math.sin((state.hour+state.minute/60-6)*PI/12),-.05,.47);

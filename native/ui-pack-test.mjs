@@ -19,6 +19,7 @@ const {createShortcuts}=await import('../dist/first-person/shortcuts.js');
 const {openLoot}=await import('../dist/first-person/loot.js');
 const {openPlaque}=await import('../dist/first-person/plaque.js');
 const {openStoneDialog}=await import('../dist/first-person/virtue-stones.js');
+const {playerGate}=await import('../dist/first-person/player-gate.js');
 const find=selector=>modal().querySelector(selector);
 const item=(id,name,slot=-1)=>({id,shape:1,frame:0,name,slot,quantity:id===2?2:1,weight:1,movable:true});
 function pack(count=24){
@@ -549,6 +550,39 @@ function stoneFixture(){
   }));
   return {stones,atlas:{plate:()=>plate}};
 }
+
+test('Player gates follow a moving target and require a new choice after a seat changes hands',t=>{
+  const {paint,click,input}=rendered(),{atlas}=stoneFixture(),actions=[];
+  const host={slot:0,id:12,name:'Host',x:1100,y:2200,z:0,map:0};
+  const other={...host,slot:2,id:18,name:'North',x:1400};
+  function open(){
+    const picker=playerGate({players:[host,other],atlas,finish:()=>actions.push('close'),
+      travel:(...args)=>actions.push(args),aim:()=>actions.push('aim')});
+    t.after(()=>picker.close());
+    paint(1280,720);
+    return picker;
+  }
+  const picker=open(),cast=find('[data-action=cast]'),map=find('.stone-map');
+  click(find('.stone-row:last-child'));paint();
+  const before=map.getAttribute('aria-label');
+  assert.match(before,/North/);
+  picker.update([host,{...other,x:2000}]);
+  assert.notEqual(map.getAttribute('aria-label'),before);
+  picker.update([host,{...other,id:19}]);paint();
+  assert.ok(cast.disabled&&map.hidden);
+  assert.deepEqual(actions,[]);
+  click(find('.stone-row:last-child'));paint();
+  assert.ok(!cast.disabled&&!map.hidden);
+  for(const [w,h] of [[800,450],[320,480],[640,360]]){
+    paint(w,h);
+    assert.ok([cast,find('[data-action=cancel]'),find('[data-action=aim]')].every(el=>input.reachable(el)));
+  }
+  click(cast);paint();
+  assert.deepEqual(actions,['close',[2,19]]);
+  open();
+  click(find('[data-action=aim]'));paint();
+  assert.deepEqual(actions,['close',[2,19],'close','aim']);
+});
 
 test('Native stone picker keeps the selected map and both actions visible while browsing',t=>{
   const {paint,click,input}=rendered(),{stones,atlas}=stoneFixture(),casts=[];

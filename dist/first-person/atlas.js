@@ -1,5 +1,6 @@
 import {createSurvey,drawLocal} from './atlas-local.js';
 import {vehiclePins} from './vehicle-pins.js';
+import {playerPins} from './player-pins.js';
 import {firePlace,castleGroundStop} from './fire-isle.js';
 import {inDestard,inUnicornCave} from './journal-destard.js';
 import {prepareChart} from './surface-chart.js';
@@ -289,6 +290,31 @@ function atlasPages(fs,inscriptions,{onManualMark,walker,onFollow,noRoute,caves,
   const underground=()=>!!(caves&&state.dungeon&&!state.map);
   const cavePage=()=>underground()&&zoom>8;
   const located=()=>cavePage()||!state.dungeon&&canNavigate(state);
+  const project=p=>({x:left+p.x/size*zoom,y:top+p.y/size*zoom});
+  const drawPlayers=playerPins(map),gate=document.createElement('button');
+  gate.type='button';gate.id='openPlayerGate';gate.hidden=true;
+  gate.innerHTML='Moongate <kbd>O</kbd>';
+  gate.title='Travel to another player with the Orb of the Moons';
+  toggle.after(gate);
+  let players=[],playerKey='',openOrb,clothPlayers;
+  gate.onclick=()=>{
+    if(!dialog.open||gate.hidden||!openOrb)return;
+    dialog.addEventListener('close',()=>openOrb?.(),{once:true});
+    dialog.close();
+  };
+  function setPlayers(next,open){
+    openOrb=open;
+    const hide=!next.length||!open;
+    if(gate.hidden!==hide)gate.hidden=hide;
+    const key=JSON.stringify(next.map(p=>[p.slot,p.name,p.x,p.y,p.z,p.map,p.dungeon]));
+    if(key===playerKey)return;
+    playerKey=key;
+    players=next.map(p=>({...p,label:(p.slot?'P'+(p.slot+1):'Host')+' · '+p.name,
+      place:p.map?'Map '+p.map:localPlace(p)}));
+    if(dialog.open)drawPlayers(players,project,cavePage());
+    clothPlayers?.(players);
+    if(dialog.open||clothPlayers)window.invalidateOverlay?.();
+  }
   function drawPath(){
     trail.hidden=!path;
     if(!path)return;
@@ -492,7 +518,8 @@ function atlasPages(fs,inscriptions,{onManualMark,walker,onFollow,noRoute,caves,
     }
     const info=located()&&route(state,selected);
     $('destination').textContent=selected?selected.name+(info?' · '+info.distance+' tiles':''):below?'No cave marker':'No waypoint';
-    transport.layout(p=>({x:left+p.x/size*zoom,y:top+p.y/size*zoom}),[cursor,pin,...labels],selected,below);
+    transport.layout(project,[cursor,pin,...labels],selected,below);
+    drawPlayers(players,project,below);
     showFloors(selected);
     $('clearPin').disabled=!selected;
     $('closer').disabled=zoom>=maxZoom();$('farther').disabled=zoom<=minZoom();
@@ -568,6 +595,12 @@ function atlasPages(fs,inscriptions,{onManualMark,walker,onFollow,noRoute,caves,
   };
   return {
     get destination(){return marks.selected;},
+    setPlayers,
+    watchPlayers(render){
+      clothPlayers=render;
+      render(players);
+      return ()=>{clothPlayers=null;};
+    },
     vehiclePoints,
     get manual(){return marks.manual;},
     showPage,

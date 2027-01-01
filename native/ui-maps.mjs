@@ -119,6 +119,7 @@ function control(ui,el,cx,y,w,h,size,kind=''){
     edge='#bb9455';color='#ffecc2';
     title=title.toUpperCase();spacing=size*.18;
   }else if(kind==='page'){bg='#a7854421';edge='#bd9958';color='#ffe0a3';}
+  else if(kind==='gate'){bg='#70559a42';edge='#b5a1db';color='#e9dbff';}
   else if(kind==='route'){bg=hover?'#ffdf9f':'#eacb8c';edge='#ffe2a3';color='#231a0e';}
   else if(kind==='plain'){bg=edge=null;color=cloth?'#ffe4ae':gold;}
   else if(kind==='floor'){
@@ -130,6 +131,7 @@ function control(ui,el,cx,y,w,h,size,kind=''){
   if(hover&&kind!=='route'){
     color='white';
     if(kind==='gold')fill(g,x,y,w,h,'#c19043');
+    else if(kind==='gate')bg='#8064ad70';
     else if(kind==='page'||cloth)bg='#af895333';
     g.shadowBlur=9;g.shadowColor='#f5c57f';
   }
@@ -249,13 +251,18 @@ function atlasLegend(ui,x,y,w,h,stacked){
     action(get('followRoute'),base*2.3+2,base,'route');
     if(H<=630)gap(10);
   }
-  if(!stacked&&!extra&&!visible(get('waypointFloor'))&&!(H<=630&&road)){
+  const gate=get('openPlayerGate');
+  if(!stacked&&!extra&&!visible(get('waypointFloor'))&&!(H<=630&&road)&&!(H<=750&&visible(gate))){
     const margin=body*(compact?.45:route?.7:1);
     gap(margin);
     paragraph(read(dialog.querySelector('p')),body,'#cbcab8','',1.45);
     gap(margin);
   }
   action(get('localMap'),base*2.1+2,base,'page',200);
+  if(visible(gate)){
+    gap(.4*base);
+    action(gate,base*2.1+2,base,'gate',200);
+  }
   const zoomH=stacked?40:base*1.9+2;
   gap(.01*H);
   add(zoomH,(cx,top,span,scale)=>zoomRow(ui,[...dialog.querySelectorAll('.zoom button')],
@@ -464,7 +471,7 @@ function mapLayers(ui,field,x,y,size,cloth){
   g.save();
   g.beginPath();g.rect(x,y,size,size);g.clip();
   fill(g,x,y,size,size,cloth?'#365653':'#22403f');
-  for(const canvas of field.querySelectorAll('canvas')){
+  for(const canvas of field.querySelectorAll('canvas:not(.player-pins)')){
     if(!visible(canvas)||canvas.hasAttribute('aria-busy'))continue;
     const [l,t]=position(canvas),w=length(canvas.style.width,size)||size;
     g.drawImage(canvas.nativeImage,l,t,w,w);
@@ -586,6 +593,12 @@ function mapLayers(ui,field,x,y,size,cloth){
     g.shadowColor='transparent';
     emblem(g,el.querySelector('svg'),cx-11.5,cy-11.5,23,23,color,!carpet,carpet?1.6:1.3);
     target(el,cx-13,cy-13,26,26);
+    g.restore();
+  }
+  const players=get('.player-pins');
+  if(visible(players)){
+    g.save();g.translate(x,y);
+    players.paintPlayers(g,size);
     g.restore();
   }
   if(cloth){

@@ -65,7 +65,9 @@
 #multiplayerRoster strong{font:18px Georgia,serif;overflow-wrap:anywhere}
 #multiplayer :is(#multiplayerNetwork,#multiplayerInvite){user-select:text;color:var(--gold);white-space:pre-wrap}
 #multiplayer #multiplayerNetwork{font-size:20px;letter-spacing:.055em}
-#multiplayerRegroup{padding:.5em;border:1px solid #bfa56b52;color:var(--gold)}
+#multiplayerRegroup,#multiplayerTravel{padding:.5em;border:1px solid #bfa56b52;color:var(--gold)}
+#multiplayerTravel{background:linear-gradient(105deg,#10252e,#243b4d,#10252e)}
+#multiplayerTravel:is(:hover,:focus-visible){border-color:var(--gold);color:var(--ivory)}
 @media(max-width:450px){
   #multiplayer .field{grid-template-columns:1fr;gap:4px}
   #multiplayer .gold{padding-inline:.8em}

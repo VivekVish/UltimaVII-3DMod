@@ -43,6 +43,10 @@ Choose **Multiplayer** on the title screen in DirectX 12 or WebGL. Up to **four 
 
 Guests start near the Avatar and can explore Britannia independently with no distance limit. Use **WASD** to move, **Shift** to run, the mouse to look, **V** to change camera and **left-click** to strike a nearby enemy. Press **Shift + R** or choose **Regroup with host** to return to the Avatar. You can stay ashore while the host sails, or regroup to ride along.
 
+**Find each other on the map.** The world atlas (**M**), local map (**J**) and cloth map show the other players by name and colour, even without a sextant. The local map points toward players beyond its edges. The usual sextant rule still applies to your own position.
+
+**Travel to any player.** Press **O**, choose **Moongate** on the map or open the Multiplayer menu. Select a player in the Orb of the Moons and choose **Open gate**. You can do this without carrying the Orb. Its holder can still choose **Aim Orb** for ordinary travel. A red gate opens where you stand and a blue gate appears beside the other player. Only the traveller moves, along with the host’s NPC companions if the host travels. Both players must be on foot. If the destination player leaves or there’s nowhere safe to land, you stay where you are.
+
 | Guest action | Controls |
 | --- | --- |
 | Talk, shop, read, open a container or use an object | Aim and press **E**. The player who starts a conversation chooses the replies and pays from their own purse. |
@@ -57,6 +61,8 @@ Guests start near the Avatar and can explore Britannia independently with no dis
 **Everyone sleeps where they are.** Only the player using a bed needs to be near it. The game checks every player for danger, even in another town or dungeon. Enemies, combat, recent injuries, hazardous ground, poison, incapacitation or an unfinished conversation can prevent sleep or wake the group. Time advances once for everyone. Rest restores health and mana and uses food.
 
 **You can talk to different NPCs at the same time.** Each player sees and answers their own dialogue and shop menus. Everyone else can keep exploring. The world clock keeps running, so find a safe spot before you start a long conversation. If someone is already speaking to the same NPC, wait until they finish. Leaving the game releases the NPC.
+
+**Everyone can read the conversations.** Open **N → Conversations** to see who spoke to an NPC, what the NPC said and which replies the player chose. Players joining later also receive the campaign’s conversation history. Personal notes and map pins stay private.
 
 **Forge of Virtue rewards are shared.** When any player completes a trial, everyone receives the attribute bonus. Lord British’s blessing raises every player’s Strength to 60. Players who join later inherit these rewards from the host’s adventure.
 
@@ -241,7 +247,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launcher\checkout-upda
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\native\launcher-test.ps1 -Launch
 . .\native\runtime.ps1
 $bun = Get-PlayerRuntime
-& $bun test --timeout 60000 ./scripts/multiplayer.test.mjs ./native/ui-multiplayer-test.mjs ./native/ui-multiplayer-dialog-test.mjs ./native/ui-multiplayer-atlas-test.mjs
+& $bun test --timeout 60000 ./scripts/multiplayer.test.mjs ./native/ui-multiplayer-test.mjs ./native/ui-multiplayer-dialog-test.mjs ./native/ui-multiplayer-atlas-test.mjs ./native/ui-multiplayer-journal-test.mjs ./native/ui-maps-test.mjs
 & $bun --no-env-file --no-install native/main.mjs --test-multiplayer
 node --test --test-concurrency=2 native/multiplayer-engine-test.mjs native/guest-*-test.mjs
 # Optional live relay check with synthetic messages and voice off

@@ -30,6 +30,11 @@ body:has(.stone-dialog[open]) #hud{visibility:hidden}
   padding:.54em .65em;background:#08141d7d;border:1px solid var(--rule)
 }
 .stone-row b{font-weight:normal}
+#playerGate .stone-row b{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#playerGate .stone-name{overflow-wrap:anywhere}
+#playerGate footer{font-size:1em;flex-wrap:wrap;gap:.65em}
+#playerGate footer button{min-width:0;padding:.7em 1.4em}
+#playerGate footer button:disabled{opacity:.5}
 .stone-row small{
   font:.83em/1.4 system-ui;color:#bfced7;text-overflow:ellipsis;overflow:hidden;white-space:nowrap
 }

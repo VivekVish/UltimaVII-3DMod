@@ -266,13 +266,14 @@ function makeGate(resources) {
     time.value=t+(o.id%71);
     fade.value=opacity;
     sphere.value=sphereGate(o);
-    hue.value.set(o.shape===777?0x193bff:0xf5092a);
-    ice.value.set(o.shape===777?0x86bcff:0xff888b);
+    const blue=o.shape===777||o.arrival;
+    hue.value.set(blue?0x193bff:0xf5092a);
+    ice.value.set(blue?0x86bcff:0xff888b);
     root.position.set(o.x-(o.w-1)/2,o.z*.5,o.y-(o.d-1)/2);
-    root.rotation.y=o.d>o.w?Math.PI*.5:0;
-    const clear=sightline(root,width,height*open,camera,foot);
+    root.rotation.y=o.angle??(o.d>o.w?Math.PI*.5:0);
+    const clear=o.angle==null?sightline(root,width,height*open,camera,foot):1;
     transmission.value=opacity*clear;
-    veil.material.depthWrite=sphere.value!==2&&clear===1;
+    veil.material.depthWrite=sphere.value!==2&&clear===1&&(o.angle==null||opacity>=.99);
     motes.visible=clear>.3;
     base.position.y=.028;
     base.scale.set(width*1.33,1.66*open,1);
@@ -320,7 +321,7 @@ export function moongates(scene,compact=false){
     return gate;
   }
   let focus,time,camera,hero,skipLift,best;
-  function show(o){
+  function show(o,amount=1){
     if(o.z>=skipLift)return;
     const distance=Math.hypot(camera.x-o.x,camera.z-o.y);
     // The island chamber has its own clear horizon. The near cave fog
@@ -332,20 +333,46 @@ export function moongates(scene,compact=false){
     const gate=pool[used]||allocate();
     used++;
     gate.root.visible=true;
-    const open=gate.set(o,time,opacity,camera,hero,aperture(o,time));
+    const open=gate.set(o,time,opacity*amount,camera,hero,o.open??aperture(o,time));
     if(distance<best){
       focus=gate;
       best=distance;
-      light.intensity=open*opacity*(17+2.4*Math.sin(time*3.1));
+      light.intensity=open*opacity*amount*(17+2.4*Math.sin(time*3.1));
     }
+  }
+  // The host owns passage and timing. Interpolate the opening between
+  // network frames, without creating a second interactive gate or egg.
+  const passages=new Map();
+  function passage(state,gate,bearing,reduced){
+    if(gate.map!==state.map||gate.phase<1)return;
+    let clock=passages.get(gate.slot);
+    if(clock?.serial!==gate.serial||clock.phase!==gate.phase){
+      clock={serial:gate.serial,phase:gate.phase,start:time-gate.ms/1000};
+      passages.set(gate.slot,clock);
+    }
+    clock.seen=time;
+    const age=Math.max(gate.ms/1000,time-clock.start);
+    const arrival=gate.phase===2,smooth=T.MathUtils.smoothstep;
+    const life=arrival?1-smooth(age,.18,.9):smooth(age,0,.32);
+    if(life<=0)return;
+    const own=!state.follow&&gate.slot===(state.hero?.guest??0);
+    const dx=gate.x-camera.x,dy=gate.y-camera.z;
+    // In first person open just ahead of the eye and pass through the
+    // threshold. Witnesses see the traveller framed against the portal.
+    const angle=own?-bearing:Math.atan2(-dx,-dy);
+    const forward=own?(reduced?1.65:arrival?1+smooth(age,0,.68):2.2-1.87*smooth(age,.28,.65)):.36;
+    const x=gate.x-Math.sin(angle)*forward,y=gate.y-Math.cos(angle)*forward;
+    show({id:gate.serial,x,y,z:gate.z,w:1,d:1,h:5,angle,arrival,open:reduced?1:.07+.93*life},life);
   }
   return {
     survey(objects){permanent=objects.filter(o=>!o.actor&&footpad(o));},
-    update(state,eye,t,foot){
+    update(state,eye,t,foot,bearing=0,reduced=false){
       hero=foot;
       time=t;camera=eye;skipLift=state.skipLift;best=Infinity;used=0;focus=null;
       for(const o of permanent)show(o);
       for(const o of state.objects)if(!o.actor&&temporary(o))show(o);
+      for(const gate of state.moongates??[])passage(state,gate,bearing,reduced);
+      for(const [slot,clock] of passages)if(clock.seen!==time)passages.delete(slot);
       for(const [id,gate] of openings)if(gate.seen!==time)openings.delete(id);
       for(let i=used;i<pool.length;i++)pool[i].root.visible=false;
       if(focus){

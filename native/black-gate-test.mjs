@@ -54,6 +54,28 @@ test('Permanent and Orb gates share the film aspect within their four-tile footp
   }
 })
 
+test('A player sees a red threshold, a blue arrival and no gate on another map',()=>{
+  const scene=new T.Scene()
+  scene.fog=new T.Fog(0,12,40)
+  const gates=moongates(scene),eye=new T.Vector3(20,1.5,23)
+  const gate={slot:1,serial:4,phase:1,x:20,y:23,z:0,map:0,ms:340}
+  const state={objects:[],map:0,hero:{guest:1},skipLift:16,moongates:[gate]}
+  gates.update(state,eye,1)
+  const root=scene.getObjectByName('Moongate')
+  const hue=scene.getObjectByName('Moongate opening').material.uniforms.hue.value
+  assert.ok(root.visible&&root.position.z<eye.z&&hue.r>hue.b)
+  gates.update({...state,map:1},eye,1.1)
+  assert.equal(root.visible,false)
+  gate.phase=2
+  gate.ms=60
+  gates.update(state,eye,1.4)
+  assert.ok(root.visible&&hue.b>hue.r)
+  gates.update(state,eye,2.4)
+  assert.equal(root.visible,false)
+  gates.update({...state,moongates:[]},eye,2.5)
+  assert.equal(root.visible,false)
+})
+
 test('The ending fragments cover the same opening on the impact frame',()=>{
   const scene=new T.Scene()
   buildGate(scene)

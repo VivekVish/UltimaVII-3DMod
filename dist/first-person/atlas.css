@@ -68,6 +68,10 @@ button.vehicle:is(:hover,:focus-visible,[aria-pressed=true]) svg{filter:brightne
 #waypointFloor:is(:hover,:focus-visible){border-color:#ffdf9f;background:#253437}
 #atlas:has(#waypointFloor:not([hidden])) p{display:none}
 #roadMap{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.player-pins{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4}
+#openPlayerGate{width:100%;max-width:200px;border:1px solid #b5a1db;background:#70559a42;color:#e9dbff;margin-top:.4em;padding:.4em .9em}
+#openPlayerGate:is(:hover,:focus-visible){background:#8064ad70}
+@media(max-height:750px){#atlas:has(#openPlayerGate:not([hidden])) p{display:none}}
 #roadInfo{font:italic clamp(13px,1.1vw,17px) Georgia;color:#cfc0a6}
 #roadInfo:not(:empty){margin:.4em 0}
 #roadInfo:empty{display:none}

@@ -21,14 +21,11 @@ export function carriedStones(items,spell){
   return stones.sort((a,b)=>Number(!!a.destination)-Number(!!b.destination)||a.frame-b.frame);
 }
 
-// Browsing only changes the preview. The engine receives a handle exactly
-// once, on explicit confirmation, and still owns the original spell script.
-export function openStoneDialog({stones,atlas,spell,select,onClose}){
-  const inspect=spell==null,mark=spell===markSpell;
-  const action=mark?'Mark':'Recall';
+// Both kinds of destination use the same map preview and native layout.
+export function destinationPanel(mode){
   const dialog=document.createElement('dialog');
   dialog.className='stone-dialog';
-  dialog.dataset.mode=inspect?'inspect':action.toLowerCase();
+  dialog.dataset.mode=mode;
   dialog.setAttribute('aria-labelledby','stone-title');
   dialog.innerHTML=`
     <h2 id="stone-title"></h2>
@@ -45,6 +42,15 @@ export function openStoneDialog({stones,atlas,spell,select,onClose}){
   const find=s=>dialog.querySelector(s),list=find('.stone-list'),map=find('canvas');
   const name=find('h3'),place=find('.stone-place'),hint=find('.stone-hint');
   const cancel=find('[data-action=cancel]'),cast=find('[data-action=cast]');
+  return {dialog,find,list,map,name,place,hint,cancel,cast};
+}
+
+// Browsing only changes the preview. The engine receives a handle exactly
+// once, on explicit confirmation, and still owns the original spell script.
+export function openStoneDialog({stones,atlas,spell,select,onClose}){
+  const inspect=spell==null,mark=spell===markSpell;
+  const action=mark?'Mark':'Recall';
+  const {dialog,find,list,map,name,place,hint,cancel,cast}=destinationPanel(inspect?'inspect':action.toLowerCase());
   find('h2').textContent=inspect?'Recall destination':mark?'Mark a Virtue Stone':'Recall with a Virtue Stone';
   list.hidden=cast.hidden=hint.hidden=inspect;
   cancel.textContent=inspect?'Close':'Cancel';

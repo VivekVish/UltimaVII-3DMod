@@ -36,20 +36,44 @@ const noteTitle=entry=>entry.text.trim().split('\n')[0].slice(0,90)||'Note';
 const waypoint=(entry,title)=>({x:entry.x,y:entry.y,name:[...title].slice(0,32).join('').trim()});
 const normalized=text=>text.toLocaleLowerCase().replaceAll('’',"'");
 
-// A guest never loads a local campaign. Keep a private record of the
-// prompts addressed to this player and the replies they actually chose.
-function guestJournal(atlas){
+// A guest never loads a local campaign. Only the host records canonical
+// statements and accepted answers. Notes and map pins stay on this client.
+function guestJournal(atlas,refresh){
   const talks=[],notes=[];
-  let current,serial,lineId,nextNote=0;
+  let current,serial,lineId,nextNote=0,cursor;
   const place=({x,y,map,dungeon,day,hour,minute})=>({x,y,map,dungeon,day,hour,minute});
   return {
     atlas,talks,notes,
     reset(){
       talks.length=notes.length=0;
-      current=serial=lineId=undefined;
+      current=serial=lineId=cursor=undefined;
       atlas.markSurface(null);
     },
+    receive(batch){
+      if(!Array.isArray(batch?.lines)||batch.from!==(cursor??0))return;
+      if(cursor===undefined){
+        talks.length=0;
+        current=null;
+        cursor=0;
+      }
+      for(const event of batch.lines){
+        cursor++;
+        if(!Number.isInteger(event?.id)||event.id<0||typeof event.text!=='string'||typeof event.speaker!=='string')continue;
+        const {id,meeting,face,speaker,text,reply}=event;
+        if(meeting){
+          if(id!==talks.length||![meeting.x,meeting.y,meeting.day,meeting.hour,meeting.minute].every(Number.isInteger))continue;
+          const talk={...place(meeting),lines:[]};
+          if(typeof meeting.player==='string')talk.player=meeting.player;
+          talks.push(talk);
+        }
+        talks[id]?.lines.push(reply?{reply:true,speaker,text}:{face,speaker,text});
+      }
+      if(batch.lines.length)refresh();
+    },
     observe(state,pending){
+      // Older hosts sent just the personal prompt. Never reconstruct
+      // those pages again once the shared transcript stream is present.
+      if(cursor!==undefined)return;
       const p=state.prompt;
       if(!p&&!pending)current=null;
       if(p?.kind!=='speech'||p.serial===serial||!p.text)return;
@@ -65,7 +89,7 @@ function guestJournal(atlas){
       current.lines.push({speaker:p.speaker||'Stranger',face:p.face,text:p.text});
     },
     reply(prompt,command){
-      if(!current||!prompt?.choosing||command.serial!==serial||command.cancel)return;
+      if(cursor!==undefined||!current||!prompt?.choosing||command.serial!==serial||command.cancel)return;
       const text=prompt.choices[command.choice]?.text;
       if(text)current.lines.push({reply:true,speaker:'You',text});
     },
@@ -125,7 +149,7 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
   cue.append(badge,title,objective);
   hud.append(cue);
   let tab=0,entries=[],picks=[],editor=null,removing=false,painted='',tracker,clock,supplier;
-  let until=0,feedback,oldObjective='';
+  let until=0,feedback,oldObjective='',seenTalks;
   function notify(kind,name){
     feedback={kind,name};
     until=performance.now()+4700;
@@ -208,6 +232,7 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
     return entries;
   }
   function update(now,{combat,loot,sextant},stepped=false){
+    if(seenTalks!==history.revision)refreshConversations();
     if(!tracker)return;
     // A sprint can cover a whole bend between the usual half-second
     // polls. Update its next destination before walk arrival is tested.
@@ -267,7 +292,7 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
       state:q.complete?'Complete':history.track===q.id?'Tracking':'In progress'
     })).sort((a,b)=>Number(a.record.complete)-Number(b.record.complete));
     if(tab===1)return (session?.talks??history.talks).map((talk,id)=>({
-      id,record:talk,title:participants(talk),meta:atTime(talk),
+      id,record:talk,title:participants(talk),meta:[talk.player,atTime(talk)].filter(Boolean).join('  ·  '),
       state:talk.lines.some(cubeReaction)?'Cube':undefined,
       content:talk.lines.map(line=>correctSpelling(line.text)).join(' ')
     })).reverse();
@@ -275,7 +300,17 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
       id:note.id,record:note,title:noteTitle(note),meta:atTime(note),content:note.text
     })).reverse();
   }
+  // Other players can keep talking with this book open. Preserve the
+  // selected transcript, scroll position and search box during updates.
+  function refreshConversations(){
+    if(!dialog.open||tab!==1)return;
+    const rowTop=rows.scrollTop,pageTop=text.scrollTop;
+    renderIndex(rows.contains(document.activeElement));
+    rows.scrollTop=rowTop;
+    text.scrollTop=pageTop;
+  }
   function renderIndex(focus=false){
+    if(tab===1)seenTalks=history.revision;
     const query=normalized(search.value.trim());
     entries=readIndex().filter(e=>!query||normalized([e.title,e.meta,e.content,e.state].join(' ')).includes(query));
     const preferred=picks[tab]??(tab===0?tracker.tracked?.id:undefined);
@@ -655,7 +690,9 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
     openedDocument:history.openedDocument,
     get speaking(){return history.speaking;},
     choiceSpeaker:history.choiceSpeaker,
-    get talks(){return history.talks;},
+    get talks(){return session?.talks??history.talks;},
+    roster:history.roster,
+    share:history.share,
     inquiry,
     completedTopic:(face,answers)=>completedTopic(face,answers,history.talks),
     nextTopic:history.nextTopic,
@@ -665,7 +702,7 @@ export function createJournal(engine,{clean,finish,paper,snapshot,location=()=>n
       tabs[0].remove();
       tabs[2].textContent='Session notes';
       tab=1;
-      session=guestJournal(atlas);
+      session=guestJournal(atlas,refreshConversations);
       return session;
     },
     decisionPrompt:history.decisionPrompt,

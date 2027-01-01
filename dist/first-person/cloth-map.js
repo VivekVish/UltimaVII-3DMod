@@ -1,4 +1,5 @@
 import {vehiclePins} from './vehicle-pins.js';
+import {playerPins} from './player-pins.js';
 import {route,towns} from './atlas.js';
 import {edging,settlement,sextantInk} from './cloth-ink.js';
 
@@ -92,6 +93,8 @@ export function createClothMap(finish,rustle){
   const course=get('.cloth-course line');
   const you=get('.cloth-fix'),controls=get('.cloth-mark'),view=chartView();
   const transport=vehiclePins(field,choose);
+  const drawPlayers=playerPins(field);
+  let players=[],unwatch;
   let sent=false,drag,selected,here,atlas,base,painted=false,stitched=false;
   const destination=()=>here?atlas.destination:atlas.manual;
   const labels=towns.map(t=>{
@@ -132,6 +135,7 @@ export function createClothMap(finish,rustle){
     button('out').disabled=view.zoom<=1;
     button('in').disabled=view.zoom>=8;
     transport.layout(view.project,[you,marker,...labels],selected);
+    drawPlayers(players,view.project);
   }
   new ResizeObserver(()=>{if(dialog.open)layout();}).observe(field);
   function choose(point){
@@ -233,8 +237,14 @@ export function createClothMap(finish,rustle){
       view.magnify(1/view.zoom);
       transport.refresh(atlas.vehiclePoints());
       choose(destination());
-      dialog.showModal();rustle();
+      dialog.showModal();
+      unwatch?.();
+      unwatch=atlas.watchPlayers?.(next=>{
+        players=next;
+        drawPlayers(players,view.project);
+      });
+      rustle();
     },
-    dismiss(){drop();dialog.close();}
+    dismiss(){unwatch?.();players=[];drop();dialog.close();}
   };
 }

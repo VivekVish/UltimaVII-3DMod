@@ -5,13 +5,13 @@ function invitation(){
   return Array.from(crypto.getRandomValues(new Uint8Array(6)),n=>alphabet[n&31]).join('');
 }
 
-export function multiplayerMenu({send,playing,available,onOpen,onClose,onRegroup}){
+export function multiplayerMenu({send,playing,available,onOpen,onClose,onRegroup,onTravel}){
   const $=id=>document.getElementById(id);
   const dialog=$('multiplayer'),form=dialog.querySelector('form');
   const field=suffix=>$('multiplayer'+suffix);
   const setup=field('Setup'),host=field('Host'),join=field('Join'),voice=field('Voice');
   const name=field('Name'),address=field('Address'),protect=field('Protected');
-  const relay=field('Relay'),regroup=field('Regroup');
+  const relay=field('Relay'),regroup=field('Regroup'),travel=field('Travel');
   const password=field('Password'),key=field('Key'),hint=field('Hint'),feedback=field('Feedback');
   const connect=field('Connect'),leave=field('Leave'),back=field('Back'),status=field('Status');
   const guestControls='WASD to move, E to talk or use, R to take, I for inventory. Click an enemy to attack. B for spells, M or J for maps, N for journal, K to sleep together. Only the host can save.'
@@ -56,6 +56,8 @@ export function multiplayerMenu({send,playing,available,onOpen,onClose,onRegroup
     back.textContent=room?(playing()?'Return':'Enter game'):'Cancel';
     back.classList.toggle('gold',!!room);
     regroup.hidden=!room?.slot;
+    travel.hidden=!room||room.players.length<2||!playing()||!onTravel;
+    travel.disabled=leaving;
     regroup.disabled=leaving;
     if(room){
       const mine=room.players.find(p=>p.slot===room.slot);
@@ -131,6 +133,11 @@ export function multiplayerMenu({send,playing,available,onOpen,onClose,onRegroup
   host.onclick=()=>choose(false);
   join.onclick=()=>choose(true);
   relay.onchange=protect.onchange=update;
+  travel.onclick=()=>{
+    if(travel.hidden||leaving)return;
+    dialog.addEventListener('close',()=>onTravel(),{once:true});
+    dialog.close();
+  };
   regroup.onclick=()=>{
     if(!room?.slot||leaving)return;
     dialog.close();

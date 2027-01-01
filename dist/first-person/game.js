@@ -85,6 +85,7 @@ import {createCombatHud} from './combat.js';
 import {createParty} from './party.js';
 import {orbBearing,orbRoute,forestCarpetGate,orbPrompt,stepOrb,gateSpot,watchCrossing,caveCrossing} from './orb.js';
 import {createOrbCompass} from './orb-compass.js';
+import {playerGate,gateError} from './player-gate.js';
 import {approachStep,beyondReach,createFight,facing} from './fight.js';
 import {relicName,foldedNote,prismSocket,penumbraStand,placeOffering,blackGateState} from './relics.js';
 import {caineLab,caineDevice,fitBottle,formulaFocus,mixingFormula} from './alchemy.js';
@@ -137,6 +138,7 @@ let view,playing=false,paused=false,classic=false,native=false,waiting=false;
 // In a hosted game the engine and other players keep taking turns.
 let localMenu=false;
 let host,guest,guestJournal,returning=false;
+let gatePicker,lastGate;
 let state,lastScene,hover,take,canUse,refresh=0,barkTimer,noticeTimer,ready=false;
 let selection=0,spaceChoice=-1,dialogSerial=0,firstTime=0,intro=false,lastTick=0,lastRead=0,lastWorld=0;
 let opening=false,skipping=false,advanceTimer,submitted=-1,unlockedAt=0;
@@ -786,6 +788,7 @@ function browseMenu(){
 }
 function interruptBrowsing(){
   if(!localMenu)return;
+  if(gatePicker)return gatePicker.close();
   if(inventory)return closePack();
   if(company.open)return company.close();
   if(cloth.open)cloth.dismiss();
@@ -937,6 +940,7 @@ function sendMultiplayer(command){
 const multiplayer=multiplayerMenu({
   send:sendMultiplayer,playing:()=>playing,available:!!window.ultimaMultiplayer,
   onOpen:()=>{if(guest)freeMouse();},
+  onTravel:()=>openPlayerTravel(),
   onClose:()=>{
     if(host&&!playing&&!returning)$('start').click();
     else returnToWorld();
@@ -971,6 +975,8 @@ function receiveMultiplayer(event){
   }
   if(event.type==='closed'){
     if(guest)return leaveGuest(event.message);
+    gatePicker?.close();
+    atlas?.setPlayers([]);
     host?.close();
     host=null;
   }
@@ -978,7 +984,7 @@ function receiveMultiplayer(event){
   if((event.type==='warning'||event.type==='relayStatus')&&playing&&event.message)notice(event.message);
   if(event.type!=='room')return;
   if(event.slot===0){
-    host??=worldHost(engine,sendMultiplayer,remote,()=>{refresh=1;});
+    host??=worldHost(engine,sendMultiplayer,remote,()=>{refresh=1;},journal);
     host.roster(event.players);
   }else guest??=worldGuest(event.slot,sendMultiplayer);
   if(!playing&&!multiplayer.active)$('start').click();
@@ -990,7 +996,64 @@ else if(window.ultimaMultiplayer)player.addEventListener('message',({data})=>{
 // Resume before the one-shot Save or Follow listener in either renderer.
 $('help').addEventListener('close',returnToWorld);
 $('atlas').addEventListener('close',returnToWorld);
-const guestBrowsing=()=>guest&&(company.open||grimoire.open||$('atlas').open||$('journal').open);
+const guestBrowsing=()=>guest&&(gatePicker||company.open||grimoire.open||$('atlas').open||$('journal').open);
+
+function companionsOnMap(live){
+  return guest?live.players:host?.locations(live)??[];
+}
+const onFoot=player=>!player.aboard;
+function openPlayerTravel(aim){
+  if(!playing||!ready||!state?.ready||gatePicker||paused||inventory||waiting||native||placing||
+     state.locked||state.paused||state.recovery||state.vision||state.wizardEye||
+     guest?.pending||remote.active||returning||multiplayer.active||document.querySelector('dialog[open]'))return;
+  if(state.follow||state.ship)return notice('You need to be on foot to open a moongate.');
+  const players=companionsOnMap(state).filter(onFoot);
+  if(!players.length)return notice('No other player is on foot right now.');
+  // Player gates are available to every traveller, even when somebody
+  // else carries the one campaign Orb. Preserve its usual compass too.
+  if(host&&!aim&&!state.combat){
+    const orb=carriedOrb();
+    if(orb)aim=()=>useOrb(orb);
+  }
+  if(guest)freeMouse();
+  else browseMenu();
+  const finish=()=>{gatePicker=null;returnToWorld();};
+  try{
+    gatePicker=playerGate({players,atlas,aim,finish,travel(slot,id){
+      if(guest){
+        if(!guest.request(29,id,slot))notice(gateError(-2));
+      }else if(host){
+        release();
+        const result=host.travel(slot,id,state);
+        if(result!==1)notice(gateError(result));
+      }
+    }});
+  }catch(error){finish();console.error(error);notice('Could not open the Orb of the Moons.');}
+}
+function useOrb(orb){
+  if(state.ship)return notice(state.ship.carpet?'Land before using the Orb.':'Furl the sails before using the Orb.');
+  if(state.combat)return notice('Leave combat to use the Orb shortcut.');
+  if(!orb)return notice('You are not carrying the Orb of the Moons.');
+  release();
+  return packAction('use',orb.id,-1,orb);
+}
+function updatePlayers(live){
+  const players=companionsOnMap(live);
+  const available=!live.ship&&!live.follow&&players.some(onFoot);
+  atlas.setPlayers(players,available?openPlayerTravel:null);
+  gatePicker?.update(available?players.filter(onFoot):[]);
+  const gate=live.moongates?.find(g=>g.slot===(guest?.slot??0));
+  if(!gate){lastGate=null;return;}
+  if(lastGate?.serial===gate.serial&&lastGate.phase===gate.phase)return;
+  lastGate=gate;
+  if(gate.phase<0)return notice(gateError(gate.phase));
+  const target=players.find(p=>p.slot===gate.target);
+  if(gate.phase===1)notice('Opening a moongate'+(target?' to '+target.name:'')+'…');
+  if(gate.phase===2){
+    refresh=1;
+    notice(target?'Arrived near '+target.name:'You stepped through the moongate.');
+  }
+}
 function openGuestPages(panel,nearby){
   if(!ready||returning||multiplayer.active||remote.active||guest.pending||inventory||placing||
      document.querySelector('dialog[open]'))return;
@@ -1743,6 +1806,10 @@ function confirmPlacement() {
 const opensPanel=item=>item?.shape===178||item?.shape===761;
 function packAction(verb,id,slot=-1,item) {
   if(inventoryAction)return;
+  if(host&&inventory&&!state.loot&&verb==='use'&&item?.shape===785&&host.locations(state).some(onFoot)){
+    closePack();
+    return openPlayerTravel(()=>useOrb(item));
+  }
   if(state.ship&&(verb==='place'||verb==='drop'))return inventory.refresh(state.ship.carpet?'Land before moving cargo.':'Furl the sails before moving cargo.');
   if(verb==='place') {
     closePack();
@@ -2264,6 +2331,12 @@ function gameKeyDown(event) {
     return;
   }
   if(multiplayer.active||returning)return;
+  if(gatePicker)return gatePicker.keydown(event);
+  if((host||guest)&&event.code==='KeyO'&&$('atlas').open&&!$('openPlayerGate').hidden){
+    event.stopImmediatePropagation();event.preventDefault();
+    if(!event.repeat)$('openPlayerGate').click();
+    return;
+  }
   if(remote.owned){
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -2309,6 +2382,7 @@ function gameKeyDown(event) {
     }
     if(event.code==='KeyJ'||event.code==='KeyM')return openAtlas(event.code==='KeyJ');
     if(event.code==='KeyN')return openJournal();
+    if(event.code==='KeyO')return openPlayerTravel();
     if(event.code==='KeyK')return openParty();
     if(event.code==='KeyI')return guestAction(22);
     if(event.code==='KeyR')return guestAction(event.shiftKey?3:21);
@@ -2635,12 +2709,8 @@ function gameKeyDown(event) {
       release();
       return packAction('use',glass.id,-1,glass);
     }
-    if(state.ship)return notice(state.ship.carpet?'Land before using the Orb.':'Furl the sails before using the Orb.');
-    if(state.combat)return notice('Leave combat to use the Orb shortcut.');
-    const orb=carriedOrb();
-    if(!orb)return notice('You are not carrying the Orb of the Moons.');
-    release();
-    return packAction('use',orb.id,-1,orb);
+    if(host&&!event.shiftKey&&host.locations(state).some(onFoot))return openPlayerTravel();
+    return useOrb(carriedOrb());
   }
   if(code==='KeyQ'&&!opening&&!waiting) {
     steer(null);
@@ -3676,6 +3746,7 @@ function sample(now,light) {
   if(!light.ready)placementPending=null;
   if(!light.ready){if(travel.active)release();if(opening)stopAdvance(true);state=null;lastScene=null;jumping=saveWhenReady=false;return;}
   host?.identify(light.objects);
+  if(host)updatePlayers(light);
   nameTrialDragon(light,engine);
   presentCastleMage(light,engine);
   const restored=revision!==light.revision;
@@ -4083,6 +4154,10 @@ function guestPlace(){
   cancelPlacement();
 }
 function guestPackAction(verb,id,arg=-1,item){
+  if(verb==='use'&&item?.shape===785&&!guestPack?.loot&&state.players.some(onFoot)){
+    closeGuestPack();
+    return openPlayerTravel(()=>guest.request(7,id,arg));
+  }
   if(verb==='place'){
     closeGuestPack();
     return guestPlacement(item,false,arg===1);
@@ -4093,6 +4168,7 @@ function guestPackAction(verb,id,arg=-1,item){
   else inventoryAction=verb;
 }
 function guestResult({verb,pack,result,book,spell,bookmark,bed}){
+  if(verb===29)return result===1?undefined:notice(gateError(result));
   if(result<-20)return notice(sleepReason(-20-result)||'The group cannot sleep here.');
   if(verb===20&&bed)return openParty(bed);
   if(verb===28)return result===1?undefined:notice('The group cannot sleep yet.');
@@ -4193,6 +4269,7 @@ function guestFrame(now){
   if(update){
     const restored=state&&state.revision!==update.light.revision;
     if(guestBrowsing()&&(restored||update.light.prompt||update.light.waitHours||update.light.follow&&!state?.follow)){
+      gatePicker?.close();
       company.close();
       $('atlas').close();
       journal.interrupt();
@@ -4211,6 +4288,8 @@ function guestFrame(now){
     }
     if(update.light.waitHours&&!state?.waitHours)releaseControls();
     state=update.light;
+    updatePlayers(state);
+    for(const batch of update.talks)guestJournal.receive(batch);
     const rested=company.tick(state,true);
     if(rested)notice(rested);
     guestJournal.observe(state,guest.pending);

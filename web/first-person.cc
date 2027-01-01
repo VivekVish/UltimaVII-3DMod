@@ -1210,6 +1210,83 @@ struct Guest {
     }
 };
 Guest guests[4];
+// Only the host resolves a destination. Keep both actor handles so a
+// disconnect, respawn or replacement in either seat cancels the passage.
+struct Player_gate {
+    int target = 0, phase = 0, map = 0;
+    unsigned serial = 0, traveler = 0, destination = 0, since = 0;
+    Tile_coord pos{};
+    bool opening() const { return phase == 1; }
+};
+Player_gate gates[4];
+unsigned gate_serial = 0;
+
+bool opening_gate() {
+    for (const auto& gate : gates) if (gate.opening()) return true;
+    return false;
+}
+
+Actor* player_at(Game_window* window, int slot) {
+    if (!slot) return window->get_npc(0);
+    const auto& g = guests[slot];
+    return g.connected && !g.retire ? g.actor.get() : nullptr;
+}
+
+void append_players(Game_window* window, Barge_object* ship) {
+    if (!u7_fp_cooperative()) return;
+    state += ",\"players\":[";
+    bool comma = false;
+    for (int slot = 0; slot <= 3; ++slot) {
+        auto* actor = player_at(window, slot);
+        if (!actor || actor->is_dead() || actor->get_property(Actor::health) <= 0) continue;
+        // Passengers retain their own actor and pack off the terrain.
+        // Chart them on the captain's tile until they disembark.
+        const bool riding = ship && (!slot || !actor->get_chunk() || ship->contains(actor));
+        auto* marker = riding ? window->get_main_actor() : actor;
+        auto* chunk = marker->get_chunk();
+        if (!chunk) continue;
+        if (comma) state += ',';
+        comma = true;
+        const auto pos = marker->get_tile();
+        const int tx = marker->get_tx(), ty = marker->get_ty();
+        state += "{\"slot\":";
+        number(slot);
+        field("id", identify(actor));
+        if (riding) field("aboard", 1);
+        field("x", pos.tx);
+        field("y", pos.ty);
+        field("z", pos.tz);
+        field("map", marker->get_map_num());
+        field("dungeon", !riding && chunk->has_dungeon() && chunk->is_dungeon(tx, ty));
+        field("inside", !riding && chunk->is_roof(tx, ty, pos.tz) < 31);
+        state += '}';
+    }
+    state += ']';
+}
+
+void append_gates() {
+    bool first = true;
+    const unsigned now = Game::get_ticks();
+    for (int slot = 0; slot <= 3; ++slot) {
+        const auto& gate = gates[slot];
+        if (!gate.phase) continue;
+        state += first ? ",\"moongates\":[" : ",";
+        first = false;
+        state += "{\"slot\":";
+        number(slot);
+        field("target", gate.target);
+        field("serial", gate.serial);
+        field("phase", gate.phase);
+        field("ms", now - gate.since);
+        field("map", gate.map);
+        field("x", gate.pos.tx);
+        field("y", gate.pos.ty);
+        field("z", gate.pos.tz);
+        state += '}';
+    }
+    if (!first) state += ']';
+}
+
 constexpr int guest_weapon = 599;
 int guest_interact(Game_window*, Guest&, const Guest_request&);
 int guest_weapon_shape(Actor* actor) {
@@ -1246,6 +1323,117 @@ bool guest_locked(Game_window* window, Actor* host) {
         || window->get_usecode()->in_usecode() || host->is_dead();
 }
 
+bool live_player(Actor* actor) {
+    return actor && actor->get_chunk() && !actor->is_dead() && actor->get_property(Actor::health) > 0;
+}
+
+int gate_blocker(Game_window* window, int slot, Actor* actor, int target, unsigned expected) {
+    auto* destination = player_at(window, target);
+    if (!u7_fp_cooperative() || !live_player(actor) || !live_player(destination)
+        || identify(destination) != expected) return -1;
+    if (guest_locked(window, window->get_main_actor()) || u7_fp_talking(slot)
+        || !actor->can_act() || actor->in_usecode_control()) return -2;
+    if (!slot && (pending.id || u7_fp_jumping() || window->get_moving_barge()
+        || !open_book.expired() || !loot.expired() || !can_fight(window))) return -2;
+    if (slot && (guests[slot].request.serial || !guests[slot].container.expired()
+        || !guests[slot].book.expired())) return -2;
+    // Riding players use the existing regroup command. Do not strand an
+    // actor on water, on a moving vessel or in the air below a carpet.
+    if (!target && (sailing_ship(window, destination) || window->get_moving_barge()
+        || u7_fp_jumping() || u7_fp_is_sailor(boarding_sail.lock().get()))) return -2;
+    return 0;
+}
+
+// The generic find_spot searches the host's current map and allows
+// flying over water. Look for a walkable tile on the destination's map,
+// respecting its floor, collision cache and active field footprints.
+Tile_coord gate_landing(Actor* actor, Actor* destination) {
+    const auto center = destination->get_tile();
+    auto* map = destination->get_map();
+    auto* origin = destination->get_chunk();
+    const bool underground = origin->has_dungeon() &&
+        origin->is_dungeon(destination->get_tx(), destination->get_ty());
+    const int height = actor->get_info().get_3d_height();
+    for (int r = 1; r <= 6; ++r) {
+        for (int dy = -r; dy <= r; ++dy) for (int dx = -r; dx <= r; ++dx) {
+            if (std::max(std::abs(dx), std::abs(dy)) != r) continue;
+            Tile_coord tile(center.tx + dx, center.ty + dy, center.tz);
+            tile.fixme();
+            const int cx = tile.tx / c_tiles_per_chunk, cy = tile.ty / c_tiles_per_chunk;
+            if (!map->is_chunk_read(cx, cy)) continue;
+            auto* chunk = map->get_chunk_unsafe(cx, cy);
+            if (!chunk || !chunk->get_terrain()) continue;
+            const int x = tile.tx % c_tiles_per_chunk, y = tile.ty % c_tiles_per_chunk;
+            if (underground != (chunk->has_dungeon() && chunk->is_dungeon(x, y))) continue;
+            chunk->setup_cache();
+            int lift;
+            if (chunk->is_blocked(height, center.tz, x, y, lift, MOVE_WALK, 1)) continue;
+            tile.tz = lift;
+            if (chunk->need_cache()->field_at(tile)) continue;
+            if (!lift) {
+                const auto flat = chunk->get_flat(x, y);
+                if (flat.is_invalid() || flat.get_info().is_poisonous()) continue;
+            }
+            return tile;
+        }
+    }
+    return Tile_coord(-1, -1, -1);
+}
+
+// The network only queues the gate. Resolve the target's current tile on
+// the simulation thread after opening, even if they left town meanwhile.
+bool gate_tick(Game_window* window) {
+    const unsigned now = Game::get_ticks();
+    for (int slot : {1, 2, 3, 0}) {
+        auto& gate = gates[slot];
+        if (!gate.phase) continue;
+        auto* actor = player_at(window, slot);
+        const unsigned elapsed = now - gate.since;
+        if (!live_player(actor) || identify(actor) != gate.traveler
+            || (!gate.opening() && elapsed >= (gate.phase == 2 ? 900u : 1200u))) {
+            gate = {};
+            continue;
+        }
+        if (!gate.opening()) continue;
+        if (const int error = gate_blocker(window, slot, actor, gate.target, gate.destination)) {
+            gate.phase = error;
+            gate.since = now;
+            continue;
+        }
+        if (elapsed < 650) continue;
+        auto* destination = player_at(window, gate.target);
+        const auto pos = gate_landing(actor, destination);
+        gate.since = now;
+        if (pos.tx < 0) {
+            gate.phase = -3;
+            continue;
+        }
+        gate.phase = 2;
+        gate.pos = pos;
+        gate.map = destination->get_map_num();
+        actor->set_target(nullptr);
+        actor->change_frame(actor->get_dir_framenum(Actor::standing));
+        if (!slot) {
+            // Exult updates the Avatar's view and ordinary followers.
+            // Guests are never members of that saved party.
+            disengage();
+            desired = walking = {};
+            window->teleport_party(pos, false, gate.map);
+            return true; // An arrival trigger can run a script or load.
+        }
+        auto& g = guests[slot];
+        auto* old = actor->get_chunk();
+        actor->set_action(nullptr);
+        actor->move(pos.tx, pos.ty, pos.tz, gate.map);
+        if (old != actor->get_chunk()) window->emulate_cache(old, actor->get_chunk());
+        load_guest_area(actor->get_map(), actor->get_tile());
+        g.step = g.attack = now + 400;
+        g.heading = -1;
+        g.action = 0;
+    }
+    return false;
+}
+
 // Never enter Exult from network callbacks. Sample the last direction,
 // expire a lost release and recheck every interaction on the host's tick.
 void guest_tick(Game_window* window, Actor* host) {
@@ -1264,7 +1452,7 @@ void guest_tick(Game_window* window, Actor* host) {
             g.detach();
             g.respawn = now + 10000;
         }
-        if (u7_fp_talking(slot) || guest_locked(window, host) || g.respawn > now) {
+        if (gates[slot].opening() || u7_fp_talking(slot) || guest_locked(window, host) || g.respawn > now) {
             g.action = 0;
             g.heading = -1;
             if (g.request.serial) {
@@ -1718,7 +1906,7 @@ void append_objects(Game_map* map, Actor* avatar, const Tile_coord& pos, bool de
 }
 
 int queue_action(unsigned id, int verb, bool world, int slot = -1) {
-    if (!ready || wait_depth || hours_left || u7_fp_talking(0) || !id || pending.id) return 0;
+    if (!ready || wait_depth || hours_left || gates[0].opening() || u7_fp_talking(0) || !id || pending.id) return 0;
     const auto item = resolve(id);
     if (!item) return 0;
     pending = {item, id, verb, slot, world};
@@ -2798,6 +2986,7 @@ static int sleep_danger(Actor* player) {
 }
 
 static int wait_blocker(Game_window* window, Actor* avatar, bool shared = false) {
+    if (opening_gate()) return 1;
     if (shared && u7_fp_talking(-1)) return 10;
     if (!avatar || !avatar->get_chunk() || locked(window) || !can_fight(window)
         || window->is_online() || window->is_time_stopped() || pending.id
@@ -3424,6 +3613,7 @@ static void append_sky(Game_window* window) {
 
 static const char* append_view(Game_map* map, Actor* viewer, const Tile_coord& pos,
         int detailed, Barge_object* ship, bool bulk) {
+    append_gates();
     state += ",\"terrain\":[";
     if (detailed) append_terrain(map, pos, detailed == 2);
     state += "],\"objects\":[";
@@ -3531,6 +3721,7 @@ static const char* read_state(int detailed, bool bulk) {
     // On restore the original renderer samples the cave below a flying
     // party. Keep the 3D camera outdoors for this surface vehicle only.
     auto* ship = eye.active ? nullptr : sailing_ship(window, avatar);
+    append_players(window, ship);
     const bool flying = flying_carpet(ship) && !avatar->get_map_num();
     field("inside", !eye.vision && !flying && window->is_main_actor_inside());
     field("dungeon", !eye.vision && !flying && window->is_in_dungeon() != 0);
@@ -3543,7 +3734,7 @@ static const char* read_state(int detailed, bool bulk) {
     // Its temporary captain is not part of a save until the ship is active.
     const bool boarding = changing_altitude(ship) || (!ship && u7_fp_is_sailor(boarding_sail.lock().get()));
     if (boarding) field("boarding", 1);
-    field("locked", sleeping() || u7_fp_talking(0) || locked(window) || boarding || eye.active);
+    field("locked", gates[0].opening() || sleeping() || u7_fp_talking(0) || locked(window) || boarding || eye.active);
     const bool steering = ship && helm.vessel.lock().get() == ship;
     field("moving", window->is_moving() || (steering && desired.active() && !helm.blocked));
     if (ship) {
@@ -3611,6 +3802,17 @@ EMSCRIPTEN_KEEPALIVE int u7_fp_guest_request(int slot, int serial, int verb, uns
     return 1;
 }
 
+EMSCRIPTEN_KEEPALIVE int u7_fp_travel_to(int slot, int target, unsigned expected) {
+    if (!ready || slot < 0 || slot > 3 || target < 0 || target > 3 || slot == target || !expected) return -1;
+    if (gates[slot].opening() || wait_depth || u7_fp_guest_owner()) return -2;
+    auto* window = Game_window::get_instance();
+    auto* actor = player_at(window, slot);
+    if (const int error = gate_blocker(window, slot, actor, target, expected)) return error;
+    gates[slot] = {target, 1, actor->get_map_num(), ++gate_serial, identify(actor),
+        expected, Game::get_ticks(), actor->get_tile()};
+    return 1;
+}
+
 EMSCRIPTEN_KEEPALIVE void u7_fp_guest(int slot, int connected, int heading, int sprint, int action, unsigned target) {
     if (slot < 1 || slot > 3) return;
     auto& g = guests[slot];
@@ -3659,7 +3861,7 @@ EMSCRIPTEN_KEEPALIVE const char* u7_fp_guest_state(int slot, int detailed) {
     field("inside", roof < 31);
     field("dungeon", chunk->has_dungeon() && chunk->is_dungeon(tx, ty));
     field("skipLift", roof);
-    field("locked", u7_fp_talking(slot) || guest_locked(window, host) || !guest->can_act() || guest->in_usecode_control());
+    field("locked", gates[slot].opening() || u7_fp_talking(slot) || guest_locked(window, host) || !guest->can_act() || guest->in_usecode_control());
     field("waitHours", hours_left);
     field("waitReason", wait_reason);
     if (sleeping() || guest->get_flag(Obj_flags::asleep)) field("asleep", 1);
@@ -3694,7 +3896,7 @@ EMSCRIPTEN_KEEPALIVE const char* u7_fp_guest_state(int slot, int detailed) {
 // The short isometric arrow requests a careful step (-1). Existing
 // keyboard, route and helm commands still use 0 for walk and 1 for run.
 EMSCRIPTEN_KEEPALIVE void u7_fp_move(int dx, int dy, int pace, int maneuver, int route_origin, double sail_stride) {
-    if (!ready || wait_depth || hours_left) return;
+    if (!ready || wait_depth || hours_left || gates[0].opening()) return;
     desired = {std::clamp(dx, -1, 1), std::clamp(dy, -1, 1), pace > 0, pace < 0, maneuver != 0, route_origin, sail_stride};
 }
 
@@ -3710,7 +3912,7 @@ EMSCRIPTEN_KEEPALIVE void u7_fp_difficulty(int level) {
 
 EMSCRIPTEN_KEEPALIVE int u7_fp_attack(unsigned id, int heavy, int force, int aimed = 0, int heading = -1) {
     auto* window = Game_window::get_instance();
-    if (!window || !ready || hours_left || pending.id || strike.queued || strike.winding || strike.remaining()
+    if (!window || !ready || hours_left || gates[0].opening() || pending.id || strike.queued || strike.winding || strike.remaining()
         || locked(window) || !can_fight(window)) return 0;
     strike = {};
     strike.id = id;
@@ -4370,6 +4572,7 @@ void u7_fp_ready() {
 
 void u7_fp_clear() {
     u7_fp_clear_talks();
+    for (auto& gate : gates) gate = {};
     u7_fp_clear_guest_items();
     for (auto& g : guests) {
         g.detach();
@@ -4537,6 +4740,7 @@ void u7_fp_tick() {
     u7_fp_talk_tick(0, false);
     guest_tick(window, avatar);
     if (!ready || window->get_main_actor() != avatar || !avatar->get_chunk()) return;
+    if (gate_tick(window)) return;
     // Ambrosia's surface fields reach 31 tiles. The general 120-tile
     // weather cutoff carries a continuous field through both magic
     // doors, even after a save and restore. In the caverns use the
@@ -4596,7 +4800,7 @@ void u7_fp_tick() {
     }
     if (u7_fp_file_tick(window, !classic && !u7_fp_talking(-1) && !pending.id && !locked(window) &&
             loot.expired() && open_book.expired() && !eye.active)) return;
-    if (u7_fp_talking(0) || locked(window)) {
+    if (gates[0].opening() || u7_fp_talking(0) || locked(window)) {
         disengage();
         u7_fp_jump_clear();
         if (walking.active() && !avatar->in_usecode_control()) window->stop_actor();

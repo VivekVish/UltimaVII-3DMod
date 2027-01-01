@@ -39,6 +39,7 @@ export async function createTest({window,engine,hud}){
   };
   function lateJoin(name){
     const peer={};
+    const lines=[];
     const close=attachMultiplayer(peer,resolve(import.meta.dirname,'..'),true);
     let client,state,sawParty=false;
     peer.onMultiplayer=event=>{
@@ -46,12 +47,14 @@ export async function createTest({window,engine,hud}){
       if(event.type==='room')client??=worldGuest(event.slot,peer.ultimaMultiplayer);
       if(event.type==='state'){
         client.receive(event.data);
-        state=client.read()?.light;
+        const update=client.read();
+        state=update?.light;
+        for(const batch of update?.talks??[])lines.push(...batch.lines);
         if(state&&!state.follow&&state.objects.filter(o=>o.guest).length===2)sawParty=true;
       }
     };
     peer.ultimaMultiplayer({type:'join',relay:online,address:room.address,name,voice:false,password:$('multiplayerPassword').value});
-    return {close,ready:()=>sawParty,read:()=>state,drive:(now,heading)=>client.drive(now,heading,true),
+    return {name,lines,close,ready:()=>sawParty,read:()=>state,drive:(now,heading)=>client.drive(now,heading,true),
       give:(id,recipient)=>client.request(8,id,recipient)};
   }
   function checkGuestTurn(now,live){
@@ -95,6 +98,55 @@ export async function createTest({window,engine,hud}){
     assert.ok(pack.open&&!engine.u7Paused,'Trading interrupted host inventory or paused the game');
     console.log('Guest returned the boots to the host’s open inventory');
   }
+  function checkTranscript(){
+    for(const {name,lines} of additional){
+      const first=lines.find(line=>line.meeting?.player==='Guest'&&line.face===1);
+      assert.ok(first,name+' saw the guest meeting with Iolo');
+      const replies=lines.filter(line=>line.id===first.id&&line.reply);
+      assert.ok(replies.some(line=>/^job$/i.test(line.text)&&line.speaker==='Guest'),name+' saw the job question');
+    }
+    const journal=$('journal');
+    journal.querySelector('[data-tab="1"]').click();
+    const row=[...journal.querySelectorAll('.journal-row')].find(el=>
+      /Iolo/i.test(el.querySelector('strong').textContent)&&el.querySelector('small').textContent.includes('Guest'));
+    assert.ok(row,'Host journal includes the guest conversation with Iolo');
+    row.click();
+    const jobs=[...journal.querySelectorAll('.journal-reply p')].filter(el=>/^job$/i.test(el.textContent));
+    assert.equal(jobs.length,1,'Host sees the question exactly once');
+    console.log('Host and both other guests received the Iolo conversation and the guest’s reply');
+  }
+  function* checkPlayerGate(){
+    const live=()=>JSON.parse(engine.ccall('u7_fp_state','string',['number'],[0]));
+    const from=live();
+    const distance=(a,b)=>Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y));
+    const friend=additional.reduce((a,b)=>distance(a.read(),from)>distance(b.read(),from)?a:b);
+    const target=friend.read();
+    press('KeyO','o');
+    const picker=$('playerGate');
+    assert.ok(picker?.open&&!engine.u7Paused,'Orb should open without pausing the world');
+    const rows=[...picker.querySelectorAll('.stone-row')];
+    assert.equal(rows.length,2,'only the two connected guests are destinations');
+    rows.find(row=>row.querySelector('b').textContent.endsWith(friend.name)).click();
+    assert.ok(picker.querySelector('.stone-name').textContent.endsWith(friend.name));
+    const start=yield;
+    picker.querySelector('[data-action="cast"]').click();
+    assert.ok(!picker.open);
+    let opened=false;
+    for(;;){
+      assert.ok((yield)-start<5000,'Timed out travelling to '+friend.name);
+      const now=live(),gate=now.moongates?.find(g=>g.slot===0);
+      if(!gate)continue;
+      assert.equal(gate.target,target.hero.guest);
+      assert.ok(gate.phase>0,'Gate failed with '+gate.phase);
+      if(gate.phase===1){opened=true;continue;}
+      assert.ok(opened&&gate.phase===2,'Host moongate opened and arrived');
+      assert.equal(now.map,target.map);
+      assert.ok(distance(now,from)>0&&distance(now,target)>0&&distance(now,target)<=6,'Host arrived beside the guest');
+      assert.equal(distance(friend.read(),target),0,'Destination player stayed in place');
+      console.log('Host opened the Orb with O and arrived through a moongate beside '+friend.name);
+      break;
+    }
+  }
   // After the first guest leaves, keep playing with the two other guests.
   // Drive one through the regular network path with each host panel open.
   function* checkHostMenus(){
@@ -104,6 +156,11 @@ export async function createTest({window,engine,hud}){
       const toggle=()=>press('Key'+letter,letter.toLowerCase());
       toggle();
       if(letter==='I')yield* exchangeBoots();
+      if(letter==='N')checkTranscript();
+      if(letter==='M'||letter==='J'){
+        const names=$('atlas').querySelector('.player-pins').getAttribute('aria-label');
+        assert.ok(names.includes('North')&&names.includes('South'),'Map shows both remaining players');
+      }
       const start=yield;
       let now=start;
       const {x,y}=runner.read();
@@ -125,6 +182,7 @@ export async function createTest({window,engine,hud}){
       while((yield)-now<300){}
       assert.ok(!window.document.querySelector('dialog[open]'),'Host could not close '+selector);
     }
+    yield* checkPlayerGate();
   }
   function connect(){
     $('titleMultiplayer').click();

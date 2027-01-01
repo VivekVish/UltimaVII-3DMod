@@ -8,7 +8,7 @@ export function paintMultiplayer(ui){
   const vertical=compact?16:30,gap=compact?8:16,header=compact?32:48,bh=compact?34:44;
   const px=compact?14:16,line=px*1.4;
   const {find,wrap,measure}=chrome(ui);
-  const rows=all(dialog,'[role=group],label,li,p,#multiplayerRegroup').map(el=>{
+  const rows=all(dialog,'[role=group],label,li,p,#multiplayerTravel,#multiplayerRegroup').map(el=>{
     if(el.matches('p')){
       // Split a long unbroken invitation before word wrapping.
       const text=read(el).replace(/\S+/g,word=>{

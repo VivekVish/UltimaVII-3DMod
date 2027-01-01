@@ -11,6 +11,7 @@ import {inputBridge,modal} from './ui-input.mjs';
 import {paintMaps} from './ui-maps.mjs';
 import {createAtlas} from '../dist/first-person/atlas.js';
 import {createClothMap} from '../dist/first-person/cloth-map.js';
+import {playerColors} from '../dist/first-person/player-pins.js';
 
 const avatar={x:1076,y:2214,z:0,dungeon:0,map:0,sextant:1};
 const ship={x:avatar.x,y:avatar.y,name:'Test vessel',kind:'ship'};
@@ -56,7 +57,7 @@ function click(el,u,v,options){
   assert.ok(hits.includes(el),'Unpainted '+el?.outerHTML.slice(0,80));
   const pos=point(el,u,v);
   event('mousedown',pos,options);event('mouseup',pos,options);
-  paint();
+  if(modal())paint();
 }
 
 test('world atlas preserves towns, exact ground clicks, cursor zoom and drag',()=>{
@@ -112,6 +113,53 @@ test('local street name retains its offset and clickable survey position through
   find('#atlas').close();
 });
 
+test('other players move across the atlas and local sheet without revealing the viewer or replacing a pin',async()=>{
+  input.event({type:'resize',width:1280,height:760});
+  const remote={...avatar,slot:0,x:637,y:1001,dungeon:1,name:'Hazel'};
+  const peers=[remote,{...avatar,slot:1,name:'River'}, {...avatar,slot:2,name:'River'}];
+  const opened=[];
+  const open=()=>opened.push(find('#atlas').open);
+  map.setPlayers(peers,open);
+  map.open({...avatar,sextant:0},0);
+  const chart=find('#chart'),gate=find('#openPlayerGate'),layer=find('#chart .player-pins');
+  const at=(g,u,v)=>{
+    const {x,y}=point(chart,u,v);
+    return '#'+Buffer.from(g.getImageData(x,y,1,1).data.slice(0,3)).toString('hex');
+  };
+  let g=paint();
+  assert.ok(find('#you').hidden);
+  assert.equal(at(g,remote.x/3072,remote.y/3072),playerColors[0]);
+  assert.match(layer.getAttribute('aria-label'),/Host · Hazel · Dungeon Despise.*P2 · River.*P3 · River/);
+  assert.ok(hits.includes(gate)&&!hits.includes(layer));
+  click(chart,.5,.5);
+  const mark=map.manual;
+  map.setPlayers([{...remote,x:2200,y:2200,dungeon:0}],open);
+  g=paint();
+  assert.equal(at(g,2200/3072,2200/3072),playerColors[0]);
+  assert.notEqual(at(g,remote.x/3072,remote.y/3072),playerColors[0]);
+  assert.doesNotMatch(layer.getAttribute('aria-label'),/River/);
+  map.setPlayers(peers,open);
+  map.showPage(true);
+  g=paint();
+  // The Trinsic sheet cannot show Despise. Its bearing lands on the
+  // top edge, next to the name of the player's actual dungeon.
+  const u=.5+(.5-11/chart.clientWidth)*(remote.x-1056)/(2208-remote.y);
+  assert.equal(at(g,u,11/chart.clientWidth),playerColors[0]);
+  assert.equal(map.manual,mark);
+  input.event({type:'resize',width:390,height:844});
+  paint();
+  click(gate);
+  await new Promise(resolve=>setTimeout(resolve,0));
+  assert.deepEqual(opened,[false]);
+  map.setPlayers([]);
+  map.open(avatar,0);
+  paint();
+  assert.ok(layer.hidden&&gate.hidden&&!hits.includes(gate));
+  assert.equal(map.manual,mark);
+  click(find('#clearPin'));
+  find('#atlas').close();
+});
+
 test('cloth map retains its town icons, course, ship selection and waypoint controls',()=>{
   input.event({type:'resize',width:1280,height:760});
   let action;
@@ -119,6 +167,13 @@ test('cloth map retains its town icons, course, ship selection and waypoint cont
   const button=act=>find('#clothMap [data-act="'+act+'"]');
   cloth.show(map,avatar.x,avatar.y,true);
   paint();
+  const layer=find('.cloth-field .player-pins');
+  assert.ok(layer.hidden);
+  map.setPlayers([{...avatar,name:'Hazel',slot:1}]);
+  paint();
+  assert.match(layer.getAttribute('aria-label'),/Hazel · Trinsic/);
+  map.setPlayers([]);
+  assert.ok(layer.hidden);
   click(find('#clothMap .ship'));
   assert.equal(find('.cloth-mark strong').textContent,ship.name);
   click(town('Britain'));
