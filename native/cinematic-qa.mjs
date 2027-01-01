@@ -22,7 +22,7 @@ function area(id,c,region){
     if(id==='travel')for(let i=0;i<side;i++)for(let j=radius-2;j<=radius+2;j++)cells[i+j*side]=24
     return {x:s.x,y:s.y,objects:[],radius,cells}
   }
-  const map=region(s.x,s.y,id==='lever'?50:29)
+  const map=region(s.x,s.y,id==='cube'?52:id==='lever'?50:29)
   map.objects=map.objects.filter(o=>!drop[id]?.includes(o.shape)&&!(id==='throne'&&o.shape===292&&o.frame===18&&o.x===935&&o.y===1136))
   for(const o of map.objects)o.id+=100000
   return map
@@ -62,7 +62,7 @@ export async function createTest(options){
   await architectureReady
   const queue=[...sceneIds],failed=[]
   assert.deepEqual(Object.keys(cases).sort(),[...sceneIds].sort())
-  let last,clock=12
+  let last,clock=12,cubeBody,cubeSolids
   function inspect(c){
     last=c
     const lens=d.plan(c)
@@ -76,6 +76,10 @@ export async function createTest(options){
     }
     if(id!=='cube')return lens
     const body=c.cubeShell(),stage=body.userData.cinematicFrame
+    assert.equal(stage,c.objects.find(o=>o.shape===240).frame)
+    if(!count){cubeBody=body;cubeSolids=c.solids}
+    assert.ok(c.solids===cubeSolids,'Cracking the Cube rebuilt the room')
+    if(stage<5)assert.ok(body===cubeBody,'Cracking the Cube replaced the intact mesh')
     assert.equal(!!lens.pose,stage>=5)
     if(stage<5)return lens
     const pose=lens.pose
@@ -127,6 +131,22 @@ export async function createTest(options){
     const t=count*dt,c=count?f.live(t):f.trigger
     const s=scene(id,c,map)
     const context={autoWalk:c.autoWalk,travelActive:c.travelActive,flag:c.flag,statement:c.statement,blocked:false}
+    if(id==='cube'){
+      // Draw the vault and a moving bridge before the return. The live
+      // flag can change while the camera still has the interior sample.
+      if(!count){
+        const inside=f.before[0],room=area(id,inside,region)
+        room.objects=room.objects.filter(o=>o.shape!==968)
+        const before=scene(id,inside,room)
+        before.z=1
+        view.rebuild(before,[{x:before.x,y:before.y,kind:'open'}],clock-.04)
+        view.updatePeople(before)
+        view.render(before,clock-.02,.02,{},0,false,0,undefined,undefined,context)
+        assert.equal(d.active,false)
+      }
+      const {frame}=s.objects.find(o=>o.shape===240)
+      s.objects=s.objects.map(o=>o.shape>=238&&o.shape<=241?{...o,frame}:o)
+    }
     if(id==='soulcage'&&!count){
       // Start with the actual open mesh and the smith fitted from the
       // earlier exchange. Let the normal scenery update install the rails.

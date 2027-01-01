@@ -198,8 +198,7 @@ function shellView(ctx,d,shell,t,progress) {
   // until the current exterior mesh has actually started collapsing.
   const cube=d.id==='cube'
   const body=cube && ctx.cubeShell?.()
-  // Architecture streams separately from the map survey. Wait until the
-  // installed mesh changes before revealing the fragments.
+  // Reveal fragments only when the visible shell starts sinking.
   const stage=cube && ctx.cubeShell ? body?.userData?.cinematicFrame : shell.frame
   if(cube && (!Number.isInteger(stage) || stage<0 || stage>7 ||
       ctx.cubeShell && !body.visible ||
@@ -207,7 +206,8 @@ function shellView(ctx,d,shell,t,progress) {
   if(stage>=(cube?5:6))progress.brokenAt??=t
   else if(progress.brokenAt!=null)return null
   const floor=prize(ctx.objects,d)
-  const pan=ease(t,0,4.5)
+  // Start the Cube shot in motion during the eight ticks before the quake.
+  const pan=cube?1-Math.max(0,1-t/4.5)**2:ease(t,0,4.5)
   // Wait for the large fragments to clear the lens before moving in.
   const lower=progress.brokenAt==null?0:cube?
     ease(t-progress.brokenAt,.26,2.5):ease(t,progress.brokenAt,progress.brokenAt+1.78)
@@ -296,12 +296,14 @@ export function rituals() {
       }
       return null
     }
-    if(changed && atGenerator(s,changed))pending={d:changed,age:0}
+    // Flags are read every frame. The movement sample can still show the
+    // enclosed prism for a few frames after Exult has returned the party.
+    if(changed)pending={d:changed,age:0}
     if(pending) {
       const {d}=pending
       pending.age+=delta
-      if(!atGenerator(s,d) || !flag(d.flag) || pending.age>maxDelay)pending=null
-      else if(findShell(objects,d) && prize(objects,d) &&
+      if(!flag(d.flag) || pending.age>maxDelay)pending=null
+      else if(atGenerator(s,d) && findShell(objects,d) && prize(objects,d) &&
           (d.id!=='cube' || !ctx.cubeShell || ctx.cubeShell()?.visible)) {
         pending=null
         // Eight ticks before 0806, three seconds to break apart, then

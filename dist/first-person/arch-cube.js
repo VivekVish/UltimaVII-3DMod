@@ -1,4 +1,5 @@
 import * as T from './lib/three.module.min.js'
+import {construction} from './arch-geometry.js'
 import {field,turbulence,fractureStage} from './arch-generator-fields.js'
 import {cubeResonators,resonance} from './arch-cube-resonators.js'
 import {wallFragment,abyssFragment,supportVault,suspendPrism} from './arch-cube-vault.js'
@@ -156,11 +157,14 @@ function cage(b) {
   }
 }
 
+export const cubeQuarter=o=>o.shape>=238&&o.shape<=241
+const doorwayPower=frame=>6.8+frame*1.72
+
 export function cubeProp(b,o,lights) {
-  if(o.shape>=238&&o.shape<=241) {
+  if(cubeQuarter(o)) {
     if(o.shape===240) {
       backing(b,o.frame)
-      if(o.frame<5)lights.push([1767,1.25,2782.43,6.8+o.frame*1.72])
+      if(o.frame<5)lights.push([1767,1.25,2782.43,doorwayPower(o.frame)])
     }
   } else if(prize(o)) {
     cage(b)
@@ -169,6 +173,25 @@ export function cubeProp(b,o,lights) {
   else if(inside(o)&&o.z===1&&o.frame===1&&(o.shape===833||o.shape===841))partition(b)
   else return false
   return true
+}
+
+// Keep the four script-controlled quarters out of the cave's static batches.
+// The first four cracks only change the shared shader stage and doorway light.
+export function cubeGenerator(o,addGeometry) {
+  const group=new T.Group(),b=construction(),lights=[]
+  cubeProp(b,o,lights)
+  addGeometry(group,b.finish())
+  const body=addCubeFields(group,o)
+  const lamps=lights.map(([x,y,z,wispPower])=>Object.assign(new T.Vector3(x,y,z),{wispPower}))
+  function advance(frame) {
+    if(frame===body.userData.cinematicFrame)return true
+    if(frame>=5 || !lamps.length)return false
+    body.userData.cinematicFrame=frame
+    body.onBeforeRender=fractureStage(shell,frame)
+    lamps[0].wispPower=doorwayPower(frame)
+    return true
+  }
+  return {group,body,lamps,advance}
 }
 
 // Four sides and the crown use the same dark, pitted alloy. Subdivide
@@ -408,16 +431,17 @@ export function addCubeFields(group,o) {
         const y=.37+.53*rim+.41*cos(2.16*x+1.46*z)**2+.27*sin(6*x+2*z)
         p.setY(i,p.getY(i)-(2*H-y)*fall)
       }
-      return
+      return body
     }
-    cubeResonators(body,shell.uniforms.stage)
+    const front=cubeResonators(body,shell.uniforms.stage)
     const gate=add('Cube entrance',new T.PlaneGeometry(2.412,2.412,12,12),door,1767,1.207,2781.486)
-    gate.onBeforeRender=body.onBeforeRender
+    gate.onBeforeRender=front.onBeforeRender=()=>body.onBeforeRender()
     const waves=add('Cube sound waves',new T.PlaneGeometry(22,22),echo,1767,.02,2781)
     waves.rotation.x=-half
     const fronts=new T.Mesh(waveGeometry(),crestsMaterial)
     fronts.name='Cube pressure fronts'
     waves.add(fronts)
+    return body
   } else if(inside(o)&&o.shape===370&&!group.userData.cubeInterior) {
     // Anchor on the first loaded joint. The northern and southern maps
     // stream independently at short view distances.

@@ -74,7 +74,31 @@ for(const [id,fixture] of Object.entries(cases))test(id+' requires a real edge a
   for(const skip of [{map:1},{vision:1},{ship:{}},{wizardEye:1},{dead:1},{x:800,y:800}])
     assert.equal(lens.shot({...trigger,state:{...trigger.state,...skip}},event,1),null)
 })
-test('Cube burst follows the visible mesh through streaming and never repeats on a ruined shell',()=>{
+test('a live generator flag can precede the movement sample that returns the party',()=>{
+  for(const id of Object.keys(machines)){
+    const {before,trigger,live}=machine(id)
+    const inside={...before[0],elapsed:.43,flag:trigger.flag}
+    const d=rituals()
+    d.observe(before[0])
+    assert.equal(d.observe(inside),null)
+    assert.equal(d.observe({...inside,elapsed:.46}),null)
+    assert.equal(d.observe(trigger)?.id,id)
+    assert.equal(d.observe(live(.1)),null)
+    const late=rituals()
+    late.observe(before[0])
+    late.observe(inside)
+    assert.equal(late.observe(live(2)),null)
+  }
+})
+test('the Cube camera is already moving before the first quake',()=>{
+  const {before,trigger,live}=machine('cube'),d=rituals()
+  d.observe(before[0])
+  const e=d.observe(trigger)
+  const start=d.shot(trigger,e,0),next=d.shot(live(.1),e,.1)
+  assert.ok(start.eye[0]-next.eye[0]>.1)
+  assert.equal(next.pose,undefined)
+})
+test('Cube burst follows the visible mesh and never repeats on a ruined shell',()=>{
   const f=machine('cube'),d=rituals()
   const body={visible:true,userData:{cinematicFrame:4}}
   const cubeShell=()=>body

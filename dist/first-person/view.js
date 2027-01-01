@@ -36,6 +36,7 @@ import {coreBeams} from './core-beams.js';
 import {ritualStandIn} from './infinity.js';
 import {materials,updateCloth,uploadArchitecture,architecturePrograms} from './arch-materials.js';
 import {cubeCrossings} from './cube-crossings.js';
+import {cubeGenerator,cubeQuarter} from './arch-cube.js';
 import {cubeSpan} from './cube-spans.js';
 import {gamePiece,gameTable,wagerGold} from './den-games.js';
 import {tableGoldBounds} from './arch-den-gold.js';
@@ -100,7 +101,7 @@ const center=o=>new T.Vector3(o.x-(o.w-1)/2,o.z*.5,o.y-(o.d-1)/2);
 // Animated pieces have their own draw calls. A change of pose alone
 // should not resubmit every building and tree to the scenery builders.
 const staticFrame=o=>intactMirror(o)||workshopPart(o)||bridgePart(o)||gamePiece(o)||o.shape===990||
-  o.shape===231||o.shape===179||isMoongate(o)||timeBarrier(o)||fieldKind(o)?0:
+  o.shape===231||o.shape===179||cubeQuarter(o)||isMoongate(o)||timeBarrier(o)||fieldKind(o)?0:
     o.shape===825?Math.sign(o.frame&31):o.frame; // Only the cold ring changes the static mesh.
 function sameScenery(before,after){
   if(before.length!==after.length)return false;
@@ -489,7 +490,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     fallen.set(id,pose);
     scene.add(pose.entry.model);
   }
-  let ground,trees,architecture,solids=[],bodies=[],previous,fixed=null,groundCenter=null;
+  let ground,trees,architecture,cube,solids=[],bodies=[],previous,fixed=null,groundCenter=null;
   let vessel,motion,vesselHeading=0,cargo='',deckView=false,shipPose=null;
   let ferry;
   let placement=null,rise=0;
@@ -580,6 +581,14 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     const raised=crossings.survey(state,shifts,time);
     const stationary=state.objects.filter(o=>!o.actor&&!o.aboard&&!(raised&&cubeSpan(o))&&o.shape!==157&&o.shape!==779&&!storedWorkshopProp(o)&&!coveredKey(o,state.objects)&&
       (!state.vision||o.z<state.skipLift)&&!crossing?.parts.has(o)&&!forgeStandIn(o)&&!ritualStandIn(o));
+    // Keep the four solid footprints for picking and collision. Only the
+    // south-west quarter drives the mesh, including the sinking frames.
+    const anchor=stationary.find(o=>o.shape===240);
+    if(anchor ? !cube?.advance(anchor.frame) : cube){
+      discard(scene,cube?.group);
+      cube=anchor&&cubeGenerator(anchor,addGeometry);
+      if(cube)scene.add(fadeScenery(cube.group));
+    }
     remains.survey(state,stationary,fallen,keepBody);
     keepFallenPoses(stationary,people,fallen,removePerson);
     // A reload loses the live actor handle. Reuse the sleeper's visible
@@ -677,7 +686,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       const cliffs=state.dungeon?rocks.filter(o=>o.z===0||lintel(o)):rocks;
       if(cliffs.length)trees.add(buildCrags(cliffs,compact,structures,state,waterAt));
       const replaced=new Set(cliffs);
-      const buildings=structures.filter(o=>!hands.managed(o)&&!workshopPart(o)&&!bridgePart(o)&&(state.map||!gamePiece(o)&&!wagerGold(o))&&!isMoongate(o)&&!fieldKind(o)&&!replaced.has(o)&&!hollow?.replaced.has(o)&&
+      const buildings=structures.filter(o=>!hands.managed(o)&&!workshopPart(o)&&!bridgePart(o)&&!cubeQuarter(o)&&(state.map||!gamePiece(o)&&!wagerGold(o))&&!isMoongate(o)&&!fieldKind(o)&&!replaced.has(o)&&!hollow?.replaced.has(o)&&
         (!separatePanels||!mechanism(o)));
       replaceBuildings(towns?towns.extendRoofs(buildings,state):buildings,state,immediate);
       streaming.build(treeSections(stationary.filter(vegetation),state,compact,trees),replaceTrees,immediate);
@@ -1549,6 +1558,9 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     offset=0;
     let lensPitch=pitch;
     if(!behind)eye.y-=1.23*dip;
+    // Fit the hidden Avatar during initial loading. Otherwise a first-person
+    // player's first wide shot builds the whole outfit on the cut itself.
+    if(first&&!behind&&!hero&&state.hero&&cinematics&&!reduceMotion.matches)poseHero(false);
     if(behind){
       // Sweep the shoulder against the same leaf angle we draw this frame.
       doors.animate(dt,camera.position,yaw,reduceMotion.matches);
@@ -1632,7 +1644,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       return Math.abs(p.y-camera.position.y)<1.35&&
         n.x*(camera.position.x-p.x)+n.z*(camera.position.z-p.z)>-.76
     }):[]
-    const nearby=lamps.concat(architecture.userData.lights,windows,spiritLights).filter(p=>p.distanceToSquared(camera.position)<180)
+    const nearby=lamps.concat(architecture.userData.lights,cube?.lamps??[],windows,spiritLights).filter(p=>p.distanceToSquared(camera.position)<180)
       .sort((a,b)=>a.distanceToSquared(camera.position)-b.distanceToSquared(camera.position));
     for(const [id,blast] of detonating){
       if(time>=blast.start+1.2||state.map!==blast.map){
@@ -1725,7 +1737,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     // borrows the camera. A save or input event still uses the player's pose.
     const lens=cinematics?.plan({...context,state,objects:fixed?.objects??[],fixed,dialogue,
       actor,focus,foot,people,hero,hull,intro,dt,elapsed:time,solids,reunion:pair,aspect:camera.aspect,
-      cubeShell:()=>architecture?.getObjectByName('Cube Generator'),
+      cubeShell:()=>cube?.body,
       blocked:!!(context.blocked||reduceMotion.matches||placement||zoom||stone||bond||stage||forgeShot||streetShot)});
     let shotDrawn=false;
     if(lens){
@@ -1743,6 +1755,8 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
           weather.backdrop.position.copy(camera.position);
           camera.lookAt(...lens.target);
           camera.fov=lens.fov;
+          // lookAt replaces the rotation of the player's shaken camera.
+          if(shake&&state.quake.generator)shakeLens(camera,state.quake);
           camera.updateProjectionMatrix();
           camera.updateMatrixWorld();
           if(captain)captain.visible=true;
@@ -1887,6 +1901,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       store.clear();
       bridges.survey([]);
       crossings.reset();
+      discard(scene,cube?.group);cube=null;
       games.reset();
       if(towns)towns.observeBridges(null);
       hero?.dispose();hero=null;chase.reset();arms.reset();

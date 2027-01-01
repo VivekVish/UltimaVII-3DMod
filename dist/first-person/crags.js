@@ -279,12 +279,34 @@ function ambrosiaFace(verts,color){
   }
 }
 
+// Cave walls and cliffs are built together on teleport. These positions
+// are packed XYZ triples, so accumulate directly into a fresh float buffer.
+// Match Three's triangle order, area weighting and rounding at shared seams.
+function rockNormals(positions,indices){
+  const n=new Float32Array(positions.length);
+  for(let i=0;i<indices.length;i+=3){
+    const a=3*indices[i],b=3*indices[i+1],c=3*indices[i+2];
+    const ux=positions[c]-positions[b],uy=positions[c+1]-positions[b+1],uz=positions[c+2]-positions[b+2];
+    const vx=positions[a]-positions[b],vy=positions[a+1]-positions[b+1],vz=positions[a+2]-positions[b+2];
+    const x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx;
+    n[a]+=x;n[a+1]+=y;n[a+2]+=z;
+    n[b]+=x;n[b+1]+=y;n[b+2]+=z;
+    n[c]+=x;n[c+1]+=y;n[c+2]+=z;
+  }
+  for(let i=0;i<n.length;i+=3){
+    const x=n[i],y=n[i+1],z=n[i+2],scale=1/(Math.sqrt(x*x+y*y+z*z)||1);
+    n[i]=x*scale;n[i+1]=y*scale;n[i+2]=z*scale;
+  }
+  return new T.BufferAttribute(n,3);
+}
+
 function rockGeometry(verts,uv,color,triangles){
   const mesh=new T.BufferGeometry();
   mesh.setAttribute('position',new T.Float32BufferAttribute(verts,3));
   mesh.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   mesh.setAttribute('color',new T.Float32BufferAttribute(color,3));
-  mesh.setIndex(triangles);mesh.computeVertexNormals();
+  mesh.setIndex(triangles);
+  mesh.setAttribute('normal',rockNormals(mesh.attributes.position.array,mesh.index.array));
   return mesh;
 }
 
