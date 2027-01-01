@@ -17,7 +17,7 @@ import {curtain} from './curtain.js'
 import { ladderTiles, ladder, nest } from './arch-nest.js'
 import {empHouses} from './arch-emp.js'
 import {street} from './arch-street.js'
-import {isStair,isDeck,stairLip} from './stairs.js'
+import {isStair,isDeck,stairLip,stairwellRecess} from './stairs.js'
 import {isShipPart,shipPart} from './arch-ships.js'
 import {mistyFerry} from './voyage.js'
 import {buildCarpets} from './arch-carpet.js'
@@ -402,6 +402,12 @@ function buildRoofs(b, tiles, chimneys, objects, lights, map) {
     meetingHall(b)
   }
   const ceilings=objects.filter(o=>isDeck(o)||roofs.has(o.shape))
+  // Only a second rise onto an adjoining deck needs the eave cut back.
+  const raisedSteps=objects.filter(s=>s.h===1&&isStair(s)&&ceilings.some(f=>{
+    if(!isDeck(f)||f.z+f.h!==s.z+2)return false
+    const dx=Math.max(s.x-f.x-s.w,f.x-s.x-f.w),dy=Math.max(s.y-f.y-s.d,f.y-s.y-f.d)
+    return s.w===1?dx===0&&dy<0:dy===0&&dx<0
+  }))
   const partitions=objects.filter(o=>walls.has(o.shape)||windows.has(o.shape)||o.door)
   if (retreat) retreatHall(b,retreat,lights,chimneys,roof,partitions.filter(o=>o.z+o.h===5))
   for (const plan of roofPlans(modules)) {
@@ -411,7 +417,7 @@ function buildRoofs(b, tiles, chimneys, objects, lights, map) {
     const overlaps=o=>o.x>=x-3&&o.x-o.w+1<=x+4*nx-4&&o.y>=y-3&&o.y-o.d+1<=y+4*ny-4
     const stacked=ceilings.some(o=>(isDeck(o)?o.z+o.h>=z:o.z>z)&&overlaps(o))
     const headers=stacked?null:partitions.filter(o=>o.z+o.h===z&&overlaps(o))
-    townRoof(b,plan,roof,trinsic(x,y),chimneys,headers)
+    townRoof(b,plan,roof,trinsic(x,y),chimneys,headers,raisedSteps)
   }
   return stable
 }
@@ -451,6 +457,7 @@ export function planArchitecture(objects, state) {
   const carpets = buildCarpets(b,objects)
   const displays = showcasePlacements(objects)
   const hangings = gateHangings(b,objects,walls)
+  const recess = stairwellRecess(objects)
   const ferry = mistyFerry(objects)
   // Roof cover distinguishes actual dwellings from thousands of independent
   // dungeon walls using identical shapes. It also supplies the local palette.
@@ -723,7 +730,8 @@ export function planArchitecture(objects, state) {
     else if (isDeck(o)) {
       const stone = !trinsic(x,y) && (s===1014 || s===1016 || s===193)
       const deck = trinsic(x,y) ? b.box : b.block
-      deck(stone?'masonry':'wood',stone?0xb2a797:0x946445,0,h/2-.006,0,w,h || .025,d)
+      const cut = recess(o)
+      deck(stone?'masonry':'wood',stone?0xb2a797:0x946445,0,(h+cut)/2-.006,0,w,h-cut || .025,d)
     } else if (s===276 || s===277) crossbeam(b,w,h)
     else if (s===439 || s===982) {
       chimneySection(b,o,w,h,d)

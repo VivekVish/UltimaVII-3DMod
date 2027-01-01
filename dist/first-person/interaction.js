@@ -1,5 +1,5 @@
 import {Box3,MathUtils,Matrix4,Vector3} from 'three';
-import {gateMasonry} from './arch-details.js';
+import {gateMasonry,gateRecess} from './arch-details.js';
 import {sawmillVictim} from './sawmill.js';
 import {isChristopher} from './stable-layout.js';
 import {paintingPlacement} from './arch-layout.js';
@@ -98,13 +98,13 @@ export function throneSeat(o,objects){
   return objects.find(s=>s.x===o.x-1&&s.y===o.y&&s.frame===(o.frame?22:18)&&gateThrone(s));
 }
 
-// The engine's gateway object is an overhead slab. In first person the
-// arch and piers below that slab also cut off the line of sight. Feed
-// both direct and assisted picking the boxes used by the masonry builder.
+// Keep the original walk as a placement surface but let rays pass
+// under its recessed underside. Only the deck can support an item.
 export function gateOccluders(gate) {
   const local=new Matrix4().makeRotationY(gate.frame&1?-Math.PI/2:0);
   local.setPosition(gate.x-(gate.w-1)/2,gate.z/2,gate.y-(gate.d-1)/2);
-  const blocks=[];
+  const deck=new Box3(new Vector3(-2,gateRecess,-2),new Vector3(2,.5,2)).applyMatrix4(local);
+  const blocks=[{o:gate,box:deck,active:false}];
   gateMasonry((material,color,x,y,z,w,h,d,roll=0)=>{
     const corners=new Box3().setFromCenterAndSize(new Vector3(),new Vector3(w,h,d));
     const box=corners.applyMatrix4(new Matrix4().makeRotationZ(roll).setPosition(x,y,z).premultiply(local));

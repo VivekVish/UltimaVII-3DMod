@@ -7,21 +7,22 @@ import {lens,ritualLensYaw} from './museum-lens.js';
 import {materials} from './arch-materials.js';
 import {fallenBody} from './arch-body.js';
 import {gateOccluders} from './interaction.js';
-import {isDeck,isStair} from './stairs.js';
+import {isDeck,isStair,stairwellRecess} from './stairs.js';
 
 // Picking boxes intentionally shrink small props and omit most floors.
 // Placement needs full tile footprints, including one-lift floors and steps.
 function surfaces(objects,item) {
   const out=[];
+  const recess=stairwellRecess(objects);
   for(const o of objects) {
     if(o.actor||(o.id&&o.id===item.id)||o.shape===336)continue;
     // A coin or talisman occupies a full half-metre collision cube. Aim at
     // its support instead, so an occupied near slot can't hide the far row.
     if(o.movable&&!o.container&&o.h===1)continue;
-    if(o.shape===257)out.push(...gateOccluders(o));
+    if(o.shape===257){out.push(...gateOccluders(o));continue;}
     if(!o.solid&&!o.door&&!isDeck(o)&&!isStair(o))continue;
     if(!o.h)continue;
-    const box=new T.Box3(new T.Vector3(o.x-o.w+.5,o.z*.5,o.y-o.d+.5),
+    const box=new T.Box3(new T.Vector3(o.x-o.w+.5,o.z*.5+recess(o),o.y-o.d+.5),
       new T.Vector3(o.x+.5,(o.z+o.h)*.5,o.y+.5));
     out.push({box,o});
   }

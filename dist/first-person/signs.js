@@ -137,6 +137,13 @@ export function prepareSigns(objects,words) {
     const stable=shape===361&&frame===7&&x===1067&&y===2211;
     const plaque=shape===820;
     const text=hanging?trades[frame]:words?.get(shape+':'+o.quality);
+    // The Lycaeum's east sign shares the one-lift gateway slab. Mount
+    // it on the keystone between the helmets below and the walk above.
+    if(shape===379&&frame===0&&o.quality===52&&x===2735&&y===1559&&z===4) {
+      o.sign={text,kind:'Sign',vertical:true,back:false,
+        cx:x+.97,cy:2.33,cz:y+.5,width:1.8,height:.3};
+      continue;
+    }
     // The rune plaques occupy the openings in the Royal Museum railings.
     // Mount them on the stone just north of each gallery window, facing in.
     if(plaque&&frame===3&&o.quality===44&&y===1334&&z===0&&(x===885||x===905)) {

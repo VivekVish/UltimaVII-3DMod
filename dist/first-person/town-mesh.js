@@ -1,6 +1,6 @@
 import {roofs,roofPlans,roofProfile} from './arch-roofs.js'
 import {bridgeRail,bridgeTimbers} from './arch-bridge.js'
-import {gateArch} from './arch-details.js'
+import {gateArch,gateRecess} from './arch-details.js'
 
 // Work only with permanent fixtures. The near scene owns the live leaves,
 // actors, clutter and lights. Missing modules (including roads through a
@@ -122,12 +122,12 @@ function hallLantern({face,box},x,y,r,h,rise) {
 
 function gatehouse(b){
   for(const side of sides){
-    b.panels(trim,side*2.025,-2,.34,1.8,2.2)
-    b.panels(trim,side*2.05,-.25,.44,.18,2.2)
-    gateArch((i,x,y,w,roll)=>{
+    b.panels(trim,side*2.025,-2,.34,2.08,2.2)
+    b.panels(trim,side*2.05,.07,.44,.16,2.21)
+    gateArch((i,x,y,w,roll,h)=>{
       const face=side*2.28
       const p=(u,v)=>[x+side*u*w*Math.cos(roll),y+side*u*w*Math.sin(roll)+v,face]
-      b.face(i%2?masonry:trim,p(-.5,-.175),p(.5,-.175),p(.5,.175),p(-.5,.175))
+      b.face(i%2?masonry:trim,p(-.5,-h/2),p(.5,-h/2),p(.5,h/2),p(-.5,h/2))
     })
   }
 }
@@ -137,7 +137,8 @@ function wallsAndTowers(b,o){
   const w=Math.max(o.w,o.d),d=Math.min(o.w,o.d),h=o.h*.5
   b.origin(x-(o.w-1)*.5,z*.5,y-(o.d-1)*.5,s===257?o.frame&1:o.d>o.w)
   if(fortress.has(s)){
-    b.box(masonry,0,0,0,w,h,d)
+    const recess=s===257?gateRecess:0
+    b.box(masonry,0,recess,0,w,h-recess,d)
     b.box(trim,0,h-.21,0,w+.22,.2,d+.22)
     if(s===257)gatehouse(b)
     else if(w>=3&&d>=3&&!trinsic(x,y))b.panels(beam,0,h*.34,.29,.99,d*.5+.02)

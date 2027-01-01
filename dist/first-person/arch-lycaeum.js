@@ -1,4 +1,4 @@
-import {gateArch,gatehouse} from './arch-details.js'
+import {gateArch,gatehouse,gateRecess} from './arch-details.js'
 
 const pi=Math.PI,half=pi/2
 const ivory=0xffe1ac,limestone=0xd9c19f,gold=0xeac069,bronze=0xa46b37
@@ -15,24 +15,24 @@ function lycaeumGate(o){
 
 // Fit the carved codex to the keystone below the edge of the walkway.
 function codex(b){
-  b.tower('brass',bronze,0,2.16,2.391,.62,.12,.62,0,half)
-  b.tower('forged',leather,0,2.16,2.456,.6,.032,.6,0,half)
-  b.ring('brass',gold,0,2.16,2.477,.534,.534,.138)
+  b.tower('brass',bronze,0,0,2.391,.31,.12,.31,0,half)
+  b.tower('forged',leather,0,0,2.456,.3,.032,.3,0,half)
+  b.ring('brass',gold,0,0,2.477,.267,.267,.138)
   for(const s of sides){
-    const panel=(mat,c,y,z,w,h,d)=>b.box(mat,c,s*.126,y,z,w,h,d,s*.142)
-    panel('brass',gold,2.137,2.489,.263,.322,.052)
-    panel('forged',leather,2.137,2.522,.241,.3,.035)
-    panel('plaster',0xc08d50,2.151,2.549,.226,.263,.052)
-    panel('polished',ivory,2.164,2.583,.22,.244,.03)
+    const panel=(mat,c,y,z,w,h,d)=>b.box(mat,c,s*.063,y,z,w,h,d,s*.142)
+    panel('brass',gold,-.012,2.489,.132,.161,.052)
+    panel('forged',leather,-.012,2.522,.121,.15,.035)
+    panel('plaster',0xc08d50,-.005,2.549,.113,.132,.052)
+    panel('polished',ivory,.002,2.583,.11,.122,.03)
     for(let i=0;i<6;i++){
-      const y=2.088+i*.03
-      const x=s*(.123-.14*(y-2.164))
-      b.block('brass',i===5?leather:bronze,x,y,2.6,i%3?.161:.119,i===5?.016:.007,.005,s*.142)
+      const y=-.036+i*.015
+      const x=s*(.062-.14*(y-.002))
+      b.block('brass',i===5?leather:bronze,x,y,2.6,i%3?.081:.06,i===5?.008:.004,.005,s*.142)
     }
-    b.foliage('brass',gold,s*.285,2.152,2.518,.056,.109,.047)
+    b.foliage('brass',gold,s*.143,-.004,2.518,.028,.055,.047)
   }
-  b.block('forged',leather,.023,2.013,2.612,.033,.149,.011,-.08)
-  b.foliage('brass',gold,0,2.383,2.512,.091,.167,.079)
+  b.block('forged',leather,.012,-.074,2.612,.017,.075,.011,-.08)
+  b.foliage('brass',gold,0,.112,2.512,.046,.084,.079)
 }
 
 function lamp(b,x,y,z){
@@ -71,10 +71,11 @@ function entrance(b,o,lights){
   // Only the west arch leads into the library.
   if(o.x!==2723)return
   b.origin(x,0,z,yaw)
-  b.box('wood',oak,0,2.021,0,3.997,.069,3.978)
+  const ceiling=2+gateRecess
+  b.box('wood',oak,0,ceiling-.01,0,3.997,.056,3.978)
   for(let i=-2;i<=2;i++){
-    b.block('brass',bronze,i*.879,1.98,0,.043,.052,3.966)
-    b.block('brass',bronze,0,1.978,i*.879,3.964,.053,.042)
+    b.block('brass',bronze,i*.879,ceiling-.048,0,.043,.038,3.966)
+    b.block('brass',bronze,0,ceiling-.051,i*.879,3.964,.038,.042)
   }
   for(const s of sides){
     pier(b,s,lights)
@@ -89,7 +90,7 @@ function entrance(b,o,lights){
     b.box('brass',i%2?bronze:slate,x,2+y,2.307,w-.013,.177,.078,roll)
     b.foliage('brass',gold,x,2+y,2.352,.097,.14,.061,roll)
   })
-  b.origin(x,.02,z,yaw)
+  b.origin(x,2.33,z,yaw)
   codex(b)
 }
 

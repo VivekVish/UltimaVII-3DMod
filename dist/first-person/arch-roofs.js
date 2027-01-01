@@ -246,11 +246,50 @@ export function roofProfile(plan,local) {
   return {w,d,color,rise,hipped,wooden:finish===shake,stackZ:stack ? ((seed>>>7)%2 ? 1 : -1)*d*.106 : 0}
 }
 
-export function townRoof(b,plan,roof,local,chimneys,headers=null) {
+// The steps up to an outdoor deck rise through the overhang. Cut back
+// just the boards over the stair, including the sloping shingle bed.
+// The two sides retain their full eaves and the ridge stays in place.
+function openEave(b,at,width,side,run,rise) {
+  const start=at-width/2,end=at+width/2
+  // From the shingle tip, clear the .4 overhang, half the tread and a
+  // little more for the back of the head when coming down the stairs.
+  const setback=.4+.5+.14,limit=run-setback
+  function trim(draw) {
+    return (finish,color,x,y,z,w,h,d=1,roll=0,pitch=0,yaw=0)=>{
+      const left=x-w/2,right=x+w/2
+      const over=side*z+d*.5*Math.cos(pitch)-limit
+      const eave=pitch?finish==='shake':y<=.15
+      if(!eave||right<=start||left>=end||over<=0||roll||yaw&&yaw!==Math.PI)
+        return draw(finish,color,x,y,z,w,h,d,roll,pitch,yaw)
+      const a=Math.max(left,start),c=Math.min(right,end)
+      if(a>left)draw(finish,color,(left+a)/2,y,z,a-left,h,d,roll,pitch,yaw)
+      if(c<right)draw(finish,color,(right+c)/2,y,z,right-c,h,d,roll,pitch,yaw)
+      const cut=over/Math.cos(pitch)
+      if(cut<d)draw(finish,color,(a+c)/2,y+cut*.5*Math.sin(pitch),z-side*over*.5,
+        c-a,h,d-cut,roll,pitch,yaw)
+    }
+  }
+  // Close the exposed end between the soffit and the shortened pitch.
+  const height=.17+setback*rise/run
+  b.block('wood',wood,at,height/2,side*limit,width+.08,height,.14)
+  for(const s of sides)b.triangle('wood',wood,at+s*(width/2+.01),.14,side*limit,
+    2*setback,height-.14,1,0,0,-s*half)
+  return {...b,box:trim(b.box),block:trim(b.block)}
+}
+
+export function townRoof(b,plan,roof,local,chimneys,headers=null,raisedSteps=[]) {
   const {x,y,z,nx,ny,finish} = plan
   const {w,d,color,rise,hipped,wooden,stackZ}=roofProfile(plan,local)
-  b.origin(x+2*nx-3.5,z*.5,y+2*ny-3.5,ny>nx ? -half : 0)
+  const cx=x+2*nx-3.5,cz=y+2*ny-3.5
+  b.origin(cx,z*.5,cz,ny>nx ? -half : 0)
   const recess=!!headers
+  if(recess&&!hipped)for(const s of raisedSteps){
+    if(s.z+5!==z||(ny>nx?s.w:s.d)!==1)continue
+    const across=ny>nx?cx-s.x:s.y-cz
+    const width=ny>nx?s.d:s.w,at=(ny>nx?s.y-cz:s.x-cx)-(width-1)/2
+    if(Math.abs(across)===d/2-.5&&Math.abs(at)+width/2<w/2)
+      b=openEave(b,at,width+.12,Math.sign(across),d/2+.4,rise)
+  }
   if (hipped) hip(b,w,d,rise,color,recess,finish===thatch)
   else roof(b,w,d,rise,color,wooden,false,false,recess)
   if (!local && d===4) {

@@ -6,6 +6,16 @@ const decks=new Set([189,193,367,368,369,370,441,829,1014,1016,680,700,870,150,7
 export const isDeck=o=>decks.has(o.shape);
 export const stairLip=.02;
 
+// Some stairwells start one tile under the upper floor. Four lifts of
+// headroom suffice at the tread center, but the head and camera rise
+// before clearing the edge. Keep the floor top and a .12 thick slab.
+export function stairwellRecess(objects) {
+  const steps=objects.filter(o=>o.h===1&&isStair(o));
+  return floor=>floor.h===1&&isDeck(floor)&&steps.some(step=>
+    floor.z===step.z+step.h+4&&floor.x-step.x<floor.w&&step.x-floor.x<step.w&&
+    floor.y-step.y<floor.d&&step.y-floor.y<step.d)?.38:0;
+}
+
 const key=(x,z)=>z*4096+x;
 export function stairSurfaces(objects) {
   const nearby=new Map();

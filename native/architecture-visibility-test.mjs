@@ -16,8 +16,10 @@ Object.assign(globalThis,{window:ui,self:ui,document:ui.document})
 const T=await import('./three.mjs')
 const {installRenderer}=await import('./renderer.mjs')
 const {planArchitecture}=await import('../dist/first-person/arch-layout.js')
+const {gateRecess}=await import('../dist/first-person/arch-details.js')
 const {batchGeometry}=await import('../dist/first-person/arch-geometry.js')
 const {gateOccluders}=await import('../dist/first-person/interaction.js')
+const {prepareSigns}=await import('../dist/first-person/signs.js')
 const {townMesh}=await import('../dist/first-person/town-mesh.js')
 const {tableSetting}=await import('../dist/first-person/provisions.js')
 const player=loadBinary('player.node')
@@ -87,11 +89,20 @@ test('Fortress gateways leave the original wall walks and all four lanes underne
     const gate={...piece(257,4,1,4,x,y,4),frame}
     const top=(gate.z+gate.h)/2
     const objects=[gate]
+    if(x===2735){
+      const board={...piece(379,1,1,1,x,1559,4),quality:52,solid:0}
+      objects.push(board)
+      prepareSigns(objects,new Map([['379:52','Gateway']]))
+      assert.equal(board.sign.cz,y-1.5,'board centered over the east entrance')
+      assert.ok(board.sign.cx>x+.88&&!board.sign.back,'lettering faces out past the keystone')
+    }
     const {batches}=planArchitecture(objects,{x,y,z:5,map:0,radius:52,objects})
     assert.equal(bounds(batches,'plaster').max.y,top,'deck at lift five')
-    // Sweep across the seams between tiles as well as their centers.
-    const passage=new T.Box3().setFromCenterAndSize(new T.Vector3(x-1.5,.93,y-1.5),
-      new T.Vector3(frame?6:3.6,1.86,frame?3.6:6))
+    // Sentri's helmet reaches 2.11 units. Sweep above the whole party
+    // across the seams between tiles as well as their centers.
+    const clearance=2.16
+    const passage=new T.Box3().setFromCenterAndSize(new T.Vector3(x-1.5,clearance/2,y-1.5),
+      new T.Vector3(frame?6:3.6,clearance,frame?3.6:6))
     const triangle=new T.Triangle()
     for(const batch of batches){
       if(batch.finish==='aura'||batch.finish==='shadow')continue
@@ -105,11 +116,19 @@ test('Fortress gateways leave the original wall walks and all four lanes underne
       geometry.dispose()
     }
     const arches=gateOccluders(gate)
+    const deck=arches.find(({o})=>o===gate)?.box
+    assert.equal(deck?.max.y,top,'walk remains a placement surface')
+    assert.ok(Math.abs(deck.min.y-bounds(batches,'masonry').min.y)<.00001,'solid deck underside matches the stone')
     assert.ok(arches.some(({box})=>box.min.y<.1),'ground floor jambs')
     assert.ok(arches.every(({box})=>box.max.y<=top),'no invisible piers above the arch')
     assert.ok(arches.every(({box})=>!box.intersectsBox(passage)),'clear sight through the outer lanes')
-    const {position}=townMesh(objects)
+    const {position,index}=townMesh(objects)
     assert.ok(position.every((v,i)=>i%3!==1||v<=top),'distant skyline stays open')
+    const points=new T.BufferAttribute(position,3)
+    for(let i=0;i<index.length;i+=3){
+      triangle.setFromAttributeAndIndices(points,index[i],index[i+1],index[i+2])
+      assert.ok(!passage.intersectsTriangle(triangle),'distant arch clears all four lanes')
+    }
   }
 })
 
@@ -168,7 +187,8 @@ test('Lord British’s musket rests along the Royal Museum pedestal and fits its
 function inspect(label,o,roof){
   const {x,y,z,w,d,h}=o,objects=[o]
   if(roof)objects.push(piece(roof,4,1,4,x,y,5))
-  const centre=new T.Vector3(x-(w-1)/2,z/2+h/4,y-(d-1)/2)
+  const height=h/2-(o.shape===257?gateRecess:0)
+  const centre=new T.Vector3(x-(w-1)/2,(z+h-height)/2,y-(d-1)/2)
   // Generate at each detail level, then inspect at the same scale.
   for(const distance of [0,30]){
     const scene=new T.Scene()
@@ -190,7 +210,7 @@ function inspect(label,o,roof){
       assert.ok(changed<=(face==='angle'?3:0),view+' changed '+changed+' pixels')
       // Shortened cores must still join their caps without holes.
       if(face==='front'&&o.shape!==852){
-        const marginX=Math.ceil(side*(.5-(w-.25)/9.6)),marginY=Math.ceil(side*(.5-(h/2-.12)/9.6))
+        const marginX=Math.ceil(side*(.5-(w-.25)/9.6)),marginY=Math.ceil(side*(.5-(height-.12)/9.6))
         for(let j=marginY;j<side-marginY;j++)for(let i=marginX;i<side-marginX;i++){
           const k=4*(j*side+i)
           assert.ok(pixels[k]+pixels[k+1]+pixels[k+2]>0,view)
@@ -207,6 +227,8 @@ test('Stone walls, stairs and fortress caps keep a single visible finish',()=>{
   inspect('stairs',piece(385,4,1))
   inspect('battlement',piece(852,4,3))
   inspect('fortress',piece(191,4,5,4))
+  inspect('fortress gateway',piece(257,4,1,4,937,1219,4))
+  inspect('library gateway',{...piece(257,4,1,4,2723,1561,4),frame:1})
 })
 test('Stone and timber edges keep their geometry and shading as the survey moves eight tiles',()=>{
   for(const o of [piece(903,4,3),piece(192,4,5,4),piece(151),piece(355)]){

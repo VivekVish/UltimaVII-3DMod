@@ -49,9 +49,10 @@ export function hangingSign(b) {
 // All ten fortress gateways are one-lift slabs with a walk across the top.
 // The adjoining solid fortress blocks support the arch and their caps
 // project .11 tiles over each end. The map supplies any parapets.
+export const gateRecess=.24
 export function gatehouse(b,standards=false) {
   gateMasonry(b.box)
-  b.box('masonry',0xd9c19f,0,.16,0,4,.32,4)
+  b.box('masonry',0xd9c19f,0,(gateRecess+.32)/2,0,4,.32-gateRecess,4)
   b.box('plaster',0xc4b89e,0,.41,0,3.78,.18,4.22)
   if(!standards)return
   // Hang the banners on the two-tile piers below the walk.
@@ -66,13 +67,13 @@ export function gatehouse(b,standards=false) {
   }
 }
 
-// The first-person eye is 1.72 above the street. A shallow curve keeps
-// the outer lanes clear as well as the center. Heights are relative to
-// the underside of the deck, two units above the street.
+// Measured from lift four, two units above the street. Keep the stones
+// above the tallest companions' helmets even in the outer lanes, with
+// the keystone just below the walk at lift five.
 export function gateArch(stone){
   for(let i=-7;i<=7;i++){
-    const x=i*.28,roll=-Math.atan(.09*x)
-    stone(i,x,.25-.045*x*x,.28/Math.cos(roll),roll)
+    const x=i*.28,roll=-Math.atan(.044*x)
+    stone(i,x,.375-.022*x*x,.28/Math.cos(roll),roll,i===0?.23:.18)
   }
 }
 
@@ -80,13 +81,13 @@ export function gateArch(stone){
 export function gateMasonry(box) {
   for(const side of signs){
     const z=side*2.04
-    gateArch((i,x,y,w,roll)=>{
+    gateArch((i,x,y,w,roll,h)=>{
       box('plaster',i===0?0xdaccac:i%2?ashlar:0xa49d8e,x,y,z,
-        w+.012,i===0?.46:.35,i===0?.68:.48,roll)
+        w+.012,h,i===0?.68:i%2?.48:.49,roll)
     })
     for(const v of signs){
-      box('plaster',ashlar,2.025*v,-1.1,z,.34,1.8,.32)
-      box('plaster',0xbaab90,2.05*v,-.16,z,.44,.18,.32)
+      box('plaster',ashlar,2.025*v,-.96,z,.34,2.08,.32)
+      box('plaster',0xbaab90,2.05*v,.15,z,.44,.16,.34)
     }
   }
 }

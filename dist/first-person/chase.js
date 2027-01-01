@@ -1,7 +1,8 @@
 import {roofs} from './arch-roofs.js';
 import {sphereVault} from './arch-sphere.js';
+import {gateRecess} from './arch-details.js';
 import {leafPose,leafScale} from './door-motion.js';
-import {isDeck,isStair,stairLip} from './stairs.js';
+import {isDeck,isStair,stairLip,stairwellRecess} from './stairs.js';
 
 const {cos,sin,min,max,hypot}=Math;
 const clamp=(x,lo,hi)=>max(lo,min(x,hi));
@@ -26,6 +27,7 @@ function vaultBlocks(blocks,x0,x1,z0,z1,bottom,top){
 // tile of each footprint, and two vertical lifts make one world unit.
 function obstacles(objects,targets,leaves) {
   const blocks=[];
+  const recess=stairwellRecess(objects);
   for(const o of objects) {
     if(o.actor||o.aboard||o.invisible||o.shape===168)continue;
     const roof=o.roof||roofs.has(o.shape);
@@ -41,6 +43,8 @@ function obstacles(objects,targets,leaves) {
     let cx=o.x-(o.w-1)*.5,cz=o.y-(o.d-1)*.5;
     let rx=o.w*.5,rz=o.d*.5;
     let bottom=o.z*.5,top=bottom+max(.05,o.h*.5);
+    if(floor)bottom+=recess(o);
+    if(o.shape===257)bottom+=gateRecess;
     if(roof&&o.z>=4){
       // Each roof module is only a single lift in the map. The pitched
       // mesh extends over the eaves and has rafters below its underside.
