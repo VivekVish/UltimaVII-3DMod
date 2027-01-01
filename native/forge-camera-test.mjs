@@ -378,7 +378,12 @@ function isometricScene(t){
   let tick=0
   const frame=(page={},zoom=false)=>view.render(state,++tick/60,1/60,page,false,zoom)
   frame()
-  return {view,state,frame}
+  function pointAt(x,y,z){
+    const p=worldLens.position.clone().set(x,z*.5,y).project(worldLens)
+    view.look((p.x+1-view.reticle.x/50)*worldLens.aspect,1-p.y-view.reticle.y/50)
+    frame()
+  }
+  return {view,state,frame,pointAt}
 }
 
 test('V cycles through all three views and an isometric save resumes after close-ups',t=>{
@@ -444,21 +449,33 @@ test('isometric aim and zoom leave the three world axes equally foreshortened',t
   assert.ok(Math.max(...axes)-Math.min(...axes)<1e-8)
 })
 
+test('isometric arrow points from the feet and changes pace at three and five ground tiles',t=>{
+  const {view,state,frame,pointAt}=isometricScene(t)
+  view.restorePose({yaw:0,pitch:-.2,isometric:true},state)
+  frame()
+  // East projects down and right, 120 degrees clockwise from screen up.
+  for(const [dx,pace] of [[2.9,-1],[3.1,0],[4.9,0],[5.1,1],[-2,-1]]){
+    pointAt(state.x+dx,state.y,state.z)
+    const angle=dx>0?2*Math.PI/3:-Math.PI/3
+    for(const zoom of [0,-1]){
+      if(zoom){view.zoomIsometric(zoom);frame()}
+      assert.equal(view.reticle.pace,pace)
+      assert.ok(Math.cos(view.reticle.angle-angle)>.99999)
+    }
+  }
+})
+
 test('isometric ground clicks resolve distant terrain, raised stairs and the landing under the reticle',t=>{
-  const {view,state,frame}=isometricScene(t)
+  const {view,state,frame,pointAt}=isometricScene(t)
   const stair={id:1,shape:385,name:'stairs',x:state.x-2,y:state.y+4,z:1,w:1,d:1,h:1,solid:1,frame:0}
   const landing={...stair,id:2,shape:189,name:'floor',x:stair.x-1,z:2,w:2,d:2}
   view.rebuild({...state,objects:[stair,landing]})
   assert.equal(view.walkTarget(state),null)
   view.restorePose({yaw:0,pitch:-.2,isometric:true},state)
   frame()
-  function pointAt(x,y,z){
-    const p=worldLens.position.clone().set(x,z*.5,y).project(worldLens)
-    view.look((p.x+1-view.reticle.x/50)*worldLens.aspect,1-p.y-view.reticle.y/50)
-    frame()
-  }
   pointAt(state.x,state.y,state.z)
   assert.equal(view.walkBearing,null,'holding the mouse over the Avatar stops movement')
+  assert.equal(view.reticle.angle,null,'no arrow over the Avatar')
   assert.equal(view.walkTarget(state),null)
   for(const [dx,dy,z] of [[11,-2,0],[-2,4,2],[-4,3,3]]){
     const tile={x:state.x+dx,y:state.y+dy,z}

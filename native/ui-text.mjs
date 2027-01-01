@@ -579,7 +579,15 @@ export function createTextOverlay(g,hit,input,redraw){
   }
   function prompt(){
     const target=$('target'),W=innerWidth,H=innerHeight;
-    if(visible($('reticle')))diamond(...reticlePosition(W,H),7,'#ffffff99','white');
+    const aim=$('reticle');
+    if(visible(aim)){
+      const [x,y]=reticlePosition(W,H);
+      if(aim.hasAttribute('data-pace')){
+        g.save();g.translate(x,y);g.rotate(parseFloat(aim.style.getPropertyValue('--turn')));
+        g.drawImage(aim.firstElementChild.nativeImage,-16,-3,32,56);
+        g.restore();
+      }else diamond(x,y,7,'#ffffff99','white');
+    }
     if(!read(target))return;
     if(target.matches('.readingSign'))return paintReadingSign({g,W,H,target});
     const sailing=target.matches('.sailing'),placing=target.matches('.placing');

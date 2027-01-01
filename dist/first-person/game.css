@@ -90,6 +90,9 @@ progress{accent-color:var(--gold);height:4px;border:0;width:36%}
 #location{top:calc(4vh + 45px);font-size:12px;color:#fff5d9;white-space:nowrap}
 #location:before{content:"";position:absolute;left:50%;top:-18px;transform:translateX(-50%) rotate(45deg);height:6px;width:6px;background:var(--ivory);box-shadow:1px 1px 2px #222}
 #reticle{top:50%;width:7px;height:7px;margin-top:-3px;background:#fff9;box-shadow:0 0 3px 1px #171610;border:1px solid #fff;transform:translateX(-50%) rotate(45deg)}
+#reticle canvas{display:none}
+#reticle[data-pace]{width:0;height:0;margin:0;background:none;box-shadow:none;border:none;transform:rotate(var(--turn))}
+#reticle[data-pace] canvas{display:block;position:absolute;width:32px;height:56px;left:-16px;top:-3px;pointer-events:none}
 #target{top:55%;white-space:pre-line;font-size:clamp(17px,1.5vw,24px);line-height:1.65}
 #target em{font-style:normal;color:#ffb8a0}
 #target.enclosedPrism,#target.gameTable{top:74%;width:max-content;max-width:86vw;padding:.15em 2em;background:linear-gradient(90deg,transparent,#061528e6 12%,#061528e6 88%,transparent)}

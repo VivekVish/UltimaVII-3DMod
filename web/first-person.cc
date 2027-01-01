@@ -168,7 +168,7 @@ unsigned lightning_serial = 0;
 int wait_depth = 0;
 struct Movement {
     int dx = 0, dy = 0;
-    bool run = false;
+    bool run = false, slow = false;
     bool maneuver = false;
     int route_origin = 0;
     double sail_stride = 0;
@@ -3028,9 +3028,11 @@ EMSCRIPTEN_KEEPALIVE const char* u7_fp_scene() {
     return result;
 }
 
-EMSCRIPTEN_KEEPALIVE void u7_fp_move(int dx, int dy, int run, int maneuver, int route_origin, double sail_stride) {
+// The short isometric arrow requests a careful step (-1). Existing
+// keyboard, route and helm commands still use 0 for walk and 1 for run.
+EMSCRIPTEN_KEEPALIVE void u7_fp_move(int dx, int dy, int pace, int maneuver, int route_origin, double sail_stride) {
     if (!ready || wait_depth) return;
-    desired = {std::clamp(dx, -1, 1), std::clamp(dy, -1, 1), run != 0, maneuver != 0, route_origin, sail_stride};
+    desired = {std::clamp(dx, -1, 1), std::clamp(dy, -1, 1), pace > 0, pace < 0, maneuver != 0, route_origin, sail_stride};
 }
 
 EMSCRIPTEN_KEEPALIVE void u7_fp_difficulty(int level) {
@@ -3940,11 +3942,11 @@ void u7_fp_tick() {
         // Re-aim from each new level before the next scheduled step on a slope.
         || (!classic && avatar->get_dest().tz != avatar->get_lift())
         || desired.dx != walking.dx || desired.dy != walking.dy || desired.run != walking.run
-        || desired.route_origin != walking.route_origin)) {
+        || desired.slow != walking.slow || desired.route_origin != walking.route_origin)) {
         if (make_combat_room(window, avatar)) return; // The step can activate an egg.
         int x, y;
         window->get_shape_location(avatar, x, y);
-        const int factor = danger && (!desired.run || limited)
+        const int factor = desired.slow ? Mouse::slow_speed_factor : danger && (!desired.run || limited)
             ? (desired.run ? Mouse::medium_speed_factor : Mouse::medium_combat_speed_factor)
             : (desired.run ? Mouse::fast_speed_factor : Mouse::medium_speed_factor);
         window->start_actor(x + desired.dx * 48, y + desired.dy * 48,

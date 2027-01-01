@@ -6,6 +6,7 @@ import {join,resolve} from 'node:path';
 import {setupDom} from './dom.mjs';
 import {createHud} from './hud.mjs';
 import {showRecovery} from '../dist/first-person/recovery.js';
+import {showWalkArrow} from '../dist/first-person/walk-arrow.js';
 import {setTimeout as wait} from 'node:timers/promises';
 
 const $=id=>document.getElementById(id);
@@ -54,6 +55,35 @@ test('moving the reticle redraws immediately and clearing its position restores 
   assert.ok(hud.draw());
   assert.ok(alpha(640,380)>100);
   assert.equal(alpha(800,190),0);
+});
+
+test('the walking arrow turns around its tip and changes length on sprint without moving the pointer',()=>{
+  const aim=$('reticle'),alpha=paint();
+  const right={angle:Math.PI/2,pace:0};
+  try{
+    showWalkArrow(aim,{angle:0,pace:-1},false);
+    assert.ok(hud.draw());
+    assert.ok(alpha(640,398)>200,'short shaft below the upward tip');
+    assert.equal(alpha(640,409),0);
+    showWalkArrow(aim,right,false);
+    assert.ok(hud.draw());
+    assert.ok(alpha(611,380)>200,'medium shaft left of the rightward tip');
+    assert.equal(alpha(640,398),0);
+    assert.equal(alpha(597,380),0);
+    showWalkArrow(aim,right,true);
+    assert.ok(hud.draw(),'Shift redraws a stationary arrow');
+    assert.ok(alpha(597,380)>200,'long shaft while running');
+    assert.equal(alpha(587,380),0);
+    showWalkArrow(aim,{angle:-Math.PI/2,pace:1},false);
+    assert.ok(hud.draw(),'direction changes redraw at the same pace');
+    assert.ok(alpha(683,380)>200,'shaft right of the leftward tip');
+    assert.equal(alpha(597,380),0);
+  }finally{
+    showWalkArrow(aim,null,false);
+  }
+  assert.ok(hud.draw());
+  assert.ok(alpha(640,380)>100,'centered diamond returns');
+  assert.equal(alpha(611,380),0);
 });
 
 test('turning and holding a key update the compass without repainting the full HUD',async()=>{

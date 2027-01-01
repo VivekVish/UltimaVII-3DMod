@@ -62,6 +62,7 @@ import {loadPortrait} from './atelier.js';
 import {playerActor} from './avatar-travel.js';
 import {openLoot} from './loot.js';
 import {mouseLook} from './mouse-look.js';
+import {showWalkArrow} from './walk-arrow.js';
 import {createAtlas,placeAt,localPlace,route,terrainReader,caveDestination,atSpirituality,inDeceit,canNavigate,sextantHint} from './atlas.js';
 import {createCaveDial} from './cave-dial.js';
 import {timeBarrier} from './arch-shrine.js';
@@ -1870,7 +1871,7 @@ function interact(pickup=false,held=false,click=false) {
     }
   }
   if(!hover){
-    if(click&&canMouseWalk())return walkToDiamond();
+    if(click&&canMouseWalk())return walkToPointer();
     return notice('Aim at a person or object nearby.');
   }
   // Arriving at a moving contact can replace the aimed square with a
@@ -2399,7 +2400,8 @@ function stopMouseWalk(){
   steer(null);
   stopMovement();
 }
-function walkToDiamond(){
+const sprintHeld=()=>input.has('ShiftLeft')||input.has('ShiftRight');
+function walkToPointer(){
   if(state.map)return notice('Use WASD or hold the right mouse button to walk on this map.');
   const goal=view.walkTarget(state);
   if(!goal){
@@ -2410,7 +2412,9 @@ function walkToDiamond(){
   const steps=walker.groundPath(state,goal);
   if(!steps)return notice('No clear path there.');
   pumping=workFocus=greeting=waypointTurn=null;
-  mouseWalk={steps,goal,from:state,since:elapsed};
+  // A click commits to the displayed pace. Looking at another tile
+  // changes direction and pace only while holding the right button.
+  mouseWalk={steps,goal,pace:sprintHeld()?1:view.reticle.pace,from:state,since:elapsed};
 }
 let combatClick=false;
 const mouse=mouseLook(canvas,{
@@ -2425,7 +2429,7 @@ const mouse=mouseLook(canvas,{
     pumping=workFocus=null;
     greeting=null;
     manualLook=elapsed+2.3;
-    // Steering the diamond never turns the camera. Aiming on the road
+    // Steering the arrow never turns the camera. Aiming on the road
     // must not opt out of the next scripted discovery shot.
     dialogue.lookAround=!view.reticle||inConversation();
     const speed=Number($('speed').value)*.00022*(input.has('KeyZ')?.53:1);
@@ -2526,7 +2530,7 @@ function mouseMovement(run){
   if(mouseWalk.held){
     const bearing=view.walkBearing;
     if(bearing==null){steer(null);return [0,0,0,0];}
-    return [...steer(state,bearing),run,0];
+    return [...steer(state,bearing),run||view.reticle.pace,0];
   }
   // Keep a click fixed in world space while the camera follows the
   // Avatar. Only advance after Exult confirms the expected tile.
@@ -2548,10 +2552,10 @@ function mouseMovement(run){
     return [0,0,0,0];
   }
   const next=mouseWalk.steps[0];
-  return [next.x-state.x,next.y-state.y,run,0,1+state.x+4096*state.y];
+  return [next.x-state.x,next.y-state.y,run||mouseWalk.pace,0,1+state.x+4096*state.y];
 }
 function movement(jumping=false) {
-  const run=Number(input.has('ShiftLeft')||input.has('ShiftRight'));
+  const run=Number(sprintHeld());
   if(mouseWalk)return mouseMovement(run);
   if(routeStep)return [routeStep.dx,routeStep.dy,routeStep.slow?0:run,Number(!!routeStep.maneuver)];
   const forward=autoWalk?1:axis('KeyW','KeyS'),right=axis('KeyD','KeyA');
@@ -2661,7 +2665,8 @@ function control(dt) {
     release();
   }
   const direction=movement();
-  state.running=!!direction[2];
+  state.running=direction[2]>0;
+  state.slowWalk=direction[2]<0;
   // Bind a checked cave, gangplank or final landing step to its starting tile.
   // Ordinary manual controls stay continuous.
   if(routeStep&&(state.dungeon&&walker.running||vehicleRoute?.docking&&!state.ship||
@@ -2728,6 +2733,7 @@ function hud() {
     reticle.style.left=sight.style.left=left;
     reticle.style.top=sight.style.top=top;
   }
+  showWalkArrow(reticle,state.combat?null:point,sprintHeld());
   setHudClass(overlay,'cinematic',cinematics.active||intro||quake?.opening||conversing||locked&&!targeting&&!state.wizardEye);
   setHudClass(overlay,'wizard-eye',state.wizardEye);
   setHudClass(overlay,'crystal-vision',state.vision);

@@ -23,15 +23,20 @@ const halfHeight=6.5;
 
 export function isometricView(camera){
   // Keep the pointer in view-plane world units. Resizing or zooming
-  // around the Avatar then leaves the same object under the diamond.
+  // around the Avatar then leaves the same object under the arrow tip.
   let x=0,y=0,scale=halfHeight;
-  const reticle={x:50,y:50};
+  const reticle={x:50,y:50,angle:null,pace:0};
   function constrain(){
     const width=scale*camera.aspect;
     x=MathUtils.clamp(x,-.98*width,.98*width);
     y=MathUtils.clamp(y,-.96*scale,.96*scale);
     reticle.x=50+50*x/width;
     reticle.y=50-50*y/scale;
+    // Point away from the projected feet. Only the ground distance
+    // needs the foreshortening undone. Zoom never changes the gait.
+    const rise=y+up,distance=Math.hypot(x,rise/slope);
+    reticle.angle=Math.abs(x)<.42&&Math.abs(y)<up+.18?null:Math.atan2(x,rise);
+    reticle.pace=distance<3?-1:distance<5?0:1;
   }
   function point(bearing,range,height){
     x=range*Math.sin(bearing-yaw);
@@ -58,9 +63,9 @@ export function isometricView(camera){
       return Math.hypot(x,y)<.1?previous:yaw+Math.atan2(x,y/slope);
     },
     // The centre of the screen is a metre above the feet. Steer along
-    // the ground, independent of any person or item the diamond passes.
+    // the ground, independent of any person or item the arrow passes.
     walkBearing(){
-      if(Math.abs(x)<.42&&Math.abs(y)<up+.18)return null;
+      if(reticle.angle==null)return null;
       return yaw+Math.atan2(x,(y+up)/slope);
     },
     pose(foot){

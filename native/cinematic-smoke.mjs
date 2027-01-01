@@ -76,7 +76,7 @@ export function campaignTest({engine,hud,window,cinematics:director,mode}){
       assert.equal(el('world').dataset.view,'isometric')
       yield 'isometric-street'
       // Send real relative mouse events. Project road tiles to the
-      // diamond in the default parallel view, centred a metre above ground.
+      // arrow tip in the default view, centred a metre above ground.
       const centre={x:window.innerWidth/2,y:window.innerHeight/2}
       function aim(dx,dy){
         const {left,top}=el('reticle').style
@@ -87,7 +87,8 @@ export function campaignTest({engine,hud,window,cinematics:director,mode}){
       }
       const mouse=(type,button)=>hud.event({type,button,buttons:type==='mouseup'?0:button||1,...centre})
       next('click open road')
-      aim(5,0);yield
+      aim(5.2,0);yield
+      assert.equal(el('reticle').dataset.pace,'1')
       mouse('mousedown',0);mouse('mouseup',0)
       yield
       yield 'isometric-walk'
@@ -96,8 +97,23 @@ export function campaignTest({engine,hud,window,cinematics:director,mode}){
       const arrived=read()
       assert.deepEqual([arrived.x,arrived.y],[initial.x+5,initial.y],'Click should stop on the exact road tile')
       next('hold right mouse to steer')
-      aim(-4,-4);yield
-      mouse('mousedown',2)
+      // Inspect the actual engine command while changing distance on
+      // a single press. Don't depend on host frame timing for the gait.
+      const move=engine._u7_fp_move
+      let pace
+      engine._u7_fp_move=(...args)=>{pace=args[2];return move(...args)}
+      try{
+        aim(-2,0);yield
+        mouse('mousedown',2);yield
+        assert.equal(pace,-1)
+        yield 'isometric-short-arrow'
+        aim(-4,0);yield
+        assert.equal(pace,0)
+        yield 'isometric-medium-arrow'
+        aim(-4,-4);yield
+        assert.equal(pace,1)
+        yield 'isometric-long-arrow'
+      }finally{engine._u7_fp_move=move}
       for(let n=0;n<180&&read().y>arrived.y-2;n++)yield
       const held=read()
       assert.ok(held.x<arrived.x&&held.y<arrived.y,'Held right mouse should walk northwest')
@@ -118,6 +134,7 @@ export function campaignTest({engine,hud,window,cinematics:director,mode}){
       press('KeyC','c')
       for(let n=0;n<60&&!read().combat;n++)yield
       for(let n=0;n<4;n++)yield
+      assert.equal(el('reticle').dataset.pace,undefined,'Combat should keep the aiming reticle')
       mouse('mousedown',2)
       for(let n=0;n<8;n++)yield
       assert.ok(read().guard,'Right mouse should still guard in combat')

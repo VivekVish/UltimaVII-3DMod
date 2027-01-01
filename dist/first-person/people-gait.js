@@ -17,6 +17,9 @@ export function advanceTravel(foot,tile,dt){
 // e.g. 94 and 118 ms at a steady run. Smooth that jitter, but respond quickly
 // to a real change of pace. Keep a fraction of a confirmed step in reserve.
 export function playerStride(cadence,interval,remaining,state={}) {
+  // The short mouse arrow takes 400 ms per step. That interval is
+  // intentional, even though it would normally indicate an idle pause.
+  if(state.slowWalk)return {cadence:.4,duration:.42};
   // After a stop there's no recent interval to measure. Start at the
   // requested pace with one sample in reserve so the first step doesn't
   // finish before the engine confirms the next tile.

@@ -22,7 +22,9 @@ Keep the mod extracted beside its `dist` folder. The DirectX player checks the s
 
 ## Saves and controls
 
-In **isometric view** outside combat, left-click open ground to walk there or hold the right mouse button to steer toward the diamond. Release to stop. **WASD** takes over at any time. Left-click a person or object to interact. In combat, hold the right mouse button to guard.
+In **isometric view** outside combat, aim with the tip of the green arrow. Move it farther from the Avatar to speed up. Use a short arrow for slow steps, a medium arrow to walk and a long arrow to run. You can also hold **Shift** to run.
+
+Left-click open ground to go there at the pace shown when you click. Hold the right mouse button and move the mouse to steer and change speed. Release to stop. **WASD** takes over at any time. Left-click a person or object to interact. In combat, hold the right mouse button to guard.
 
 Press **F5** and wait for **Game saved**, or make a named save. Close the game, pick either renderer at startup and choose **Continue adventure** to resume from the last manual save or load. **F9** opens the same gallery, including autosaves. To leave the game, press **Esc** and choose **Exit game** at the bottom left. The desktop DirectX player offers both **Save and return to title** and **Save and exit game** in **F9**. Both replace the quicksave after confirmation. Returning to the title restarts the engine in the same graphics mode. Quitting from Esc alone does not save your latest movement. Only one player can open an adventure at a time.
 

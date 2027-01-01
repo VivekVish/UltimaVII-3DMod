@@ -109,7 +109,7 @@
     <path fill="#21130c" stroke="#ffc764" stroke-width="1.5" d="M0 -14 10 -4 0 6 -10 -4Z M-11 2 0 11 11 2 0 17Z"/>
     <path fill="#ffea9d" d="M0 -10 5 -4 0 2 -5 -4Z"/>
   </svg>
-  <div id="reticle"></div>
+  <div id="reticle" aria-hidden="true"><canvas width="96" height="168"></canvas></div>
   <div id="target"></div>
   <aside id="orbCompass" aria-label="Orb of the Moons destinations" hidden></aside>
   <div id="notice" role="status"></div>
@@ -207,8 +207,9 @@
         <dt>Space</dt><dd>Jump or take all loot. Voiced dialogue advances automatically. Press Space to skip ahead or continue unvoiced text.</dd>
         <dt>Replies</dt><dd>Use the arrows and Enter, click a reply or press its shortcut. Space selects the marked topic and waits at decisions. It marks Bye once you’ve tried every other reply.</dd>
         <dt>V · Hold Z</dt><dd>Cycle through first person, third person and isometric. Hold Z for a closer look at eye level.</dd>
-        <dt>Isometric</dt><dd>Aim the diamond with the mouse or arrow keys. Scroll to zoom, or to switch enemies while locked on. WASD takes over and moves relative to the screen.</dd>
-        <dt>Isometric walking</dt><dd>Outside combat, left-click open ground to walk there. Hold the right mouse button to steer toward the diamond. Release to stop. In combat, hold it to guard.</dd>
+        <dt>Isometric</dt><dd>Aim with the mouse or arrow keys. Scroll to zoom, or to switch enemies while locked on. WASD takes over and moves relative to the screen.</dd>
+        <dt>Green arrow</dt><dd>Outside combat, aim with the tip. Move it farther from the Avatar to speed up. Use a short arrow for slow steps, a medium arrow to walk and a long arrow to run. Hold Shift to run.</dd>
+        <dt>Isometric walking</dt><dd>Left-click open ground to go there at the pace shown when you click. Hold the right mouse button and move the mouse to steer and change speed. Release to stop. In combat, hold it to guard.</dd>
         <dt>Third person</dt><dd>Choose Fixed distance to fade obstacles or Move closer to bring the camera in near walls.</dd>
         <dt>Mouse · Arrows</dt><dd id="lookHelp">Click the scene to turn on mouse look. Drag to look around, even during dialogue. Arrow keys also turn the camera.</dd>
         <dt>E · Left click</dt><dd>Talk, read a sign, search, use an object or advance dialogue. Skip to choice stops at your first reply.</dd>

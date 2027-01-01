@@ -66,7 +66,7 @@ Choose **Display options** on the title screen or press **Esc** or **H** during 
 | Choose a reply or revisit a topic | Click, press its shortcut, or use the arrows and Enter |
 | Cycle through first person, third person and isometric on foot | V |
 | Aim and zoom in isometric view | Mouse or arrow keys to aim, scroll to zoom |
-| Walk in isometric view outside combat | Left-click open ground or hold the right mouse button to steer toward the diamond. Release to stop. |
+| Move in isometric view outside combat | Left-click open ground to go there or hold the right mouse button to steer. A longer green arrow means a faster pace. |
 | Sail a ship | E at the mast sets sail. Hold W or press Q to cruise. Steer through 360° with the mouse or arrow keys. A and D slide sideways, S backs up, and E furls the sails. |
 | Fly the carpet | Hold W or press Q to cruise. Steer in any direction with the mouse or arrow keys. A and D slide sideways, S backs up, and E lands. |
 | Inventory, spellbook | I, B |
@@ -88,7 +88,9 @@ When you get within five tiles of someone walking about town, they pause for abo
 
 **Isometric view** looks northwest over the Avatar and keeps the 3D world at a fixed angle. Press **V** twice from first person. Scroll to zoom in or out.
 
-Outside combat, left-click open ground to walk there. To steer, hold the right mouse button and move the diamond in the direction you want to walk. Release to stop. **WASD** takes over and moves relative to the screen. To talk or use an object, aim the diamond at it and left-click or press **E**.
+Outside combat, aim with the **tip of the green arrow**. Move it farther from the Avatar to speed up. Use a short arrow for slow steps, a medium arrow to walk and a long arrow to run. You can also hold **Shift** to run.
+
+Left-click open ground to go there at the pace shown when you click. To change direction and speed as you move, hold the right mouse button and steer with the mouse. Release to stop. **WASD** takes over and moves relative to the screen. To talk or use an object, point at it and left-click or press **E**.
 
 In combat, hold the right mouse button to guard. While locked onto an enemy, **W** approaches, **A** and **D** circle, and scrolling switches targets.
 
