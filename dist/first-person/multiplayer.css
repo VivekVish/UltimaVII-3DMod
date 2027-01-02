@@ -18,6 +18,8 @@
   border-left:2px solid var(--gold);font:13px system-ui;letter-spacing:.025em;
 }
 #multiplayerStatus:not([hidden])~#checkpoint{top:max(26px,3vh)}
+#overheardCaptions canvas{position:absolute;pointer-events:none}
+#hud:is(.cinematic,.skipping,.finishing,.wizard-eye,.crystal-vision) #overheardCaptions{display:none}
 #multiplayerNames span{
   position:absolute;transform:translate(-50%,-100%);max-width:min(24vw,185px);
   padding:3px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;

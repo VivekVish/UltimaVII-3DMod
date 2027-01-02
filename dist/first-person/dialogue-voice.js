@@ -3,6 +3,7 @@ import {shandaLines} from './sounds/shanda/lines.js';
 import {createVoiceLookup,voiceId,voiceText} from './voice-lookup.js';
 import {lipCues,lipTrack,sampleLips} from './lip-sync.js';
 import {addressedPlayer,spokenBuffers} from './spoken-name.js';
+import {nearbyVoices} from './nearby-voices.js';
 
 const growls=new Map(Object.entries(shandaLines).map(([key,id])=>[id,'shanda/'+key+'.mp3']));
 
@@ -352,6 +353,14 @@ export function departureBark(text,npc){
 
 export function dialogueVoice(ctx){
   const load=recordings(ctx),lookup=castIndex('cast'),narrate=castIndex('narrator');
+  // Keep one set of indexes and one bounded clip cache. Each conversation
+  // owns its page cursor, sources and cancellation independently.
+  const channel=listener=>voiceChannel(ctx,load,lookup,narrate,listener);
+  const foreground=channel();
+  return Object.assign(foreground,nearbyVoices(ctx,channel,foreground));
+}
+
+function voiceChannel(ctx,load,lookup,narrate,listener){
   let current,lastId;
   function finish(resume){
     const take=current;
@@ -426,6 +435,7 @@ export function dialogueVoice(ctx){
       }
       const narration=kind==='speech'?narrate(take).then(row=>{
         if(!row||current!==take)return row;
+        if(listener&&!row.parts?.some(part=>part.actor))return null;
         return narrationParts(row,get,captionOnly)??null;
       }).catch(()=>null):null;
       const pinned=kind==='speech'&&petreClip(face,line,statement);
@@ -454,15 +464,26 @@ export function dialogueVoice(ctx){
       if(!audio.length){finish(true);return;}
       take.canAdvance=kind==='speech'&&!!reading;
       const gain=take.gain=ctx.createGain();
-      gain.connect(ctx.destination);
+      gain.connect(listener?.input??ctx.destination);
       take.sources=new Set();
       take.parts=[];
       // Schedule against one audio clock, not successive onended events.
       // Leave a little lead time to submit the entire sequence together.
       const now=ctx.currentTime;
-      let start=now+(audio.length>1 ? .015 : 0);
+      let start=listener?listener.start:now+(audio.length>1 ? .015 : 0);
       take.speechEnd=start;
-      for(const {buffer,duration,levels,jaw,spread,lips,narrator,offset=0,cutEnd} of audio){
+      for(const part of audio){
+        const {buffer,levels,jaw,spread,lips,narrator,cutEnd}=part;
+        let {duration,offset=0}=part;
+        if(listener){
+          // Enter at the word now being spoken, including time spent loading.
+          // The reader hears stage directions. Bystanders hear that pause.
+          const elapsed=Math.max(0,now-start);
+          if(narrator||elapsed>=duration){start+=duration;continue;}
+          offset+=elapsed;
+          duration-=elapsed;
+          start+=elapsed;
+        }
         if(!narrator)take.speechEnd=start+duration;
         take.parts.push({start,end:start+duration,levels,jaw,spread,lips,narrator,offset});
         if(!duration)continue;
@@ -494,7 +515,7 @@ export function dialogueVoice(ctx){
         source.start(start,offset,duration);
         start+=duration;
       }
-      if(kind==='speech'){
+      if(kind==='speech'&&!listener){
         take.runs=voiceRuns(take.parts);
         take.directions=take.runs.filter(run=>!run.actor);
       }
@@ -536,6 +557,7 @@ export function dialogueVoice(ctx){
     if(run)return ctx.currentTime-(run.start+fraction*(run.end-run.start));
   }
   return {play,advance,stop,level,sinceSpeech,directionAge,pageRead,
+    get playing(){return !!current?.sources?.size;},
     get departure(){return current?.departure;},
     get statement(){if(current?.kind==='speech')return current.text;},
     get reading(){return current?.kind==='speech'||!!current?.departure;}};

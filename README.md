@@ -78,6 +78,8 @@ When the host saves, everyone can continue the live voyage. Loading that save re
 
 **You can talk to different NPCs at the same time.** Each player sees and answers their own dialogue and shop menus. Everyone else can keep exploring. The world clock keeps running, so find a safe spot before you start a long conversation. If someone is already speaking to the same NPC, wait until they finish. Leaving the game releases the NPC.
 
+**Listen as you walk by.** Within eight tiles, you can hear a nearby NPC talking to another player. The voice fades with distance. The NPC’s words and the other player’s chosen replies appear above their heads while you can see them. You can keep walking or turn away. Only the person talking to the NPC gets the dialogue controls and list of replies.
+
 **Everyone can read the conversations.** Open **N → Conversations** to see who spoke to an NPC, what the NPC said and which replies the player chose. Players joining later also receive the campaign’s conversation history. Personal notes and map pins stay private.
 
 **Forge of Virtue rewards are shared.** When any player completes a trial, everyone receives the attribute bonus. Lord British’s blessing raises every player’s Strength to 60. Players who join later inherit these rewards from the host’s adventure.

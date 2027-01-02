@@ -34,12 +34,13 @@ export async function createTest({window,engine,hud}){
       if(world.pack?.items.some(item=>item.shape===594))receivedGift=true;
       observer.receive(event.data);
       sample=observer.read()?.light;
+      assert.ok(!sample?.nearby.some(row=>row.slot===observer.slot),'the guest heard their own conversation twice');
     }
     receive(event);
   };
   function lateJoin(name){
     const peer={};
-    const lines=[];
+    const lines=[],heard=new Map();
     const close=attachMultiplayer(peer,resolve(import.meta.dirname,'..'),true);
     let client,state,sawParty=false;
     peer.onMultiplayer=event=>{
@@ -49,12 +50,18 @@ export async function createTest({window,engine,hud}){
         client.receive(event.data);
         const update=client.read();
         state=update?.light;
+        for(const row of state?.nearby??[]){
+          assert.ok(!row.choices&&!row.answers&&row.slot!==client.slot,'only the other player’s spoken words are public');
+          const actor=state.objects.find(o=>o.id===row.id);
+          assert.ok(actor?.actor&&Math.hypot(actor.x-state.x,actor.y-state.y)<=8,'a nearby speaker must be in range');
+          if(row.slot===1)heard.set(row.serial,row);
+        }
         for(const batch of update?.talks??[])lines.push(...batch.lines);
         if(state&&!state.follow&&state.objects.filter(o=>o.guest).length===2)sawParty=true;
       }
     };
     peer.ultimaMultiplayer({type:'join',relay:online,address:room.address,name,voice:false,password:$('multiplayerPassword').value});
-    return {name,lines,close,ready:()=>sawParty,read:()=>state,drive:(now,heading)=>client.drive(now,heading,true),
+    return {name,lines,heard,close,ready:()=>sawParty,read:()=>state,drive:(now,heading)=>client.drive(now,heading,true),
       give:(id,recipient)=>client.request(8,id,recipient)};
   }
   function checkGuestTurn(now,live){
@@ -72,7 +79,7 @@ export async function createTest({window,engine,hud}){
     if(x!==runnerStart.x||y!==runnerStart.y){
       runner.drive(now,-1);
       walkedDuringTalk=true;
-      console.log('Another guest walked while Iolo spoke privately to the first guest');
+      console.log('Another guest walked while the first guest chose a response to Iolo');
       return;
     }
     // A companion may block the first direction out of a random spawn.
@@ -99,6 +106,11 @@ export async function createTest({window,engine,hud}){
     console.log('Guest returned the boots to the host’s open inventory');
   }
   function checkTranscript(){
+    const overheard=additional.flatMap(peer=>[...peer.heard.values()]);
+    assert.ok(overheard.some(line=>!line.reply&&line.face===1&&line.text),'nearby guests heard Iolo');
+    assert.ok(overheard.some(line=>line.reply&&/^job$/i.test(line.text)&&line.speaker==='Guest'),
+      'nearby guests heard the accepted job question');
+    console.log('Nearby players overheard Iolo and the guest without receiving the choice menu');
     for(const {name,lines} of additional){
       const first=lines.find(line=>line.meeting?.player==='Guest'&&line.face===1);
       assert.ok(first,name+' saw the guest meeting with Iolo');

@@ -17,6 +17,22 @@ export function screensSpeaker(camera,lead,eyes,other,height,width=1){
   return (dx-t*x)**2+(dz-t*z)**2<radius*radius;
 }
 
+// A passing camera is neither participant. Use the actual two actors in
+// this survey so wrapped coordinates and a shared portrait stay unambiguous.
+export function overheardBearing(actor,frame,rows,players,people){
+  if((frame&15)>2||actor.hostile||actor.incapacitated||actor.asleep||actor.hp<=0||actor.aboard||
+      actor.attackPhase||actor.incomingMs>=0||actor.meleeTarget)return;
+  for(const {slot,id,reply} of rows){
+    if(reply)continue;
+    const owner=players?.find(p=>p.slot===slot);
+    if(!owner||actor.id!==owner.id&&actor.id!==id)continue;
+    const other=people.get(actor.id===id?owner.id:id)?.o;
+    if(!other||other.hp<=0||other.asleep||Math.abs(other.z-actor.z)>=5)continue;
+    const x=other.x-actor.x,y=other.y-actor.y;
+    if(x||y)return Math.atan2(x,y);
+  }
+}
+
 // Usecode 0608 shows the original portraits while the chamber uses
 // a second set of actors. Outside this room 26 is Batlin in Britain.
 const chamberCast={

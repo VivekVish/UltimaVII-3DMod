@@ -2,6 +2,7 @@ import {openSpellShop,openReagentShop} from './spell-shop.js';
 import {foodSummary} from './food-trade.js';
 import {stoneSpell,stoneRequirement} from './spells.js';
 import {carriedStones,openStoneDialog} from './virtue-stones.js';
+import {nearbySpeech} from './nearby-speech.js';
 
 // Exult writes these fields directly while running a conversation. A
 // suspended guest keeps its own copy between turns. The host's controls
@@ -41,7 +42,9 @@ export function multiplayerDialog({engine={},dialogue,send,answer,key,options,hi
     thumbnail,numbers,reader,tablet,cloth,atlas,aim,notice,openInventory}){
   const $=id=>document.getElementById(id);
   const prompts=new Map();
+  const nearby=nearbySpeech();
   const talks=talkContexts(engine,slot=>{
+    nearby.done(slot);
     if(slot)return prompts.delete(slot);
     // Cancelling a parked trade can unwind past the slider's normal
     // finish callback. Leave no controls or replies for the next talk.
@@ -50,6 +53,17 @@ export function multiplayerDialog({engine={},dialogue,send,answer,key,options,hi
     engine.fpReply=engine.fpQuestion=undefined;
     engine.fpSpellShop=engine.fpReagentShop=null;
   });
+  // Preserve the chronicle's full statements. A single recording can
+  // span several fpLine pages, and only usecode can confirm a reply.
+  const statement=engine.fpStatement,accepted=engine.fpReplyAccepted;
+  engine.fpStatement=(...args)=>{
+    statement?.(...args);
+    nearby.begin(talks.slot);
+  };
+  engine.fpReplyAccepted=words=>{
+    accepted?.(words);
+    nearby.accepted(talks.slot,words);
+  };
   // Non-NPC scripts such as books and spell targets can still use the
   // original engine wait. Keep that modal separate from parked talks.
   let serial=0,players=[],modal=0;
@@ -101,6 +115,7 @@ export function multiplayerDialog({engine={},dialogue,send,answer,key,options,hi
   }
   function roster(next){
     players=next;
+    nearby.roster(next);
     for(const [slot,{cooperative,pending,replied}] of prompts){
       if(players.some(p=>p.slot===slot))continue;
       // Cooperative sessions are cancelled by the engine. Never offer
@@ -306,6 +321,8 @@ export function multiplayerDialog({engine={},dialogue,send,answer,key,options,hi
     else if(i>=0&&i<current.choices.length&&current.choosing)submit({choice:i});
   }
   return {request,speech,reply,roster,finish,snapshot,
+    spoken:(speaker,statement)=>nearby.spoken(talks.slot,speaker,statement),
+    nearby:nearby.listen,clearNearby:nearby.clear,
     finishNumber(){
       const amount=prompts.get(talks.slot>0?talks.slot:modal)?.amount;
       finish();

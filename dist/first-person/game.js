@@ -98,6 +98,7 @@ import {fieldWarning,spikeJump} from './field-effects.js';
 import {multiplayerMenu} from './multiplayer-menu.js';
 import {multiplayerDialog} from './multiplayer-dialog.js';
 import {worldHost,worldGuest} from './multiplayer.js';
+import {createOverheardCaptions} from './overheard-captions.js';
 
 const $=id=>document.getElementById(id), canvas=$('world'), engine=window.Module;
 const startup=window.ultimaStartup;
@@ -953,9 +954,26 @@ const multiplayer=multiplayerMenu({
   },
   onRegroup:()=>guestAction(3)
 });
+// A passerby keeps the world camera, controls and their own dialogue channel.
+// Project only after view.render has positioned the people for this frame.
+let overheard;
+function stopOverhearing(){
+  overheard?.clear();
+  sound?.overhear?.();
+}
+function hearNearby(lines){
+  if(!ready||returning||document.hidden||paused||native||classic||inventory||multiplayer.active||
+      state.paused||state.follow||state.waitHours||dialogue.active||guardianLine||dialogue.bark||
+      (guest?remote.active||guestBrowsing():waiting||intro||cinematics.active||inConversation()))
+    return stopOverhearing();
+  if(lines?.length)overheard??=createOverheardCaptions({document,view});
+  overheard?.update(state,lines??[],elapsed);
+  sound.overhear?.(state,lines??[],view.heading);
+}
 function leaveGuest(message){
   if(returning)return;
   returning=true;
+  stopOverhearing();
   remote.close();
   dialogue.voice?.stop();
   mouse.stop();
@@ -981,6 +999,7 @@ function receiveMultiplayer(event){
   }
   if(event.type==='closed'){
     if(guest)return leaveGuest(event.message);
+    stopOverhearing();
     gatePicker?.close();
     crewPicker?.close();
     lastCrewResult=crewSerial=0;
@@ -1432,6 +1451,7 @@ engine.fpLine=(face,str)=>{
   const page={face:speaker.face,lineId:speaker.lineId,text:clean(engine.fpQuestion)};
   if(speaker===dialogue)statement=page;
   else speaker.statement=page;
+  if(host)remote.spoken(speaker,page.text);
 };
 // Exult releases the input wait between pages and after each reply. Keep
 // the HUD and cursor in dialogue mode until the exchange ends, but let
@@ -1446,7 +1466,7 @@ function playPage(){
 // An answer can arrive while the tab is hidden. Only the current page
 // can start on return. The voice player ignores an already started line.
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden){stopMouseWalk();cinematics.cancel();finishers.skip();}
+  if(document.hidden){stopOverhearing();stopMouseWalk();cinematics.cancel();finishers.skip();}
   if(!document.hidden&&dialogue.active&&!dialogue.choosing&&submitted!==dialogSerial)playPage();
 });
 engine.fpSpellPurchase=(count,paid)=>{
@@ -1462,8 +1482,8 @@ engine.fpTalkBusy=()=>notice(talkBusy);
 engine.fpWaiting=(active,conversation,x,y,w,h,selecting=false)=>{
   const shop=engine.fpReagentShop??engine.fpSpellShop;
   const visitor=remote.guestTalk;
-  // A guest's conversation never opens host controls, steals the cursor,
-  // changes the camera or starts a second voice on the host's computer.
+  // Only the guest gets the interactive page. Nearby listeners receive
+  // the spoken line separately, without choices or camera changes.
   if(visitor&&(conversation||!active&&!remote.owned)){
     if(!active){
       if(shop)visitor.shopResult=engine.fpReagentShop?'No reagents purchased.':'No spells purchased.';
@@ -3851,8 +3871,13 @@ function sample(now,light) {
   if(!light.ready||light.dead||light.hp<=0||light.vision||light.gump)interruptBrowsing();
   if(state?.wizardEye!==light.wizardEye){release();refresh=1;}
   if(placing&&(!light.ready||light.locked||light.loot||light.gump||light.map!==state?.map))cancelPlacement();
-  if(!light.ready)placementPending=null;
-  if(!light.ready){if(travel.active)release();if(opening)stopAdvance(true);state=null;lastScene=null;jumping=saveWhenReady=false;return;}
+  if(!light.ready){
+    if(host)stopOverhearing();
+    if(travel.active)release();
+    if(opening)stopAdvance(true);
+    placementPending=null;state=null;lastScene=null;jumping=saveWhenReady=false;
+    return;
+  }
   host?.identify(light.objects);
   if(host)updatePlayers(light);
   nameTrialDragon(light,engine);
@@ -3869,6 +3894,7 @@ function sample(now,light) {
     cancelPlacement();
   }
   if(restored){
+    if(host)stopOverhearing();
     stopQuake();
     arriving=false;
     directSpell=null;
@@ -4392,6 +4418,7 @@ function guestFrame(now){
       journal.interrupt();
     }
     if(restored){
+      stopOverhearing();
       guestJournal.reset();
       atlas.resetSurvey();
       journal.caves.load();
@@ -4457,6 +4484,7 @@ function guestFrame(now){
     if(ready){
       guestCompass();
       multiplayer.labels(view,state);
+      hearNearby(state.nearby);
       const point=view.reticle;
       showWalkArrow($('reticle'),state.combat||remote.active||placing?null:point,sprintHeld());
       canvas.dataset.view=point?'isometric':view.shoulder?'third':'first';
@@ -4499,6 +4527,7 @@ function frame(now,prepared) {
     const dt=Math.max(0,Math.min(.15,(now-lastTick)*.001));
     lastTick=now;
     if(finishers.active){
+      if(host)stopOverhearing();
       prepared=finishers.advance(dt);
       if(!prepared){worldFrames.request(frame);return;}
       refresh=1;
@@ -4564,6 +4593,7 @@ function frame(now,prepared) {
         if(entering&&!view.waitingForCast)startup.step('Drawing the first frame');
         hover=view.render(targeting?{...state,locked:false,targeting:true}:state,elapsed,dt,dialogue,intro?Math.max(.001,elapsed-firstTime):0,input.has('KeyZ'),fight.charge,routeStep?.steps??mouseWalk?.steps,journal.caveLeg,{
           flag:engine._u7_fp_flag,statement,autoWalk,travelActive:travel.active,walkGoal:mouseWalk?.goal,
+          nearby:host?.nearby,
           blocked:!!(skipping||classic||numbers.open||document.hidden||company.advancing)
         });
         if(entering&&view.waitingForCast){
@@ -4592,12 +4622,16 @@ function frame(now,prepared) {
     }
     updateMouse();
     if(state){
+      if(host)hearNearby(host.nearby);
       sound.update(state,lastScene,paused||native||reading()?0:Number($('ambience').value)/100,view.hearthSound,view.heading,state.spanSound);
       state.spanSound=undefined;
     }
     worldFrames.request(frame);
   } catch(error) {
-    if(guest||host)sendMultiplayer({type:'leave'});
+    if(guest||host){
+      stopOverhearing();
+      sendMultiplayer({type:'leave'});
+    }
     if(guest){
       console.error(error);
       return leaveGuest('Could not draw the host’s world. Returning to the title screen.');
@@ -4620,6 +4654,7 @@ engine.onViewReady=()=>{
   startup.ready();
 };
 engine.fpEnding=success=>{
+  stopOverhearing();
   if(host)sendMultiplayer({type:'leave'});
   // Stop polling before Exult tears down the map and actors. Its movie
   // player owns all input until onGameExit has flushed the save volume.

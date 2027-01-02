@@ -226,6 +226,13 @@ export function createHud(){
       return;
     }
     if(!cinematic){
+      const captions=$('overheardCaptions');
+      if(captions&&!hud.matches('.crystal-vision,.wizard-eye')){
+        for(const caption of captions.children){
+          const {left,top,width,height}=caption.style;
+          g.drawImage(caption.nativeImage,parseFloat(left),parseFloat(top),parseFloat(width),parseFloat(height));
+        }
+      }
       if(visible($('multiplayerStatus'))){
         for(const tag of $('multiplayerNames').children)if(!tag.hidden){
           const x=parseFloat(tag.style.left)*W/100,y=parseFloat(tag.style.top)*H/100;

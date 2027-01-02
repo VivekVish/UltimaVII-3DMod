@@ -210,6 +210,7 @@ function soundscape(ctx,fs) {
   };
   const onBlur=()=>{
     focused=false;mute();rumble(0);
+    voice.overhear();
     // Keep a reading's audio clock, page boundaries and any pending load
     // together. Passing barks should still be discarded when leaving.
     if(!voice.reading)voice.stop();
@@ -319,18 +320,22 @@ function soundscape(ctx,fs) {
     return rumble(focused&&!document.hidden&&level>0&&ctx.state==='running'?seconds:0,
       generator?clips.collapse:null);
   }
-  return {update,paper,contact:combatContact,door,quake,voice};
+  function overhear(state,rows,heading){
+    if(focused&&!document.hidden&&ctx.state==='running')voice.overhear(state,rows,heading);
+    else voice.overhear();
+  }
+  return {update,paper,contact:combatContact,door,quake,voice,overhear};
 }
 
 export function createAmbience(fs) {
   const Audio=globalThis.AudioContext||globalThis.webkitAudioContext;
-  if(!Audio)return {update:silent,paper:silent,contact:silent,door:silent,quake:silent};
+  if(!Audio)return {update:silent,paper:silent,contact:silent,door:silent,quake:silent,overhear:silent};
   let ctx;
   try {
     ctx=new Audio();
     return soundscape(ctx,fs);
   } catch {
     ctx?.close?.()?.catch(silent);
-    return {update:silent,paper:silent,contact:silent,door:silent,quake:silent};
+    return {update:silent,paper:silent,contact:silent,door:silent,quake:silent,overhear:silent};
   }
 }

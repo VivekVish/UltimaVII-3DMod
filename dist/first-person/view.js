@@ -93,7 +93,7 @@ import {animateTrees,treeSections} from './trees.js';
 import {buildCrags,entrance,lintel} from './crags.js';
 import {cavern} from './cavern.js';
 import {skyLife} from './life.js';
-import {conversationActor,conversationMotion,settledPose,screensSpeaker} from './conversation-motion.js';
+import {conversationActor,conversationMotion,settledPose,screensSpeaker,overheardBearing} from './conversation-motion.js';
 
 const {sin,cos,atan2,hypot,PI}=Math;
 const mix=(a,b,k)=>a+(b-a)*k;
@@ -1209,6 +1209,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
     }
     for(const {entry} of fallen.values())entry.model.userData.falling?.(reduceMotion.matches?1:dt);
     hands.begin(time);
+    const overheard=!stage&&!dialogue.active&&!dialogue.bark&&!state.combat&&(context.nearby??state.nearby);
     for(const entry of people.values()) {
       const {model,o,destination,pose,advance,prints,contact,anchor,seatOffset}=entry;
       const aboard=hull&&o.aboard;
@@ -1265,12 +1266,15 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       }
       const dx=state.x-model.position.x,dz=state.y-model.position.z;
       const station=o.schedule===13?workshop.station(o,state.objects):undefined;
+      const bearing=overheard?.length&&!walking&&!framed&&!seat&&!bench&&!press&&!cage&&!station&&!holding?
+        overheardBearing(o,frame,overheard,state.players,people):undefined;
       let desired=idleAngle(o,seat);
       if(o.incomingMs>=0&&!seat)desired=atan2(dx,dz);
       else if(press)desired=press.yaw;
       else if(cage)desired=cage.yaw;
       else if(walking&&listening!==o)desired=move.heading;
       else if(framed&&!seat&&!bench)desired=seatShot?.facing??atan2(dx,dz)+(model.userData.headPoint?(conceding?.15:.61):0);
+      else if(bearing!=null)desired=bearing;
       // Turn the model after its last stride. Exult still needs the
       // original facing to decide which way to pace on the next step.
       else if(o.talkPause&&!walking&&!seat&&!bench)desired=atan2(dx,dz);
@@ -1287,7 +1291,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       move.yaw=model.rotation.y;
       move.surfaces=treads(press?.position??anchor);
       if(contact)contact.visible=model.visible&&(!prints||!move.surfaces);
-      const headTurn=atan2(dx,dz)-model.rotation.y;
+      const headTurn=(bearing??atan2(dx,dz))-model.rotation.y;
       const context={actor:o,hour:state.hour,distance:hypot(dx,dz),watch:atan2(sin(headTurn),cos(headTurn)),move,greeting:0};
       if(sleeping)context.inBed=true;
       if(model.userData.collapse&&reduceMotion.matches)context.reduceMotion=true;
@@ -1317,6 +1321,8 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
         const {mouth,jaw,spread,contact}=delivery;
         context.delivery={mouth,jaw,spread,contact};
       }else if(!stage&&delivery.reactions?.[o.npc])context.delivery=delivery.reactions[o.npc];
+      const nearby=!stage&&!context.delivery&&dialogue.voice?.nearbyLevel?.(o.id);
+      if(nearby)context.delivery=nearby;
       if(o===dragon&&conceding){
         context.conceding=true;
         context.offering=dialogue.active&&dialogue.choosing;
@@ -1326,7 +1332,7 @@ export function createView(canvas,readTerrain,inscriptions,onSwing,fs,cinematics
       if(framed&&model.userData.talkingPortrait)context.viewer=seatShot?.eye??eye;
       if(framed&&seatShot)context.seatTurn=seatShot.turn;
       hands.perform(entry,context,state,time,dt,framed||listening===o||sleeping||holding||aboard||context.casting);
-      model.userData.animate(time+(o.id%11),move.travel>0,speaker===o?speech:0,frame,framed,context);
+      model.userData.animate(time+(o.id%11),move.travel>0,speaker===o?speech:nearby?.speech??0,frame,framed,context);
       hands.pose(model,context);
       if(model.userData.castId||model.userData.monsterId){
         // A distant speaker can have a line without a camera close-up.

@@ -1,4 +1,5 @@
 import {sceneSnapshot} from './scene-snapshot.js';
+import {hearingDistance,speechLifetime} from './nearby-speech.js';
 
 // Only the host runs Exult. Send each player their own neighbourhood,
 // never the campaign, installation files or engine heap.
@@ -28,7 +29,7 @@ function delta(objects,previous){
 }
 
 export function worldHost(engine,send,remote,changed,journal){
-  let players=[],revision;
+  let players=[],revision,nearby=[];
   const controls=new Map(),views=new Map();
   // Use the complete host roster even when two players are outside each
   // other's scenery snapshots. Never forward a connection's saved identity.
@@ -60,6 +61,7 @@ export function worldHost(engine,send,remote,changed,journal){
     return engine._u7_fp_vehicle_gate(slot,id);
   }
   function roster(next){
+    nearby=[];
     if(!!players.length!==!!next.length)engine._u7_fp_coop?.(next.length?1:0);
     remote?.roster(next);
     for(const {slot} of players)if(slot&&!next.some(p=>p.slot===slot)){
@@ -188,6 +190,8 @@ export function worldHost(engine,send,remote,changed,journal){
       players:locations(state,slot),vehicles:vehicles(state),talks:journal?.share(view),
       line:engine._u7_fp_talking?.(0)||remote?.owned?'':line,receipt,pack,
       prompt:prompt?.slot===slot?prompt:undefined};
+    const heard=!follow&&remote?.nearby?.(slot,live,state.players,now);
+    if(heard?.length)packet.nearby=heard;
     if(survey){
       const scenery=delta(survey.objects.filter(o=>!o.actor),reset?null:view.items);
       const cells=reset||survey.x!==old.x||survey.y!==old.y||
@@ -206,12 +210,15 @@ export function worldHost(engine,send,remote,changed,journal){
     send({type:'state',slot,data});
   }
   function update(now,state,scene,paused,line){
+    nearby=[];
     if(players.length<2||!state?.ready||!scene||scene.revision!==state.revision)return;
     if(revision!==state.revision){
+      if(revision!==undefined)remote?.clearNearby?.();
       controls.clear();
       views.clear();
       revision=state.revision;
     }
+    nearby=remote?.nearby?.(0,state,state.players,now)??[];
     for(const {slot,name,identity} of players)if(slot){
       let view=views.get(slot);
       if(!view){
@@ -234,6 +241,7 @@ export function worldHost(engine,send,remote,changed,journal){
     }
   }
   return {roster,input,update,identify,locations,vehicles,travel:(target,id,state)=>travel(0,target,id,state),
+    get nearby(){return nearby;},
     travelVehicle:(id,state)=>travelVehicle(0,id,state),close:()=>roster([])};
 }
 
@@ -304,6 +312,13 @@ export function worldGuest(slot,send){
       scene.spikes=scenery.filter(o=>o.shape===756);
     }
     const state={...world,ready:1,terrain:[],objects,paused:!!paused,follow:!!follow,prompt:packet.prompt??null,
+      nearby:!follow&&Array.isArray(packet.nearby)?packet.nearby.slice(0,6).filter(row=>
+        row&&row.slot!==slot&&Number.isInteger(row.slot)&&row.slot>=0&&row.slot<4&&
+        Number.isInteger(row.serial)&&Number.isInteger(row.statementId)&&
+        typeof row.speaker==='string'&&typeof row.text==='string'&&typeof row.line==='string'&&
+        typeof row.statement==='string'&&typeof row.reply==='boolean'&&
+        Number.isFinite(row.statementAge)&&row.statementAge>=row.age&&row.age>=0&&row.age<speechLifetime(row)&&
+        row.map===world.map&&Number.isFinite(hearingDistance(world,row))&&actors.get(row.id)?.actor):[],
       players:Array.isArray(packet.players)?packet.players.filter(p=>p&&p.slot!==slot).slice(0,3):[],
       // Six ships, two carts and one carpet, including unattended ones.
       vehicles:Array.isArray(packet.vehicles)?packet.vehicles.filter(v=>v?.id&&Array.isArray(v.crew)).slice(0,9):[],
