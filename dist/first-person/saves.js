@@ -1,9 +1,9 @@
-import {saveName,freeSlot,isCheckpoint} from './save-store.js';
+import {saveName,freeSlot,isCheckpoint,adventureProgress} from './save-store.js';
 
 const pad=n=>String(n).padStart(2,'0');
 const dateFormat=new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'});
 const date=time=>dateFormat.format(new Date(time));
-const clock=entry=>'Day '+(entry.day+1)+'  ·  '+pad(entry.hour)+':'+pad(entry.minute);
+const clock=entry=>pad(entry.hour)+':'+pad(entry.minute);
 const node=(tag,cls,text)=>{
   const el=document.createElement(tag);
   el.className=cls;
@@ -71,7 +71,7 @@ export function createSaveGallery(store,{start,close,report}) {
   const rows=find('.save-rows'),input=find('input'),status=find('[role=status]');
   const create=action('new'),save=action('save'),load=action('load'),remove=action('remove');
   const main=find('.save-body'),check=find('.save-check');
-  let live,selection,list,waiting=false,confirmAction,previous,loadOnly=false;
+  let live,selection,list,waiting=false,confirmAction,previous,loadOnly=false,onPick;
   const buttons=()=>[create,...rows.children].filter(b=>!b.hidden);
   function select(entry,focus=false) {
     selection=entry;
@@ -87,8 +87,10 @@ export function createSaveGallery(store,{start,close,report}) {
     img.hidden=!entry.image;
     if(entry.image)img.src=entry.image;
     else img.removeAttribute('src');
-    find('.save-scene b').textContent=entry.location||'Britannia';
-    find('.save-scene span').textContent=entry.day!=null?clock(entry):'';
+    const progress=onPick&&adventureProgress(entry);
+    find('.save-scene b').textContent=progress||entry.location||'Britannia';
+    const showClock=entry.day!=null&&entry.hour!=null&&entry.minute!=null;
+    find('.save-scene span').textContent=showClock?(progress?'':'Day '+(entry.day+1)+'  ·  ')+clock(entry):'';
     const facts=find('.save-facts');
     facts.replaceChildren();
     if(entry.level)facts.append(node('b','', 'Level '+entry.level));
@@ -106,8 +108,8 @@ export function createSaveGallery(store,{start,close,report}) {
     save.textContent=blank?'Create save':'Overwrite';
     find('.save-detail').scrollTop=0;
   }
-  function refresh(prefer) {
-    list=store.entries();
+  function refresh(prefer,entries=store.entries()) {
+    list=entries;
     rows.replaceChildren();
     create.hidden=!live||loadOnly||freeSlot(list)==null;
     action('exit').hidden=!live||loadOnly;
@@ -122,7 +124,8 @@ export function createSaveGallery(store,{start,close,report}) {
         box.append(img);
       } else box.textContent='✧';
       const label=node('span','save-caption');
-      label.append(node('b','',entry.name),node('small','',date(entry.time)));
+      const summary=onPick&&adventureProgress(entry);
+      label.append(node('b','',entry.name),node('small','',summary||date(entry.time)));
       row.append(box,label);
       row.onclick=()=>select(entry);
       row.ondblclick=()=>load.click();
@@ -141,7 +144,8 @@ export function createSaveGallery(store,{start,close,report}) {
     if(waiting)return;
     if(confirmAction)return cancel();
     dialog.close();
-    close(false);
+    if(onPick)onPick=null;
+    else close(false);
   }
   function confirm(button,title,text,label,perform) {
     previous=button;
@@ -197,6 +201,15 @@ export function createSaveGallery(store,{start,close,report}) {
     else confirm(save,'Overwrite “'+selection.name+'”?','The current game will replace this save. Your F5 quicksave will stay separate.','Overwrite',write);
   };
   load.onclick=()=>{
+    // The host chooses a slot before connecting. Only entering the room
+    // should load the selected archive and start the game engine.
+    if(onPick){
+      const accept=onPick;
+      onPick=null;
+      dialog.close();
+      accept(selection);
+      return;
+    }
     const read=()=>run('Loading…',async()=>{
       const result=store.request(selection.slot,true,'',selection);
       const startup=!live&&store.busy;
@@ -231,6 +244,9 @@ export function createSaveGallery(store,{start,close,report}) {
         await store.request(-1,false,'Quicksave',live);
         refresh(-1);status.textContent='Game saved';
       });
+    }else if(onPick&&key==='Enter'&&event.target.parentElement===rows){
+      event.preventDefault();
+      if(!event.repeat)load.click();
     }else if(!confirmAction&&key==='Enter'&&event.target===input){
       event.preventDefault();
       if(!event.repeat)save.click();
@@ -241,6 +257,18 @@ export function createSaveGallery(store,{start,close,report}) {
       select(next===create?live:list.find(x=>x.slot===Number(next.dataset.slot)),true);
     }
   },true);
+  function show(snapshot,readOnly,pick) {
+    const entries=store.entries();
+    if(!snapshot&&!entries.length)return false;
+    live=snapshot;
+    loadOnly=readOnly;
+    onPick=pick;
+    find('h2').textContent=pick?'Choose a save':'Saved games';
+    load.textContent=pick?'Select':'Load';
+    dialog.showModal();
+    refresh(undefined,entries);
+    return true;
+  }
   return {
     yieldToPrompt(){
       if(dialog.open&&store.yieldToPrompt()){
@@ -248,12 +276,8 @@ export function createSaveGallery(store,{start,close,report}) {
         close(true,true);
       }
     },
-    open(snapshot,readOnly=false) {
-      live=snapshot;
-      loadOnly=readOnly;
-      dialog.showModal();
-      refresh();
-    },
+    open(snapshot,readOnly=false) {return show(snapshot,readOnly);},
+    pick(onSelect) {return show(null,true,onSelect);},
     get visible(){return dialog.open;}
   };
 }

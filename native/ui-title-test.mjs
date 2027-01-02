@@ -280,6 +280,62 @@ test('the save gallery keeps actions reachable and confines keyboard focus to th
   $('#saves').remove();
 });
 
+test('a host can choose a save above multiplayer without loading or changing any slot',()=>{
+  const menu=$('#multiplayer'),slots=[-1,34,2].map(slot=>({slot,name:'Friday',time:slot+100}));
+  Object.assign(slots[1],{day:4,location:'Trinsic',hour:9,minute:30});
+  const selected=[],effects=[];
+  const gallery=createSaveGallery({
+    entries:()=>slots,
+    request:()=>effects.push('request'),
+    remove:()=>effects.push('remove')
+  },{start:()=>effects.push('start'),close:()=>effects.push('close')});
+  const action=name=>$('#saves [data-action="'+name+'"]');
+  function pick(){
+    gallery.pick(entry=>selected.push(entry));
+    redraw();
+    assert.ok(menu.open&&gallery.visible);
+    assert.equal(action('load').textContent,'Select');
+    checkBounds(['close','load','back'].map(action));
+    for(const name of ['new','save','remove','exit','quit'])assert.ok(action(name).hidden);
+  }
+  menu.showModal();
+  resize(1280,720);
+  pick();
+  key('ArrowDown');
+  key('F5');
+  key('Escape');
+  assert.ok(menu.open&&!gallery.visible);
+  pick();
+  click(action('back'));
+  assert.deepEqual(selected,[]);
+  pick();
+  click($('#saves [data-slot="34"]'));
+  assert.equal($('#saves [data-slot="34"] small').textContent,'Day 5 in Trinsic');
+  assert.equal($('#saves .save-scene b').textContent,'Day 5 in Trinsic');
+  assert.equal($('#saves .save-scene span').textContent,'09:30');
+  click(action('load'));
+  assert.ok(menu.open&&!gallery.visible);
+  pick();
+  key('ArrowDown');
+  key('ArrowDown');
+  key('Enter');
+  assert.ok(menu.open&&!gallery.visible);
+  pick();
+  const quick=$('#saves [data-slot="-1"]');
+  click(quick);
+  click(quick);
+  assert.ok(menu.open&&!gallery.visible);
+  assert.deepEqual(selected,[slots[1],slots[2],slots[0]]);
+  assert.deepEqual(effects,[]);
+  menu.close();
+  gallery.open();
+  redraw();
+  assert.equal(action('load').textContent,'Load');
+  click(action('back'));
+  assert.deepEqual(effects,['close']);
+  $('#saves').remove();
+});
+
 test('Save and return and Save and exit wait for the write and leave a failed save open',async()=>{
   let job;
   const store={entries:()=>[],request(slot,load){

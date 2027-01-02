@@ -5,9 +5,10 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {setupDom} from './dom.mjs';
 import {createHud} from './hud.mjs';
-import {multiplayerMenu} from '../dist/first-person/multiplayer-menu.js';
+import {multiplayerMenu,startHostedAdventure} from '../dist/first-person/multiplayer-menu.js';
+import {createSaveStore} from '../dist/first-person/save-store.js';
 
-async function setup(t){
+async function setup(t,existing=false){
   const saveDir=mkdtempSync(join(tmpdir(),'dx12-multiplayer-'));
   const w=setupDom({dist:resolve(import.meta.dirname,'../dist'),saveDir,width:1280,height:720});
   t.after(async()=>{await w.happyDOM.close();rmSync(saveDir,{recursive:true,force:true});});
@@ -15,8 +16,14 @@ async function setup(t){
   const el=id=>document.getElementById(id);
   el('start').disabled=false;
   el('loading').hidden=true;
-  const commands=[];
+  const commands=[],entries=[],picker={};
   const menu=multiplayerMenu({available:true,playing:()=>el('title').hidden,send:command=>commands.push(command),
+    adventures:{
+      canContinue:()=>existing,canLoad:()=>existing,
+      continueProgress:()=>'Day 12 in Paws',
+      newCharacter:select=>{picker.character=select;},pickSave:select=>{picker.save=select;}
+    },
+    onClose:choice=>{if(choice)entries.push(choice);},
     onRegroup:()=>commands.push({type:'regroup'})});
   const hud=createHud();
   function redraw(){w.invalidateOverlay();hud.draw();}
@@ -51,13 +58,146 @@ async function setup(t){
     }
   }
   redraw();
-  return {el,hud,menu,commands,click,key,type,receive,check,redraw};
+  return {el,hud,menu,commands,click,key,type,receive,check,redraw,entries,picker};
 }
 
 const players=[{slot:0,name:'Host',voice:true},{slot:1,name:'Robin',voice:true},
   {slot:2,name:'<b>A friend</b>',voice:false},{slot:3,name:'X'.repeat(24),voice:true}];
 const room={type:'room',slot:0,players,address:'192.168.1.20'};
 const closed={type:'closed',message:''};
+
+test('Continue uses the matching save preview from older campaigns, never a newer slot',()=>{
+  const current={time:40,slot:0,archiveTime:30};
+  const preview={time:30,day:0,location:'Trinsic'};
+  const FS={
+    analyzePath:()=>({exists:true}),
+    stat:()=>({mtime:new Date(40)}),
+    readFile:path=>JSON.stringify(path.endsWith('/current.json')?current:preview)
+  };
+  const store=createSaveStore({FS});
+  assert.equal(store.continueProgress(),'Day 1 in Trinsic');
+  Object.assign(preview,{time:50,day:11,location:'Paws'});
+  assert.equal(store.continueProgress(),'');
+  Object.assign(current,{day:4,location:'Britain'});
+  assert.equal(store.continueProgress(),'Day 5 in Britain');
+});
+
+test('title host chooses a world locally before sharing the invitation',async t=>{
+  const {el,commands,click,receive,check,redraw,entries,picker}=await setup(t,true);
+  const selected=id=>el('multiplayer'+id).getAttribute('aria-pressed')==='true';
+  click('titleMultiplayer');
+  assert.ok(selected('Continue'));
+  assert.equal(el('multiplayerContinue').querySelector('small').textContent,'Day 12 in Paws');
+  const password=el('multiplayerPassword').value;
+  click('multiplayerNew');
+  picker.character({name:'Mira',female:true,portrait:'classic'});
+  redraw();
+  assert.ok(selected('New'));
+  assert.equal(el('multiplayerNew').querySelector('small').textContent,'Mira');
+  click('multiplayerContinue');
+  click('multiplayerLoad');
+  assert.ok(selected('Continue'),'opening the picker alone preserves the last selection');
+  const save={slot:37,name:'Friday · '+'Britannia '.repeat(6),time:34,day:0,location:'Trinsic'};
+  picker.save(save);
+  redraw();
+  check();
+  assert.ok(selected('Load'));
+  assert.equal(el('multiplayerLoad').querySelector('small').textContent,'Day 1 in Trinsic · '+save.name);
+  assert.equal(el('multiplayerContinue').querySelector('small').textContent,'Day 12 in Paws');
+  assert.equal(commands.length,0);
+  click('multiplayerJoin');
+  assert.ok(el('multiplayerAdventure').hidden);
+  click('multiplayerHost');
+  assert.ok(selected('Load'));
+  click('multiplayerConnect');
+  assert.deepEqual(commands,[{type:'host',relay:true,password,name:'Avatar',voice:true}]);
+  receive({...room,relay:true});
+  receive({...room,relay:true,players:players.slice(0,2)});
+  assert.deepEqual(entries,[],'guests joining the lobby cannot launch the game');
+  click('multiplayerBack');
+  assert.deepEqual(entries,[{kind:'load',save}]);
+});
+
+test('a stopped lobby starts nothing and a failed load cancels the invitation',async t=>{
+  const {el,commands,click,receive,entries,picker,redraw,menu}=await setup(t,true);
+  click('titleMultiplayer');
+  click('multiplayerConnect');
+  receive({...room,relay:true});
+  click('multiplayerLeave');
+  receive(closed);
+  assert.deepEqual(entries,[]);
+  click('titleMultiplayer');
+  click('multiplayerLoad');
+  const save={slot:-1,name:'Quicksave'};
+  picker.save(save);
+  redraw();
+  click('multiplayerConnect');
+  receive({...room,relay:true});
+  click('multiplayerBack');
+  assert.deepEqual(entries,[{kind:'load',save}]);
+  menu.failStart('This save is damaged.');
+  assert.equal(commands.at(-1).type,'leave');
+  receive(closed);
+  assert.ok(menu.active);
+  assert.equal(el('multiplayerFeedback').textContent,'This save is damaged.');
+  assert.equal(el('multiplayerInvite').textContent,'');
+  click('multiplayerContinue');
+  click('multiplayerConnect');
+  receive({...room,relay:true});
+  click('multiplayerBack');
+  assert.deepEqual(entries.at(-1),{kind:'continue'});
+});
+
+test('title hosting defaults to new on an empty profile and never offers choices in play',async t=>{
+  const {el,commands,click,receive,entries,picker,redraw}=await setup(t);
+  click('titleMultiplayer');
+  assert.equal(el('multiplayerNew').getAttribute('aria-pressed'),'true');
+  assert.ok(el('multiplayerContinue').disabled&&el('multiplayerLoad').disabled);
+  click('multiplayerNew');
+  const character={name:'Mira',female:true,portrait:'classic'};
+  picker.character(character);
+  redraw();
+  click('multiplayerRelay');
+  click('multiplayerConnect');
+  receive(room);
+  assert.deepEqual(entries,[{kind:'new',character}],'direct IP enters the chosen game once');
+  el('title').hidden=true;
+  receive(closed);
+  el('help').showModal();
+  redraw();
+  click('openMultiplayer');
+  assert.ok(el('multiplayerAdventure').hidden);
+  click('multiplayerConnect');
+  receive({...room,relay:true});
+  assert.equal(el('multiplayerBack').textContent,'Return');
+  click('multiplayerBack');
+  assert.equal(entries.length,1,'in-game hosting never starts another world');
+  assert.equal(commands.length,2);
+});
+
+test('startup stages only the chosen adventure and refuses an invalid slot',async()=>{
+  const log=[],engine={resume:true};
+  const saves={
+    busy:false,
+    request(...args){log.push(args);this.busy=true;},
+    restart(portrait){log.push(portrait);this.busy=true;}
+  };
+  const start=()=>log.push('play');
+  const run=choice=>startHostedAdventure(choice,engine,saves,start);
+  await run({kind:'continue'});
+  assert.deepEqual(log,['play']);
+  const save={name:'Friday',slot:0};
+  await run({kind:'load',save});
+  assert.deepEqual(log.slice(1),[[0,true,'',save],'play']);
+  saves.busy=false;
+  await run({kind:'new',character:{name:'Mira',female:true,portrait:'black'}});
+  assert.deepEqual(log.slice(3),['black','play']);
+  assert.deepEqual(engine,{resume:true,fpName:'Mira',fpFemale:true});
+  saves.busy=false;
+  saves.request=()=>Promise.reject(Error('Save damaged'));
+  await assert.rejects(run({kind:'load',save}),/Save damaged/);
+  assert.equal(log.length,5,'do not fall back to Continue after a failed selection');
+});
 
 test('host defaults, four-player roster, live voice, pause menu and stop hosting',async t=>{
   const {el,hud,menu,commands,click,key,receive,check,redraw}=await setup(t);

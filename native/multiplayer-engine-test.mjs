@@ -12,6 +12,7 @@ import {loadEngine} from './engine.mjs';
 import {stand} from './child-defense-qa.mjs';
 import {installUsecodeFixes} from '../dist/first-person/usecode-fixes.js';
 import {worldGuest,worldHost} from '../dist/first-person/multiplayer.js';
+import {startHostedAdventure} from '../dist/first-person/multiplayer-menu.js';
 import {sceneSnapshot} from '../dist/first-person/scene-snapshot.js';
 import {createSaveStore} from '../dist/first-person/save-store.js';
 
@@ -36,7 +37,7 @@ async function session(saveDir,mode){
     assert.equal(game.resume,resume);
     const fs=game.FS;
     assert.ok(installUsecodeFixes(fs,fs.readFile('/blackgate/static/usecode')));
-    if(resume){
+    if(resume&&mode!=='fresh'&&mode!=='selected'){
       // Leave the real opening, recruitment and host save untouched.
       const patch='/blackgate/patch/usecode';
       const setup=roam?trip(951,1780):mode==='portal'?trip(616,981):stand(173,1079,2209,2);
@@ -61,7 +62,32 @@ async function session(saveDir,mode){
     let waiting=false,choices=0;
     game.fpWaiting=active=>{waiting=active;};
     game.fpHurry=!resume;
-    game.play();
+    if(mode==='selected'||mode==='fresh'){
+      // The last save was in Paws. Pick the earlier Trinsic save explicitly,
+      // then start a new character in another process using the same profile.
+      const save=saves.entries().find(e=>e.slot===1);
+      assert.ok(save&&saves.entries().some(e=>e.slot===2));
+      const last=saves.entries().find(e=>e.slot===(mode==='selected'?2:1));
+      assert.equal(saves.continueProgress(),'Day '+(last.day+1)+' in '+last.location);
+      const choice=mode==='selected'?{kind:'load',save}:
+        {kind:'new',character:{name:'Mira',female:true,portrait:'black'}};
+      game._u7_fp_coop(1);
+      await startHostedAdventure(choice,game,saves,()=>game.play());
+      const first=await until(()=>true,'hosted world ready');
+      assert.ok(!guests(first).length);
+      if(mode==='selected'){
+        assert.deepEqual(tile(first),[1076,2214,0]);
+        assert.equal(first.companions[0].name,'Avatar');
+        assert.equal(saves.continueProgress(),'Day '+(first.day+1)+' in Trinsic');
+      }else{
+        assert.equal(first.companions[0].name,'Mira');
+        assert.equal(saves.portrait(),'black');
+        assert.ok(saves.entries().some(e=>e.name.startsWith('Previous adventure')));
+        assert.equal(saves.entries().find(e=>e.slot===1).name,save.name);
+      }
+      return;
+    }
+    await startHostedAdventure({kind:resume?'continue':'new'},game,saves,()=>game.play());
     const host=await until(w=>{
       if(waiting){
         waiting=false;
@@ -201,14 +227,14 @@ async function session(saveDir,mode){
       sceneSnapshot(game);
       send(scout.guest,-1,2,stable.id);
       await until(()=>door(view(witness))?.shape===376,'the other guest sees the stable door close');
-      await saves.request(2,false,'Host and guests in different towns',{});
+      await saves.request(2,false,'Host and guests in different towns',{day:world().day,location:'Paws'});
       assert.equal(door(view(scout.guest)).shape,376);
       assert.deepEqual(tile(view(runner)),tile(road));
       send(runner,-1,3);
       await until(w=>guests(w).some(o=>o.id===road.hero.id),'regroup without replacing the traveller');
       assert.equal(view(runner).hp,road.hp);
       assert.equal(door(view(scout.guest)).shape,376,'regroup affects one guest only');
-      await saves.request(2,true,'',{});
+      await saves.request(2,true,'',saves.entries().find(e=>e.slot===2));
       checkSolo();
       for(const slot of [1,2,3])assert.ok(!view(slot).ready,'restoring alone clears remote actors');
       talk();
@@ -238,7 +264,7 @@ async function session(saveDir,mode){
     assert.ok(find(left)&&!left.objects.some(o=>o.id===other.id));
     send(other.guest);
     await until(w=>guests(w).length===3,'slot can be reused');
-    await saves.request(1,false,'Host with three guests',{});
+    await saves.request(1,false,'Host with three guests',{day:world().day,location:'Trinsic'});
     assert.equal(guests(world()).length,3,'saving keeps everyone connected');
   }finally{
     await game.close();
@@ -253,9 +279,9 @@ if(process.argv[2]==='--guest-session'){
   test('three guests travel independently, use doors and fight across towns without entering the save',t=>{
     const profile=mkdtempSync(join(tmpdir(),'britannia-guests-'));
     t.after(()=>rmSync(profile,{recursive:true,force:true}));
-    for(const mode of ['start','resume','portal','roam']){
+    for(const mode of ['start','resume','portal','roam','selected','fresh']){
       execFileSync(process.execPath,[import.meta.filename,'--guest-session',profile,mode],
-        {windowsHide:true,timeout:90000});
+        {windowsHide:true,timeout:90000,stdio:'inherit'});
     }
   });
 }

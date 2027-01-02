@@ -8,6 +8,11 @@ const staged='/tmp/fp-unpacked';
 const automatic=root+'/checkpoints';
 export const checkpointSlots=Object.freeze([-3,-4,-5]);
 export const isCheckpoint=slot=>checkpointSlots.includes(slot);
+// The engine's first day is zero. Match the day shown in the journal.
+export function adventureProgress(entry){
+  return Number.isInteger(entry?.day)&&entry.day>=0&&entry.location?
+    'Day '+(entry.day+1)+' in '+entry.location:'';
+}
 const exists=(fs,path)=>fs.analyzePath(path).exists;
 const stamp=(fs,path)=>Math.round(fs.stat(path).mtime.getTime());
 
@@ -114,6 +119,17 @@ export function createSaveStore(engine,report=()=>{}) {
   function continued() {
     const fs=engine.FS,meta=readJson(fs,current);
     if(meta&&exists(fs,data+'/npc.dat')&&(meta.time??meta.started)===stamp(fs,data+'/npc.dat'))return meta;
+  }
+  function continueProgress(){
+    const last=continued();
+    if(!last)return '';
+    if(last.started!=null)return adventureProgress({day:0,location:'Trinsic'});
+    const progress=adventureProgress(last);
+    if(progress||last.archiveTime==null||!Number.isInteger(last.slot))return progress;
+    // Older Continue records point at the preview of the last manual
+    // save or load. A newer autosave or replacement slot can be unrelated.
+    const preview=readJson(engine.FS,infoPath(last.slot));
+    return preview?.time===last.archiveTime?adventureProgress(preview):'';
   }
   function portrait(){
     // A load can open a prompt before Exult finishes reading the staged
@@ -275,6 +291,7 @@ export function createSaveStore(engine,report=()=>{}) {
         const path=archivePath(slot),time=stamp(fs,data+'/npc.dat');
         fs.writeFile(current,JSON.stringify(fresh?{started:time,portrait:activePortrait}:{
           time,portrait:activePortrait,pose:meta?.pose,shortcuts:meta?.shortcuts,slot,
+          day:meta?.day,location:meta?.location,
           archiveTime:exists(fs,path)?stamp(fs,path):null
         }));
       }
@@ -304,6 +321,6 @@ export function createSaveStore(engine,report=()=>{}) {
     job.prompt=true;
     return true;
   }
-  return {entries,portrait,pose:()=>continued()?.pose,shortcuts:()=>continued()?.shortcuts,request,restart,remove,checkpoint,yieldToPrompt,
+  return {entries,continueProgress,portrait,pose:()=>continued()?.pose,shortcuts:()=>continued()?.shortcuts,request,restart,remove,checkpoint,yieldToPrompt,
     get busy(){return !!job;},get capturing(){return !!job?.capture;},get blocking(){return !!job&&!job.capture&&!job.prompt;}};
 }

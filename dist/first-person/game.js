@@ -95,7 +95,7 @@ import {storeEntrance,storeCrossing,loftHop,loftPlacement} from './store-panels.
 import {workshopVictim,workshopFocus,sceneCrystal} from './arch-workshop.js';
 import {sawmillVictim,sawmillDetail} from './sawmill.js';
 import {fieldWarning,spikeJump} from './field-effects.js';
-import {multiplayerMenu} from './multiplayer-menu.js';
+import {multiplayerMenu,startHostedAdventure} from './multiplayer-menu.js';
 import {multiplayerDialog} from './multiplayer-dialog.js';
 import {worldHost,worldGuest,transferVerb} from './multiplayer.js';
 import {createOverheardCaptions} from './overheard-captions.js';
@@ -887,7 +887,10 @@ if(window.ultimaLocalSpeech){
     receive=>host.addEventListener('message',({data})=>receive(data)));
 }
 const showSpokenName=spokenNameUI(adventure);
-$('newGame').onclick=()=>{
+let pickCharacter;
+function openCharacter(pick){
+  pickCharacter=pick;
+  newCharacter.querySelector('[type=submit]').textContent=pick?'Select':'Begin';
   newCharacter.querySelector('p').textContent=engine.FS.analyzePath('/first-person/blackgate/gamedat/saveinfo.dat').exists?
     'Start again in Trinsic. Your last saved game will be kept as “Previous adventure” in a separate slot.':
     'Begin in Trinsic. Your existing save slots will stay available.';
@@ -895,13 +898,21 @@ $('newGame').onclick=()=>{
   showAppearance();
   showSpokenName();
   $('avatarName').select();
-};
+}
+$('newGame').onclick=()=>openCharacter();
 $('cancelAdventure').onclick=()=>adventure.close();
 newCharacter.onsubmit=async event=>{
   event.preventDefault();
   if(saves.busy||playing)return;
   const name=$('avatarName').value.trim();
   if(!name){$('avatarName').focus();return;}
+  if(pickCharacter){
+    const select=pickCharacter;
+    pickCharacter=null;
+    adventure.close();
+    select({name,female:newCharacter.elements.appearance.value==='female',portrait:newCharacter.elements.portrait.value});
+    return;
+  }
   engine.fpName=name;
   engine.fpFemale=newCharacter.elements.appearance.value==='female';
   try {
@@ -948,13 +959,37 @@ function sendMultiplayer(command){
   if(typeof window.ultimaMultiplayer==='function')window.ultimaMultiplayer(command);
   else player.postMessage('multiplayer|'+JSON.stringify(command));
 }
+let startingHost=false;
+async function enterHostedAdventure(choice){
+  if(!host||playing||returning||multiplayer.active||startingHost)return;
+  const session=host;
+  startingHost=true;
+  try{
+    await startHostedAdventure(choice,engine,saves,()=>$('start').click());
+  }catch(error){
+    // A failed startup load can leave Exult running the previous world.
+    // Disconnect before any frame of it can go to the invited players.
+    if(host===session){
+      host.close();
+      host=null;
+      multiplayer.failStart(error.message||'Could not open the selected adventure.');
+    }
+  }finally{startingHost=false;}
+}
 const multiplayer=multiplayerMenu({
   send:sendMultiplayer,playing:()=>playing,available:!!window.ultimaMultiplayer,
+  adventures:{
+    canContinue:()=>engine.resume,canLoad:()=>!$('loadGame').hidden,
+    continueProgress:()=>saves.continueProgress(),
+    newCharacter:openCharacter,pickSave:select=>gallery.pick(select)
+  },
   onOpen:()=>{if(guest)freeMouse();},
   onTravel:()=>openPlayerTravel(),
   hasVehicles:()=>state?.vehicles?.some(v=>v.parked),
-  onClose:()=>{
-    if(host&&!playing&&!returning)$('start').click();
+  onClose:choice=>{
+    // Direct IP can dismiss the dialog inside the first room event,
+    // before receiveMultiplayer has installed the host and roster.
+    if(choice)queueMicrotask(()=>enterHostedAdventure(choice));
     else returnToWorld();
   },
   onRegroup:()=>guestAction(3)
@@ -1021,7 +1056,7 @@ function receiveMultiplayer(event){
     host??=worldHost(engine,sendMultiplayer,remote,()=>{refresh=1;},journal);
     host.roster(event.players);
   }else guest??=worldGuest(event.slot,sendMultiplayer);
-  if(!playing&&!multiplayer.active)$('start').click();
+  if(guest&&!playing&&!multiplayer.active)$('start').click();
 }
 if(typeof window.ultimaMultiplayer==='function')window.onMultiplayer=receiveMultiplayer;
 else if(window.ultimaMultiplayer)player.addEventListener('message',({data})=>{
@@ -4556,7 +4591,7 @@ function frame(now,prepared) {
   try {
     if(guest)return guestFrame(now);
     const worldPaused=!localMenu&&(paused||reading());
-    host?.update(now,state,lastScene,worldPaused||native||finishers.active,
+    if(!startingHost)host?.update(now,state,lastScene,worldPaused||native||finishers.active,
       dialogue.active?$('line').textContent:'');
     // The journal keeps the speaker between pages. In the opening, hold
     // the quieter mix from the first timed line through the mayor's arrival.

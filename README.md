@@ -36,8 +36,10 @@ For a desktop shortcut, right-click the executable and select **Show more option
 
 Choose **Multiplayer** on the title screen in DirectX 12 or WebGL. Up to **four players** can play together, including the host. Each player needs the same mod version and a compatible local installation of the game.
 
-- **Host a game** from the title screen or **Esc → Multiplayer** in your current adventure. Leave **Use a game code** checked and choose **Start hosting**. No public IP address, router changes or relay account are needed.
-- **Share the eight-character code and six-character password** privately, then choose **Enter game**. You can find both again under **Esc → Multiplayer**. Each session gets a fresh code and password. You can change the password before hosting or clear **Require a password** for an open game.
+- **Host a game** from the title screen and choose which adventure to share. **New multiplayer adventure** lets you create an Avatar. **Continue last adventure** resumes the same world as the title screen’s Continue button. **Load saved adventure** opens your saves so you can select a specific campaign. Check the day and location, such as **Day 12 in Paws**, before starting.
+- **Already playing?** Use **Esc → Multiplayer** to host your current adventure exactly where you are, including unsaved progress.
+- Leave **Use a game code** checked and choose **Start hosting**. No public IP address, router changes or relay account are needed.
+- **Share the eight-character code and six-character password** privately, then choose **Enter game** or **Return** if you’re already playing. You can find both again under **Esc → Multiplayer**. Each session gets a fresh code and password. You can change the password before hosting or clear **Require a password** for an open game.
 - **Join a game** from the title screen. Enter your name, the code and the password. The code accepts either case, with or without the dash. The password is case-sensitive. Leave it blank for an open game. If you join before the host enters the world, wait for them to start.
 - **Voice chat** is on by default. Clear the checkbox before connecting or press **F7** during play to switch your microphone and incoming voice together. The game remembers your choice. Voice uses the Windows communications devices when at least two players have voice on. Headphones help prevent echo. If a device fails, check Windows microphone access and turn voice back on.
 

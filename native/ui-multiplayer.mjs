@@ -9,6 +9,13 @@ export function paintMultiplayer(ui){
   const px=compact?14:16,line=px*1.4;
   const {find,wrap,measure}=chrome(ui);
   const rows=all(dialog,'[role=group],label,li,p,#multiplayerTravel,#multiplayerRegroup').map(el=>{
+    if(el.id==='multiplayerAdventure'){
+      const choices=all(el,'button').map(button=>{
+        const detail=read(button.querySelector('small'));
+        return {button,detail,h:(compact?28:36)+(detail?17:0)};
+      });
+      return {el,choices,h:choices.reduce((total,row)=>total+row.h+4,0)-4};
+    }
     if(el.matches('p')){
       // Split a long unbroken invitation before word wrapping.
       const text=read(el).replace(/\S+/g,word=>{
@@ -56,12 +63,44 @@ export function paintMultiplayer(ui){
     else label(read(el),cx,cy,16,color,width-8,'center');
     hit(el,left,top,width,height);
   }
-  for(const {el,h,lines} of rows){
+  function adventure({button,detail,h},y){
+    const selected=button.getAttribute('aria-pressed')==='true',active=!button.disabled&&(hover(button)||focus(button));
+    const color=button.disabled?'#929d99':active?'white':selected?gold:ivory;
+    const fill=active?'#594828':selected?'#423524':'#0c191e';
+    rect(pad,y,inside,h,fill,active||selected?gold:'#bfa56b52');
+    if(focus(button))rect(pad-2,y-2,inside+4,h+4,null,gold);
+    const mid=y+h/2;
+    g.beginPath();g.arc(pad+18,mid,6,0,Math.PI*2);
+    g.strokeStyle=color;g.stroke();
+    if(selected){
+      g.beginPath();g.arc(pad+18,mid,3.5,0,Math.PI*2);
+      g.fillStyle=color;g.fill();
+    }
+    const width=inside-46;
+    label(read(button.firstElementChild),pad+36,mid-(detail?8:0),compact?15:17,color,width);
+    if(detail){
+      let caption=detail;
+      if(measure(caption,13,'',system)>width){
+        caption='';
+        for(const ch of detail){
+          if(measure(caption+ch+'…',13,'',system)>width)break;
+          caption+=ch;
+        }
+        caption+='…';
+      }
+      label(caption,pad+36,mid+10,13,ivory,width,'left','',system);
+    }
+    hit(button,pad,y,inside,h);
+  }
+  for(const {el,h,lines,choices} of rows){
     top+=gap;
     const mid=top+h/2;
     if(lines){
       const color=el.id==='multiplayerFeedback'?'#ffd29e':el.id==='multiplayerHint'?'#cdcccc':gold;
       lines.forEach((s,i)=>label(s,pad,top+(i+.5)*line,px,color,inside));
+    }else if(choices){
+      let y=top;
+      for(const row of choices){adventure(row,y);y+=row.h+4;}
     }else if(el.matches('button')){
       rect(pad,top,inside,h,'#122930','#bfa56b52');
       button(el,pad,inside,h);

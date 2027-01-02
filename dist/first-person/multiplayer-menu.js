@@ -1,3 +1,5 @@
+import {adventureProgress} from './save-store.js';
+
 // The launcher owns the connections and microphone. Only explicit Host,
 // Join and voice actions can start them. Keep invitations out of preferences.
 function invitation(){
@@ -5,11 +7,32 @@ function invitation(){
   return Array.from(crypto.getRandomValues(new Uint8Array(6)),n=>alphabet[n&31]).join('');
 }
 
-export function multiplayerMenu({send,playing,available,onOpen,onClose,onRegroup,onTravel,hasVehicles}){
+// Keep the chosen character or save on the host. Stage the world before
+// Exult's first read, exactly as the solo title buttons do. Validation can
+// reject a request without queuing it, in which case we must not start.
+export async function startHostedAdventure(choice,engine,saves,start){
+  if(choice.kind==='continue'||(choice.kind==='new'&&!choice.character&&!engine.resume)){
+    start();
+    return;
+  }
+  const {save,character}=choice;
+  const result=choice.kind==='load'?saves.request(save.slot,true,'',save):saves.restart(character.portrait);
+  if(saves.busy){
+    if(character){
+      engine.fpName=character.name;
+      engine.fpFemale=character.female;
+    }
+    start();
+  }
+  await result;
+}
+
+export function multiplayerMenu({send,playing,available,adventures,onOpen,onClose,onRegroup,onTravel,hasVehicles}){
   const $=id=>document.getElementById(id);
   const dialog=$('multiplayer'),form=dialog.querySelector('form');
   const field=suffix=>$('multiplayer'+suffix);
   const setup=field('Setup'),host=field('Host'),join=field('Join'),voice=field('Voice');
+  const options=field('Adventure'),fresh=field('New'),resume=field('Continue'),load=field('Load');
   const name=field('Name'),address=field('Address'),protect=field('Protected');
   const relay=field('Relay'),regroup=field('Regroup'),travel=field('Travel');
   const password=field('Password'),key=field('Key'),hint=field('Hint'),feedback=field('Feedback');
@@ -40,7 +63,22 @@ export function multiplayerMenu({send,playing,available,onOpen,onClose,onRegroup
       }
     }
   }
-  let guest=false,connecting=false,leaving=false,room;
+  let guest=false,connecting=false,leaving=false,room,choice,startError,progress;
+  function select(next){
+    choice=next;
+    message();
+    update();
+  }
+  fresh.onclick=()=>adventures.newCharacter(character=>select({kind:'new',character}));
+  resume.onclick=()=>select({kind:'continue'});
+  load.onclick=()=>adventures.pickSave(save=>select({kind:'load',save}));
+  function showChoice(button,kind,detail){
+    const selected=choice.kind===kind;
+    button.setAttribute('aria-pressed',String(selected));
+    const note=button.querySelector('small');
+    note.textContent=detail||'';
+    note.hidden=!note.textContent;
+  }
   function message(text=''){
     feedback.textContent=text;
     feedback.hidden=!text;
@@ -51,6 +89,16 @@ export function multiplayerMenu({send,playing,available,onOpen,onClose,onRegroup
     voice.disabled=connect.disabled=busy;
     back.disabled=leave.disabled=leaving;
     setup.hidden=connect.hidden=!!room;
+    options.hidden=!!room||guest||playing()||!adventures||!choice;
+    if(!options.hidden){
+      resume.disabled=busy||!adventures.canContinue();
+      load.disabled=busy||!adventures.canLoad();
+      showChoice(fresh,'new',choice.kind==='new'?(choice.character?.name??'Avatar'):'');
+      showChoice(resume,'continue',progress);
+      const save=choice.save,where=adventureProgress(save);
+      const automaticName=where&&save.name===save.location+' · Day '+(save.day+1);
+      showChoice(load,'load',automaticName?where:[where,save?.name].filter(Boolean).join(' · '));
+    }
     field('Room').hidden=leave.hidden=status.hidden=!room;
     field('Count').textContent=room?room.players.length+' / 4 players':'Up to 4 players';
     back.textContent=room?(playing()?'Return':'Enter game'):'Cancel';
@@ -109,6 +157,8 @@ export function multiplayerMenu({send,playing,available,onOpen,onClose,onRegroup
       protect.checked=true;
       relay.checked=true;
       password.value=invitation();
+      choice=playing()?null:{kind:adventures?.canContinue()?'continue':'new'};
+      progress=choice?.kind==='continue'?adventures.continueProgress():'';
       choose(false);
     }else update();
     dialog.showModal();
@@ -155,7 +205,7 @@ export function multiplayerMenu({send,playing,available,onOpen,onClose,onRegroup
   dialog.addEventListener('close',()=>{
     key.value='';
     if(!room)password.value='';
-    onClose?.();
+    onClose?.(room?.slot===0&&!playing()?choice:null);
   });
   form.onsubmit=event=>{
     event.preventDefault();
@@ -208,9 +258,11 @@ export function multiplayerMenu({send,playing,available,onOpen,onClose,onRegroup
         field('Roster').replaceChildren();
       }
       update();
-      if(event.message){
+      const reason=startError||event.message;
+      startError=null;
+      if(reason){
         open();
-        message(event.message);
+        message(reason);
       }else if(dialog.open)dialog.close();
     }
     return true;
@@ -224,5 +276,7 @@ export function multiplayerMenu({send,playing,available,onOpen,onClose,onRegroup
     ready();
     $('titleMultiplayer').onclick=$('openMultiplayer').onclick=open;
   }
-  return {open,receive,labels,toggleVoice(){if(room&&!leaving)voice.click();},get active(){return dialog.open;}};
+  return {open,receive,labels,
+    failStart(reason){startError=reason;stop();},
+    toggleVoice(){if(room&&!leaving)voice.click();},get active(){return dialog.open;}};
 }
