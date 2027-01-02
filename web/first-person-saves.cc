@@ -15,6 +15,7 @@
 
 std::string get_game_identity(const char*, const std::string&);
 extern "C" int u7_fp_checkpoint_safe();
+extern bool u7_fp_write_world(Game_window*, bool);
 
 // A restart or a first migration may be packing the player's only copy.
 // Finish its own IDBFS transaction before replacing any working files.
@@ -93,7 +94,7 @@ bool apply(Game_window* window, const Request& request, bool startup) {
         if (startup) return false;
         StagingDirectory stage;
         if (!EM_ASM_INT({ return Module.fpSeedFiles() ? 1 : 0; })) return false;
-        window->write(true);
+        if (!u7_fp_write_world(window,true)) return false;
         return archive(window, slot, request.title.c_str());
     }
     if (request.fresh) {
@@ -117,7 +118,7 @@ bool apply(Game_window* window, const Request& request, bool startup) {
         && (!archive(window, -1, "Quicksave") || !u7_fp_protect_previous())) return false;
 
     if (!request.load) {
-        window->write();
+        if (!u7_fp_write_world(window,false)) return false;
         if (!archive(window, slot, request.title.c_str())) return false;
         window->got_bad_feeling(slot < 0 ? 8 : 4);
     } else {

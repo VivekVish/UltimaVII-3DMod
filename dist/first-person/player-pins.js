@@ -1,6 +1,31 @@
+import {vehicleLabel} from './vehicle-markers.js';
+
 // The map and the Orb use the same colours for each seat in the room.
 export const playerColors=['#ffd586','#8ce9cb','#c4bdff','#ffaba4'];
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(n,hi));
+const name=p=>(p.slot?'P'+(p.slot+1):'Host')+' · '+p.name;
+
+// One moving marker per vehicle, even if every traveller is sitting
+// aboard it. List its pilot first and keep each seat's own colour.
+export function partyMarkers(players,vehicles,viewer,place){
+  const riding=new Set(),markers=[];
+  for(const vehicle of vehicles){
+    const {crew,pilot}=vehicle;
+    if(!crew?.length)continue;
+    const rows=[];
+    for(const p of crew){
+      riding.add(p.slot);
+      const steering=p.slot===pilot;
+      const text=(steering?'Pilot':'Passenger')+' · '+name(p)+(p.slot===viewer?' (you)':'');
+      const row={text,color:playerColors[p.slot]};
+      if(steering)rows.unshift(row);
+      else rows.push(row);
+    }
+    markers.push({...vehicle,slot:pilot,label:vehicleLabel(vehicle,vehicles),rows,place:place(vehicle)});
+  }
+  for(const p of players)if(!riding.has(p.slot))markers.push({...p,label:name(p),place:place(p)});
+  return markers;
+}
 
 // Keep labels inside the sheet, even if all the players share a single
 // pixel on the world map. The leader still ends at their exact position.
@@ -33,7 +58,7 @@ export function playerPins(field){
   return function draw(players,project,below=false){
     canvas.hidden=!players.length;
     if(canvas.hidden){canvas.removeAttribute('aria-label');canvas.paintPlayers=null;return;}
-    canvas.setAttribute('aria-label',players.map(p=>p.label+' · '+p.place).join(', '));
+    canvas.setAttribute('aria-label',players.map(p=>[p.label,...(p.rows??[]).map(row=>row.text),p.place].join(' · ')).join(', '));
     // In DirectX the landmark hit boxes become available only during
     // the UI pass. Compose on that surface, after its other labels.
     if('nativeImage' in canvas){
@@ -79,34 +104,40 @@ export function playerPins(field){
       g.font=title;
       const nameWidth=g.measureText(player.label).width;
       g.font=detail;
-      const width=Math.min(size*.56,Math.max(nameWidth,g.measureText(sub).width)+18);
-      const height=px+9+(sub?px+2:0);
+      const rows=player.rows?[...player.rows]:[];
+      if(sub)rows.push({text:sub,color:'#fff4dc'});
+      const width=Math.min(size*.56,Math.max(nameWidth,...rows.map(r=>g.measureText(r.text).width))+18);
+      const height=px+9+rows.length*(px+2);
       const box=labelBox(x,y,width,height,size,occupied);
-      Object.assign(mark,{box,sub,width,height});
+      Object.assign(mark,{box,rows,width,height});
       const endX=clamp(x,box.l,box.r),endY=clamp(y,box.t,box.b);
       const inset=mark.together?Math.min(1,10/Math.hypot(endX-x,endY-y)):0;
       g.beginPath();g.moveTo(x+(endX-x)*inset,y+(endY-y)*inset);g.lineTo(endX,endY);
       g.lineWidth=3;g.strokeStyle='#071419';g.stroke();
       g.lineWidth=1.25;g.strokeStyle=color;g.stroke();
     }
-    for(const {x,y,dx,dy,edge,together,color} of marks){
+    for(const {x,y,dx,dy,edge,together,color,player} of marks){
       if(together)continue;
       g.save();g.translate(x,y);g.beginPath();
       if(edge){
         g.rotate(Math.atan2(dy,dx));
         g.moveTo(8,0);g.lineTo(-6,-7);g.lineTo(-3,0);g.lineTo(-6,7);g.closePath();
+      }else if(player.rows){
+        g.rotate(Math.PI/4);
+        g.rect(-5,-5,10,10);
       }else g.arc(0,0,5,0,Math.PI*2);
       g.fillStyle=color;g.fill();g.lineWidth=2;g.strokeStyle='#061820';g.stroke();
       g.restore();
     }
-    for(const {player,color,box:{l,t},sub,width,height} of marks){
+    for(const {player,color,box:{l,t},rows,width,height} of marks){
       g.fillStyle='#071a21ef';g.fillRect(l,t,width,height);
       g.strokeStyle=color;g.lineWidth=1;g.strokeRect(l,t,width,height);
       g.fillStyle=color;g.font=title;
       g.fillText(player.label,l+width/2,t+(px+9)/2,width-12);
-      if(sub){
-        g.fillStyle='#fff4dc';g.font=detail;
-        g.fillText(sub,l+width/2,t+height-(px+7)/2,width-12);
+      g.font=detail;
+      for(const [i,row] of rows.entries()){
+        g.fillStyle=row.color;
+        g.fillText(row.text,l+width/2,t+(px+9)/2+(i+1)*(px+2),width-12);
       }
     }
   }

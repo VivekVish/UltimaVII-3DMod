@@ -429,7 +429,7 @@ function targets(objects,fallen) {
       if(active||o.solid&&o.h>1)result.push({o:target??o,active,box:targetBox(o,objects)});
       continue;
     }
-    const active=o.shape!==412&&(o.actor||o.door||o.body||o.container||o.movable||o.sign||touchPanel(o)||gamePiece(o)||gameTable(o)||
+    const active=o.shape!==412&&(o.actor||o.door||o.body||o.container||o.movable||o.sign||o.shape===796||o.shape===840||touchPanel(o)||gamePiece(o)||gameTable(o)||
       o.shape===305||o.shape===577||!!shrineFigure(o)||castleMirror(o)||truthShutter(o)||lifeTree(o)||ritualStone(o)||o.name&&!scenery.test(o.name));
     if(o.shape===184&&!o.actor){
       for(const box of meteorBounds(o))result.push({o,active,box});

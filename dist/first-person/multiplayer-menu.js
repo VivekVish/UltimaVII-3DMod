@@ -14,7 +14,7 @@ export function multiplayerMenu({send,playing,available,onOpen,onClose,onRegroup
   const relay=field('Relay'),regroup=field('Regroup'),travel=field('Travel');
   const password=field('Password'),key=field('Key'),hint=field('Hint'),feedback=field('Feedback');
   const connect=field('Connect'),leave=field('Leave'),back=field('Back'),status=field('Status');
-  const guestControls='WASD to move, E to talk or use, R to take, I for inventory. Click an enemy to attack. B for spells, M or J for maps, N for journal, K to sleep together. Only the host can save.'
+  const guestControls='WASD to move, E to talk or use, R to take, I for inventory. Click an enemy to attack. B for spells, M or J for maps, N for journal, K to sleep together. F6 for crew, O for moongates. Only the host can save.'
   const tags=Array.from({length:4},()=>{
     const tag=document.createElement('span');
     tag.hidden=true;

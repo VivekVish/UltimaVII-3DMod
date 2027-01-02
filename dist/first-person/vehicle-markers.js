@@ -5,6 +5,13 @@ const ships=new Map([
   [18,'The Lusty Wench'],[19,'The Dragon’s Breath'],[44,'Golden Ankh']
 ]);
 const carts=new Map([[28,'Fletcher’s cart'],[29,'Brikabrak’s cart']]);
+export function vehicleLabel({kind,quality,id},fleet){
+  if(kind==='ship'&&ships.has(quality))return 'Ship · '+ships.get(quality);
+  if(kind==='cart'&&carts.has(quality))return carts.get(quality);
+  const title=kind==='carpet'?'Flying carpet':kind==='cart'?'Cart':'Ship';
+  const peers=fleet.filter(v=>v.kind===kind);
+  return peers.length>1?title+' '+(1+peers.filter(v=>v.id<id).length):title;
+}
 const wrap=n=>(n+3072)%3072;
 
 // The map pin stays on the hull. Each lowered plank is three tiles
@@ -100,9 +107,10 @@ export function vehicleMarkers(engine){
         if(ship&&ship.x===mark.x&&ship.y===mark.y)return ship;
       }
     },
-    owned(){
+    owned(active=[]){
       const points=[];
       for(const deeds of [ships,carts])for(const quality of deeds.keys()){
+        if(active.some(v=>v.kind!=='carpet'&&v.quality===quality))continue;
         if(!engine._u7_fp_party_has(797,-1,quality))continue;
         const p=live.get(quality)??this.saved.get(quality);
         if(!p)continue;

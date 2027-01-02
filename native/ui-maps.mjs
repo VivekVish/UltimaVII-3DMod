@@ -120,6 +120,7 @@ function control(ui,el,cx,y,w,h,size,kind=''){
     title=title.toUpperCase();spacing=size*.18;
   }else if(kind==='page'){bg='#a7854421';edge='#bd9958';color='#ffe0a3';}
   else if(kind==='gate'){bg='#70559a42';edge='#b5a1db';color='#e9dbff';}
+  else if(kind==='crew'){bg='#234640';edge='#90c4bb';color='#c0fae5';}
   else if(kind==='route'){bg=hover?'#ffdf9f':'#eacb8c';edge='#ffe2a3';color='#231a0e';}
   else if(kind==='plain'){bg=edge=null;color=cloth?'#ffe4ae':gold;}
   else if(kind==='floor'){
@@ -132,6 +133,7 @@ function control(ui,el,cx,y,w,h,size,kind=''){
     color='white';
     if(kind==='gold')fill(g,x,y,w,h,'#c19043');
     else if(kind==='gate')bg='#8064ad70';
+    else if(kind==='crew')bg='#2e5850';
     else if(kind==='page'||cloth)bg='#af895333';
     g.shadowBlur=9;g.shadowColor='#f5c57f';
   }
@@ -251,8 +253,8 @@ function atlasLegend(ui,x,y,w,h,stacked){
     action(get('followRoute'),base*2.3+2,base,'route');
     if(H<=630)gap(10);
   }
-  const gate=get('openPlayerGate');
-  if(!stacked&&!extra&&!visible(get('waypointFloor'))&&!(H<=630&&road)&&!(H<=750&&visible(gate))){
+  const gate=get('openPlayerGate'),crew=get('openCrew');
+  if(!stacked&&!extra&&!visible(get('waypointFloor'))&&!(H<=630&&road)&&!(H<=750&&(visible(gate)||visible(crew)))){
     const margin=body*(compact?.45:route?.7:1);
     gap(margin);
     paragraph(read(dialog.querySelector('p')),body,'#cbcab8','',1.45);
@@ -262,6 +264,10 @@ function atlasLegend(ui,x,y,w,h,stacked){
   if(visible(gate)){
     gap(.4*base);
     action(gate,base*2.1+2,base,'gate',200);
+  }
+  if(visible(crew)){
+    gap(.4*base);
+    action(crew,base*2.1+2,base,'crew',200);
   }
   const zoomH=stacked?40:base*1.9+2;
   gap(.01*H);

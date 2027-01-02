@@ -69,9 +69,11 @@ button.vehicle:is(:hover,:focus-visible,[aria-pressed=true]) svg{filter:brightne
 #atlas:has(#waypointFloor:not([hidden])) p{display:none}
 #roadMap{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .player-pins{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4}
-#openPlayerGate{width:100%;max-width:200px;border:1px solid #b5a1db;background:#70559a42;color:#e9dbff;margin-top:.4em;padding:.4em .9em}
+#openPlayerGate,#openCrew{width:100%;max-width:200px;border:1px solid #b5a1db;background:#70559a42;color:#e9dbff;margin-top:.4em;padding:.4em .9em}
 #openPlayerGate:is(:hover,:focus-visible){background:#8064ad70}
-@media(max-height:750px){#atlas:has(#openPlayerGate:not([hidden])) p{display:none}}
+#openCrew{border-color:#90c4bb;background:#234640;color:#c0fae5}
+#openCrew:is(:hover,:focus-visible){background:#2e5850}
+@media(max-height:750px){#atlas:has(:is(#openPlayerGate,#openCrew):not([hidden])) p{display:none}}
 #roadInfo{font:italic clamp(13px,1.1vw,17px) Georgia;color:#cfc0a6}
 #roadInfo:not(:empty){margin:.4em 0}
 #roadInfo:empty{display:none}
@@ -141,7 +143,7 @@ button.vehicle:is(:hover,:focus-visible,[aria-pressed=true]) svg{filter:brightne
   #atlas .zoom{gap:4px;justify-content:center}
   #atlas .zoom button{min-width:30px;padding:0 .38em;white-space:nowrap}
   #atlas #locate{flex:1}
-  #atlas #localMap,#atlas #followRoute,#atlas .gold{max-width:none;width:100%;padding:.4em .3em}
+  #atlas #localMap,#atlas #followRoute,#atlas #openPlayerGate,#atlas #openCrew,#atlas .gold{max-width:none;width:100%;padding:.4em .3em;margin:0}
   #atlas section button{min-height:40px}
   #keys{gap:6px;font-size:13px}
 }

@@ -41,11 +41,25 @@ Choose **Multiplayer** on the title screen in DirectX 12 or WebGL. Up to **four 
 - **Join a game** from the title screen. Enter your name, the code and the password. The code accepts either case, with or without the dash. The password is case-sensitive. Leave it blank for an open game. If you join before the host enters the world, wait for them to start.
 - **Voice chat** is on by default. Clear the checkbox before connecting or press **F7** during play to switch your microphone and incoming voice together. The game remembers your choice. Voice uses the Windows communications devices when at least two players have voice on. Headphones help prevent echo. If a device fails, check Windows microphone access and turn voice back on.
 
-Guests start near the Avatar and can explore Britannia independently with no distance limit. Use **WASD** to move, **Shift** to run, the mouse to look, **V** to change camera and **left-click** to strike a nearby enemy. Press **Shift + R** or choose **Regroup with host** to return to the Avatar. You can stay ashore while the host sails, or regroup to ride along.
+Guests start near the Avatar and can explore Britannia independently with no distance limit. Use **WASD** to move, **Shift** to run, the mouse to look, **V** to change camera and **left-click** to strike a nearby enemy. Press **Shift + R** or choose **Regroup with host** to return to the Avatar or ride along.
 
 **Find each other on the map.** The world atlas (**M**), local map (**J**) and cloth map show the other players by name and colour, even without a sextant. The local map points toward players beyond its edges. The usual sextant rule still applies to your own position.
 
-**Travel to any player.** Press **O**, choose **Moongate** on the map or open the Multiplayer menu. Select a player in the Orb of the Moons and choose **Open gate**. You can do this without carrying the Orb. Its holder can still choose **Aim Orb** for ordinary travel. A red gate opens where you stand and a blue gate appears beside the other player. Only the traveller moves, along with the host’s NPC companions if the host travels. Both players must be on foot. If the destination player leaves or there’s nowhere safe to land, you stay where you are.
+**Travel to any player.** From on foot, press **O**, choose **Moongate** on the map or open the Multiplayer menu. Select a player in the Orb of the Moons and choose **Open gate**. You can do this without carrying the Orb. Its holder can still choose **Aim Orb** for ordinary travel. A red gate opens where you stand and a blue gate appears at your destination. You arrive beside the player or aboard their vehicle, even in flight. The host’s NPC companions follow the Avatar. If the destination player leaves or there’s nowhere safe to land, you stay where you are.
+
+**Vehicles and crew**
+
+The host and guests can each pilot a different vehicle at the same time. Two players can drive two separate carts or sail different ships. To travel together, use one vehicle with one pilot and up to three passengers. The maps label each active vehicle with its pilot and passengers.
+
+| Action | Controls |
+| --- | --- |
+| Start a journey | Press **E** near the ship’s mast, on the flying carpet or at a cart’s draft horse. You or the Avatar’s party must have the matching ship deed or cart title. |
+| Drive | Use **WASD**, turn with the mouse or arrows, and press **Q** to cruise. Press **V** to switch views. |
+| Join another crew | Press **F6** or select **Crew** on the map. Select a rider and choose **Board** within three tiles or **Open gate** from farther away. |
+| Change pilots | A passenger can **Ask to pilot** or withdraw the request. The pilot selects any passenger under **F6** and chooses **Give control**. The former pilot stays aboard. If a pilot disconnects, a remaining rider takes over. |
+| Get off | Passengers can choose **Disembark** near safe ground. The pilot can press **E** to stop a cart, furl sails or land a carpet, returning everyone to control of their characters. Get off before using a gate to another vehicle. |
+
+When the host saves, everyone can continue the live voyage. Loading that save resumes the Avatar’s ship or carpet with the host as pilot. Carts are parked, other ships have their sails furled and a guest-only carpet is parked near takeoff.
 
 | Guest action | Controls |
 | --- | --- |
@@ -66,7 +80,7 @@ Guests start near the Avatar and can explore Britannia independently with no dis
 
 **Forge of Virtue rewards are shared.** When any player completes a trial, everyone receives the attribute bonus. Lord British’s blessing raises every player’s Strength to 60. Players who join later inherit these rewards from the host’s adventure.
 
-The world and quest progress are shared. Scripted scenes and the host’s pause and save menus can still pause everyone. The host controls the Avatar, companions, vehicles and Avatar-specific story triggers. Finish all conversations before the host saves or loads a game.
+The world and quest progress are shared. Scripted scenes and the host’s pause and save menus can still pause everyone. The host controls the Avatar, companions and Avatar-specific story triggers. Finish all conversations before the host saves or loads a game.
 
 **Only the host needs to save.** That save includes guest belongings. When a guest leaves or the host loads a save, the Avatar holds their gear until they return. Rejoin from the same Windows profile with the same host to reclaim it automatically, even with a different name or game code. Held items count toward the Avatar’s carry weight. The host can use or move them if needed. Moving an item releases it from the guest’s pack.
 
@@ -247,7 +261,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launcher\checkout-upda
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\native\launcher-test.ps1 -Launch
 . .\native\runtime.ps1
 $bun = Get-PlayerRuntime
-& $bun test --timeout 60000 ./scripts/multiplayer.test.mjs ./native/ui-multiplayer-test.mjs ./native/ui-multiplayer-dialog-test.mjs ./native/ui-multiplayer-atlas-test.mjs ./native/ui-multiplayer-journal-test.mjs ./native/ui-maps-test.mjs
+& $bun test --timeout 60000 ./scripts/multiplayer.test.mjs ./native/ui-multiplayer-test.mjs ./native/ui-multiplayer-dialog-test.mjs ./native/ui-multiplayer-atlas-test.mjs ./native/ui-multiplayer-journal-test.mjs ./native/ui-maps-test.mjs ./native/ui-crew-test.mjs
 & $bun --no-env-file --no-install native/main.mjs --test-multiplayer
 node --test --test-concurrency=2 native/multiplayer-engine-test.mjs native/guest-*-test.mjs
 # Optional live relay check with synthetic messages and voice off

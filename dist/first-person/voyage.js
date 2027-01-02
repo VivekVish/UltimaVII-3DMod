@@ -35,7 +35,7 @@ export function vehicleHelm(){
       const facing=dx?(dx>0?1:3):(dy>0?2:0);
       const aligned=dir=>cos(course-dir*quarter)>=cos(50*PI/180);
       let maneuver=forward<=0||aligned(ship.dir)||!aligned(facing);
-      if(!ship.carpet){
+      if(!ship.carpet&&!ship.cart){
         // A fixed-heading maneuver is slower than ordinary forward sailing.
         if(forward>0&&facing===ship.dir)maneuver=false;
         if(scene!==survey){

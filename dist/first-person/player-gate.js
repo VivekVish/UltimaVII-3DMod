@@ -53,13 +53,14 @@ export function playerGate({players,atlas,travel,aim,finish}){
       hint.textContent='This player is unavailable. Choose another destination.';
       return;
     }
-    const where=[current.id,current.x,current.y,current.z,current.map,current.dungeon,current.name].join();
+    const where=[current.id,current.x,current.y,current.z,current.map,current.dungeon,current.name,current.vehicle].join();
     if(where===position)return;
     position=where;
     map.hidden=false;
     name.textContent=label(current);
     place.textContent=stoneLocation(current);
-    hint.textContent='Open a moongate to travel to this player. They stay where they are.';
+    hint.textContent=current.vehicle?'Open a moongate to join this player aboard as a passenger.':
+      'Open a moongate to travel to this player. They stay where they are.';
     drawStoneMap(map,current,atlas);
     map.setAttribute('aria-label','Moongate to '+current.name+' · '+place.textContent);
   }
@@ -87,7 +88,7 @@ export function playerGate({players,atlas,travel,aim,finish}){
       if(focused)(rows.get(selected?.id)??list.firstElementChild).focus();
     }
     for(const p of players){
-      const row=rows.get(p.id),where=stonePlace(p);
+      const row=rows.get(p.id),where=(p.vehicle?'Aboard · ':'')+stonePlace(p);
       if(row.lastChild.textContent!==where)row.lastChild.textContent=where;
     }
     paint();

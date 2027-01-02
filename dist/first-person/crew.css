@@ -1,0 +1,51 @@
+body:has(#crew[open]) #hud{visibility:hidden}
+#crew{
+  --pad:clamp(10px,2.8vmin,25px);--rule:#ba985e63;
+  width:min(94vw,680px);max-height:96dvh;padding:var(--pad);
+  font:clamp(15px,2.3dvh,20px) Georgia,serif;
+  background:radial-gradient(ellipse at 12% 0,#1b333a,#08141c 85%);
+  border:1px solid #bb9455;outline:1px solid #a788547a;outline-offset:-6px;
+  box-shadow:0 16px 54px #000a,0 0 0 3px #120e08
+}
+#crew header,#crew footer{display:flex;align-items:center;gap:.5em}
+#crew header{justify-content:space-between;padding-bottom:.7em;border-bottom:1px solid var(--rule)}
+#crew h2{margin:0;color:#ffe7b5;font:small-caps 1.52em Georgia,serif;letter-spacing:.045em}
+#crew small,#crew em{font:.85em system-ui;color:#bfd0d3}
+#crew header small{color:var(--gold)}
+#crew [role=group]{display:grid;gap:.3em}
+#crew [role=group]:not(:empty){margin-top:.75em}
+#crew [role=group] button{
+  display:grid;align-items:center;grid-template-columns:3.3em minmax(0,1fr) fit-content(43%);
+  padding:.6em .85em .6em .35em;gap:.1em .45em;
+  text-align:left;border:1px solid var(--rule);background:#06111870
+}
+#crew button:focus-visible{outline:1px solid #ffedbc;outline-offset:-3px}
+#crew [role=group] button:hover{background:#ac8b4821}
+#crew [role=group] [aria-pressed=true]{background:linear-gradient(110deg,#2e6377ac,#28465870);border-color:var(--gold)}
+#crew span{grid-row:span 2;text-align:center;color:var(--seat);font:600 .82em system-ui}
+#crew b,#crew strong{font-weight:normal}
+#crew b,#crew strong,#crew button small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#crew strong,#crew em{text-align:right}
+#crew strong{color:var(--gold)}
+#crew em{color:var(--seat)}
+#crew p{
+  min-height:2.8em;display:grid;align-items:center;margin:.7em auto;
+  color:#d8dfd9;font:.9em/1.4 system-ui;text-align:center;text-wrap:balance
+}
+#crew footer{border-top:1px solid var(--rule);padding-top:.75em;justify-content:flex-end}
+#crew footer button{padding:.6em 1.2em;color:var(--ivory);border:1px solid #ad8953}
+#crew footer button:first-child{margin-right:auto}
+#crew footer button:hover{background-color:#594828}
+#crew .crew-primary{
+  color:#1b130b;background:linear-gradient(#f0d39b,#c99754);outline:1px solid #77502975;outline-offset:-4px
+}
+#crew .crew-primary:is(:hover,:focus-visible){background:#ffedc6;text-shadow:none}
+@media(max-width:480px),(max-height:450px){
+  #crew{font-size:14px;--pad:11px;max-height:97dvh}
+  #crew header{padding-bottom:.35em}
+  #crew [role=group]:not(:empty){margin-top:.35em;gap:.2em}
+  #crew [role=group] button{padding:.25em .5em .25em 0;grid-template-columns:2.8em minmax(0,1fr) fit-content(43%)}
+  #crew p{margin:.35em 0}
+  #crew footer{gap:.35em;padding-top:.45em}
+  #crew footer button{padding:.6em}
+}

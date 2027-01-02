@@ -86,6 +86,7 @@ import {createParty} from './party.js';
 import {orbBearing,orbRoute,forestCarpetGate,orbPrompt,stepOrb,gateSpot,watchCrossing,caveCrossing} from './orb.js';
 import {createOrbCompass} from './orb-compass.js';
 import {playerGate,gateError} from './player-gate.js';
+import {crewPanel} from './crew.js';
 import {approachStep,beyondReach,createFight,facing} from './fight.js';
 import {relicName,foldedNote,prismSocket,penumbraStand,placeOffering,blackGateState} from './relics.js';
 import {caineLab,caineDevice,fitBottle,formulaFocus,mixingFormula} from './alchemy.js';
@@ -139,6 +140,7 @@ let view,playing=false,paused=false,classic=false,native=false,waiting=false;
 let localMenu=false;
 let host,guest,guestJournal,returning=false;
 let gatePicker,lastGate;
+let crewPicker,crewSerial=0,lastCrewResult=0,crewChange='';
 let state,lastScene,hover,take,canUse,refresh=0,barkTimer,noticeTimer,ready=false;
 let selection=0,spaceChoice=-1,dialogSerial=0,firstTime=0,intro=false,lastTick=0,lastRead=0,lastWorld=0;
 let opening=false,skipping=false,advanceTimer,submitted=-1,unlockedAt=0;
@@ -641,6 +643,8 @@ async function followRoute(findGround=false,speakTo=null,continuation=null){
   if(!state?.ready||state.locked||state.boarding||state.wizardEye||paused||native||jumping||
     dialogue.active||placing||waiting||opening||targeting)return;
   if(state.map)return notice('Return to the surface to follow a route.');
+  if(state.ship?.pilot>0)return notice('The pilot sets the course. Press F6 to ask for control.');
+  if(state.ship?.cart)return notice('Use WASD to drive the cart or Q to cruise.');
   if(findGround!==true&&!canNavigate(state))return notice(sextantHint);
   // Following the next bend is still the same trip, even if combat
   // started without a hit. Only a new route requires leaving combat.
@@ -788,6 +792,7 @@ function browseMenu(){
 }
 function interruptBrowsing(){
   if(!localMenu)return;
+  if(crewPicker)return crewPicker.close();
   if(gatePicker)return gatePicker.close();
   if(inventory)return closePack();
   if(company.open)return company.close();
@@ -976,6 +981,9 @@ function receiveMultiplayer(event){
   if(event.type==='closed'){
     if(guest)return leaveGuest(event.message);
     gatePicker?.close();
+    crewPicker?.close();
+    lastCrewResult=crewSerial=0;
+    crewChange='';
     atlas?.setPlayers([]);
     host?.close();
     host=null;
@@ -996,19 +1004,65 @@ else if(window.ultimaMultiplayer)player.addEventListener('message',({data})=>{
 // Resume before the one-shot Save or Follow listener in either renderer.
 $('help').addEventListener('close',returnToWorld);
 $('atlas').addEventListener('close',returnToWorld);
-const guestBrowsing=()=>guest&&(gatePicker||company.open||grimoire.open||$('atlas').open||$('journal').open);
+const guestBrowsing=()=>guest&&(crewPicker||gatePicker||company.open||grimoire.open||$('atlas').open||$('journal').open);
 
 function companionsOnMap(live){
   return guest?live.players:host?.locations(live)??[];
 }
-const onFoot=player=>!player.aboard;
+const reachablePlayer=p=>!p.aboard||p.vehicle;
+const vehiclePart=o=>o?.shape===251||o?.shape===840||o?.shape===796&&[28,29].includes(o.quality);
+const activeVehicles=live=>guest?live.vehicles:host?.vehicles(live)??[];
+const crewVerbs={pilot:30,board:31,request:32,give:33,leave:34,stop:35};
+function crewFeedback(result){
+  if(result===1){refresh=1;return;}
+  notice(({
+    1:'That vehicle or rider is no longer available.',
+    3:'No safe spot available.',
+    4:'Move closer to the vehicle.',
+    6:'You or the Avatar’s party need the matching deed or title.',
+    7:'Check for a blocked gangplank or an unsafe landing.',
+    8:'Only the pilot can stop or pass control. Use F6 to see the crew.',
+    9:'Another passenger has already asked to pilot.'
+  })[-result]||'Cannot do that right now.');
+}
+function travelToPlayer(slot,id){
+  if(guest){
+    if(!guest.request(29,id,slot))notice(gateError(-2));
+  }else if(host){
+    release();
+    const result=host.travel(slot,id,state);
+    if(result!==1)notice(gateError(result));
+  }
+}
+function crewAction(action,v,member){
+  if(action==='gate')return travelToPlayer(member.slot,member.id);
+  const verb=crewVerbs[action],args=[verb,v.id,member?.slot??-1,member?.id??0];
+  if(guest){
+    if(!guest.request(...args))crewFeedback(-2);
+  }else if(host){
+    release();
+    crewSerial=Math.max(crewSerial,lastCrewResult)+1;
+    if(!engine._u7_fp_crew(crewSerial,...args))crewFeedback(-2);
+  }
+}
+function openCrew(){
+  if(!playing||!ready||!state?.ready||paused||inventory||waiting||native||placing||
+     state.paused||state.locked||state.vision||state.wizardEye||state.follow||state.recovery||
+     guest?.pending||remote.active||returning||multiplayer.active||document.querySelector('dialog[open]'))return;
+  if(guest)freeMouse();
+  else browseMenu();
+  const finish=()=>{crewPicker=null;returnToWorld();};
+  try{
+    crewPicker=crewPanel({vehicles:activeVehicles(state),slot:guest?.slot??0,action:crewAction,finish});
+  }catch(error){finish();console.error(error);notice('Could not open the crew list.');}
+}
 function openPlayerTravel(aim){
   if(!playing||!ready||!state?.ready||gatePicker||paused||inventory||waiting||native||placing||
      state.locked||state.paused||state.recovery||state.vision||state.wizardEye||
      guest?.pending||remote.active||returning||multiplayer.active||document.querySelector('dialog[open]'))return;
   if(state.follow||state.ship)return notice('You need to be on foot to open a moongate.');
-  const players=companionsOnMap(state).filter(onFoot);
-  if(!players.length)return notice('No other player is on foot right now.');
+  const players=companionsOnMap(state).filter(reachablePlayer);
+  if(!players.length)return notice('No other player is available right now.');
   // Player gates are available to every traveller, even when somebody
   // else carries the one campaign Orb. Preserve its usual compass too.
   if(host&&!aim&&!state.combat){
@@ -1019,15 +1073,7 @@ function openPlayerTravel(aim){
   else browseMenu();
   const finish=()=>{gatePicker=null;returnToWorld();};
   try{
-    gatePicker=playerGate({players,atlas,aim,finish,travel(slot,id){
-      if(guest){
-        if(!guest.request(29,id,slot))notice(gateError(-2));
-      }else if(host){
-        release();
-        const result=host.travel(slot,id,state);
-        if(result!==1)notice(gateError(result));
-      }
-    }});
+    gatePicker=playerGate({players,atlas,aim,finish,travel:travelToPlayer});
   }catch(error){finish();console.error(error);notice('Could not open the Orb of the Moons.');}
 }
 function useOrb(orb){
@@ -1039,9 +1085,27 @@ function useOrb(orb){
 }
 function updatePlayers(live){
   const players=companionsOnMap(live);
-  const available=!live.ship&&!live.follow&&players.some(onFoot);
-  atlas.setPlayers(players,available?openPlayerTravel:null);
-  gatePicker?.update(available?players.filter(onFoot):[]);
+  const available=!live.ship&&!live.follow&&players.some(reachablePlayer);
+  const vehicles=activeVehicles(live),slot=guest?.slot??0;
+  atlas.setPlayers(players,available?openPlayerTravel:null,vehicles,slot,openCrew);
+  crewPicker?.update(vehicles);
+  gatePicker?.update(available?players.filter(reachablePlayer):[]);
+  const own=vehicles.find(v=>v.crew.some(p=>p.slot===slot));
+  const next=own?[own.id,own.pilot,own.request].join():'';
+  if(next!==crewChange){
+    crewChange=next;
+    if(own){
+      const requester=own.crew.find(p=>p.slot===own.request);
+      if(own.pilot===slot)notice(requester?requester.name+' wants to pilot · F6 to hand over':'You are piloting · WASD to steer · F6 for crew');
+      else notice(requester?.slot===slot?'Pilot request sent':'Riding with '+(own.crew.find(p=>p.slot===own.pilot)?.name??'the pilot')+' · F6 for crew');
+    }
+    helm.reset();
+    refresh=1;
+  }
+  if(live.crewSerial&&live.crewSerial!==lastCrewResult){
+    lastCrewResult=live.crewSerial;
+    crewFeedback(live.crewResult);
+  }
   const gate=live.moongates?.find(g=>g.slot===(guest?.slot??0));
   if(!gate){lastGate=null;return;}
   if(lastGate?.serial===gate.serial&&lastGate.phase===gate.phase)return;
@@ -1051,7 +1115,7 @@ function updatePlayers(live){
   if(gate.phase===1)notice('Opening a moongate'+(target?' to '+target.name:'')+'…');
   if(gate.phase===2){
     refresh=1;
-    notice(target?'Arrived near '+target.name:'You stepped through the moongate.');
+    notice(target?(target.vehicle?'Aboard with ':'Arrived near ')+target.name:'You stepped through the moongate.');
   }
 }
 function openGuestPages(panel,nearby){
@@ -1806,7 +1870,7 @@ function confirmPlacement() {
 const opensPanel=item=>item?.shape===178||item?.shape===761;
 function packAction(verb,id,slot=-1,item) {
   if(inventoryAction)return;
-  if(host&&inventory&&!state.loot&&verb==='use'&&item?.shape===785&&host.locations(state).some(onFoot)){
+  if(host&&inventory&&!state.loot&&verb==='use'&&item?.shape===785&&host.locations(state).some(reachablePlayer)){
     closePack();
     return openPlayerTravel(()=>useOrb(item));
   }
@@ -2331,7 +2395,14 @@ function gameKeyDown(event) {
     return;
   }
   if(multiplayer.active||returning)return;
+  if(crewPicker)return crewPicker.keydown(event);
   if(gatePicker)return gatePicker.keydown(event);
+  if((host||guest)&&event.code==='F6'){
+    event.stopImmediatePropagation();event.preventDefault();
+    if(event.repeat)return;
+    if($('atlas').open&&!$('openCrew').hidden)return $('openCrew').click();
+    return openCrew();
+  }
   if((host||guest)&&event.code==='KeyO'&&$('atlas').open&&!$('openPlayerGate').hidden){
     event.stopImmediatePropagation();event.preventDefault();
     if(!event.repeat)$('openPlayerGate').click();
@@ -2368,13 +2439,19 @@ function gameKeyDown(event) {
     event.preventDefault();
     event.stopImmediatePropagation();
     if(event.repeat)return;
-    if(event.code==='KeyV'&&ready)return view.togglePerson();
+    if(event.code==='KeyV'&&ready)return state.ship?view.toggleDeckView():view.togglePerson();
     if(placing){
       if(event.code==='Escape')cancelPlacement();
       else if(event.code==='KeyE')guestPlace();
       return;
     }
     if(event.code==='Escape'||event.code==='KeyH')return multiplayer.open();
+    if(state.ship&&event.code==='KeyE')
+      return state.ship.pilot===guest.slot?crewAction('stop',state.ship):openCrew();
+    if(state.ship&&['KeyG','KeyX','KeyU','KeyB','KeyL','KeyR','KeyK','KeyO'].includes(event.code))
+      return notice('Press F6 for crew or disembark first.');
+    if(state.ship&&event.code==='KeyQ'&&state.ship.pilot===guest.slot){autoWalk=!autoWalk;return;}
+    if(event.code==='KeyE'&&vehiclePart(hover))return crewAction('pilot',hover);
     if(event.code==='KeyB'||event.code==='KeyL')return guestAction(26,event.code==='KeyL');
     if(event.code==='KeyM'&&event.shiftKey){
       showCaveMap=!showCaveMap;
@@ -2619,7 +2696,13 @@ function gameKeyDown(event) {
     return;
   }
   if(code!=='KeyE'&&code!=='F5'&&!(code==='KeyR'&&greeting?.npc===144))greeting=null;
-  if(code==='KeyL'&&state.ship&&!state.ship.carpet&&!waiting&&!state.boarding)return disembark();
+  if(host&&code==='KeyE'&&!waiting&&!state.boarding){
+    if(state.ship?.pilot!=null)return state.ship.pilot===0?crewAction('stop',state.ship):openCrew();
+    if(!state.ship&&vehiclePart(hover))return crewAction('pilot',hover);
+  }
+  if(state.ship?.pilot>0&&['KeyP','KeyQ','KeyL'].includes(code))return openCrew();
+  if(state.ship?.cart&&code==='KeyP')return notice('Use WASD to drive the cart or Q to cruise.');
+  if(code==='KeyL'&&state.ship&&!state.ship.carpet&&!state.ship.cart&&!waiting&&!state.boarding)return disembark();
   if(jumping) {
     if(code==='F5')saveWhenReady=true;
     if(/^(Key[WASDZ]|Arrow|Shift)/.test(code))input.add(code);
@@ -2709,13 +2792,13 @@ function gameKeyDown(event) {
       release();
       return packAction('use',glass.id,-1,glass);
     }
-    if(host&&!event.shiftKey&&host.locations(state).some(onFoot))return openPlayerTravel();
+    if(host&&!event.shiftKey&&host.locations(state).some(reachablePlayer))return openPlayerTravel();
     return useOrb(carriedOrb());
   }
   if(code==='KeyQ'&&!opening&&!waiting) {
     steer(null);
     autoWalk=true;
-    showTravel(state.ship?state.ship.carpet?'Auto-fly':'Auto-sail':'Auto-walk');
+    showTravel(state.ship?state.ship.carpet?'Auto-fly':state.ship.cart?'Auto-drive':'Auto-sail':'Auto-walk');
     lastStep=elapsed;
     return;
   }
@@ -2931,6 +3014,7 @@ function movement(jumping=false) {
   if(routeStep)return [routeStep.dx,routeStep.dy,routeStep.slow?0:run,Number(!!routeStep.maneuver)];
   const forward=autoWalk?1:axis('KeyW','KeyS'),right=axis('KeyD','KeyA');
   if(state.ship){
+    if(state.ship.pilot>0)return [0,0,0,0];
     const {dx,dy,maneuver,stride}=helm.move(state,view.yaw,forward,right,lastScene);
     return [dx,dy,run,Number(maneuver),0,stride];
   }
@@ -3243,7 +3327,7 @@ function hud() {
   if(inspecting!==hover?.id||targeting||placing||state.combat||state.locked)inspecting=0;
   const inspection=inspecting&&(workshopVictim(hover)?'Alagner':
     sawmillDetail(hover,lastScene?.objects??[])||hearthStatus(state.objects.find(o=>o.id===inspecting)??hover));
-  if(!targeting&&!placing&&(hover?.shape===292||journal.carpet.detour&&info?.distance<=9))
+  if(!targeting&&!placing&&(hover?.shape===292||host&&!hover||journal.carpet.detour&&info?.distance<=9))
     hover=boardingTile(state,lastScene.objects,hover,!!journal.carpet.detour)??hover;
   if(!targeting&&!placing&&hover?.shape===718)
     hover=pedestalRing(state,hover,lastScene.objects,view.canApproach)??hover;
@@ -3297,7 +3381,7 @@ function hud() {
   const usable=!!hover&&!placing&&!targeting&&!state.combat&&!hover.actor&&canUse(hover,state);
   const label=[post?.speaker?.id,post?.speaker?.name,cell?.speaker.id,cell?.speaker.name,cell?.gate.id,cell?.gate.matchingKey,hover?.id,hover?.name,spirit,winch,usable,hover?.shape,!hover?.actor&&hover?.frame,hover?.quality,hover?.schedule,hover?.asleep,hover?.z,hover?.theft,hover?.locked,hover?.magicLock,keyReady,hover?.pickable,hover?.party,hover?.hostile,state.combat,targeting,readingSign,view.focused,view.screened,hover?.obstructed,tooFar,
     inspection,deck,hop,animalInReach,socket?.filled,socket?.occupied?.id,socket?.hint,carried,gateway,hasWand,usingWand,lab?.count,lab?.wrong,rite?.label,rite?.hint,audience,listening?.id,hive,hover?.fleeing,hover?.downed,hover?.incapacitated,placing?.item.id,hover?.result,view.support?.id,view.blocker?.id,hover?.x,hover?.y,boardingHint,lockPrompt?.hint,
-    spikes,pouring,awaken,rite?.result?.id,tower?.label,tower?.hint,state.ship?.id,state.ship?.blocked,state.ship?.landable,state.boarding,carpetDanger,view.deckView,autoWalk,!!vehicleRoute,vehicleRoute?.local,!!dest,state.wizardEye,aimedSpell,state.targetRange,view.gateAhead,orb,gate?.bearing,gateRoute?.index,orb&&state.hp<=3,greeting?.follow].join();
+    spikes,pouring,awaken,rite?.result?.id,tower?.label,tower?.hint,state.ship?.id,state.ship?.pilot,state.ship?.blocked,state.ship?.landable,state.boarding,carpetDanger,view.deckView,autoWalk,!!vehicleRoute,vehicleRoute?.local,!!dest,state.wizardEye,aimedSpell,state.targetRange,view.gateAhead,orb,gate?.bearing,gateRoute?.index,orb&&state.hp<=3,greeting?.follow].join();
   const prompt=label+ground+(play?.label||'')+landing+!!vehicleRoute?.docking+!!blastRisk;
   if(prompt===lastTarget)return;
   lastTarget=prompt;
@@ -3317,28 +3401,37 @@ function hud() {
       'Wizard Eye  ·  WASD to move  ·  Esc to return';
     return;
   }
+  if(host&&!sailing&&!targeting&&!placing&&vehiclePart(hover)){
+    box.textContent='E · Board or pilot   F6 · Crew';
+    return;
+  }
   if(sailing) {
+    if(state.ship.pilot>0){
+      box.textContent='Passenger · F6 Crew · V Change view';
+      return;
+    }
     const flying=state.ship.carpet;
     if(flying&&state.boarding){
       box.textContent=state.ship.descending?'Landing…':'Taking flight…';
       return;
     }
-    const cruise=flying?'Auto-fly':'Auto-sail';
-    const camera=flying?view.deckView?'Chase view':'Seat view':view.deckView?'Ship view':'Deck view';
+    const cruise=flying?'Auto-fly':state.ship.cart?'Auto-drive':'Auto-sail';
+    const camera=flying||state.ship.cart?view.deckView?'Chase view':'Seat view':view.deckView?'Ship view':'Deck view';
     const controls=ground?(vehicleRoute?[[vehicleRoute.local?'L':'P','Stop']]:[['WASD','Steer']]):
       vehicleRoute?[[vehicleRoute.local?'L':'P','Stop'],['Shift','Speed'],['V',camera]]:
       flying?[['WASD','Steer'],['Shift','Speed'],['Q',autoWalk?'Stop':cruise],['V',camera]]:
       [['W','Steer'],['ASD','Maneuver'],['Q',autoWalk?'Stop':cruise],['V',camera]];
     if(flying)controls.push(['Space',ground?'Release to return':'Look down']);
-    if(landing)controls.push(['L','Disembark']);
+    if(landing&&!state.ship.cart)controls.push(['L','Disembark']);
+    if(host)controls.push(['F6','Crew']);
     if(ground){
       const status=document.createElement('strong');
       status.textContent=ground;
       box.append(status,document.createElement('br'));
     }
     if(!vehicleRoute){
-      if(dest&&!ground)controls.push(['P',flying?'Fly to pin':'Sail to pin']);
-      controls.push(flying&&!state.ship.landable?['L','Find ground']:['E',flying?'Land':'Furl sails']);
+      if(dest&&!ground&&!state.ship.cart)controls.push(['P',flying?'Fly to pin':'Sail to pin']);
+      controls.push(flying&&!state.ship.landable?['L','Find ground']:['E',flying?'Land':state.ship.cart?'Stop cart':'Furl sails']);
     }
     for(const [code,action] of controls) {
       const key=document.createElement('kbd');key.textContent=code;
@@ -3847,7 +3940,7 @@ function sample(now,light) {
   }
   if(light.ship?.blocked&&!state?.ship?.blocked&&!vehicleRoute?.sailing) {
     if(autoWalk)release();
-    notice(light.ship.carpet?'Flight blocked · Change course':'Passage blocked · Change course or furl the sails');
+    notice(light.ship.carpet?'Flight blocked · Change course':light.ship.cart?'Cart blocked · Change course':'Passage blocked · Change course or furl the sails');
   }
   const shifts=spans.update(light);
   if(view.games.sample(light))refresh=1;
@@ -4154,7 +4247,7 @@ function guestPlace(){
   cancelPlacement();
 }
 function guestPackAction(verb,id,arg=-1,item){
-  if(verb==='use'&&item?.shape===785&&!guestPack?.loot&&state.players.some(onFoot)){
+  if(verb==='use'&&item?.shape===785&&!guestPack?.loot&&state.players.some(reachablePlayer)){
     closeGuestPack();
     return openPlayerTravel(()=>guest.request(7,id,arg));
   }
@@ -4168,6 +4261,7 @@ function guestPackAction(verb,id,arg=-1,item){
   else inventoryAction=verb;
 }
 function guestResult({verb,pack,result,book,spell,bookmark,bed}){
+  if(verb>=30&&verb<=35)return crewFeedback(result);
   if(verb===29)return result===1?undefined:notice(gateError(result));
   if(result<-20)return notice(sleepReason(-20-result)||'The group cannot sleep here.');
   if(verb===20&&bed)return openParty(bed);
@@ -4186,7 +4280,7 @@ function guestResult({verb,pack,result,book,spell,bookmark,bed}){
     return;
   }
   if(verb===27&&result===1&&spell>=0)view.cast?.(spell,elapsed);
-  const message=result<0?errors[-result]||({9:'A lockpick is needed.',10:'The lock held.',11:'The host controls the vessel.',
+  const message=result<0?errors[-result]||({9:'A lockpick is needed.',10:'The lock held.',
     12:'You are not carrying a spellbook.',13:'Cannot cast that spell.',14:talkBusy})[-result]||'Cannot do that here.':
     result===2?'Some items could not be taken.':completed[inventoryAction]||
     ({21:'Taken',12:'Unlocked',24:'Placed',25:'Placed'})[verb]||'';
@@ -4231,6 +4325,13 @@ function guestAction(action,bookmark=false){
 }
 function guestDrive(now,action,target){
   if(guestBrowsing())return;
+  if(state.ship){
+    if(state.ship.pilot!==guest.slot||inventory||guest.pending||remote.active||multiplayer.active||state.locked||state.paused)
+      return guest.drive(now,-1,false);
+    const {dx,dy,maneuver}=helm.move(state,view.yaw,autoWalk?1:axis('KeyW','KeyS'),axis('KeyD','KeyA'),lastScene);
+    state.sailingBearing=helm.bearing;
+    return guest.drive(now,dx||dy?(round(Math.atan2(dx,-dy)*4/PI)+8)&7:-1,sprintHeld(),0,Number(maneuver));
+  }
   if(mouseWalk?.held){
     if(!canMouseWalk())stopMouseWalk();
     else{
@@ -4270,6 +4371,7 @@ function guestFrame(now){
     const restored=state&&state.revision!==update.light.revision;
     if(guestBrowsing()&&(restored||update.light.prompt||update.light.waitHours||update.light.follow&&!state?.follow)){
       gatePicker?.close();
+      crewPicker?.close();
       company.close();
       $('atlas').close();
       journal.interrupt();
@@ -4287,6 +4389,10 @@ function guestFrame(now){
       if(placing)cancelPlacement();
     }
     if(update.light.waitHours&&!state?.waitHours)releaseControls();
+    if(state?.ship?.id!==update.light.ship?.id||state?.ship?.pilot!==update.light.ship?.pilot){
+      autoWalk=false;
+      releaseControls();
+    }
     state=update.light;
     updatePlayers(state);
     for(const batch of update.talks)guestJournal.receive(batch);
@@ -4325,6 +4431,7 @@ function guestFrame(now){
     state.rain=state.sky.rain;
     state.wetness=state.sky.wetness;
     hover=view.render(remote.targeting?{...state,locked:false,targeting:true}:state,elapsed,dt,dialogue,0,input.has('KeyZ'));
+    if(!remote.active&&!placing&&(!hover||hover.shape===292))hover=boardingTile(state,lastScene.objects,hover)??hover;
     if(!ready&&!view.waitingForCast){
       ready=true;
       $('title').hidden=true;$('hud').hidden=false;
@@ -4348,6 +4455,9 @@ function guestFrame(now){
       const prompt=remote.targeting?'E · Choose target   Shift + E · Self   I · Pack   Esc · Cancel':remote.active?'':
         state.waitHours?'':state.paused?'The host paused the game':state.follow?'Following the host':
         state.locked?'Waiting for the host':placing?'E · Place here   Esc · Cancel':
+        state.ship?state.ship.pilot!==guest.slot?'Passenger · F6 Crew · V Change view':
+          'WASD Steer · Q Cruise · F6 Crew · E '+(state.ship.carpet?'Land':state.ship.cart?'Stop cart':'Furl sails'):
+        vehiclePart(hover)?'E · Board or pilot   F6 · Crew':
         hover?.door?(hover.locked?'E · Try key   U · Pick lock':'E · Use door'):
         hover?.hostile?'Click · Attack '+hover.name:
         !hover?'':hover.host||hover.guest?'I · Give an item to '+hover.name:hover.actor?'E · Talk to '+hover.name:

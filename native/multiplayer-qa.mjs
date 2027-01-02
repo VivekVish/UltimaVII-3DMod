@@ -151,9 +151,9 @@ export async function createTest({window,engine,hud}){
   // Drive one through the regular network path with each host panel open.
   function* checkHostMenus(){
     assert.ok(walkedDuringTalk,'another player must be able to walk while the guest is speaking');
-    const panels=[['I','.inventory'],['M','#atlas'],['J','#atlas.local'],['N','#journal'],['K','#company']];
+    const panels=[['I','.inventory'],['M','#atlas'],['J','#atlas.local'],['N','#journal'],['K','#company'],['F6','#crew']];
     for(const [letter,selector] of panels){
-      const toggle=()=>press('Key'+letter,letter.toLowerCase());
+      const toggle=()=>letter==='F6'?press('F6','F6'):press('Key'+letter,letter.toLowerCase());
       toggle();
       if(letter==='I')yield* exchangeBoots();
       if(letter==='N')checkTranscript();

@@ -46,6 +46,8 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "shapeinf.h"
 #include "ucsched.h"
 
+#include <algorithm>
+
 #ifdef USE_EXULTSTUDIO
 #	include "mouse.h"
 #	include "objserial.h"
@@ -290,6 +292,219 @@ std::vector<TileRect> Barge_object::fp_castle_roofs(const TileRect& area) const 
 	}
 	return roofs;
 }
+
+// Only the operable Britannian hulls qualify. Decorative sails, beds
+// made from carpet tiles and the Ferryman's boat aren't player vehicles.
+Game_object* Barge_object::fp_driver() const {
+	const int width = std::min(xtiles, ytiles), length = std::max(xtiles, ytiles);
+	for (const auto& part : objects) {
+		if (!part->get_chunk()) continue;
+		const int shape = part->get_shapenum(), quality = part->get_quality();
+		const int z = part->get_lift() - get_lift();
+		if (width == 6 && length == 12 && shape == 840 && !z) return part.get();
+		if (width == 8 && length == 16 && shape == 796 && !z
+			&& (quality == 28 || quality == 29)) return part.get();
+		if (width == 6 && length == 22 && shape == 251 && z == 5
+			&& ((quality >= 14 && quality <= 19 && quality != 16) || quality == 44))
+			return part.get();
+	}
+	return nullptr;
+}
+
+// A guest can be well beyond the host's 2D view. Use the same map as
+// Exult's terrain collision routines, and refresh riders before every
+// operation so disembarking or transferring never moves an old occupant.
+Game_object* Barge_object::fp_collect() {
+	if (!get_chunk() || get_map() != gwin->get_map() || Game::get_game_type() != BLACK_GATE) return nullptr;
+	gather();
+	auto* control = fp_driver();
+	if (!control) return nullptr;
+	const int kind = control->get_shapenum();
+	boat = kind == 251;
+	const int deck = get_lift() + (kind == 796 ? 2 : 1);
+	objects.erase(std::remove_if(objects.begin() + perm_count, objects.end(), [&](const auto& item) {
+		// Keep the actual parts. The seats, mast and cargo hold lack
+		// the native barge-part flag. A carpet may pass over a ship.
+		// A roof above the vehicle or a person underneath isn't cargo.
+		const int shape = item->get_shapenum();
+		if (item->get_lift() > deck + 4) return true;
+		if (item->get_info().is_barge_part() || shape == 292
+			|| (boat && (shape == 199 || shape == 405))) return false;
+		if (item->get_lift() < deck) return true;
+		return !item->as_actor() && !item->is_dragable();
+	}), objects.end());
+	return control;
+}
+
+Barge_object* Barge_object::fp_find(Game_object* part) {
+	if (!part || !part->get_chunk() || part->get_map() != gwin->get_map()) return nullptr;
+	if (auto* hull = part->as_barge()) return hull->fp_collect() ? hull : nullptr;
+	Game_object_vector nearby;
+	// The anchor is the southeast corner, up to 21 tiles from the bow.
+	part->find_nearby(nearby, 961, 22, 0x10);
+	const auto p = part->get_tile();
+	for (auto* item : nearby) {
+		auto* hull = item->as_barge();
+		if (hull && hull->get_tile_footprint().has_world_point(p.tx, p.ty)
+			&& hull->fp_collect() && hull->contains(part)) return hull;
+	}
+	return nullptr;
+}
+
+// Choose actual walkable deck tiles. The horses, tiller, chairs, cargo
+// and other players may all occupy part of the rectangular footprint.
+Tile_coord Barge_object::fp_seat(int index) {
+	const Tile_coord missing(-1, -1, -1);
+	const auto* control = fp_collect();
+	if (!control || index < 0) return missing;
+	const int kind = control->get_shapenum();
+	const int z = get_lift() + (kind == 796 ? 2 : 1);
+	const auto area = get_tile_footprint();
+	for (int r = 0; r <= std::max(xtiles, ytiles) / 2; ++r) {
+		for (int y = -r; y <= r; ++y) for (int x = -r; x <= r; ++x) {
+			if (std::max(std::abs(x), std::abs(y)) != r) continue;
+			Tile_coord t(center.tx + x, center.ty + y, z);
+			t.fixme();
+			if (!area.has_world_point(t.tx, t.ty)) continue;
+			if (Map_chunk::is_blocked(t, 4, MOVE_WALK, 0, 0) || t.tz != z) continue;
+			for (const auto& part : objects) {
+				const int shape = part->get_shapenum();
+				if (shape != 700 && shape != 840 && shape != 652 && shape != 660) continue;
+				if (!part->get_footprint().has_world_point(t.tx, t.ty)) continue;
+				if (!index--) return t;
+				break;
+			}
+		}
+	}
+	return missing;
+}
+
+// A lowered plank lies entirely outside the hull. Return it to its hinge
+// before moving away from the pier. Never retract one under a traveller.
+bool Barge_object::fp_raise_planks(int quality) {
+	Game_object_vector planks;
+	Game_object::find_nearby(planks, center, 150, 7, 0, quality);
+	const bool across = xtiles > ytiles;
+	for (auto* part : planks) {
+		const int frame = part->get_framenum();
+		if ((frame & ~2) != (across ? 33 : 0) || part->get_lift()) continue;
+		const int side = frame & 2 ? -3 : 6;
+		Tile_coord p(center.tx + (across ? 2 : side), center.ty + (across ? side : 2), 0);
+		p.fixme();
+		if (part->get_tile() != p) continue;
+		const auto foot = part->get_footprint();
+		int lift;
+		if (Map_chunk::is_blocked(1, 1, foot.x, foot.y, foot.w, foot.h, lift, MOVE_WALK, 0, 0)) return false;
+		const int hinge = side == 6 ? 3 : -2;
+		p = Tile_coord(center.tx + (across ? 2 : hinge), center.ty + (across ? hinge : 2), 1);
+		p.fixme();
+		Game_object_shared keep;
+		part->remove_this(&keep);
+		part->set_shape(781, frame);
+		part->move(p);
+	}
+	return true;
+}
+
+bool Barge_object::fp_start() {
+	auto* control = fp_collect();
+	if (!control || Usecode_script::find(this)) return false;
+	stop();
+	if (boat) {
+		if (!fp_raise_planks(control->get_quality())) return false;
+		gather();
+		for (auto& part : objects)
+			if (part->get_shapenum() == 251) part->change_frame(part->get_framenum() & ~4);
+	} else if (control->get_shapenum() == 840 && !get_lift()) {
+		const auto p = get_tile();
+		fp_steering = true;
+		move(p.tx, p.ty, carpet_lift);
+		fp_steering = false;
+	}
+	return true;
+}
+
+bool Barge_object::fp_stop() {
+	const auto* control = fp_collect();
+	if (!control) return false;
+	stop();
+	if (boat) {
+		for (auto& part : objects)
+			if (part->get_shapenum() == 251) part->change_frame(part->get_framenum() | 4);
+	} else if (control->get_shapenum() == 840 && get_lift()) {
+		if (!okay_to_land()) return false;
+		const auto p = get_tile();
+		fp_steering = true;
+		move(p.tx, p.ty, 0);
+		fp_steering = false;
+	}
+	fp_save_active = false;
+	return true;
+}
+
+// Last rider disconnected over water. Look for a dry, empty footprint
+// near takeoff, allowing for a turn or people arriving since departure.
+bool Barge_object::fp_return(Tile_coord launch) {
+	auto* control = fp_collect();
+	if (!control || control->get_shapenum() != 840 || !get_lift()) return false;
+	for (const auto& part : objects) if (part->as_actor()) return false;
+	return fp_suspend(launch);
+}
+
+// A single-player load restores one active vehicle, the Avatar's.
+// Serialize other helms at rest without starting the sailing script.
+bool Barge_object::fp_suspend(Tile_coord launch) {
+	const auto* control = fp_collect();
+	if (!control) return false;
+	if (control->get_shapenum() != 840 || !get_lift()) return fp_stop();
+	for (int r = 0; r <= 24; ++r) {
+		for (int y = -r; y <= r; ++y) for (int x = -r; x <= r; ++x) {
+			if (std::max(std::abs(x), std::abs(y)) != r) continue;
+			Tile_coord anchor(launch.tx + x + xtiles / 2, launch.ty + y + ytiles / 2, 0);
+			anchor.fixme();
+			int lift;
+			if (Map_chunk::is_blocked(4, 0, anchor.tx - xtiles + 1, anchor.ty - ytiles + 1,
+									 xtiles, ytiles, lift, MOVE_WALK, 0, 0)) continue;
+			fp_steering = true;
+			move(anchor.tx, anchor.ty, 0);
+			fp_steering = false;
+			fp_save_active = false;
+			return true;
+		}
+	}
+	return false;
+}
+
+void Barge_object::fp_resume(Tile_coord anchor) {
+	if (!fp_collect()) return;
+	if (boat) {
+		fp_start();
+	} else if (get_tile() != anchor) {
+		fp_steering = true;
+		move(anchor.tx, anchor.ty, anchor.tz);
+		fp_steering = false;
+	}
+}
+
+bool Barge_object::fp_turn(int heading) {
+	if (heading < 0 || heading > 3 || !fp_collect()) return false;
+	fp_steering = true;
+	face_direction(2 * heading);
+	fp_steering = false;
+	return dir == heading;
+}
+
+bool Barge_object::fp_step(int dx, int dy) {
+	if (dx < -1 || dx > 1 || dy < -1 || dy > 1 || (!dx && !dy) || !fp_collect()) return false;
+	auto to = get_tile();
+	to.tx += dx;
+	to.ty += dy;
+	to.fixme();
+	fp_steering = true;
+	const bool moved = step(to);
+	fp_steering = false;
+	return moved;
+}
 #endif
 
 // The carved prow and rudder project one tile beyond the hull. Keep
@@ -324,7 +539,10 @@ int Barge_object::okay_to_rotate(
 	const int lift = get_lift();
 	const int height = barge_clearance(this);
 	// Special case for carpet.
-	const int move_type = (lift > 0) ? (MOVE_LEVITATE) : MOVE_ALL_TERRAIN;
+	int move_type = (lift > 0) ? MOVE_LEVITATE : MOVE_ALL_TERRAIN;
+#ifdef U7_FIRST_PERSON
+	if (fp_steering && !lift) move_type = boat ? MOVE_SWIM : MOVE_WALK;
+#endif
 	// Get footprint in tiles.
 	const TileRect foot = get_tile_footprint();
 	const int      xts  = get_xtiles();
@@ -514,6 +732,9 @@ void Barge_object::finish_move(
 	}
 	delete[] positions;
 	// Check for scrolling.
+#ifdef U7_FIRST_PERSON
+	if (fp_steering && !contains(gwin->get_npc(0))) return;
+#endif
 	gwin->scroll_if_needed(center);
 }
 
@@ -1082,6 +1303,9 @@ bool Barge_object::step(
 #endif
 	move(t.tx, t.ty, t.tz);    // Move it & its objects.
 	// Near an egg?
+#ifdef U7_FIRST_PERSON
+	if (fp_steering && !contains(gwin->get_npc(0))) return true;
+#endif
 	Map_chunk* nlist = gmap->get_chunk(get_cx(), get_cy());
 	nlist->activate_eggs(
 			gwin->get_main_actor(), t.tx, t.ty, t.tz, cur.tx, cur.ty);
@@ -1100,8 +1324,11 @@ void Barge_object::write_ireg(ODataSource* out) {
 	Write1(ptr, ytiles);
 	Write1(ptr, 0);    // Unknown.
 	// Flags (quality).  Taking B3 to indicate barge mode.
-	Write1(ptr,
-		   (dir << 1) | ((gwin->get_moving_barge() == this || gwin->get_online_barge_slot(this) >= 0) ? (1 << 3) : 0));
+	bool active = gwin->get_moving_barge() == this || gwin->get_online_barge_slot(this) >= 0;
+#ifdef U7_FIRST_PERSON
+	active |= fp_save_active;
+#endif
+	Write1(ptr, (dir << 1) | (active ? (1 << 3) : 0));
 	Write1(ptr, 0);    // (Quantity).
 	Write1(ptr, nibble_swap(get_lift()));
 	Write1(ptr, 0);    // Data2.

@@ -38,13 +38,19 @@ export function worldHost(engine,send,remote,changed,journal){
       if(slot===except)continue;
       const at=state?.players?.find(p=>p.slot===slot);
       if(!at?.id)continue;
-      const {id,x,y,z,map,dungeon,inside,aboard}=at;
-      result.push({slot,name,id,x,y,z,map,dungeon,inside,aboard});
+      const {id,x,y,z,map,dungeon,inside,aboard,vehicle}=at;
+      result.push({slot,name,id,x,y,z,map,dungeon,inside,aboard,vehicle});
     }
     return result;
   }
+  function vehicles(state){
+    return (state?.vehicles??[]).map(v=>({...v,crew:v.crew.flatMap(({slot,id})=>{
+      const seat=players.find(p=>p.slot===slot);
+      return seat?[{slot,id,name:seat.name}]:[];
+    })})).filter(v=>v.crew.length);
+  }
   function travel(slot,target,id,state){
-    if(!locations(state,slot).some(p=>p.slot===target&&p.id===id&&!p.aboard))return -1;
+    if(!locations(state,slot).some(p=>p.slot===target&&p.id===id&&(!p.aboard||p.vehicle)))return -1;
     controls.delete(slot);
     return engine._u7_fp_travel_to(slot,target,id);
   }
@@ -77,7 +83,7 @@ export function worldHost(engine,send,remote,changed,journal){
     if(event?.type==='act'){
       const view=views.get(slot),{serial,verb,id,arg,x,y,z}=event;
       if(!view||view.work||![serial,verb,id,arg,x,y,z].every(n=>Number.isInteger(n)&&Math.abs(n)<=0x7fffffff)||
-          ![1,2,3,4,5,6,7,8,12,20,21,22,23,24,25,26,27,28,29].includes(verb)||serial<1||id<0||
+          ![1,2,3,4,5,6,7,8,12,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35].includes(verb)||serial<1||id<0||
           serial<=view.lastRequest||view.follow)return;
       view.lastRequest=serial;
       view.work={serial,verb,id,arg,x,y,z,now};
@@ -100,7 +106,7 @@ export function worldHost(engine,send,remote,changed,journal){
   function sample(slot,view,now,state,scene,paused,line){
     const guest=JSON.parse(engine.ccall('u7_fp_guest_state','string',['number','number'],[slot,0]));
     if(guest.ready&&guest.revision!==state.revision)return;
-    // Before spawning, while recovering or aboard ship, spectate the host.
+    // Before spawning or while recovering, spectate the host.
     const follow=!guest.ready,live=follow?state:guest;
     view.sleeping=!!live.waitHours;
     let prompt=remote?.snapshot(slot);
@@ -160,7 +166,7 @@ export function worldHost(engine,send,remote,changed,journal){
       if(engine._u7_fp_flag)live.flags=Object.fromEntries(itemFlags.map(id=>[id,engine._u7_fp_flag(id)]));
     }
     const old=view.survey;
-    const reset=!old||view.follow!==follow||old.map!==live.map;
+    const reset=!old||view.follow!==follow||old.map!==live.map||old.ship?.id!==live.ship?.id;
     const moved=reset||old.dungeon!==live.dungeon||old.inside!==live.inside||
       Math.max(Math.abs(old.x-live.x),Math.abs(old.y-live.y))>=8;
     let survey;
@@ -173,7 +179,7 @@ export function worldHost(engine,send,remote,changed,journal){
     }
     const actors=delta(live.objects,reset?null:view.actors);
     const packet={world:environment(live),follow,objects:actors.changed,order:actors.order,paused,
-      players:locations(state,slot),talks:journal?.share(view),
+      players:locations(state,slot),vehicles:vehicles(state),talks:journal?.share(view),
       line:engine._u7_fp_talking?.(0)||remote?.owned?'':line,receipt,pack,
       prompt:prompt?.slot===slot?prompt:undefined};
     if(survey){
@@ -213,7 +219,7 @@ export function worldHost(engine,send,remote,changed,journal){
       const c=controls.get(slot);
       if(!paused&&c&&now-c.now<400){
         engine._u7_fp_guest(slot,1,c.heading,c.run,c.action,c.target);
-        c.action=c.target=0;
+        if(c.action)c.action=c.target=0;
       }else{
         controls.delete(slot);
         engine._u7_fp_guest(slot,1,-1,0,0,0);
@@ -221,7 +227,7 @@ export function worldHost(engine,send,remote,changed,journal){
       sample(slot,view,now,state,scene,paused,line);
     }
   }
-  return {roster,input,update,identify,locations,travel:(target,id,state)=>travel(0,target,id,state),close:()=>roster([])};
+  return {roster,input,update,identify,locations,vehicles,travel:(target,id,state)=>travel(0,target,id,state),close:()=>roster([])};
 }
 
 function merge(previous,changed,order){
@@ -292,6 +298,7 @@ export function worldGuest(slot,send){
     }
     const state={...world,ready:1,terrain:[],objects,paused:!!paused,follow:!!follow,prompt:packet.prompt??null,
       players:Array.isArray(packet.players)?packet.players.filter(p=>p&&p.slot!==slot).slice(0,3):[],
+      vehicles:Array.isArray(packet.vehicles)?packet.vehicles.slice(0,4):[],
       caption:typeof line==='string'?line.slice(0,1000):''};
     if(!follow){
       const self=world.hero,strike=(self.frame&15)===6;
@@ -311,7 +318,7 @@ export function worldGuest(slot,send){
     return sample;
   }
   function drive(now,heading,run,action=0,target=0){
-    const key=heading+','+run;
+    const key=heading+','+run+','+(action?0:target);
     if(key===previous&&!action&&now-sent<140)return;
     previous=key;
     sent=now;

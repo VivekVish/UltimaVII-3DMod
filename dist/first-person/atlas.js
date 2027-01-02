@@ -1,6 +1,6 @@
 import {createSurvey,drawLocal} from './atlas-local.js';
 import {vehiclePins} from './vehicle-pins.js';
-import {playerPins} from './player-pins.js';
+import {partyMarkers,playerPins} from './player-pins.js';
 import {firePlace,castleGroundStop} from './fire-isle.js';
 import {inDestard,inUnicornCave} from './journal-destard.js';
 import {prepareChart} from './surface-chart.js';
@@ -251,13 +251,14 @@ function atlasPages(fs,inscriptions,{onManualMark,walker,onFollow,noRoute,caves,
     if(!floor.hidden&&p&&p===marks.manual&&details.levels(p.x,p.y).includes(z))
       mark({...p,z});
   };
+  let parked=[],fleet=[],aboard;
+  const parkedCarpet=()=>!fleet.some(v=>v.kind==='carpet')&&carpet?.location;
   function vehiclePoints(){
-    const points=vehicles?.owned()??[];
-    const landing=carpet?.location;
+    const points=vehicles?.owned(fleet)??[];
+    const landing=parkedCarpet();
     if(landing)points.push({...landing,kind:'carpet'});
     return points;
   }
-  let parked=[];
   const transport=vehiclePins(map,point=>{
     if(point.kind==='carpet'&&!cursor.hidden)returnToCarpet(true);
     else mark(point);
@@ -295,24 +296,48 @@ function atlasPages(fs,inscriptions,{onManualMark,walker,onFollow,noRoute,caves,
   gate.type='button';gate.id='openPlayerGate';gate.hidden=true;
   gate.innerHTML='Moongate <kbd>O</kbd>';
   gate.title='Travel to another player with the Orb of the Moons';
-  toggle.after(gate);
-  let players=[],playerKey='',openOrb,clothPlayers;
-  gate.onclick=()=>{
-    if(!dialog.open||gate.hidden||!openOrb)return;
-    dialog.addEventListener('close',()=>openOrb?.(),{once:true});
+  const crew=document.createElement('button');
+  crew.type='button';crew.id='openCrew';crew.hidden=true;
+  crew.innerHTML='Crew <kbd>F6</kbd>';
+  crew.title='View the crew and manage your vehicle';
+  toggle.after(gate,crew);
+  let players=[],playerKey='',fleetKey='',openOrb,openCrew,clothPlayers;
+  function switchPanel(button,open){
+    if(!dialog.open||button.hidden||!open)return;
+    dialog.addEventListener('close',()=>open(),{once:true});
     dialog.close();
-  };
-  function setPlayers(next,open){
+  }
+  gate.onclick=()=>switchPanel(gate,openOrb);
+  crew.onclick=()=>switchPanel(crew,openCrew);
+  function setPlayers(next,open,vehicles=[],viewer=0,manage){
     openOrb=open;
+    openCrew=manage;
     const hide=!next.length||!open;
     if(gate.hidden!==hide)gate.hidden=hide;
-    const key=JSON.stringify(next.map(p=>[p.slot,p.name,p.x,p.y,p.z,p.map,p.dungeon]));
+    if(crew.hidden!==!manage)crew.hidden=!manage;
+    const key=JSON.stringify([viewer,next.map(p=>[p.slot,p.name,p.x,p.y,p.z,p.map,p.dungeon]),
+      vehicles.map(v=>[v.id,v.kind,v.quality,v.x,v.y,v.z,v.map,v.pilot,v.crew])]);
     if(key===playerKey)return;
     playerKey=key;
-    players=next.map(p=>({...p,label:(p.slot?'P'+(p.slot+1):'Host')+' · '+p.name,
-      place:p.map?'Map '+p.map:localPlace(p)}));
-    if(dialog.open)drawPlayers(players,project,cavePage());
-    clothPlayers?.(players);
+    fleet=vehicles.filter(v=>v.crew?.length);
+    const active=fleet.map(v=>v.id+':'+v.kind+':'+v.quality).join();
+    const changed=active!==fleetKey;
+    fleetKey=active;
+    aboard=fleet.find(v=>v.crew.some(p=>p.slot===viewer));
+    players=partyMarkers(next,fleet,viewer,p=>p.map?'Map '+p.map:localPlace(p));
+    if(dialog.open){
+      if(changed){
+        parked=state.map?[]:vehiclePoints();
+        transport.refresh(parked);
+        layout();
+      }else{
+        // The pilot can keep moving while a passenger reads the map.
+        // Leave the chosen scale, course and pan position alone.
+        if(aboard&&!cursor.hidden)placeCursor();
+        drawPlayers(players,project,cavePage());
+      }
+    }
+    clothPlayers?.(players,aboard,changed);
     if(dialog.open||clothPlayers)window.invalidateOverlay?.();
   }
   function drawPath(){
@@ -349,6 +374,10 @@ function atlasPages(fs,inscriptions,{onManualMark,walker,onFollow,noRoute,caves,
     }
     const info=route(state,to);
     if(!info||!walker)return;
+    if(state.ship?.pilot>0||state.ship?.cart){
+      description.textContent=state.ship.pilot>0?'The pilot sets the course. Press F6 to ask for control.':'Drive the cart with WASD.';
+      return;
+    }
     if(state.ship?.carpet){
       path=[state,to];drawPath();
       trail.setAttribute('aria-label','Flight path');
@@ -415,7 +444,7 @@ function atlasPages(fs,inscriptions,{onManualMark,walker,onFollow,noRoute,caves,
     const occupied=[[width*.865,0,width,width*.14],[0,width-43,unit*distance+width*.05,width]];
     const seen=new Set(),nodes=[];
     const project=o=>[(o.x-cx)*unit+width/2,(o.y-cy)*unit+width/2];
-    const markers=below?[state,selected]:[located()&&state,selected,...parked];
+    const markers=below?[state,selected]:[located()&&(aboard??state),selected,...parked];
     for(const o of markers)if(o) {
       const [x,y]=project(o);
       occupied.push([x-20,y-20,x+20,y+20]);
@@ -471,6 +500,13 @@ function atlasPages(fs,inscriptions,{onManualMark,walker,onFollow,noRoute,caves,
     }
     floor.value=String(selected.z);
   }
+  function placeCursor(){
+    const here=aboard??state;
+    const p=project(here);
+    cursor.style.left=p.x*100+'%';
+    cursor.style.top=p.y*100+'%';
+    $('currentPlace').textContent=localPlace(here);
+  }
   function layout() {
     const below=cavePage(),selected=below?caveDestination(state,caves.waypoint,caves):target(),isLocal=zoom>8;
     const limit=v=>Math.max(1-zoom,Math.min(0,v));
@@ -490,7 +526,7 @@ function atlasPages(fs,inscriptions,{onManualMark,walker,onFollow,noRoute,caves,
       position(el,towns[i].x,towns[i].y);
       el.setAttribute('aria-pressed',String(towns[i]===selected));
     });
-    const landing=located()&&!state.dungeon&&carpet?.location;
+    const landing=located()&&!state.dungeon&&parkedCarpet();
     const returning=!!landing&&!!carpet.detour;
     retrieve.hidden=!landing||returning;
     if(landing)retrieve.title='Last landing · '+localPlace(landing);
@@ -506,8 +542,8 @@ function atlasPages(fs,inscriptions,{onManualMark,walker,onFollow,noRoute,caves,
       below?'Exits are green, doors gold, gates blue and hazards red. Click a passage and press P to follow it.':
       isLocal?'Gold bars mark doorways. Choose a sign or click the map to set a waypoint.':intro;
     cursor.hidden=!located();
-    if(!cursor.hidden)position(cursor,state.x,state.y);
-    $('currentPlace').textContent=located()?localPlace(state):state.dungeon?'Underground':'Unknown';
+    if(!cursor.hidden)placeCursor();
+    else $('currentPlace').textContent=state.dungeon?'Underground':'Unknown';
     pin.hidden=!selected;
     if(selected){
       const dx=left+selected.x/size*zoom-.5,dy=top+selected.y/size*zoom-.5;
@@ -556,12 +592,12 @@ function atlasPages(fs,inscriptions,{onManualMark,walker,onFollow,noRoute,caves,
   $('clearPin').onclick=()=>mark(null);
   $('closer').onclick=()=>magnify(2);
   $('farther').onclick=()=>magnify(.5);
-  function center(level,point=state) {
+  function center(level,point=aboard??state) {
     zoom=level;left=.5-point.x/size*zoom;top=.5-point.y/size*zoom;layout();
   }
   function showPage(nearby){
     drag=null;
-    if(nearby&&!toggle.disabled)center(underground()?64:32,localCenter(state));
+    if(nearby&&!toggle.disabled)center(underground()?64:32,localCenter(aboard?{...state,x:aboard.x,y:aboard.y}:state));
     else center(1);
     preview();
   }
@@ -598,7 +634,7 @@ function atlasPages(fs,inscriptions,{onManualMark,walker,onFollow,noRoute,caves,
     setPlayers,
     watchPlayers(render){
       clothPlayers=render;
-      render(players);
+      render(players,aboard);
       return ()=>{clothPlayers=null;};
     },
     vehiclePoints,

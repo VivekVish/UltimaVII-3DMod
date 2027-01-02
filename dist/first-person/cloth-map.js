@@ -239,9 +239,15 @@ export function createClothMap(finish,rustle){
       choose(destination());
       dialog.showModal();
       unwatch?.();
-      unwatch=atlas.watchPlayers?.(next=>{
+      unwatch=atlas.watchPlayers?.((next,aboard,changed)=>{
         players=next;
-        drawPlayers(players,view.project);
+        if(changed)transport.refresh(atlas.vehiclePoints());
+        if(here&&aboard&&!same(here,aboard)){
+          here={x:aboard.x,y:aboard.y};
+          reading.textContent=sextantReading(here);
+          choose(selected);
+        }else if(changed)layout();
+        else drawPlayers(players,view.project);
       });
       rustle();
     },

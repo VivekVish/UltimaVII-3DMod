@@ -1184,7 +1184,7 @@ struct Guest {
     int ack = 0, result = 0;
     bool retire = false;
     int heading = -1, facing = 4;
-    bool connected = false, running = false, left = false;
+    bool connected = false, running = false, left = false, maneuver = false;
     unsigned received = 0, step = 0, attack = 0, respawn = 0, target = 0;
     int action = 0;
     void dismount() {
@@ -1232,17 +1232,19 @@ Actor* player_at(Game_window* window, int slot) {
     return g.connected && !g.retire ? g.actor.get() : nullptr;
 }
 
+Barge_object* mount(int slot);
+void append_vehicles();
 void append_players(Game_window* window, Barge_object* ship) {
     if (!u7_fp_cooperative()) return;
+    append_vehicles();
     state += ",\"players\":[";
     bool comma = false;
     for (int slot = 0; slot <= 3; ++slot) {
         auto* actor = player_at(window, slot);
         if (!actor || actor->is_dead() || actor->get_property(Actor::health) <= 0) continue;
-        // Passengers retain their own actor and pack off the terrain.
-        // Chart them on the captain's tile until they disembark.
-        const bool riding = ship && (!slot || !actor->get_chunk() || ship->contains(actor));
-        auto* marker = riding ? window->get_main_actor() : actor;
+        auto* aboard = mount(slot);
+        const bool riding = aboard || (ship && ship->contains(actor));
+        auto* marker = actor;
         auto* chunk = marker->get_chunk();
         if (!chunk) continue;
         if (comma) state += ',';
@@ -1253,6 +1255,7 @@ void append_players(Game_window* window, Barge_object* ship) {
         number(slot);
         field("id", identify(actor));
         if (riding) field("aboard", 1);
+        if (aboard) field("vehicle", identify(aboard));
         field("x", pos.tx);
         field("y", pos.ty);
         field("z", pos.tz);
@@ -1327,6 +1330,8 @@ bool live_player(Actor* actor) {
     return actor && actor->get_chunk() && !actor->is_dead() && actor->get_property(Actor::health) > 0;
 }
 
+#include "first-person-vehicles.h"
+
 int gate_blocker(Game_window* window, int slot, Actor* actor, int target, unsigned expected) {
     auto* destination = player_at(window, target);
     if (!u7_fp_cooperative() || !live_player(actor) || !live_player(destination)
@@ -1337,10 +1342,10 @@ int gate_blocker(Game_window* window, int slot, Actor* actor, int target, unsign
         || !open_book.expired() || !loot.expired() || !can_fight(window))) return -2;
     if (slot && (guests[slot].request.serial || !guests[slot].container.expired()
         || !guests[slot].book.expired())) return -2;
-    // Riding players use the existing regroup command. Do not strand an
-    // actor on water, on a moving vessel or in the air below a carpet.
-    if (!target && (sailing_ship(window, destination) || window->get_moving_barge()
-        || u7_fp_jumping() || u7_fp_is_sailor(boarding_sail.lock().get()))) return -2;
+    if (rider(slot)) return -2;
+    if (!target && (u7_fp_jumping() || u7_fp_is_sailor(boarding_sail.lock().get())
+        || (window->get_moving_barge() && !rider(0)))) return -2;
+    if (auto* b = mount(target); b && changing_altitude(b)) return -2;
     return 0;
 }
 
@@ -1402,6 +1407,15 @@ bool gate_tick(Game_window* window) {
         }
         if (elapsed < 650) continue;
         auto* destination = player_at(window, gate.target);
+        if (auto* crew = rider(gate.target)) {
+            const int result = take_seat(window,*crew,slot,true);
+            gate.since = now;
+            gate.phase = result == 1 ? 2 : result;
+            gate.pos = actor->get_tile();
+            gate.map = actor->get_map_num();
+            if (!slot) return true;
+            continue;
+        }
         const auto pos = gate_landing(actor, destination);
         gate.since = now;
         if (pos.tx < 0) {
@@ -1462,12 +1476,14 @@ void guest_tick(Game_window* window, Actor* host) {
             }
             continue;
         }
-        auto* ship = sailing_ship(window, host);
-        if (ship && g.actor && ship->contains(g.actor.get())) g.dismount();
+        auto* ship = mount(0);
+        if (!ship) ship = sailing_ship(window, host);
         if (!g.actor || !g.actor->get_chunk()) {
-            if (ship || window->get_moving_barge()) continue;
+            auto* crew = rider(0);
+            if (ship ? (!crew || changing_altitude(ship)) : window->get_moving_barge()!=nullptr) continue;
             const int shapes[] = {0, 462, 463, 464};
-            const auto pos = Map_chunk::find_spot(host->get_tile(), 6, shapes[slot], 0, 1);
+            const auto pos = ship ? ship->fp_seat(0)
+                : Map_chunk::find_spot(host->get_tile(), 6, shapes[slot], 0, 1);
             if (pos.tx < 0) continue;
             if (!g.actor) {
                 g.actor = std::make_shared<Guest_actor>(shapes[slot]);
@@ -1488,6 +1504,10 @@ void guest_tick(Game_window* window, Actor* host) {
             } else {
                 g.actor->move(pos.tx, pos.ty, pos.tz, host->get_map_num());
             }
+            if (ship && crew) {
+                crew->riders[slot] = identify(g.actor.get());
+                ship->gather();
+            }
             g.action = 0;
         }
         auto& a = *g.actor;
@@ -1497,13 +1517,20 @@ void guest_tick(Game_window* window, Actor* host) {
         if (g.request.serial) {
             const auto request = std::exchange(g.request, Guest_request{});
             g.heading = -1;
-            g.result = a.can_act() && !a.in_usecode_control() && !pending.id
+            if (request.verb >= Pilot && request.verb <= Park)
+                g.result = crew_action(window,slot,request);
+            else if (request.verb == 20 && vehicle_part(resolve(request.id).get())) {
+                auto use = request;
+                use.verb = Pilot;
+                g.result = crew_action(window,slot,use);
+            } else g.result = a.can_act() && !a.in_usecode_control() && !pending.id &&
+                (!rider(slot) || request.verb == 22 || request.verb == 23)
                 ? guest_interact(window, g, request) : -5;
             g.ack = request.serial;
             // Usecode can yield and change the world.
             return;
         }
-        if (!a.can_act() || a.in_usecode_control()) continue;
+        if (rider(slot) || !a.can_act() || a.in_usecode_control()) continue;
         if (action && now >= g.attack && now - g.received < 500) {
             if (action == 3) {
                 // Regroup at a host-selected free tile without rerolling
@@ -1511,7 +1538,7 @@ void guest_tick(Game_window* window, Actor* host) {
                 if (changing_altitude(ship) || (!ship && u7_fp_is_sailor(boarding_sail.lock().get()))
                     || u7_fp_jumping()) continue;
                 if (ship) {
-                    g.dismount();
+                    if (auto* crew = rider(0)) take_seat(window,*crew,slot,true);
                 } else {
                     const auto pos = Map_chunk::find_spot(host->get_tile(), 6, a.get_shapenum(), 0, 1);
                     if (pos.tx < 0) continue;
@@ -2070,6 +2097,31 @@ Container_game_object* u7_fp_guest_loot(int slot) {
         || outer->get_map() != actor->get_map() || actor->distance(outer) > 10
         || !Fast_pathfinder_client::is_grabable(actor, outer))) return nullptr;
     return item->as_container();
+}
+
+// The original game can resume only the Avatar's vessel. In the saved
+// world, furl guest ships and put an unattended carpet near its launch.
+// Even on a failed write, restore each live craft before play continues.
+bool u7_fp_write_world(Game_window* window, bool checkpoint) {
+    struct Parked {
+        Barge_object* boat = nullptr;
+        Tile_coord anchor{};
+        ~Parked() { if (boat) boat->fp_resume(anchor); }
+    } parked[4];
+    for (int i=0; i<4; ++i) {
+        auto& c = fleet[i];
+        auto* b = c.boat();
+        if (!b || !b->fp_driver()) continue;
+        const bool cart = b->fp_driver()->get_shapenum() == 796;
+        b->fp_save_rider(c.riders[0] && !cart);
+        if (c.riders[0] || cart) continue;
+        parked[i].anchor = b->get_tile();
+        if (flying_carpet(b)) load_guest_area(b->get_map(),c.origin);
+        if (!b->fp_suspend(c.origin)) return false;
+        parked[i].boat = b;
+    }
+    window->write(checkpoint);
+    return true;
 }
 
 // Called when any player crosses a chunk boundary. The moving player's
@@ -2987,6 +3039,7 @@ static int sleep_danger(Actor* player) {
 
 static int wait_blocker(Game_window* window, Actor* avatar, bool shared = false) {
     if (opening_gate()) return 1;
+    for (const auto& c : fleet) if (c.boat()) return 1;
     if (shared && u7_fp_talking(-1)) return 10;
     if (!avatar || !avatar->get_chunk() || locked(window) || !can_fight(window)
         || window->is_online() || window->is_time_stopped() || pending.id
@@ -3335,8 +3388,6 @@ int guest_interact(Game_window* window, Guest& g, const Guest_request& r) {
         const int error = bed_blocker(actor, item.get());
         return error ? -20 - error : 3;
     }
-    // The shared vessel is steered from the host's viewport.
-    if (item->get_shapenum() == 251 || item->get_shapenum() == 840) return -11;
     if (const int result = u7_fp_begin_talk(slot, actor, item.get())) return result;
     window->get_usecode()->init_conversation();
     const auto previous = key_result;
@@ -3628,6 +3679,37 @@ static const char* append_view(Game_map* map, Actor* viewer, const Tile_coord& p
     return state.c_str();
 }
 
+static void append_ship(Game_window* window, Actor* avatar, Game_map* map, const Tile_coord& pos,
+        Barge_object* ship, bool boarding, bool flying, bool steering) {
+    const auto anchor = ship->get_tile();
+    state += ",\"ship\":{\"id\":";
+    number(identify(ship));
+    const auto* c = crew_of(ship);
+    auto* controls = c ? ship->fp_driver() : ship->fp_controls();
+    if (c) {field("pilot", c->pilot);field("cart", controls->get_shapenum()==796);}
+    field("sail", identify(controls));
+    field("z", anchor.tz);
+    if (controls->get_shapenum() == 840) {
+        field("carpet", 1);
+        field("descending", !c && window->get_moving_barge() != ship);
+        field("landable", !boarding && ship->okay_to_land());
+        if (!boarding && flying) {
+            state += ",\"ground\":\"";
+            state += landing_area(map, ship, ship->get_tile_footprint(), true);
+            state += '"';
+        }
+    }
+    field("x", pos.tx + Tile_coord::delta(pos.tx, anchor.tx));
+    field("y", pos.ty + Tile_coord::delta(pos.ty, anchor.ty));
+    field("w", ship->get_xtiles());
+    field("d", ship->get_ytiles());
+    field("dir", ship->fp_heading());
+    field("blocked", c ? c->blocked : steering && helm.blocked);
+    state += ",\"captain\":";
+    append_object(avatar, pos.tx, pos.ty, true);
+    state += '}';
+}
+
 static const char* read_state(int detailed, bool bulk) {
     auto* window = Game_window::get_instance();
     auto* avatar = window ? window->get_main_actor() : nullptr;
@@ -3720,7 +3802,8 @@ static const char* read_state(int detailed, bool bulk) {
     if (window->in_combat()) append_opponent(avatar, window->get_render_skip_lift());
     // On restore the original renderer samples the cave below a flying
     // party. Keep the 3D camera outdoors for this surface vehicle only.
-    auto* ship = eye.active ? nullptr : sailing_ship(window, avatar);
+    auto* ship = eye.active ? nullptr : mount(0);
+    if (!eye.active && !ship) ship = sailing_ship(window, avatar);
     append_players(window, ship);
     const bool flying = flying_carpet(ship) && !avatar->get_map_num();
     field("inside", !eye.vision && !flying && window->is_main_actor_inside());
@@ -3738,31 +3821,7 @@ static const char* read_state(int detailed, bool bulk) {
     const bool steering = ship && helm.vessel.lock().get() == ship;
     field("moving", window->is_moving() || (steering && desired.active() && !helm.blocked));
     if (ship) {
-        const auto anchor = ship->get_tile();
-        state += ",\"ship\":{\"id\":";
-        number(identify(ship));
-        auto* controls = ship->fp_controls();
-        field("sail", identify(controls));
-        field("z", anchor.tz);
-        if (controls->get_shapenum() == 840) {
-            field("carpet", 1);
-            field("descending", window->get_moving_barge() != ship);
-            field("landable", !boarding && ship->okay_to_land());
-            if (!boarding && flying) {
-                state += ",\"ground\":\"";
-                state += landing_area(map, ship, ship->get_tile_footprint(), true);
-                state += '"';
-            }
-        }
-        field("x", pos.tx + Tile_coord::delta(pos.tx, anchor.tx));
-        field("y", pos.ty + Tile_coord::delta(pos.ty, anchor.ty));
-        field("w", ship->get_xtiles());
-        field("d", ship->get_ytiles());
-        field("dir", ship->fp_heading());
-        field("blocked", steering && helm.blocked);
-        state += ",\"captain\":";
-        append_object(avatar, pos.tx, pos.ty, true);
-        state += '}';
+        append_ship(window, avatar, map, pos, ship, boarding, flying, steering);
     } else if (!eye.active) {
         state += ",\"hero\":";
         append_object(avatar, pos.tx, pos.ty, true);
@@ -3813,6 +3872,13 @@ EMSCRIPTEN_KEEPALIVE int u7_fp_travel_to(int slot, int target, unsigned expected
     return 1;
 }
 
+EMSCRIPTEN_KEEPALIVE int u7_fp_crew(int serial, int verb, unsigned id, int arg, int expected) {
+    if (!ready || serial <= 0 || verb < Pilot || verb > Park || !id || helm_command.serial
+        || !u7_fp_cooperative() || wait_depth || u7_fp_guest_owner()) return 0;
+    helm_command = {serial,verb,id,arg,expected};
+    return 1;
+}
+
 EMSCRIPTEN_KEEPALIVE void u7_fp_guest(int slot, int connected, int heading, int sprint, int action, unsigned target) {
     if (slot < 1 || slot > 3) return;
     auto& g = guests[slot];
@@ -3820,6 +3886,7 @@ EMSCRIPTEN_KEEPALIVE void u7_fp_guest(int slot, int connected, int heading, int 
     g.connected = connected != 0;
     g.heading = heading >= 0 && heading < 8 ? heading : -1;
     g.running = sprint != 0;
+    g.maneuver = !action && target == 1;
     if (action || !connected) {
         g.action = action;
         g.target = target;
@@ -3848,7 +3915,9 @@ EMSCRIPTEN_KEEPALIVE const char* u7_fp_guest_state(int slot, int detailed) {
     auto* chunk = guest->get_chunk();
     const auto pos = guest->get_tile();
     const int tx = guest->get_tx(), ty = guest->get_ty();
-    const int roof = chunk->is_roof(tx, ty, pos.tz);
+    auto* ship = mount(slot);
+    const bool flying = flying_carpet(ship);
+    const int roof = flying ? 255 : chunk->is_roof(tx, ty, pos.tz);
     state = "{\"ready\":1";
     field("x", pos.tx);
     field("y", pos.ty);
@@ -3890,7 +3959,8 @@ EMSCRIPTEN_KEEPALIVE const char* u7_fp_guest_state(int slot, int detailed) {
     append_outfit(guest);
     state += ",\"hero\":";
     append_object(guest, pos.tx, pos.ty, false);
-    return append_view(guest->get_map(), guest, pos, detailed, nullptr, detailed == 2);
+    if (ship) append_ship(window, guest, guest->get_map(), pos, ship, false, flying, false);
+    return append_view(guest->get_map(), guest, pos, detailed, ship, detailed == 2);
 }
 
 // The short isometric arrow requests a careful step (-1). Existing
@@ -4572,6 +4642,9 @@ void u7_fp_ready() {
 
 void u7_fp_clear() {
     u7_fp_clear_talks();
+    for (auto& c : fleet) c = {};
+    helm_command = {};
+    helm_serial = 0;
     for (auto& gate : gates) gate = {};
     u7_fp_clear_guest_items();
     for (auto& g : guests) {
@@ -4738,6 +4811,7 @@ void u7_fp_tick() {
     auto* avatar = window ? window->get_main_actor() : nullptr;
     if (!avatar || !avatar->get_chunk()) return;
     u7_fp_talk_tick(0, false);
+    crew_tick(window);
     guest_tick(window, avatar);
     if (!ready || window->get_main_actor() != avatar || !avatar->get_chunk()) return;
     if (gate_tick(window)) return;
@@ -4792,7 +4866,8 @@ void u7_fp_tick() {
             avatar->set_action(nullptr);
         }
     }
-    auto* ship = classic ? nullptr : sailing_ship(window, avatar);
+    auto* ship = classic ? nullptr : mount(0);
+    if (!classic && !ship) ship = sailing_ship(window, avatar);
     if (changing_altitude(ship)) {
         desired = walking = {};
         cancel_pending();
@@ -4829,7 +4904,7 @@ void u7_fp_tick() {
     sprint_limited = limited;
     sprint_danger = danger;
     if (ship) {
-        sail(window, ship);
+        if (!rider(0)) sail(window, ship);
     } else if (desired.active() && (speed_changed || !window->is_moving() || window->get_step_tile_delta() == 1
         // A straight walk keeps its starting lift for every collision check.
         // Re-aim from each new level before the next scheduled step on a slope.
@@ -4853,6 +4928,12 @@ void u7_fp_tick() {
     const auto action = std::exchange(pending, Action{});
     if (!action.id) return;
     auto target = action.object.lock();
+    if (u7_fp_cooperative() && action.world && !action.verb && vehicle_part(target.get())) {
+        const auto* c = rider(0);
+        helm_result = crew_action(window,0,{0,c?Park:Pilot,c?identify(ship):action.id});
+        ++helm_serial;
+        return;
+    }
     if (action.shortcut && (!target || target != resolve(action.id) || action.map != avatar->get_map_num()
             || !shortcut_ready(window) || target->get_outermost() != action.carrier.lock().get()
             || (action.verb == magic_verb ? target.get() != carried_book() : target->get_outermost() != avatar))) {

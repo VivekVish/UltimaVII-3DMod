@@ -91,7 +91,12 @@ export async function checkShip(game,passenger=false){
       const [host,guest]=world().players;
       assert.ok(host.aboard&&guest?.aboard);
       assert.notEqual(guest.id,host.id);
-      assert.deepEqual([guest.x,guest.y,guest.z],[host.x,host.y,host.z]);
+      assert.equal(host.vehicle,world().ship.id);
+      assert.equal(guest.vehicle,host.vehicle);
+      assert.notDeepEqual([guest.x,guest.y,guest.z],[host.x,host.y,host.z],'separate deck positions');
+      const passenger=JSON.parse(game.ccall('u7_fp_guest_state','string',['number','number'],[1,0]));
+      assert.equal(passenger.hero.id,guest.id);
+      assert.equal(passenger.ship.pilot,0);
       assert.ok(game._u7_fp_travel_to(0,1,guest.id)<0);
     }
     assert.equal(game._u7_fp_use(world().ship.sail),1);

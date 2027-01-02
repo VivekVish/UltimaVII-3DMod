@@ -58,10 +58,20 @@ test('maps and gates use other live players across the world and bind travel to 
   assert.deepEqual(jumps,[[1,2,22],[0,1,21]]);
   state.players[2].aboard=1;
   assert.equal(host.locations(state)[1].aboard,1,'passengers stay on the map');
-  assert.equal(host.travel(2,22,state),-1,'passengers cannot be a landing point');
+  assert.equal(host.travel(2,22,state),-1,'only a known vehicle can receive a gate');
+  state.players[2].vehicle=71;
+  state.vehicles=[{id:71,kind:'cart',pilot:2,crew:[{slot:2,id:22},{slot:3,id:23}],x:1600,y:40,z:0,map:0}];
+  const aboard=tick(880).light;
+  assert.equal(aboard.players[1].vehicle,71);
+  assert.deepEqual(aboard.vehicles[0].crew,[{slot:2,id:22,name:'Player 2'},{slot:3,id:23,name:'Player 3'}]);
+  assert.equal(aboard.vehicles[0].pilot,2);
+  assert.equal(host.travel(2,22,state),1);
+  assert.deepEqual(jumps.at(-1),[0,2,22]);
   host.roster(players.slice(0,2));
   assert.equal(host.travel(2,22,state),-1);
-  assert.deepEqual(tick(900).light.players.map(p=>p.slot),[0]);
+  const after=tick(990).light;
+  assert.deepEqual(after.players.map(p=>p.slot),[0]);
+  assert.deepEqual(after.vehicles,[]);
 });
 
 test('guest scenes keep ordered deltas, even across skipped renders and late joins',()=>{

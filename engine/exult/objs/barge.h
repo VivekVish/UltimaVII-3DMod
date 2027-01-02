@@ -50,6 +50,12 @@ class Barge_object : public Container_game_object, public Time_sensitive {
 	//   not moving.
 	PathFinder* path;      // For traveling.
 	Tile_coord  center;    // Center of barge.
+#ifdef U7_FIRST_PERSON
+	bool fp_steering = false;    // One co-op operation, independent of moving_barge.
+	bool fp_save_active = false;
+	Game_object* fp_collect();
+	bool fp_raise_planks(int quality);
+#endif
 
 	Game_object* get_object(int i) const {
 		return objects[i].get();
@@ -91,6 +97,20 @@ public:
 
 #ifdef U7_FIRST_PERSON
 	int fp_heading() const { return dir; }
+	// Co-op helms advance on the host simulation tick. The caller checks
+	// ownership, the operating player and whether they can reach the helm.
+	static Barge_object* fp_find(Game_object* part);
+	Game_object* fp_driver() const;
+	Tile_coord fp_seat(int index);
+	bool fp_start();
+	bool fp_stop();
+	bool fp_turn(int heading);
+	bool fp_step(int dx, int dy);
+	bool fp_return(Tile_coord launch);
+	bool fp_suspend(Tile_coord launch);
+	void fp_resume(Tile_coord anchor);
+	void fp_save_rider(bool host_aboard) { fp_save_active = host_aboard; }
+
 	// Solid roofs above the native landing probe, clipped to the survey.
 	std::vector<TileRect> fp_castle_roofs(const TileRect& area) const;
 

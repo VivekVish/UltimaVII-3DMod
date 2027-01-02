@@ -12,9 +12,17 @@ import {paintMaps} from './ui-maps.mjs';
 import {createAtlas} from '../dist/first-person/atlas.js';
 import {createClothMap} from '../dist/first-person/cloth-map.js';
 import {playerColors} from '../dist/first-person/player-pins.js';
+import {vehicleMarkers} from '../dist/first-person/vehicle-markers.js';
 
 const avatar={x:1076,y:2214,z:0,dungeon:0,map:0,sextant:1};
-const ship={x:avatar.x,y:avatar.y,name:'Test vessel',kind:'ship'};
+const ship={x:avatar.x,y:avatar.y,name:'Golden Ankh',kind:'ship',quality:44};
+const crew=['Hazel','River','Briar','Juniper'].map((name,slot)=>({slot,name}));
+const vessels=[
+  {...ship,id:11,map:0,pilot:1,crew:[crew[2],crew[1]]},
+  {id:12,map:0,x:626,y:1054,kind:'carpet',pilot:0,crew:[crew[0]]},
+  {id:13,map:0,x:1630,y:1924,kind:'cart',pilot:3,crew:[crew[3]]}
+];
+const others=crew.filter(p=>p.slot!==2).map(p=>({...avatar,...p,vehicle:vessels.find(v=>v.crew.includes(p)).id}));
 const find=selector=>document.querySelector(selector);
 const town=name=>[...modal().querySelectorAll('.east,.west')].find(el=>el.textContent.trim()===name);
 let profile,map,input,hits;
@@ -27,7 +35,10 @@ before(async()=>{
     return x>=r.left&&x<r.right&&y>=r.top&&y<r.bottom;
   }),()=>{},()=>{});
   const fs={readFile:()=>new Uint8Array(2*192*192)};
-  map=createAtlas(fs,[],null,null,null,null,null,null,null,null,{owned:()=>[ship]});
+  const vehicles=vehicleMarkers({_u7_fp_party_has:(shape,frame,q)=>q===ship.quality});
+  vehicles.observe({objects:[0,1].map(i=>({shape:251,quality:ship.quality,frame:3*i,
+    x:ship.x+2*i,y:ship.y+2,z:5}))});
+  map=createAtlas(fs,[],null,null,null,null,null,null,null,null,vehicles);
 });
 after(()=>{
   window.happyDOM.close();
@@ -160,6 +171,38 @@ test('other players move across the atlas and local sheet without revealing the 
   find('#atlas').close();
 });
 
+test('moving vehicles group every pilot and passenger and update after a handover',async()=>{
+  input.event({type:'resize',width:1280,height:760});
+  const switched=[];
+  const set=active=>map.setPlayers(others,()=>assert.fail('wrong button'),active,2,()=>switched.push(modal()?.id));
+  set(vessels);
+  map.open(avatar,0);
+  paint();
+  const layer=find('#chart .player-pins'),legend=()=>layer.getAttribute('aria-label');
+  assert.match(legend(),/Ship · Golden Ankh · Pilot · P2 · River · Passenger · P3 · Briar \(you\)/);
+  assert.match(legend(),/Flying carpet · Pilot · Host · Hazel/);
+  assert.match(legend(),/Cart · Pilot · P4 · Juniper/);
+  for(const {name} of crew)assert.equal(legend().split(name).length,2,'one label per player');
+  assert.ok(!find('#chart .vehicle.ship'),'occupied ship must not also appear parked');
+  const moved={...vessels[0],x:avatar.x+12,pilot:2};
+  set([moved,...vessels.slice(1)]);
+  paint();
+  assert.match(legend(),/Pilot · P3 · Briar \(you\) · Passenger · P2 · River/);
+  assert.ok(Math.abs(parseFloat(find('#you').style.left)-moved.x/3072*100)<.001);
+  map.showPage(true);
+  for(const [width,height] of [[1280,760],[640,360],[390,844]]){
+    input.event({type:'resize',width,height});
+    paint();
+    assert.ok(hits.includes(find('#openCrew'))&&hits.includes(find('#openPlayerGate')));
+    assert.match(legend(),/Passenger · P2 · River/);
+  }
+  click(find('#openCrew'));
+  await new Promise(resolve=>setTimeout(resolve,0));
+  assert.deepEqual(switched,[undefined]);
+  map.setPlayers([]);
+  assert.ok(find('#openCrew').hidden);
+});
+
 test('cloth map retains its town icons, course, ship selection and waypoint controls',()=>{
   input.event({type:'resize',width:1280,height:760});
   let action;
@@ -172,7 +215,16 @@ test('cloth map retains its town icons, course, ship selection and waypoint cont
   map.setPlayers([{...avatar,name:'Hazel',slot:1}]);
   paint();
   assert.match(layer.getAttribute('aria-label'),/Hazel · Trinsic/);
+  map.setPlayers(others,null,vessels,2);
+  paint();
+  assert.match(layer.getAttribute('aria-label'),/Pilot · P2 · River · Passenger · P3 · Briar \(you\)/);
+  assert.ok(!find('#clothMap .ship'));
+  const pos=find('.cloth-field .cloth-fix').style.left;
+  map.setPlayers(others,null,[{...vessels[0],x:avatar.x+20},...vessels.slice(1)],2);
+  paint();
+  assert.notEqual(find('.cloth-field .cloth-fix').style.left,pos);
   map.setPlayers([]);
+  paint();
   assert.ok(layer.hidden);
   click(find('#clothMap .ship'));
   assert.equal(find('.cloth-mark strong').textContent,ship.name);
