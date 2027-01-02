@@ -49,16 +49,64 @@ bool near_deck(Actor* a, Barge_object* b) {
     const auto p = a->get_tile();
     return std::abs(p.tz - b->get_lift()) <= 4 && b->get_tile_footprint().distance(p.tx,p.ty) <= 3;
 }
-bool has_title(Game_window* window, Actor* actor, Game_object* control) {
-    if (control->get_shapenum() == 840) return true;
-    const int quality = control->get_quality();
+// Each deed identifies one ship or cart. The single carpet has no deed.
+int vehicle_key(Game_object* control) {
+    return control->get_shapenum() == 840 ? 840 : control->get_quality();
+}
+bool has_title(Game_window* window, int quality) {
+    if (quality == 840) return true;
     if (quality <= 0 || quality == 255) return false;
-    if (actor->find_item(797, quality, c_any_framenum)) return true;
     Actor* party[EXULT_PARTY_MAX + 1];
     const int count = window->get_party(party, 1);
     for (int i = 0; i < count; ++i)
         if (party[i]->find_item(797, quality, c_any_framenum)) return true;
+    for (int i = 1; i <= 3; ++i) {
+        auto* guest = player_at(window,i);
+        if (guest && guest->find_item(797, quality, c_any_framenum)) return true;
+    }
     return false;
+}
+
+// Unattended vehicles can be in unloaded regions. Keep a centre tile,
+// never a pointer into the chunk cache. Each new stop gets a fresh handle
+// so a gate cannot follow a craft that left and parked again.
+struct Mooring {
+    int key;
+    unsigned id = 0;
+    Tile_coord pos{};
+};
+Mooring moorings[] = {{14},{15},{17},{18},{19},{44},{28},{29},{840}};
+bool indexed_vehicles = false;
+
+void index_vehicles() {
+    if (!u7_fp_cooperative()) { indexed_vehicles = false; return; }
+    if (indexed_vehicles) return;
+    indexed_vehicles = true;
+    for (auto& m : moorings) {
+        const int tile = EM_ASM_INT({ return Module.fpVehicleIndex?.($0) || 0; }, m.key) - 1;
+        m.id = 0;
+        if (tile < 0 || tile >= c_num_tiles * c_num_tiles) continue;
+        m.pos = Tile_coord(tile % c_num_tiles, tile / c_num_tiles, 0);
+        m.id = ++next_id;
+    }
+}
+
+void set_parked(Barge_object* b, bool parked) {
+    const int key = vehicle_key(b->fp_driver());
+    for (auto& m : moorings) if (m.key == key) {
+        m.id = parked ? ++next_id : 0;
+        if (parked) {
+            m.pos = b->get_center();
+            EM_ASM({ Module.fpVehicleParked?.($0,$1,$2); }, key,m.pos.tx,m.pos.ty);
+        }
+        return;
+    }
+}
+
+const Mooring* mooring(Game_window* window, unsigned id) {
+    for (const auto& m : moorings)
+        if (id && m.id == id && has_title(window,m.key)) return &m;
+    return nullptr;
 }
 
 void move_rider(Game_window* window, int slot, Actor* actor, const Tile_coord& p, int map) {
@@ -115,6 +163,7 @@ int take_seat(Game_window* window, Crew& c, int slot, bool gate) {
 }
 
 void record_riders(Game_window* window, Crew& c, Barge_object* b) {
+    set_parked(b,false);
     for (int i = 0; i < 4; ++i) {
         auto* actor = player_at(window,i);
         if (live_player(actor) && !rider(i) && b->contains(actor) &&
@@ -145,7 +194,7 @@ int start_vehicle(Game_window* window, int slot, Actor* actor, Game_object* part
     if (auto* c = crew_of(b)) return take_seat(window,*c,slot,false);
     auto* control = b->fp_driver();
     if (!control || changing_altitude(b) || window->get_moving_barge() == b) return -2;
-    if (!has_title(window,actor,control)) return -6;
+    if (!has_title(window,vehicle_key(control))) return -6;
     auto* c = reserve_craft(b,slot);
     if (!c) return -2;
     const int result = take_seat(window,*c,slot,false);
@@ -161,12 +210,43 @@ int park_vehicle(Game_window* window, Crew& c) {
     auto* b = c.boat();
     if (!b || changing_altitude(b)) return -2;
     if (!b->fp_stop()) return -7;
+    set_parked(b,true);
     b->fp_save_rider(false);
     if (window->get_moving_barge() == b) window->set_moving_barge(nullptr);
     if (c.riders[0]) desired = walking = {};
     for (int i=1;i<4;++i) if (c.riders[i]) guests[i].heading = -1;
     c = {};
     return 1;
+}
+
+// Resolve the host's marker against the actual world at arrival. Opening a
+// map never loads distant regions, and clients cannot specify a landing tile.
+int recover_vehicle(Game_window* window, int slot, unsigned id) {
+    const auto* m = mooring(window,id);
+    auto* map = window->get_map();
+    if (!m || map->get_num() != 0) return -1;
+    load_guest_area(map,m->pos);
+    Game_object_vector nearby;
+    Game_object::find_nearby(nearby,m->pos,961,22,0x10);
+    for (auto* obj : nearby) {
+        auto* b = obj->as_barge();
+        if (!b || crew_of(b) || window->get_moving_barge() == b || b->get_lift()
+            || !Barge_object::fp_find(b) || vehicle_key(b->fp_driver()) != m->key
+            || b->get_center().distance_2d(m->pos) > 1) continue;
+        if (changing_altitude(b) || b->fp_seat(0).tx < 0) return -3;
+        auto* c = reserve_craft(b,slot);
+        if (!c) return -2;
+        // A blocked plank must never strand a traveller on the other side.
+        if (!b->fp_start()) { *c = {}; return -3; }
+        const int result = take_seat(window,*c,slot,true);
+        if (result != 1) {
+            park_vehicle(window,*c);
+            return result;
+        }
+        record_riders(window,*c,b);
+        return 1;
+    }
+    return -1;
 }
 
 int leave_vehicle(Game_window* window, Crew& c, int slot, Actor* a) {
@@ -269,11 +349,12 @@ void steer_crew(Game_window* window, Crew& c, Barge_object* b) {
 }
 
 void crew_tick(Game_window* window) {
+    index_vehicles();
     auto* host = window->get_main_actor();
     // An existing single-player voyage can become a shared game.
     if (u7_fp_cooperative() && !rider(0)) {
         auto* b = sailing_ship(window,host);
-        if (b && !changing_altitude(b) && !crew_of(b)) {
+        if (b && b->fp_driver() && !changing_altitude(b) && !crew_of(b)) {
             if (auto* c = reserve_craft(b,0)) record_riders(window,*c,b);
         }
     }
@@ -300,7 +381,11 @@ void crew_tick(Game_window* window) {
             // abandoned in mid-air beyond the reach of the next traveller.
             if (park_vehicle(window,c) != 1 && flying_carpet(b)) {
                 load_guest_area(b->get_map(),c.origin);
-                if (b->fp_return(c.origin)) { b->fp_save_rider(false); c = {}; }
+                if (b->fp_return(c.origin)) {
+                    set_parked(b,true);
+                    b->fp_save_rider(false);
+                    c = {};
+                }
             }
             continue;
         }
@@ -323,7 +408,7 @@ void crew_tick(Game_window* window) {
     }
 }
 
-void append_vehicles() {
+void append_vehicles(Game_window* window) {
     if (helm_serial) {
         field("crewSerial",helm_serial);
         field("crewResult",helm_result);
@@ -359,6 +444,19 @@ void append_vehicles() {
             state += '}';
         }
         state += "]}";
+    }
+    for (const auto& m : moorings) {
+        if (!m.id || !has_title(window,m.key)) continue;
+        state += first ? ",\"vehicles\":[" : ",";
+        first = false;
+        state += "{\"kind\":\"";
+        state += m.key == 840 ? "carpet" : m.key == 28 || m.key == 29 ? "cart" : "ship";
+        state += '"';
+        field("quality",m.key == 840 ? 0 : m.key);
+        field("id",m.id);
+        field("x",m.pos.tx);
+        field("y",m.pos.ty);
+        state += ",\"z\":0,\"map\":0,\"parked\":1,\"pilot\":-1,\"crew\":[]}";
     }
     if (!first) state += ']';
 }

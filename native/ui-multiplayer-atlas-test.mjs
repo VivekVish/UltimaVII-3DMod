@@ -34,7 +34,22 @@ test('guest survey, private pins, conversations and notes never touch a campaign
   map.open({...here,sextant:0},0);
   draw();
   assert.ok($('#you').hidden);
-  $('#atlas').close();
+  const calls=[];
+  map.setPlayers([], (...args)=>calls.push(args),[
+    {id:8,kind:'carpet',x:624,y:1049,map:0,crew:[],parked:true,pilot:-1}
+  ],1);
+  draw();
+  assert.ok(hud.reachable($('#chart button.carpet')));
+  $('#chart button.carpet').click();
+  draw();
+  assert.equal(map.manual.name,'Flying carpet');
+  assert.ok($('#you').hidden&&hud.reachable($('#openPlayerGate')));
+  $('#openPlayerGate').click();
+  await new Promise(resolve=>setTimeout(resolve,0));
+  assert.deepEqual(calls,[[undefined,8]]);
+  assert.equal(w.localStorage.getItem('u7.3d.destination'),profile);
+  map.setPlayers([]);
+  map.markSurface(null);
   map.open(here,0,true);
   draw();
   assert.ok(!$('#you').hidden&&$('#atlas').classList.contains('local'));

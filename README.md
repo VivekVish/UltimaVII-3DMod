@@ -51,9 +51,11 @@ Guests start near the Avatar and can explore Britannia independently with no dis
 
 The host and guests can each pilot a different vehicle at the same time. Two players can drive two separate carts or sail different ships. To travel together, use one vehicle with one pilot and up to three passengers. The maps label each active vehicle with its pilot and passengers.
 
+**Recover an empty vehicle in multiplayer.** Everyone can see parked ships and carts while any player or the Avatar’s party carries the matching deed or title. The carpet appears after its first flight. On foot, press **O**, choose an empty vehicle in the Orb of the Moons and select **Open gate**. You can also select its marker on the atlas and choose **Moongate**. You arrive aboard as pilot, even on a ship left at sea. This works for the host after the last guest disconnects as long as the room stays open. If someone else takes the helm first or boarding is blocked, you stay where you are.
+
 | Action | Controls |
 | --- | --- |
-| Start a journey | Press **E** near the ship’s mast, on the flying carpet or at a cart’s draft horse. You or the Avatar’s party must have the matching ship deed or cart title. |
+| Start a journey | Press **E** near the ship’s mast, on the flying carpet or at a cart’s draft horse. |
 | Drive | Use **WASD**, turn with the mouse or arrows, and press **Q** to cruise. Press **V** to switch views. |
 | Join another crew | Press **F6** or select **Crew** on the map. Select a rider and choose **Board** within three tiles or **Open gate** from farther away. |
 | Change pilots | A passenger can **Ask to pilot** or withdraw the request. The pilot selects any passenger under **F6** and chooses **Give control**. The former pilot stays aboard. If a pilot disconnects, a remaining rider takes over. |

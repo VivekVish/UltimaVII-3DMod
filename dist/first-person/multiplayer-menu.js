@@ -5,7 +5,7 @@ function invitation(){
   return Array.from(crypto.getRandomValues(new Uint8Array(6)),n=>alphabet[n&31]).join('');
 }
 
-export function multiplayerMenu({send,playing,available,onOpen,onClose,onRegroup,onTravel}){
+export function multiplayerMenu({send,playing,available,onOpen,onClose,onRegroup,onTravel,hasVehicles}){
   const $=id=>document.getElementById(id);
   const dialog=$('multiplayer'),form=dialog.querySelector('form');
   const field=suffix=>$('multiplayer'+suffix);
@@ -56,7 +56,7 @@ export function multiplayerMenu({send,playing,available,onOpen,onClose,onRegroup
     back.textContent=room?(playing()?'Return':'Enter game'):'Cancel';
     back.classList.toggle('gold',!!room);
     regroup.hidden=!room?.slot;
-    travel.hidden=!room||room.players.length<2||!playing()||!onTravel;
+    travel.hidden=!room||!playing()||!onTravel||room.players.length<2&&!hasVehicles?.();
     travel.disabled=leaving;
     regroup.disabled=leaving;
     if(room){

@@ -1210,8 +1210,9 @@ struct Guest {
     }
 };
 Guest guests[4];
-// Only the host resolves a destination. Keep both actor handles so a
-// disconnect, respawn or replacement in either seat cancels the passage.
+// Only the host resolves a destination. Bind each passage to its traveller
+// and either a specific player or a specific stop of a parked vehicle.
+constexpr int vehicle_destination = -1;
 struct Player_gate {
     int target = 0, phase = 0, map = 0;
     unsigned serial = 0, traveler = 0, destination = 0, since = 0;
@@ -1233,10 +1234,10 @@ Actor* player_at(Game_window* window, int slot) {
 }
 
 Barge_object* mount(int slot);
-void append_vehicles();
+void append_vehicles(Game_window* window);
 void append_players(Game_window* window, Barge_object* ship) {
     if (!u7_fp_cooperative()) return;
-    append_vehicles();
+    append_vehicles(window);
     state += ",\"players\":[";
     bool comma = false;
     for (int slot = 0; slot <= 3; ++slot) {
@@ -1278,6 +1279,7 @@ void append_gates() {
         state += "{\"slot\":";
         number(slot);
         field("target", gate.target);
+        if (gate.target == vehicle_destination) field("vehicle",gate.destination);
         field("serial", gate.serial);
         field("phase", gate.phase);
         field("ms", now - gate.since);
@@ -1333,9 +1335,13 @@ bool live_player(Actor* actor) {
 #include "first-person-vehicles.h"
 
 int gate_blocker(Game_window* window, int slot, Actor* actor, int target, unsigned expected) {
-    auto* destination = player_at(window, target);
-    if (!u7_fp_cooperative() || !live_player(actor) || !live_player(destination)
-        || identify(destination) != expected) return -1;
+    if (!u7_fp_cooperative() || !live_player(actor)) return -1;
+    if (target == vehicle_destination) {
+        if (!mooring(window,expected)) return -1;
+    } else {
+        auto* destination = player_at(window, target);
+        if (!live_player(destination) || identify(destination) != expected) return -1;
+    }
     if (guest_locked(window, window->get_main_actor()) || u7_fp_talking(slot)
         || !actor->can_act() || actor->in_usecode_control()) return -2;
     if (!slot && (pending.id || u7_fp_jumping() || window->get_moving_barge()
@@ -1343,6 +1349,7 @@ int gate_blocker(Game_window* window, int slot, Actor* actor, int target, unsign
     if (slot && (guests[slot].request.serial || !guests[slot].container.expired()
         || !guests[slot].book.expired())) return -2;
     if (rider(slot)) return -2;
+    if (target == vehicle_destination) return 0;
     if (!target && (u7_fp_jumping() || u7_fp_is_sailor(boarding_sail.lock().get())
         || (window->get_moving_barge() && !rider(0)))) return -2;
     if (auto* b = mount(target); b && changing_altitude(b)) return -2;
@@ -1406,9 +1413,10 @@ bool gate_tick(Game_window* window) {
             continue;
         }
         if (elapsed < 650) continue;
-        auto* destination = player_at(window, gate.target);
-        if (auto* crew = rider(gate.target)) {
-            const int result = take_seat(window,*crew,slot,true);
+        auto* crew = gate.target == vehicle_destination ? nullptr : rider(gate.target);
+        if (crew || gate.target == vehicle_destination) {
+            const int result = crew ? take_seat(window,*crew,slot,true)
+                                    : recover_vehicle(window,slot,gate.destination);
             gate.since = now;
             gate.phase = result == 1 ? 2 : result;
             gate.pos = actor->get_tile();
@@ -1416,6 +1424,7 @@ bool gate_tick(Game_window* window) {
             if (!slot) return true;
             continue;
         }
+        auto* destination = player_at(window, gate.target);
         const auto pos = gate_landing(actor, destination);
         gate.since = now;
         if (pos.tx < 0) {
@@ -3861,8 +3870,8 @@ EMSCRIPTEN_KEEPALIVE int u7_fp_guest_request(int slot, int serial, int verb, uns
     return 1;
 }
 
-EMSCRIPTEN_KEEPALIVE int u7_fp_travel_to(int slot, int target, unsigned expected) {
-    if (!ready || slot < 0 || slot > 3 || target < 0 || target > 3 || slot == target || !expected) return -1;
+static int queue_gate(int slot, int target, unsigned expected) {
+    if (!ready || slot < 0 || slot > 3 || slot == target || !expected) return -1;
     if (gates[slot].opening() || wait_depth || u7_fp_guest_owner()) return -2;
     auto* window = Game_window::get_instance();
     auto* actor = player_at(window, slot);
@@ -3870,6 +3879,14 @@ EMSCRIPTEN_KEEPALIVE int u7_fp_travel_to(int slot, int target, unsigned expected
     gates[slot] = {target, 1, actor->get_map_num(), ++gate_serial, identify(actor),
         expected, Game::get_ticks(), actor->get_tile()};
     return 1;
+}
+
+EMSCRIPTEN_KEEPALIVE int u7_fp_travel_to(int slot, int target, unsigned expected) {
+    return target < 0 || target > 3 ? -1 : queue_gate(slot,target,expected);
+}
+
+EMSCRIPTEN_KEEPALIVE int u7_fp_vehicle_gate(int slot, unsigned expected) {
+    return queue_gate(slot,vehicle_destination,expected);
 }
 
 EMSCRIPTEN_KEEPALIVE int u7_fp_crew(int serial, int verb, unsigned id, int arg, int expected) {
@@ -4643,6 +4660,8 @@ void u7_fp_ready() {
 void u7_fp_clear() {
     u7_fp_clear_talks();
     for (auto& c : fleet) c = {};
+    indexed_vehicles = false;
+    for (auto& m : moorings) m.id = 0;
     helm_command = {};
     helm_serial = 0;
     for (auto& gate : gates) gate = {};

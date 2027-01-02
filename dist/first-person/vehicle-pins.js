@@ -4,6 +4,9 @@ const symbols={
   carpet:'<g transform="rotate(-25 12 12)"><path d="M2 7h20v10H2zM5 7v10M19 7v10"/><path d="m12 9 4 3-4 3-4-3z"/></g>'
 };
 const offsets=[[0,0],[0,-28],[0,28],[28,0],[-28,0],[26,-26],[-26,-26],[26,26],[-26,26]];
+export function vehicleIcon(kind){
+  return '<svg viewBox="0 0 24 24" aria-hidden="true">'+symbols[kind]+'</svg>';
+}
 
 // Both maps have clickable landmarks. If the vehicle would cover one, or
 // the party is still on deck, leave a fine leader to its exact position.
@@ -19,7 +22,18 @@ export function vehiclePins(field,choose){
         button.title=name;
         if(kind==='carpet'&&field.id==='chart')button.id='rugMarker';
         button.setAttribute('aria-label',kind==='carpet'?'Parked flying carpet':kind==='ship'?'Ship · '+name:name);
-        button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+symbols[kind]+'</svg>';
+        button.innerHTML=vehicleIcon(kind);
+        if(point.parked){
+          button.dataset.parked=point.id;
+          button.title=name+' · Empty';
+          button.setAttribute('aria-label',button.getAttribute('aria-label')+' · Empty');
+          // The map overlay lays out the caption after both player names
+          // and landmarks. Its entire rectangle activates the same pin.
+          const caption=document.createElement('span');
+          caption.className='vehicle-caption';
+          caption.setAttribute('aria-hidden','true');
+          button.append(caption);
+        }
         button.onclick=()=>choose(point);
         field.append(button);
         return {button,point};

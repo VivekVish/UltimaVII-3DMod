@@ -19,7 +19,7 @@ const {createShortcuts}=await import('../dist/first-person/shortcuts.js');
 const {openLoot}=await import('../dist/first-person/loot.js');
 const {openPlaque}=await import('../dist/first-person/plaque.js');
 const {openStoneDialog}=await import('../dist/first-person/virtue-stones.js');
-const {playerGate}=await import('../dist/first-person/player-gate.js');
+const {playerGate,gateError}=await import('../dist/first-person/player-gate.js');
 const find=selector=>modal().querySelector(selector);
 const item=(id,name,slot=-1)=>({id,shape:1,frame:0,name,slot,quantity:id===2?2:1,weight:1,movable:true});
 function pack(count=24){
@@ -582,6 +582,74 @@ test('Player gates follow a moving target and require a new choice after a seat 
   open();
   click(find('[data-action=aim]'));paint();
   assert.deepEqual(actions,['close',[2,19],'close','aim']);
+});
+
+test('the Orb can open for empty vehicles alone and preselect a parked carpet from a long list',t=>{
+  const {paint,click,input}=rendered(),{atlas}=stoneFixture(),actions=[];
+  const vehicles=[14,15,17,18,19,44,28,29,0].map((quality,i)=>({
+    id:100+i,kind:i<6?'ship':i<8?'cart':'carpet',quality,x:1076+i*100,y:2214,z:0,map:0,
+    parked:true,pilot:-1,crew:[]
+  }));
+  const carpet=vehicles.at(-1);
+  const picker=playerGate({vehicles,selectedVehicle:carpet.id,atlas,finish:()=>actions.push('close'),
+    travelVehicle:v=>actions.push(v)});
+  t.after(()=>picker.close());
+  modal().addEventListener('keydown',picker.keydown);
+  const selected=find('.stone-row[aria-pressed=true]'),cast=find('[data-action=cast]'),map=find('.stone-map');
+  assert.equal(selected.dataset.vehicle,'carpet');
+  assert.match(selected.textContent,/Flying carpet.*Empty/);
+  assert.match(find('[data-vehicle=cart]').textContent,/Fletcher’s cart/);
+  assert.equal(modal().querySelectorAll('.stone-row svg').length,9);
+  assert.match(map.getAttribute('aria-label'),/Flying carpet/);
+  assert.match(find('.stone-hint').textContent,/take control/);
+  for(const [w,h] of [[1280,720],[640,360],[320,480],[1280,720]]){
+    paint(w,h);
+    assert.ok([selected,cast,map].every(el=>input.reachable(el)));
+  }
+  const moved={...carpet,x:1500,y:880};
+  const before=map.getAttribute('aria-label');
+  picker.update([],vehicles.with(-1,moved));paint();
+  assert.notEqual(map.getAttribute('aria-label'),before);
+  click(cast);paint();
+  assert.deepEqual(actions,['close',moved]);
+});
+
+test('players and parked vehicles keep separate identities even when their numeric handles match',t=>{
+  const {paint,click,input}=rendered(),{atlas}=stoneFixture(),actions=[];
+  const host={slot:0,id:12,name:'Aster',x:1100,y:2200,z:0,map:0};
+  const ship={id:12,kind:'ship',quality:44,x:2188,y:1306,z:0,map:0,parked:true,pilot:-1,crew:[]};
+  function open(selectedVehicle){
+    const picker=playerGate({players:[host],vehicles:[ship],selectedVehicle,atlas,finish:()=>actions.push('close'),
+      travel:(...args)=>actions.push(args),travelVehicle:v=>actions.push(v)});
+    modal().addEventListener('keydown',picker.keydown);
+    t.after(()=>picker.close());
+    paint(1280,720);
+    return picker;
+  }
+  function key(code){input.event({type:'keydown',code,key:code});paint();}
+  open();
+  assert.match(find('.stone-name').textContent,/Aster/);
+  key('ArrowDown');
+  assert.match(find('.stone-name').textContent,/Golden Ankh/);
+  key('Enter');
+  assert.deepEqual(actions,['close',ship]);
+  const picker=open(ship.id);
+  const cast=find('[data-action=cast]');
+  picker.update([host],[{...ship,pilot:0,crew:[host]}]);paint();
+  assert.equal(modal().querySelectorAll('.stone-row').length,1);
+  assert.ok(cast.disabled&&find('.stone-map').hidden);
+  picker.update([host],[ship]);paint();
+  assert.ok(cast.disabled,'returning vehicles need a fresh choice');
+  click(find('[data-vehicle=ship]'));paint();
+  picker.update([host],[{...ship,quality:15}]);paint();
+  assert.ok(cast.disabled,'a different deed cannot inherit the destination');
+  assert.match(gateError(-1,true),/vehicle/);
+  assert.match(gateError(-1),/player/);
+  key('KeyE');
+  assert.equal(actions.length,2);
+  click(find('.stone-row:first-child'));paint();
+  click(cast);paint();
+  assert.deepEqual(actions.slice(2),['close',[0,12]]);
 });
 
 test('Native stone picker keeps the selected map and both actions visible while browsing',t=>{

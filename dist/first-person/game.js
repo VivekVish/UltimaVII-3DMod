@@ -946,6 +946,7 @@ const multiplayer=multiplayerMenu({
   send:sendMultiplayer,playing:()=>playing,available:!!window.ultimaMultiplayer,
   onOpen:()=>{if(guest)freeMouse();},
   onTravel:()=>openPlayerTravel(),
+  hasVehicles:()=>state?.vehicles?.some(v=>v.parked),
   onClose:()=>{
     if(host&&!playing&&!returning)$('start').click();
     else returnToWorld();
@@ -1011,7 +1012,8 @@ function companionsOnMap(live){
 }
 const reachablePlayer=p=>!p.aboard||p.vehicle;
 const vehiclePart=o=>o?.shape===251||o?.shape===840||o?.shape===796&&[28,29].includes(o.quality);
-const activeVehicles=live=>guest?live.vehicles:host?.vehicles(live)??[];
+const sharedVehicles=live=>(guest?live.vehicles:host?.vehicles(live))??[];
+const hasGateTarget=live=>companionsOnMap(live).some(reachablePlayer)||sharedVehicles(live).some(v=>v.parked);
 const crewVerbs={pilot:30,board:31,request:32,give:33,leave:34,stop:35};
 function crewFeedback(result){
   if(result===1){refresh=1;return;}
@@ -1019,7 +1021,7 @@ function crewFeedback(result){
     1:'That vehicle or rider is no longer available.',
     3:'No safe spot available.',
     4:'Move closer to the vehicle.',
-    6:'You or the Avatar’s party need the matching deed or title.',
+    6:'Someone in the party needs the matching deed or title.',
     7:'Check for a blocked gangplank or an unsafe landing.',
     8:'Only the pilot can stop or pass control. Use F6 to see the crew.',
     9:'Another passenger has already asked to pilot.'
@@ -1032,6 +1034,15 @@ function travelToPlayer(slot,id){
     release();
     const result=host.travel(slot,id,state);
     if(result!==1)notice(gateError(result));
+  }
+}
+function travelToVehicle({id}){
+  if(guest){
+    if(!guest.request(36,id))notice(gateError(-2,true));
+  }else if(host){
+    release();
+    const result=host.travelVehicle(id,state);
+    if(result!==1)notice(gateError(result,true));
   }
 }
 function crewAction(action,v,member){
@@ -1053,16 +1064,17 @@ function openCrew(){
   else browseMenu();
   const finish=()=>{crewPicker=null;returnToWorld();};
   try{
-    crewPicker=crewPanel({vehicles:activeVehicles(state),slot:guest?.slot??0,action:crewAction,finish});
+    crewPicker=crewPanel({vehicles:sharedVehicles(state).filter(v=>!v.parked),slot:guest?.slot??0,action:crewAction,finish});
   }catch(error){finish();console.error(error);notice('Could not open the crew list.');}
 }
-function openPlayerTravel(aim){
+function openPlayerTravel(aim,selectedVehicle){
   if(!playing||!ready||!state?.ready||gatePicker||paused||inventory||waiting||native||placing||
      state.locked||state.paused||state.recovery||state.vision||state.wizardEye||
      guest?.pending||remote.active||returning||multiplayer.active||document.querySelector('dialog[open]'))return;
   if(state.follow||state.ship)return notice('You need to be on foot to open a moongate.');
   const players=companionsOnMap(state).filter(reachablePlayer);
-  if(!players.length)return notice('No other player is available right now.');
+  const vehicles=sharedVehicles(state).filter(v=>v.parked);
+  if(!players.length&&!vehicles.length)return notice('No player or empty vehicle is available right now.');
   // Player gates are available to every traveller, even when somebody
   // else carries the one campaign Orb. Preserve its usual compass too.
   if(host&&!aim&&!state.combat){
@@ -1073,7 +1085,8 @@ function openPlayerTravel(aim){
   else browseMenu();
   const finish=()=>{gatePicker=null;returnToWorld();};
   try{
-    gatePicker=playerGate({players,atlas,aim,finish,travel:travelToPlayer});
+    gatePicker=playerGate({players,vehicles,atlas,aim,finish,travel:travelToPlayer,
+      selectedVehicle,travelVehicle:travelToVehicle});
   }catch(error){finish();console.error(error);notice('Could not open the Orb of the Moons.');}
 }
 function useOrb(orb){
@@ -1085,11 +1098,12 @@ function useOrb(orb){
 }
 function updatePlayers(live){
   const players=companionsOnMap(live);
-  const available=!live.ship&&!live.follow&&players.some(reachablePlayer);
-  const vehicles=activeVehicles(live),slot=guest?.slot??0;
+  const vehicles=sharedVehicles(live),slot=guest?.slot??0;
+  const parked=vehicles.filter(v=>v.parked);
+  const available=!live.ship&&!live.follow&&(parked.length||players.some(reachablePlayer));
   atlas.setPlayers(players,available?openPlayerTravel:null,vehicles,slot,openCrew);
-  crewPicker?.update(vehicles);
-  gatePicker?.update(available?players.filter(reachablePlayer):[]);
+  crewPicker?.update(vehicles.filter(v=>!v.parked));
+  gatePicker?.update(available?players.filter(reachablePlayer):[],available?parked:[]);
   const own=vehicles.find(v=>v.crew.some(p=>p.slot===slot));
   const next=own?[own.id,own.pilot,own.request].join():'';
   if(next!==crewChange){
@@ -1110,11 +1124,12 @@ function updatePlayers(live){
   if(!gate){lastGate=null;return;}
   if(lastGate?.serial===gate.serial&&lastGate.phase===gate.phase)return;
   lastGate=gate;
-  if(gate.phase<0)return notice(gateError(gate.phase));
+  if(gate.phase<0)return notice(gateError(gate.phase,!!gate.vehicle));
   const target=players.find(p=>p.slot===gate.target);
   if(gate.phase===1)notice('Opening a moongate'+(target?' to '+target.name:'')+'…');
   if(gate.phase===2){
     refresh=1;
+    if(gate.vehicle)return notice('You’re aboard and piloting · WASD to steer · F6 for crew');
     notice(target?(target.vehicle?'Aboard with ':'Arrived near ')+target.name:'You stepped through the moongate.');
   }
 }
@@ -1870,7 +1885,7 @@ function confirmPlacement() {
 const opensPanel=item=>item?.shape===178||item?.shape===761;
 function packAction(verb,id,slot=-1,item) {
   if(inventoryAction)return;
-  if(host&&inventory&&!state.loot&&verb==='use'&&item?.shape===785&&host.locations(state).some(reachablePlayer)){
+  if(host&&inventory&&!state.loot&&verb==='use'&&item?.shape===785&&hasGateTarget(state)){
     closePack();
     return openPlayerTravel(()=>useOrb(item));
   }
@@ -2792,7 +2807,7 @@ function gameKeyDown(event) {
       release();
       return packAction('use',glass.id,-1,glass);
     }
-    if(host&&!event.shiftKey&&host.locations(state).some(reachablePlayer))return openPlayerTravel();
+    if(host&&!event.shiftKey&&hasGateTarget(state))return openPlayerTravel();
     return useOrb(carriedOrb());
   }
   if(code==='KeyQ'&&!opening&&!waiting) {
@@ -4247,7 +4262,7 @@ function guestPlace(){
   cancelPlacement();
 }
 function guestPackAction(verb,id,arg=-1,item){
-  if(verb==='use'&&item?.shape===785&&!guestPack?.loot&&state.players.some(reachablePlayer)){
+  if(verb==='use'&&item?.shape===785&&!guestPack?.loot&&hasGateTarget(state)){
     closeGuestPack();
     return openPlayerTravel(()=>guest.request(7,id,arg));
   }
@@ -4262,7 +4277,7 @@ function guestPackAction(verb,id,arg=-1,item){
 }
 function guestResult({verb,pack,result,book,spell,bookmark,bed}){
   if(verb>=30&&verb<=35)return crewFeedback(result);
-  if(verb===29)return result===1?undefined:notice(gateError(result));
+  if(verb===29||verb===36)return result===1?undefined:notice(gateError(result,verb===36));
   if(result<-20)return notice(sleepReason(-20-result)||'The group cannot sleep here.');
   if(verb===20&&bed)return openParty(bed);
   if(verb===28)return result===1?undefined:notice('The group cannot sleep yet.');

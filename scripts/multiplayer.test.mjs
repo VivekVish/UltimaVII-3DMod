@@ -74,6 +74,32 @@ test('maps and gates use other live players across the world and bind travel to 
   assert.deepEqual(after.vehicles,[]);
 });
 
+test('all empty vehicles reach guests and only the current parked handle can be used for travel',()=>{
+  const {host,guest,packets,engine}=party(),gates=[];
+  engine._u7_fp_vehicle_gate=(...args)=>{gates.push(args);return 1;};
+  const vehicles=[14,15,17,18,19,44,28,29,0].map((quality,i)=>({
+    id:80+i,quality,kind:i<6?'ship':i<8?'cart':'carpet',x:2100+i,y:100,z:0,map:0,parked:1,pilot:-1,crew:[]
+  }));
+  const state={...live,vehicles};
+  guest.receive(JSON.stringify(packets[0]));
+  function tick(now){
+    host.update(now,state,scene,false,'');
+    guest.receive(JSON.stringify(packets.at(-1)));
+    return guest.read();
+  }
+  assert.deepEqual(tick(200).light.vehicles,vehicles);
+  assert.ok(guest.request(36,88,3,700,900,12));
+  assert.equal(tick(300).receipt.result,1);
+  assert.deepEqual(gates,[[1,88]],'caller is bound to the connection and only a marker id is used');
+  assert.ok(guest.request(36,88));
+  Object.assign(vehicles[8],{parked:0,pilot:0,crew:[{slot:0,id:20}]});
+  assert.equal(tick(400).receipt.result,-1);
+  assert.equal(host.travelVehicle(88,state),-1);
+  host.roster(players.slice(0,1));
+  assert.equal(host.travelVehicle(85,state),1,'host can recover a ship after the last guest left');
+  assert.deepEqual(gates,[[1,88],[0,85]]);
+});
+
 test('guest scenes keep ordered deltas, even across skipped renders and late joins',()=>{
   const {guest,host,packets,change,move,reload}=party();
   const later=[{id:37,shape:101},scene.objects[1]];

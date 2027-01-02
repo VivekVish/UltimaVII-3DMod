@@ -98,12 +98,19 @@ export function vehicleMarkers(engine){
       locate(objects,live,surveys.get(scene));
     },
     get saved(){return saved??=savedVehicles(engine.FS);},
+    position(quality){return live.get(quality)??this.saved.get(quality);},
+    park(quality,x,y){
+      const last=live.get(quality);
+      if(last?.x===x&&last.y===y)return;
+      const cart=carts.has(quality);
+      live.set(quality,{x,y,kind:cart?'cart':'ship',name:(cart?carts:ships).get(quality)});
+    },
     // Saved waypoints contain only a name and coordinates. Resolve them
     // against this adventure, including ships moved since the last save.
     shipAt(mark){
       for(const [quality,name] of ships){
         if(name!==mark.name||!engine._u7_fp_party_has(797,-1,quality))continue;
-        const ship=live.get(quality)??this.saved.get(quality);
+        const ship=this.position(quality);
         if(ship&&ship.x===mark.x&&ship.y===mark.y)return ship;
       }
     },
@@ -112,7 +119,7 @@ export function vehicleMarkers(engine){
       for(const deeds of [ships,carts])for(const quality of deeds.keys()){
         if(active.some(v=>v.kind!=='carpet'&&v.quality===quality))continue;
         if(!engine._u7_fp_party_has(797,-1,quality))continue;
-        const p=live.get(quality)??this.saved.get(quality);
+        const p=this.position(quality);
         if(!p)continue;
         if(aboard&&p.kind==='ship'&&p.x===wrap(aboard.x-aboard.w/2)&&p.y===wrap(aboard.y-aboard.d/2))continue;
         points.push(p);

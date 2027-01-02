@@ -1,5 +1,6 @@
 import {createSurvey,drawLocal} from './atlas-local.js';
 import {vehiclePins} from './vehicle-pins.js';
+import {vehicleLabel} from './vehicle-markers.js';
 import {partyMarkers,playerPins} from './player-pins.js';
 import {firePlace,castleGroundStop} from './fire-isle.js';
 import {inDestard,inUnicornCave} from './journal-destard.js';
@@ -252,15 +253,26 @@ function atlasPages(fs,inscriptions,{onManualMark,walker,onFollow,noRoute,caves,
       mark({...p,z});
   };
   let parked=[],fleet=[],aboard;
-  const parkedCarpet=()=>!fleet.some(v=>v.kind==='carpet')&&carpet?.location;
+  function parkedCarpet(){
+    const rug=fleet.find(v=>v.kind==='carpet');
+    if(rug&&!rug.parked)return;
+    const landing=carpet?.location;
+    if(!rug||landing?.x===rug.x&&landing.y===rug.y)return landing;
+  }
   function vehiclePoints(){
     const points=vehicles?.owned(fleet)??[];
+    // A multiplayer location supersedes the last sighting in the deed
+    // book. Keep waypoint names compatible with saved routes to ships.
+    for(const v of fleet)if(v.parked){
+      const name=vehicleLabel(v,fleet).replace(/^Ship · /,'');
+      points.push({x:v.x,y:v.y,id:v.id,name,kind:v.kind,parked:true});
+    }
     const landing=parkedCarpet();
-    if(landing)points.push({...landing,kind:'carpet'});
+    if(landing&&!points.some(p=>p.kind==='carpet'))points.push({...landing,kind:'carpet'});
     return points;
   }
   const transport=vehiclePins(map,point=>{
-    if(point.kind==='carpet'&&!cursor.hidden)returnToCarpet(true);
+    if(point.kind==='carpet'&&!cursor.hidden&&parkedCarpet())returnToCarpet(true);
     else mark(point);
   });
   const retrieve=document.createElement('button');
@@ -295,7 +307,7 @@ function atlasPages(fs,inscriptions,{onManualMark,walker,onFollow,noRoute,caves,
   const drawPlayers=playerPins(map),gate=document.createElement('button');
   gate.type='button';gate.id='openPlayerGate';gate.hidden=true;
   gate.innerHTML='Moongate <kbd>O</kbd>';
-  gate.title='Travel to another player with the Orb of the Moons';
+  gate.title='Travel to a player or an empty vehicle with the Orb of the Moons';
   const crew=document.createElement('button');
   crew.type='button';crew.id='openCrew';crew.hidden=true;
   crew.innerHTML='Crew <kbd>F6</kbd>';
@@ -307,23 +319,31 @@ function atlasPages(fs,inscriptions,{onManualMark,walker,onFollow,noRoute,caves,
     dialog.addEventListener('close',()=>open(),{once:true});
     dialog.close();
   }
-  gate.onclick=()=>switchPanel(gate,openOrb);
+  function selectedVehicle(){
+    if(cavePage())return;
+    const mark=target();
+    return mark&&parked.find(p=>p.parked&&p.x===mark.x&&p.y===mark.y&&p.name===mark.name);
+  }
+  gate.onclick=()=>{
+    const v=selectedVehicle();
+    switchPanel(gate,v?()=>openOrb?.(undefined,v.id):openOrb);
+  };
   crew.onclick=()=>switchPanel(crew,openCrew);
   function setPlayers(next,open,vehicles=[],viewer=0,manage){
     openOrb=open;
     openCrew=manage;
-    const hide=!next.length||!open;
+    const hide=!open||(!next.length&&!vehicles.some(v=>v.parked));
     if(gate.hidden!==hide)gate.hidden=hide;
     if(crew.hidden!==!manage)crew.hidden=!manage;
     const key=JSON.stringify([viewer,next.map(p=>[p.slot,p.name,p.x,p.y,p.z,p.map,p.dungeon]),
-      vehicles.map(v=>[v.id,v.kind,v.quality,v.x,v.y,v.z,v.map,v.pilot,v.crew])]);
+      vehicles.map(v=>[v.id,v.kind,v.quality,v.x,v.y,v.z,v.map,v.pilot,v.crew,v.parked])]);
     if(key===playerKey)return;
     playerKey=key;
-    fleet=vehicles.filter(v=>v.crew?.length);
-    const active=fleet.map(v=>v.id+':'+v.kind+':'+v.quality).join();
+    fleet=vehicles.filter(v=>v.parked||v.crew?.length);
+    const active=JSON.stringify(fleet.map(v=>[v.id,v.kind,v.quality,v.parked?[v.x,v.y]:null]));
     const changed=active!==fleetKey;
     fleetKey=active;
-    aboard=fleet.find(v=>v.crew.some(p=>p.slot===viewer));
+    aboard=fleet.find(v=>v.crew?.some(p=>p.slot===viewer));
     players=partyMarkers(next,fleet,viewer,p=>p.map?'Map '+p.map:localPlace(p));
     if(dialog.open){
       if(changed){
@@ -553,7 +573,8 @@ function atlasPages(fs,inscriptions,{onManualMark,walker,onFollow,noRoute,caves,
       pin.style.setProperty('--bearing',Math.atan2(dx,-dy)+'rad');
     }
     const info=located()&&route(state,selected);
-    $('destination').textContent=selected?selected.name+(info?' · '+info.distance+' tiles':''):below?'No cave marker':'No waypoint';
+    const empty=selectedVehicle()?' · Empty':'';
+    $('destination').textContent=selected?selected.name+empty+(info?' · '+info.distance+' tiles':''):below?'No cave marker':'No waypoint';
     transport.layout(project,[cursor,pin,...labels],selected,below);
     drawPlayers(players,project,below);
     showFloors(selected);

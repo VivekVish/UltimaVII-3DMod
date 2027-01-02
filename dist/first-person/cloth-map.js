@@ -141,7 +141,7 @@ export function createClothMap(finish,rustle){
   function choose(point){
     selected=point;
     const marked=same(destination(),point);
-    controls.querySelector('strong').textContent=point?.name??'No marker';
+    controls.querySelector('strong').textContent=point?.parked?point.name+' · Empty':point?.name??'No marker';
     controls.querySelector('p').textContent=courseReading(here,point)||
       (!point?'Choose a town or a point on the map.':marked?'Marked on the map.':'Mark this point on the map.');
     button('atlas').hidden=!marked;
@@ -241,12 +241,16 @@ export function createClothMap(finish,rustle){
       unwatch?.();
       unwatch=atlas.watchPlayers?.((next,aboard,changed)=>{
         players=next;
-        if(changed)transport.refresh(atlas.vehiclePoints());
+        if(changed){
+          const points=atlas.vehiclePoints();
+          transport.refresh(points);
+          if(selected?.parked)selected=points.find(p=>p.parked&&p.id===selected.id)??destination();
+        }
         if(here&&aboard&&!same(here,aboard)){
           here={x:aboard.x,y:aboard.y};
           reading.textContent=sextantReading(here);
           choose(selected);
-        }else if(changed)layout();
+        }else if(changed)choose(selected);
         else drawPlayers(players,view.project);
       });
       rustle();

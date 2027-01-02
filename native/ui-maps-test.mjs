@@ -22,6 +22,7 @@ const vessels=[
   {id:12,map:0,x:626,y:1054,kind:'carpet',pilot:0,crew:[crew[0]]},
   {id:13,map:0,x:1630,y:1924,kind:'cart',pilot:3,crew:[crew[3]]}
 ];
+const parked=vessels.map(v=>({...v,pilot:-1,crew:[],parked:true}));
 const others=crew.filter(p=>p.slot!==2).map(p=>({...avatar,...p,vehicle:vessels.find(v=>v.crew.includes(p)).id}));
 const find=selector=>document.querySelector(selector);
 const town=name=>[...modal().querySelectorAll('.east,.west')].find(el=>el.textContent.trim()===name);
@@ -203,6 +204,56 @@ test('moving vehicles group every pilot and passenger and update after a handove
   assert.ok(find('#openCrew').hidden);
 });
 
+test('empty vehicles are live, selectable moongate destinations without a sextant or another player',async()=>{
+  input.event({type:'resize',width:1280,height:760});
+  const here={...avatar,sextant:0},opened=[];
+  const show=fleet=>map.setPlayers([], (...args)=>opened.push(args),fleet,0);
+  const pin=kind=>find('#chart button.vehicle.'+kind);
+  const gate=find('#openPlayerGate'),layer=find('#chart .player-pins');
+  show(parked);
+  map.open(here,0);
+  paint();
+  assert.equal(document.querySelectorAll('#chart button.vehicle').length,3,'no duplicate for an owned ship');
+  assert.ok(find('#you').hidden&&hits.includes(gate));
+  for(const v of parked){
+    assert.ok(hits.includes(pin(v.kind)));
+    assert.match(pin(v.kind).getAttribute('aria-label'),/Empty/);
+  }
+  assert.match(layer.getAttribute('aria-label'),/Golden Ankh · Empty.*Flying carpet · Empty.*Cart · Empty/);
+  click(pin('carpet'));
+  assert.equal(map.manual.name,'Flying carpet');
+  assert.match(find('#destination').textContent,/Flying carpet · Empty/);
+  click(gate);
+  await new Promise(resolve=>setTimeout(resolve,0));
+  assert.deepEqual(opened,[[undefined,parked[1].id]]);
+
+  map.open(here,0,true);
+  paint();
+  assert.ok(hits.includes(pin('ship'))&&!hits.includes(pin('carpet')));
+  assert.equal(layer.getAttribute('aria-label'),'Golden Ankh · Empty');
+  click(pin('ship').querySelector('.vehicle-caption'));
+  assert.equal(map.manual.name,ship.name);
+  const old=pin('ship').style.left;
+  show([vessels[0],...parked.slice(1)]);
+  paint();
+  assert.ok(!pin('ship'));
+  assert.match(layer.getAttribute('aria-label'),/Pilot · P2 · River/);
+  assert.doesNotMatch(find('#destination').textContent,/Empty/);
+  show([{...parked[0],x:avatar.x+10},...parked.slice(1)]);
+  paint();
+  assert.notEqual(pin('ship').style.left,old);
+  assert.equal(map.manual.x,avatar.x);
+  click(gate);
+  await new Promise(resolve=>setTimeout(resolve,0));
+  assert.deepEqual(opened[1],[],'do not silently follow a vehicle that moved away from the pin');
+  map.setPlayers([]);
+  map.open(avatar,0);
+  paint();
+  assert.ok(gate.hidden&&layer.hidden&&hits.includes(pin('ship'))&&!pin('cart'));
+  click(find('#clearPin'));
+  find('#atlas').close();
+});
+
 test('cloth map retains its town icons, course, ship selection and waypoint controls',()=>{
   input.event({type:'resize',width:1280,height:760});
   let action;
@@ -226,6 +277,17 @@ test('cloth map retains its town icons, course, ship selection and waypoint cont
   map.setPlayers([]);
   paint();
   assert.ok(layer.hidden);
+  map.setPlayers([],null,parked,2);
+  paint();
+  assert.match(layer.getAttribute('aria-label'),/Golden Ankh · Empty/);
+  click(find('#clothMap .cart .vehicle-caption'));
+  assert.equal(find('.cloth-mark strong').textContent,'Cart · Empty');
+  map.setPlayers(others,null,vessels,2);
+  paint();
+  assert.ok(!find('#clothMap .cart'));
+  assert.doesNotMatch(find('.cloth-mark strong').textContent,/Empty/);
+  map.setPlayers([]);
+  paint();
   click(find('#clothMap .ship'));
   assert.equal(find('.cloth-mark strong').textContent,ship.name);
   click(town('Britain'));

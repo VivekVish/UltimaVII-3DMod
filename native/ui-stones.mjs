@@ -1,6 +1,7 @@
 // The dialog owns the selection and paints the destination on its own canvas.
 // Keep that map and the actions visible while a long stone list scrolls.
 import {chrome,all,read,clamp,gold,ivory,system} from './ui-chrome.mjs';
+import {emblem} from './ui-maps.mjs';
 
 function gem(g,x,y,r,color){
   g.save();
@@ -68,7 +69,10 @@ export function paintStones(ui){
         const selected=el.getAttribute('aria-pressed')==='true',hot=hover(el)||focus(el);
         rect(bx,by,width-2,row-2,selected?gradient(bx,by,bx+width,by,'#2d6885cf','#3a637964'):
           hot?'#d1a56724':'#08141d7d',focus(el)?ivory:selected?gold:rim);
-        gem(g,bx+em*1.35,mid-1,em*.82,el.dataset.color);
+        if(el.dataset.vehicle){
+          const solid=el.dataset.vehicle!=='carpet',size=em*1.9;
+          emblem(g,el.querySelector('svg'),bx+em*1.35-size/2,mid-size/2,size,size,el.dataset.color,solid,solid?1.3:1.6);
+        }else gem(g,bx+em*1.35,mid-1,em*.82,el.dataset.color);
         const tx=bx+em*2.65;
         label(read(el.querySelector('b')),tx,mid-em*.62,em,selected?gold:ivory,bx+width-tx-7);
         label(read(el.querySelector('small')),tx,mid+em*.53,em*.85,'#bfced7',bx+width-tx-7,'left','',system);

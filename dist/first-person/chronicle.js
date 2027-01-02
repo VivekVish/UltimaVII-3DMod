@@ -200,6 +200,17 @@ function conversationFeed(talks){
 
 export function createChronicle(engine,clean){
   const caves=createCaveMap(),carpet=carpetMarker(engine),vehicles=vehicleMarkers(engine);
+  // Seed co-op from the host's existing map records once per world. Tile
+  // zero is valid, so reserve 0 for an unknown vehicle. The engine checks
+  // the party's actual deeds before sharing any of these positions.
+  engine.fpVehicleIndex=key=>{
+    const p=key===840?carpet.location:vehicles.position(key);
+    return p?1+p.x+p.y*3072:0;
+  };
+  engine.fpVehicleParked=(key,x,y)=>{
+    if(key===840)carpet.load({x,y});
+    else vehicles.park(key,x,y);
+  };
   let record=empty(),active=null,speaking,partner,restored=true;
   // The campaign remembers every encounter, but corrections, answers
   // and the next suggested topic belong to the current conversation.

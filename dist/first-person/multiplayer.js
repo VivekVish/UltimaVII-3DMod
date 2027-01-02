@@ -47,12 +47,17 @@ export function worldHost(engine,send,remote,changed,journal){
     return (state?.vehicles??[]).map(v=>({...v,crew:v.crew.flatMap(({slot,id})=>{
       const seat=players.find(p=>p.slot===slot);
       return seat?[{slot,id,name:seat.name}]:[];
-    })})).filter(v=>v.crew.length);
+    })})).filter(v=>v.parked||v.crew.length);
   }
   function travel(slot,target,id,state){
     if(!locations(state,slot).some(p=>p.slot===target&&p.id===id&&(!p.aboard||p.vehicle)))return -1;
     controls.delete(slot);
     return engine._u7_fp_travel_to(slot,target,id);
+  }
+  function travelVehicle(slot,id,state){
+    if(!state?.vehicles?.some(v=>v.id===id&&v.parked&&v.pilot<0&&!v.crew.length))return -1;
+    controls.delete(slot);
+    return engine._u7_fp_vehicle_gate(slot,id);
   }
   function roster(next){
     if(!!players.length!==!!next.length)engine._u7_fp_coop?.(next.length?1:0);
@@ -83,7 +88,7 @@ export function worldHost(engine,send,remote,changed,journal){
     if(event?.type==='act'){
       const view=views.get(slot),{serial,verb,id,arg,x,y,z}=event;
       if(!view||view.work||![serial,verb,id,arg,x,y,z].every(n=>Number.isInteger(n)&&Math.abs(n)<=0x7fffffff)||
-          ![1,2,3,4,5,6,7,8,12,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35].includes(verb)||serial<1||id<0||
+          ![1,2,3,4,5,6,7,8,12,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36].includes(verb)||serial<1||id<0||
           serial<=view.lastRequest||view.follow)return;
       view.lastRequest=serial;
       view.work={serial,verb,id,arg,x,y,z,now};
@@ -117,9 +122,10 @@ export function worldHost(engine,send,remote,changed,journal){
     let receipt,pack;
     const readPack=()=>engine.ccall('u7_fp_guest_pack','string',['number'],[slot]);
     if(follow||view.sleeping||prompt?.slot===slot)view.openPack=null;
-    if(view.work?.verb===29){
+    if(view.work?.verb===29||view.work?.verb===36){
       const {serial,verb,id,arg}=view.work;
-      const result=follow||paused||prompt||guest.locked||now-view.work.now>=2000?-2:travel(slot,arg,id,state);
+      const result=follow||paused||prompt||guest.locked||now-view.work.now>=2000?-2:
+        verb===36?travelVehicle(slot,id,state):travel(slot,arg,id,state);
       receipt={serial,verb,result};
       view.work=null;
     }else if(view.work){
@@ -227,7 +233,8 @@ export function worldHost(engine,send,remote,changed,journal){
       sample(slot,view,now,state,scene,paused,line);
     }
   }
-  return {roster,input,update,identify,locations,vehicles,travel:(target,id,state)=>travel(0,target,id,state),close:()=>roster([])};
+  return {roster,input,update,identify,locations,vehicles,travel:(target,id,state)=>travel(0,target,id,state),
+    travelVehicle:(id,state)=>travelVehicle(0,id,state),close:()=>roster([])};
 }
 
 function merge(previous,changed,order){
@@ -298,7 +305,8 @@ export function worldGuest(slot,send){
     }
     const state={...world,ready:1,terrain:[],objects,paused:!!paused,follow:!!follow,prompt:packet.prompt??null,
       players:Array.isArray(packet.players)?packet.players.filter(p=>p&&p.slot!==slot).slice(0,3):[],
-      vehicles:Array.isArray(packet.vehicles)?packet.vehicles.slice(0,4):[],
+      // Six ships, two carts and one carpet, including unattended ones.
+      vehicles:Array.isArray(packet.vehicles)?packet.vehicles.filter(v=>v?.id&&Array.isArray(v.crew)).slice(0,9):[],
       caption:typeof line==='string'?line.slice(0,1000):''};
     if(!follow){
       const self=world.hero,strike=(self.frame&15)===6;

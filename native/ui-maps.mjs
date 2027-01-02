@@ -65,7 +65,7 @@ function wrap(g,text,size,width,style='',balance=false){
 
 // Render just the path, group and circle elements in the game's own
 // vehicle-pins.js and cloth-ink.js icons, including their local transforms.
-function emblem(g,svg,x,y,w,h,color,solid=false,weight=1.3){
+export function emblem(g,svg,x,y,w,h,color,solid=false,weight=1.3){
   if(!svg)return;
   const [vx,vy,vw,vh]=svg.getAttribute('viewBox').split(/\s+/).map(Number);
   g.save();g.translate(x,y);g.scale(w/vw,h/vh);g.translate(-vx,-vy);
@@ -604,7 +604,7 @@ function mapLayers(ui,field,x,y,size,cloth){
   const players=get('.player-pins');
   if(visible(players)){
     g.save();g.translate(x,y);
-    players.paintPlayers(g,size);
+    players.paintPlayers(g,size,(el,l,t,w,h)=>target(el,x+l,y+t,w,h));
     g.restore();
   }
   if(cloth){
