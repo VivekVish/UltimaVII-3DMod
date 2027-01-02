@@ -165,6 +165,44 @@ test('following the host and slot reuse discard the previous view',()=>{
   assert.ok(fresh.read().scene.cells.length);
 });
 
+test('a direct change of identity in the same slot drops previous input, prompts and scenery',()=>{
+  const {engine,commands}=party(),names=[],packets=[],requests=[];
+  const ccall=engine.ccall;
+  engine._u7_fp_guest_name=()=>{};
+  engine.ccall=(name,type,args,values)=>name==='u7_fp_guest_name'
+    ?names.push(values):ccall(name,type,args,values);
+  engine._u7_fp_guest_request=(...args)=>requests.push(args);
+  let prompt;
+  const remote={
+    roster(next){if(!next.some(p=>p.slot===1))prompt=null;},
+    snapshot(slot){return slot===1?prompt:null;}
+  };
+  const host=worldHost(engine,p=>packets.push(JSON.parse(p.data)),remote);
+  const roster=identity=>[players[0],{...players[1],identity}];
+  const first='a'.repeat(32),second='b'.repeat(32);
+  host.roster(roster(first));
+  host.update(100,live,scene,false,'');
+  commands.length=0;
+  const act=serial=>JSON.stringify({type:'act',serial,verb:22,id:0,arg:-1,x:0,y:0,z:0});
+  host.input(1,act(8),101);
+  host.input(1,'[4,1,2,33]',102);
+  prompt={kind:'speech',slot:1,serial:55,text:'Previous conversation'};
+  host.roster(roster(first));
+  assert.deepEqual(commands,[],'an unchanged roster keeps the connection');
+  host.roster(roster(second));
+  host.update(110,live,scene,false,'');
+  assert.deepEqual(commands,[[1,0,-1,0,0,0],[1,1,-1,0,0,0]]);
+  assert.deepEqual(names,[[1,'Player 1',first],[1,'Player 1',second]]);
+  assert.equal(packets.length,2);
+  assert.ok(packets[1].scene.reset);
+  assert.equal(packets[1].prompt,undefined);
+  assert.equal(packets[1].receipt,undefined);
+  assert.deepEqual(requests,[]);
+  host.input(1,act(1),111);
+  host.update(200,live,scene,false,'');
+  assert.deepEqual(requests,[[1,1,22,0,-1,0,0,0]],'the new guest starts a fresh request sequence');
+});
+
 test('the host bounds guest input, preserves clicks, stops stale walks and releases slots',()=>{
   const {host,guest,commands}=party();
   guest.drive(101,2,true,2,12);

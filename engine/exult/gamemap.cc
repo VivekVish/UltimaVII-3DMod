@@ -952,6 +952,9 @@ void Read_special_ireg(
 	} else if (type == 0x75) {    // One co-op character record, separate from usecode attributes.
 		extern void u7_fp_read_guest_profile(Game_object*, const unsigned char*, int);
 		u7_fp_read_guest_profile(obj, buf, len);
+	} else if (type == 0x76) {    // Optional companion assignments for the preceding co-op profile.
+		extern void u7_fp_read_guest_followers(Game_object*, const unsigned char*, int);
+		u7_fp_read_guest_followers(obj, buf, len);
 #endif
 	} else if (type == IREG_ATTS) {    // Attribute/value pairs?
 #ifdef U7_FIRST_PERSON

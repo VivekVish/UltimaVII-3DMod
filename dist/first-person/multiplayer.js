@@ -65,12 +65,19 @@ export function worldHost(engine,send,remote,changed,journal){
   function roster(next){
     nearby=[];
     if(!!players.length!==!!next.length)engine._u7_fp_coop?.(next.length?1:0);
-    remote?.roster(next);
-    for(const {slot} of players)if(slot&&!next.some(p=>p.slot===slot)){
+    const replaced=new Set();
+    for(const {slot,identity} of players)if(slot){
+      const current=next.find(p=>p.slot===slot);
+      if(current&&current.identity===identity)continue;
+      if(current)replaced.add(slot);
       views.delete(slot);
       controls.delete(slot);
       if(revision!==undefined)engine._u7_fp_guest(slot,0,-1,0,0,0);
     }
+    // The bridge may replace a guest without sending an empty slot first.
+    // End that slot's conversations before the new player can see them.
+    if(replaced.size)remote?.roster(next.filter(p=>!replaced.has(p.slot)));
+    remote?.roster(next);
     players=next;
     journal?.roster(next);
   }

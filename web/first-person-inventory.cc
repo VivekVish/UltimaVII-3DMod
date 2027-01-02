@@ -70,6 +70,7 @@ struct Guest_profile {
     unsigned handle = ++next_pack;
     std::string name = "Traveller";
     Guest_stats stats{};
+    std::set<int> followers;
     std::shared_ptr<Container_game_object> pack = std::make_shared<Container_game_object>(801,0,0,0,0);
     std::vector<std::pair<Game_object_weak,int>> equipped;
     int spot(Game_object* item) const {
@@ -397,7 +398,8 @@ void write_pack(ODataSource* out, const std::string& id, Container_game_object* 
 // Separate length-delimited IREG records preserve empty characters too.
 // Old saves have owner tags but no stats or name. Initialise them normally
 // once, then keep their own stats and last known name on subsequent saves.
-void write_profile(ODataSource* out, const std::string& id, const std::string& name, const Guest_stats& stats) {
+void write_profile(ODataSource* out, const std::string& id, const std::string& name,
+                   const Guest_stats& stats, const std::set<int>& followers) {
     const size_t size = std::min<size_t>(name.size(), 96);
     out->write1(255);
     out->write1(0x75);
@@ -406,6 +408,15 @@ void write_profile(ODataSource* out, const std::string& id, const std::string& n
     out->write(id.data(),32);
     for (int value : stats) out->write4(value);
     out->write(name.data(),size);
+
+    // Keep the original variable-length profile intact. Only NPC numbers
+    // belong here. The actual companions and their gear remain in the world.
+    if (followers.empty()) return;
+    out->write1(255);
+    out->write1(0x76);
+    out->write2(32 + 2 * followers.size());
+    out->write(id.data(),32);
+    for (int npc : followers) out->write2(npc);
 }
 
 void store_item(Guest_profile& profile, Game_object* item, int spot) {
@@ -439,11 +450,13 @@ void u7_fp_write_guest_items(ODataSource* out) {
 }
 
 void u7_fp_write_guest_profiles(ODataSource* out) {
-    for (const auto& [id,profile] : offline) write_profile(out,id,profile.name,profile.stats);
+    for (const auto& [id,profile] : offline)
+        write_profile(out,id,profile.name,profile.stats,profile.followers);
     for (int slot = 1; slot <= 3; ++slot) if (auto* guest = u7_fp_guest_actor(slot)) {
         Guest_stats stats;
         u7_fp_capture_guest_stats(guest,stats);
-        write_profile(out,guest_key(slot),guest->get_npc_name(),stats);
+        write_profile(out,guest_key(slot),guest->get_npc_name(),stats,
+                      known_player(u7_fp_guest_identity(slot)) ? u7_fp_guest_followers(slot) : std::set<int>{});
     }
 }
 
@@ -459,6 +472,18 @@ void u7_fp_read_guest_profile(Game_object* obj, const unsigned char* data, int l
         profile.name.assign(reinterpret_cast<const char*>(data + profile_bytes),len - profile_bytes);
 }
 
+void u7_fp_read_guest_followers(Game_object* obj, const unsigned char* data, int len) {
+    if (!obj->as_actor() || obj->as_actor()->get_npc_num() != 0
+        || len < 34 || len > 32 + 2 * EXULT_PARTY_MAX || len % 2) return;
+    const auto found = offline.find(std::string(reinterpret_cast<const char*>(data),32));
+    if (found == offline.end()) return;
+    // The party hasn't been loaded yet. Check actual membership on arrival.
+    IBufferDataView input(data + 32, len - 32);
+    for (int i = 32; i < len; i += 2) {
+        if (const int npc = input.read2()) found->second.followers.insert(npc);
+    }
+}
+
 bool u7_fp_read_held_item(Game_object* item, const unsigned char* data, int len) {
     if (len != prefix_size + 32 + 3 || data[len-3] || data[len-1] || data[len-2] > ucont + 1
         || !item->get_owner() || !item->get_owner()->as_actor()
@@ -471,17 +496,25 @@ bool u7_fp_read_held_item(Game_object* item, const unsigned char* data, int len)
     return true;
 }
 
-void u7_fp_stow_guest(int slot, Actor* guest, Actor*) {
+void u7_fp_forget_offline_follower(int npc) {
+    for (auto& [id,profile] : offline) profile.followers.erase(npc);
+}
+
+void u7_fp_stow_guest(int slot, Actor* guest, std::set<int>& pending) {
     auto& profile = offline[guest_key(slot)];
+    // An anonymous player can still respawn on the same connection, but
+    // their slot must never confer ownership on the next player.
+    if (known_player(u7_fp_guest_identity(slot))) profile.followers = std::exchange(pending,{});
     profile.name = guest->get_npc_name();
     u7_fp_capture_guest_stats(guest,profile.stats);
     for (const auto& item : roots(guest)) store_item(profile,item.get(),guest->find_readied(item.get()));
 }
 
-void u7_fp_restore_guest(int slot, Actor* guest, Actor*) {
+void u7_fp_restore_guest(int slot, Actor* guest, std::set<int>& pending) {
     auto node = offline.extract(guest_key(slot));
     if (node.empty()) return;
     auto& profile = node.mapped();
+    pending.merge(profile.followers);
     for (const auto& item : roots(profile.pack.get())) {
         const int spot = profile.spot(item.get());
         profile.pack->remove(item.get());

@@ -90,9 +90,11 @@ When the host saves, everyone can continue the live voyage. Loading that save re
 
 **Forge of Virtue rewards are shared.** When any player completes a trial, everyone receives the attribute bonus. Lord British’s blessing raises every player’s Strength to 60. Players who join later inherit these rewards from the host’s adventure.
 
-The world and quest progress are shared. Scripted scenes and the host’s pause and save menus can still pause everyone. The host controls the Avatar and Avatar-specific story triggers. Companions follow their assigned leader during play and return to the host when their leader leaves or the host reloads a save. Finish all conversations before the host saves or loads a game.
+The world and quest progress are shared. Scripted scenes and the host’s pause and save menus can still pause everyone. The host controls the Avatar and Avatar-specific story triggers. Finish all conversations before the host saves or loads a game.
 
 **Only the host needs to save.** Each guest keeps their own attributes, experience, training points, health, mana, hunger and equipment in that adventure. Rejoin the same host from the same Windows profile, even with a different name, player slot or game code. A first visit starts from the host’s attributes. Returning players receive any Forge rewards earned while they were away.
+
+**Companions remember their leader.** After a disconnect or reload, the host leads each absent player’s companions until that player returns. They automatically rejoin the right player in any join order, even if the host saves again while someone is away. Dismissing a companion or sending them to another player overrides the old assignment. For older saves that lack assignments, use **K** to split the party once and save again.
 
 **Offline packs.** Press **I** and select **[name] · Offline** to browse an absent player’s gear. Anyone still playing can choose **Take**, including the host playing alone. Stored items add no carry weight until someone takes them. The returning player gets everything left in their pack. While a player is online, you can give them items nearby, and only they manage their inventory.
 

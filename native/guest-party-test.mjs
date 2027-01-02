@@ -19,7 +19,7 @@ import {createChronicle} from '../dist/first-person/chronicle.js';
 
 const visitors=[74,24,102];
 
-function prepare(fs,revival){
+function prepare(fs,mode){
   const cfg=root+'/exult.cfg',patch='/blackgate/patch/usecode';
   fs.writeFile(cfg,fs.readFile(cfg,{encoding:'utf8'}).replace('<gameplay>','<gameplay><skip_intro>yes</skip_intro>'));
   const push=n=>[0x1f,n&255,n>>8&255];
@@ -28,12 +28,13 @@ function prepare(fs,revival){
     const size=8+body.length;
     fs.writeFile(patch,new Uint8Array([...fs.readFile(patch),id&255,id>>8,size&255,size>>8,0,0,1,0,0,0,0,0,...body]));
   }
-  if(revival){
+  const revival=mode==='revival';
+  if(mode!=='travel'){
+    onUse(0x401,[...friend(1),...[3,4,5,7,8].flatMap((n,i)=>[...stand(n,1076+i,2212),...friend(n)]),
+      ...(revival?visitors.flatMap((n,i)=>stand(n,1078+i,2214)):[])]);
     // Each visitor can drain the interacting guest's health on the same
     // round of inputs. Respawn and party handling run in the actual game.
-    onUse(0x401,[...friend(1),...[3,4,5,7,8].flatMap((n,i)=>[...stand(n,1076+i,2212),...friend(n)]),
-      ...visitors.flatMap((n,i)=>stand(n,1078+i,2214))]);
-    for(const n of visitors)onUse(0x400+n,[...push(-100),...push(3),...push(-356),0x39,0x21,0,3]);
+    if(revival)for(const n of visitors)onUse(0x400+n,[...push(-100),...push(3),...push(-356),0x39,0x21,0,3]);
   }else onUse(0x401,[...stand(4,1079,2214),...friend(4),...friend(1),
     0x14,0x13,...push(44),...push(797),0x13,0x39,0x2c,0,5]);
   // In the revival scenario one companion falls before the host travels.
@@ -41,7 +42,7 @@ function prepare(fs,revival){
   onUse(594,[...casualty,...push(0),...push(1049),...push(624),0x1e,3,0,...push(-357),0x39,0x3e,0,2]);
 }
 
-async function session(saveDir,revival){
+async function session(saveDir,mode){
   const options={saveDir,dist:resolve(import.meta.dirname,'../dist'),gameDir:process.env.U7_TEST_GAME_DIR,
     width:1280,height:720,audio:false};
   setupDom(options);
@@ -50,7 +51,7 @@ async function session(saveDir,revival){
   const game=await loadEngine(options);
   try{
     assert.ok(installUsecodeFixes(game.FS,game.FS.readFile('/blackgate/static/usecode')));
-    prepare(game.FS,revival);
+    prepare(game.FS,mode);
     const saves=createSaveStore(game);
     createChronicle(game,s=>s);
     const read=(name,...args)=>JSON.parse(game.ccall('u7_fp_'+name,'string',args.map(()=>'number'),args));
@@ -80,18 +81,74 @@ async function session(saveDir,revival){
     game.play();
     await until(()=>view().ready&&!view().locked,'Trinsic');
     assert.equal(game._u7_fp_use(npc(0,1).id),1);
-    await until(()=>group(0).length===(revival?6:2)&&!view().locked,'companions recruited');
+    await until(()=>group(0).length===(mode==='travel'?2:6)&&!view().locked,'companions recruited');
     const iolo=npc(0,1).id,dupre=npc(0,4).id;
     game._u7_fp_coop(1);
-    const name=(slot,key)=>game.ccall('u7_fp_guest_name',null,['number','string','string'],[slot,'Guest '+key,key.repeat(32)]);
+    const name=(slot,key,display='Guest '+key)=>game.ccall('u7_fp_guest_name',null,['number','string','string'],[slot,display,key.repeat(32)]);
     for(const slot of [1,2,3]){
-      if(revival)name(slot,'abc'[slot-1]);
+      if(mode!=='travel')name(slot,'abc'[slot-1]);
       drive(slot);
       await until(()=>view(slot).ready,'guest '+slot);
       assert.deepEqual(group(slot),[]);
     }
     await until(()=>gap(view(),npc(0,1))<5,'Iolo joins the Avatar');
-    if(revival){
+    if(mode==='reunion'){
+      // Object handles change on load. Check the actual nearby NPCs by number.
+      function checkGroup(slot,expected){
+        const {companions,objects}=view(slot);
+        assert.deepEqual(companions.slice(1).map(p=>objects.find(o=>o.id===p.id)?.npc).sort(),expected,'companions of player '+slot);
+        assert.ok(companions.every(p=>p.near),'companions physically present with player '+slot);
+      }
+      async function load(save){
+        await saves.request(save,true,'',{});
+        await until(()=>view().ready&&!view().locked&&view().companions.length===7&&view().companions.every(p=>p.near),'host gathers the whole party');
+        game._u7_fp_coop(1);
+        checkGroup(0,[1,3,4,5,7,8]);
+      }
+      async function connect(slot,key,expected,display){
+        name(slot,key,display);
+        drive(slot);
+        await until(()=>view(slot).ready,'guest '+key+' returns');
+        checkGroup(slot,expected);
+      }
+      for(const [slot,numbers] of [[1,[1,3]],[2,[4,5]],[3,[7]]]){
+        for(const n of numbers)assert.equal(await give(0,npc(0,n).id,slot),1);
+      }
+      const dagger=read('pack',0).items.find(o=>o.shape===594);
+      assert.equal(game._u7_fp_item(7,dagger.id,-1),1);
+      await until(()=>view().x===624&&!view().locked&&npc(0,8)&&!npc(0,1),'host leaves the guests in Trinsic');
+      await saves.request(1,false,'Three guests',{});
+      await load(1);
+      await connect(1,'d',[],'Guest a');
+      await connect(2,'c',[7]);
+      await connect(3,'a',[1,3],'Renamed');
+      checkGroup(0,[4,5,8]);
+      // Giving one of B's companions to D overrides only that assignment.
+      // Both B and D are away when the host makes the next save.
+      const follower=npc(0,5).id;
+      await until(()=>view().companions.find(p=>p.id===follower)?.transferNear,'companion enters transfer range');
+      assert.equal(await give(0,follower,1),1);
+      game._u7_fp_guest(1,0,-1,0,0,0);
+      await until(()=>group(0).length===3,'host takes over for D');
+      await saves.request(2,false,'B and D away',{});
+      await load(2);
+      await connect(1,'b',[4]);
+      await connect(2,'a',[1,3]);
+      await connect(3,'d',[5]);
+      checkGroup(0,[7,8]);
+      await load(1);
+      await connect(1,'b',[4,5]);
+      await connect(2,'c',[7]);
+      await connect(3,'a',[1,3]);
+      checkGroup(0,[8]);
+      // Swap A and B before the next tick. Slot 1 must be able to reclaim
+      // the group from slot 3 even though the engine processes slot 1 first.
+      await Promise.all([connect(1,'a',[1,3]),connect(3,'b',[4,5])]);
+      checkGroup(0,[8]);
+      checkGroup(2,[7]);
+      return;
+    }
+    if(mode==='revival'){
       const reassigned=npc(0,7).id,fallen=npc(0,8).id;
       const groups=[[iolo,npc(0,3).id,fallen],[dupre,reassigned],[npc(0,5).id]];
       const slots=[1,2,3];
@@ -203,12 +260,13 @@ async function session(saveDir,revival){
 }
 
 if(process.argv[2]==='--party'){
-  try{await session(process.argv[3],process.argv[4]==='revival');}
+  try{await session(process.argv[3],process.argv[4]);}
   catch(error){console.error(error);process.exit(1);}
   process.exit(0);
 }else for(const [mode,description] of [
   ['travel','nearby party transfers follow their leader through travel, disconnect and reload'],
-  ['revival','guests resurrect near the host with their own surviving companions after simultaneous deaths']
+  ['revival','guests resurrect near the host with their own surviving companions after simultaneous deaths'],
+  ['reunion','saved companions rejoin their players by identity across different join orders and absences']
 ])test(description,t=>{
   const dir=mkdtempSync(join(tmpdir(),'britannia-party-'));
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
