@@ -47,6 +47,8 @@ Guests start near the Avatar and can explore Britannia independently with no dis
 
 **Split the party.** Press **K** on foot, choose a companion, then select a player under **Send [name] with**. Stand on the same floor within eight tiles of both the companion and the other player. Only the selected companion changes leaders. Repeat for another companion, or have the new leader use **K** to send someone back. Guests can also send companions to each other.
 
+**When a guest dies**, their surviving companions follow the host during the ten-second wait. Once the guest revives near the host, those companions automatically rejoin them. If several guests die together, each gets their own group back. Companions dismissed or sent to another player during the wait keep their new orders.
+
 **Travel to any player.** From on foot, press **O**, choose **Moongate** on the map or open the Multiplayer menu. Select a player in the Orb of the Moons and choose **Open gate**. You can do this without carrying the Orb. Its holder can still choose **Aim Orb** for ordinary travel. A red gate opens where you stand and a blue gate appears at your destination. You arrive beside the player or aboard their vehicle, even in flight. Your companions follow you. If the destination player leaves or there’s nowhere safe to land, you stay where you are.
 
 **Vehicles and crew**

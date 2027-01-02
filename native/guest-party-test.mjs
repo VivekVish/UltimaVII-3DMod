@@ -1,6 +1,6 @@
 // Exercise the shipped engine in an isolated in-memory adventure. Usecode
-// only recruits the starting group, grants a deed and moves the host to a
-// carpet. All changes of leader, boarding and movement use the player APIs.
+// sets up the party, injuries and travel to a carpet. All changes of
+// leader, boarding and movement use the player APIs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
@@ -17,20 +17,31 @@ import {sceneSnapshot} from '../dist/first-person/scene-snapshot.js';
 import {createSaveStore} from '../dist/first-person/save-store.js';
 import {createChronicle} from '../dist/first-person/chronicle.js';
 
-function prepare(fs){
+const visitors=[74,24,102];
+
+function prepare(fs,revival){
   const cfg=root+'/exult.cfg',patch='/blackgate/patch/usecode';
   fs.writeFile(cfg,fs.readFile(cfg,{encoding:'utf8'}).replace('<gameplay>','<gameplay><skip_intro>yes</skip_intro>'));
   const push=n=>[0x1f,n&255,n>>8&255];
   function onUse(id,commands){
-    const body=[0x48,0x13,0x22,0x05,commands.length,0,...commands,0x25];
-    fs.writeFile(patch,new Uint8Array([...fs.readFile(patch),id&255,id>>8,8+body.length,0,0,0,1,0,0,0,0,0,...body]));
+    const body=[0x48,0x13,0x22,0x05,commands.length&255,commands.length>>8,...commands,0x25];
+    const size=8+body.length;
+    fs.writeFile(patch,new Uint8Array([...fs.readFile(patch),id&255,id>>8,size&255,size>>8,0,0,1,0,0,0,0,0,...body]));
   }
-  onUse(0x401,[...stand(4,1079,2214),...friend(4),...friend(1),
+  if(revival){
+    // Each visitor can drain the interacting guest's health on the same
+    // round of inputs. Respawn and party handling run in the actual game.
+    onUse(0x401,[...friend(1),...[3,4,5,7,8].flatMap((n,i)=>[...stand(n,1076+i,2212),...friend(n)]),
+      ...visitors.flatMap((n,i)=>stand(n,1078+i,2214))]);
+    for(const n of visitors)onUse(0x400+n,[...push(-100),...push(3),...push(-356),0x39,0x21,0,3]);
+  }else onUse(0x401,[...stand(4,1079,2214),...friend(4),...friend(1),
     0x14,0x13,...push(44),...push(797),0x13,0x39,0x2c,0,5]);
-  onUse(594,[...push(0),...push(1049),...push(624),0x1e,3,0,...push(-357),0x39,0x3e,0,2]);
+  // In the revival scenario one companion falls before the host travels.
+  const casualty=revival?[...push(-8),0x39,0x49,0,1]:[];
+  onUse(594,[...casualty,...push(0),...push(1049),...push(624),0x1e,3,0,...push(-357),0x39,0x3e,0,2]);
 }
 
-async function session(saveDir){
+async function session(saveDir,revival){
   const options={saveDir,dist:resolve(import.meta.dirname,'../dist'),gameDir:process.env.U7_TEST_GAME_DIR,
     width:1280,height:720,audio:false};
   setupDom(options);
@@ -39,7 +50,7 @@ async function session(saveDir){
   const game=await loadEngine(options);
   try{
     assert.ok(installUsecodeFixes(game.FS,game.FS.readFile('/blackgate/static/usecode')));
-    prepare(game.FS);
+    prepare(game.FS,revival);
     const saves=createSaveStore(game);
     createChronicle(game,s=>s);
     const read=(name,...args)=>JSON.parse(game.ccall('u7_fp_'+name,'string',args.map(()=>'number'),args));
@@ -49,8 +60,8 @@ async function session(saveDir){
     const group=slot=>view(slot).companions.slice(1).map(p=>p.id).sort();
     const drive=(slot,d=-1)=>game._u7_fp_guest(slot,1,d,1,0,0);
     const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-    async function until(check,label){
-      const limit=Date.now()+9000;
+    async function until(check,label,timeout=9000){
+      const limit=Date.now()+timeout;
       do{
         await delay(16);
         assert.equal(window.ultimaStartup.failed,false);
@@ -69,15 +80,58 @@ async function session(saveDir){
     game.play();
     await until(()=>view().ready&&!view().locked,'Trinsic');
     assert.equal(game._u7_fp_use(npc(0,1).id),1);
-    await until(()=>group(0).length===2&&!view().locked,'both companions');
+    await until(()=>group(0).length===(revival?6:2)&&!view().locked,'companions recruited');
     const iolo=npc(0,1).id,dupre=npc(0,4).id;
     game._u7_fp_coop(1);
+    const name=(slot,key)=>game.ccall('u7_fp_guest_name',null,['number','string','string'],[slot,'Guest '+key,key.repeat(32)]);
     for(const slot of [1,2,3]){
+      if(revival)name(slot,'abc'[slot-1]);
       drive(slot);
       await until(()=>view(slot).ready,'guest '+slot);
       assert.deepEqual(group(slot),[]);
     }
     await until(()=>gap(view(),npc(0,1))<5,'Iolo joins the Avatar');
+    if(revival){
+      const reassigned=npc(0,7).id,fallen=npc(0,8).id;
+      const groups=[[iolo,npc(0,3).id,fallen],[dupre,reassigned],[npc(0,5).id]];
+      const slots=[1,2,3];
+      for(const slot of slots){
+        for(const id of groups[slot-1])assert.equal(await give(0,id,slot),1);
+        assert.deepEqual(group(slot),[...groups[slot-1]].sort());
+      }
+      for(const slot of slots){
+        const id=npc(slot,visitors[slot-1]).id;
+        assert.equal(game._u7_fp_guest_request(slot,++serial,20,id,-1,0,0,0),1);
+      }
+      await until(()=>slots.every(s=>!view(s).ready),'all guests awaiting resurrection');
+      assert.deepEqual(group(0),groups.flat().sort(),'host gathers the survivors');
+      // A different user takes the last slot before the next tick.
+      game._u7_fp_guest(3,0,-1,0,0,0);
+      name(3,'d');
+      drive(3);
+      await until(()=>view(3).ready,'replacement guest');
+      assert.deepEqual(group(3),[],'new guest cannot inherit a previous guest’s group');
+      // An explicit change of leader overrides a pending reunion, even
+      // when the companion is then sent back to the host.
+      assert.equal(await give(0,reassigned,3),1);
+      assert.equal(await give(3,reassigned,0),1);
+      assert.ok(!view(1).ready&&!view(2).ready,'original guests still recovering');
+      const dagger=read('pack',0).items.find(o=>o.shape===594);
+      assert.equal(game._u7_fp_item(7,dagger.id,-1),1);
+      await until(()=>view().x===624&&!view().locked,'host travelled during recovery');
+      await until(()=>slots.every(s=>view(s).ready),'guests resurrected',20000);
+      assert.equal(game._u7_fp_dead(8),1,'resurrecting a player leaves a fallen companion dead');
+      assert.deepEqual(group(0),[...groups[2],reassigned].sort(),'departed and reassigned followers stay with the host');
+      assert.deepEqual(group(3),[]);
+      for(const slot of [1,2]){
+        const guest=view(slot);
+        assert.ok(guest.hp>0&&guest.map===view().map&&gap(guest,view())<9,'resurrected near host');
+        const survivors=groups[slot-1].filter(id=>id!==reassigned&&id!==fallen);
+        assert.deepEqual(group(slot),survivors.sort(),'original followers rejoin guest '+slot);
+        assert.ok(guest.companions.every(p=>p.near),'entire group physically present');
+      }
+      return;
+    }
     const deedOf=id=>read('pack',id).items.flatMap(o=>[o,...(o.contents??[])]).find(o=>o.shape===797&&o.quality===44);
     const deed=deedOf(0);
     assert.ok(deed);
@@ -149,11 +203,14 @@ async function session(saveDir){
 }
 
 if(process.argv[2]==='--party'){
-  try{await session(process.argv[3]);}
+  try{await session(process.argv[3],process.argv[4]==='revival');}
   catch(error){console.error(error);process.exit(1);}
   process.exit(0);
-}else test('nearby party transfers follow their leader through travel, disconnect and reload',t=>{
+}else for(const [mode,description] of [
+  ['travel','nearby party transfers follow their leader through travel, disconnect and reload'],
+  ['revival','guests resurrect near the host with their own surviving companions after simultaneous deaths']
+])test(description,t=>{
   const dir=mkdtempSync(join(tmpdir(),'britannia-party-'));
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
-  execFileSync(process.execPath,[import.meta.filename,'--party',dir],{windowsHide:true,timeout:90000,stdio:'inherit'});
+  execFileSync(process.execPath,[import.meta.filename,'--party',dir,mode],{windowsHide:true,timeout:90000,stdio:'inherit'});
 });

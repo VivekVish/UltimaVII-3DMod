@@ -46,6 +46,7 @@
 #include <algorithm>
 #include <charconv>
 #include <iterator>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -1179,6 +1180,9 @@ struct Guest_request {
 struct Guest {
     std::shared_ptr<Guest_actor> actor;
     std::string name, identity, next_identity;
+    // NPC numbers survive the guest actor being replaced and the party
+    // changing order. A disconnect or reload ends the pending reunion.
+    std::set<int> respawn_followers;
     Game_object_weak container, book;
     Guest_request request;
     ManaRecovery mana;
@@ -1411,8 +1415,8 @@ void regroup_followers(Game_window* window, Actor* leader) {
 }
 
 // A session Avatar can disappear anywhere, including on a guest ship.
-// Reunite that group with the permanent Avatar before detaching the actor.
-void release_followers(Game_window* window, int slot, Actor* host) {
+// The host leads the survivors temporarily during a connected respawn.
+void release_followers(Game_window* window, int slot, Actor* host, bool respawning) {
     Actor* group[EXULT_PARTY_MAX];
     const int count = followers(window,guests[slot].actor.get(),group);
     if (!count) return;
@@ -1428,10 +1432,21 @@ void release_followers(Game_window* window, int slot, Actor* host) {
             const auto spot = ship ? ship->fp_seat(0) : gate_landing(npc,host,old);
             if (spot.tx >= 0) npc->move(spot,host->get_map_num());
         }
-        window->get_party_man()->assign_leader(npc,host);
+        if (window->get_party_man()->assign_leader(npc,host) && respawning && !npc->is_dead())
+            guests[slot].respawn_followers.insert(npc->get_npc_num());
     }
     if (ship) ship->gather();
     if (old && old != ship) old->gather();
+}
+
+void rejoin_followers(Game_window* window, Guest& guest, Actor* host) {
+    auto* party = window->get_party_man();
+    // Assigning a leader cancels pending returns. Consume this group first.
+    for (int number : std::exchange(guest.respawn_followers, {})) {
+        auto* npc = window->get_npc(number);
+        if (npc && npc->get_party_id() >= 0 && !npc->is_dead() && party->follows_avatar(npc,host))
+            party->assign_leader(npc,guest.actor.get());
+    }
 }
 
 // The network only queues the gate. Resolve the target's current tile on
@@ -1507,15 +1522,18 @@ void guest_tick(Game_window* window, Actor* host) {
     for (int slot = 1; slot <= 3; ++slot) {
         auto& g = guests[slot];
         u7_fp_talk_tick(slot, g.retire || !g.connected);
-        if (g.actor && (g.retire || !g.connected || g.actor->get_property(Actor::health) <= 0))
-            release_followers(window,slot,host);
         if (g.retire || !g.connected) {
-            if (g.actor) u7_fp_stow_guest(slot, g.actor.get(), host);
+            if (g.actor) {
+                release_followers(window,slot,host,false);
+                u7_fp_stow_guest(slot, g.actor.get(), host);
+            }
+            g.respawn_followers.clear();
             g.detach();
             g.respawn = g.step = g.attack = 0;
             if (!g.connected) continue;
         }
         if (g.actor && g.actor->get_property(Actor::health) <= 0) {
+            release_followers(window,slot,host,true);
             u7_fp_stow_guest(slot, g.actor.get(), host);
             g.detach();
             g.respawn = now + 10000;
@@ -1558,6 +1576,10 @@ void guest_tick(Game_window* window, Actor* host) {
                 a.set_property(Actor::food_level, 24);
                 a.move(pos.tx, pos.ty, pos.tz, host->get_map_num());
                 u7_fp_restore_guest(slot, &a, host);
+                if (g.respawn) {
+                    rejoin_followers(window,g,host);
+                    g.respawn = 0;
+                }
             } else {
                 g.actor->move(pos.tx, pos.ty, pos.tz, host->get_map_num());
             }
@@ -2097,6 +2119,12 @@ bool unlock(Game_window* window, Actor* avatar, Game_object* target) {
 
 Actor* u7_fp_guest_actor(int slot) {
     return slot > 0 && slot <= 3 ? guests[slot].actor.get() : nullptr;
+}
+
+// A new leader, dismissal or companion death supersedes any prior group,
+// even if that companion returns to the host before the timer expires.
+void u7_fp_cancel_follower_return(int npc) {
+    for (auto& g : guests) g.respawn_followers.erase(npc);
 }
 
 namespace {
@@ -3994,7 +4022,7 @@ EMSCRIPTEN_KEEPALIVE void u7_fp_guest_name(int slot, const char* name, const cha
     auto& g = guests[slot];
     g.name = std::string(name).substr(0, 24);
     g.next_identity = std::string(identity).substr(0, 32);
-    if (g.actor && g.identity != g.next_identity) g.retire = true;
+    if ((g.actor || g.respawn) && g.identity != g.next_identity) g.retire = true;
 }
 
 // Commands may arrive inside an Asyncify yield. Only queue the request
@@ -4037,7 +4065,7 @@ EMSCRIPTEN_KEEPALIVE int u7_fp_crew(int serial, int verb, unsigned id, int arg, 
 EMSCRIPTEN_KEEPALIVE void u7_fp_guest(int slot, int connected, int heading, int sprint, int action, unsigned target) {
     if (slot < 1 || slot > 3) return;
     auto& g = guests[slot];
-    if (!connected && g.actor) g.retire = true;
+    if (!connected && (g.actor || g.respawn)) g.retire = true;
     g.connected = connected != 0;
     g.heading = heading >= 0 && heading < 8 ? heading : -1;
     g.running = sprint != 0;

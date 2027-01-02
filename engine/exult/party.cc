@@ -54,6 +54,8 @@ Party_manager::Party_manager()
 		  validcnt(0) {}
 
 #ifdef U7_FIRST_PERSON
+extern void u7_fp_cancel_follower_return(int npc);
+
 static bool guest_avatar(const Actor* actor) {
 	if (actor && actor->get_npc_num() < 0) {
 		for (int slot = 1; slot <= 3; ++slot) {
@@ -92,6 +94,7 @@ void Party_manager::record_leader(int number, Actor* avatar) {
 	// Unnumbered session actors cannot be written to online.dat.
 	companion_leaders[number] = avatar && avatar->get_npc_num() >= 0 ? avatar->get_npc_num() : 0;
 #ifdef U7_FIRST_PERSON
+	u7_fp_cancel_follower_return(number);
 	if (guest_avatar(avatar)) {
 		guest_leaders[number] = avatar->weak_from_this();
 	} else {
@@ -208,6 +211,9 @@ bool Party_manager::remove_from_party(Actor* npc) {
 		cout << "Party mismatch!!" << endl;
 		return false;
 	}
+#ifdef U7_FIRST_PERSON
+	u7_fp_cancel_follower_return(npc_num);
+#endif
 	// Shift the rest down.
 	for (size_t i = id + 1; i < party_count; i++) {
 		Actor* npc2 = gwin->get_npc(party[i]);
