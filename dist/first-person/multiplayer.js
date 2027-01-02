@@ -1,6 +1,8 @@
 import {sceneSnapshot} from './scene-snapshot.js';
 import {hearingDistance,speechLifetime} from './nearby-speech.js';
 
+export const transferVerb=37;
+
 // Only the host runs Exult. Send each player their own neighbourhood,
 // never the campaign, installation files or engine heap.
 const fields=('x y z map revision radius inside dungeon skipLift day hour minute weather lightning fog overcast '+
@@ -90,7 +92,7 @@ export function worldHost(engine,send,remote,changed,journal){
     if(event?.type==='act'){
       const view=views.get(slot),{serial,verb,id,arg,x,y,z}=event;
       if(!view||view.work||![serial,verb,id,arg,x,y,z].every(n=>Number.isInteger(n)&&Math.abs(n)<=0x7fffffff)||
-          ![1,2,3,4,5,6,7,8,12,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36].includes(verb)||serial<1||id<0||
+          ![1,2,3,4,5,6,7,8,12,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,transferVerb].includes(verb)||serial<1||id<0||
           serial<=view.lastRequest||view.follow)return;
       view.lastRequest=serial;
       view.work={serial,verb,id,arg,x,y,z,now};
@@ -190,6 +192,9 @@ export function worldHost(engine,send,remote,changed,journal){
       players:locations(state,slot),vehicles:vehicles(state),talks:journal?.share(view),
       line:engine._u7_fp_talking?.(0)||remote?.owned?'':line,receipt,pack,
       prompt:prompt?.slot===slot?prompt:undefined};
+    // Only the guest's own active party belongs in their controls. Never
+    // inherit the host's roster from a scenery refresh or spectator view.
+    if(!follow)packet.world.companions=guest.companions;
     const heard=!follow&&remote?.nearby?.(slot,live,state.players,now);
     if(heard?.length)packet.nearby=heard;
     if(survey){

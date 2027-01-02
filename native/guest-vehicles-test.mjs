@@ -16,17 +16,25 @@ import {sceneSnapshot} from '../dist/first-person/scene-snapshot.js';
 import {createSaveStore} from '../dist/first-person/save-store.js';
 import {createChronicle} from '../dist/first-person/chronicle.js';
 
-function prepare(fs,carts){
+function prepare(fs,carts,split){
   const cfg=root+'/exult.cfg',patch='/blackgate/patch/usecode';
   fs.writeFile(cfg,fs.readFile(cfg,{encoding:'utf8'}).replace('<gameplay>','<gameplay><skip_intro>yes</skip_intro>'));
   const push=n=>[0x1f,n&255,(n>>8)&255];
   const deed=q=>[0x14,0x13,...push(q),...push(797),0x13,0x39,0x2c,0,5];
   const move=(x,y,z)=>[...push(z),...push(y),...push(x),0x1e,3,0,...push(-357),0x39,0x3e,0,2];
   function use(id,commands){
-    const body=[0x48,0x13,0x22,0x05,commands.length,0,...commands,0x25];
-    fs.writeFile(patch,new Uint8Array([...fs.readFile(patch),id&255,id>>8,8+body.length,0,0,0,1,0,0,0,0,0,...body]));
+    const body=[0x48,0x13,0x22,0x05,commands.length&255,commands.length>>8,...commands,0x25];
+    const size=8+body.length;
+    fs.writeFile(patch,new Uint8Array([...fs.readFile(patch),id&255,id>>8,size&255,size>>8,0,0,1,0,0,0,0,0,...body]));
   }
-  use(0x401,[...deed(28),...deed(carts?29:44),...(carts?[]:move(1047,2072,2))]); // Iolo
+  if(split){
+    // Assemble seven real companions on foot in Trinsic before connecting.
+    const recruit=(n,i)=>[
+      0x14,...push(2211+i%3),...push(1075+Math.floor(i/3)),0x1e,3,0,...push(-n),0x39,0x3e,0,2,
+      ...push(-n),0x39,0x1e,0,1,...push(31),...push(-n),0x39,0x1d,0,2
+    ];
+    use(0x401,[...deed(44),...[1,3,4,5,7,8,9].flatMap(recruit)]);
+  }else use(0x401,[...deed(28),...deed(carts?29:44),...(carts?[]:move(1047,2072,2))]); // Iolo
   if(!carts)use(594,move(2188,1306,1)); // Dagger
   use(587,move(624,1049,0)); // Boots
 }
@@ -43,7 +51,7 @@ async function session(saveDir,mode){
     assert.ok(installUsecodeFixes(game.FS,game.FS.readFile('/blackgate/static/usecode')));
     const saves=createSaveStore(game);
     const history=createChronicle(game,s=>s);
-    prepare(game.FS,carts);
+    prepare(game.FS,carts,mode==='split');
     const read=(name,...args)=>JSON.parse(game.ccall('u7_fp_'+name,'string',args.map(()=>'number'),args));
     function view(slot){
       if(slot)return read('guest_state',slot,0);
@@ -195,6 +203,36 @@ async function session(saveDir,mode){
     game.play();
     await until(()=>view(0).ready&&!view(0).locked,'Trinsic');
     game._u7_fp_coop(1);
+    if(mode==='split'){
+      assert.equal(game._u7_fp_use(view(0).objects.find(o=>o.npc===1).id),1);
+      await until(()=>view(0).companions.length===8&&!view(0).locked,'full party');
+      await join(1);
+      for(const n of [4,7,8]){
+        const id=view(0).objects.find(o=>o.npc===n).id;
+        assert.equal(await command(0,37,id,1,player(1)),1,'give NPC '+n+' to the guest');
+      }
+      const ship=view(0).vehicles.find(v=>v.kind==='ship'&&v.quality===44);
+      assert.equal(game._u7_fp_vehicle_gate(1,ship.id),1);
+      await until(()=>gate(1)?.phase===2,'guest and companions board the ship');
+      await setup(587,624);
+      const carpet=await take(0,'carpet',840);
+      function checkParty(slot,expected){
+        const {companions,objects}=view(slot);
+        const riders=objects.filter(o=>o.npc>0&&o.party&&o.aboard);
+        assert.deepEqual(riders.map(p=>p.npc).sort(),expected);
+        assert.deepEqual(riders.map(p=>p.id).sort(),companions.slice(1).map(p=>p.id).sort());
+      }
+      checkParty(0,[1,3,5,9]);
+      checkParty(1,[4,7,8]);
+      await until(()=>{
+        drive(1,2);host(1,0);
+        return vehicle('ship').x>=ship.x+8&&vehicle('carpet').x>=carpet.x+8;
+      },'both crews travelling');
+      host();drive(1);
+      checkParty(0,[1,3,5,9]);
+      checkParty(1,[4,7,8]);
+      return;
+    }
     await join(3);
     const home=position(view(3));
     if(mode==='recovery')assert.deepEqual(view(0).vehicles??[],[],'no deeds or known carpet yet');
@@ -358,6 +396,7 @@ if(process.argv[2]==='--vehicles'){
   process.exit(0);
 }else{
   for(const [mode,description] of [
+    ['split','three companions sail with a guest while four fly with the host'],
     ['fleet','three independent vehicles, moongate boarding, helm transfers and host save'],
     ['recovery','vacant ships, carts and carpets can be recovered by gate, even after a save'],
     ['carts','two carts in use at once with shared titles, local boarding and disembarkation']

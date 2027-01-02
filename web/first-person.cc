@@ -1359,7 +1359,7 @@ int gate_blocker(Game_window* window, int slot, Actor* actor, int target, unsign
 // The generic find_spot searches the host's current map and allows
 // flying over water. Look for a walkable tile on the destination's map,
 // respecting its floor, collision cache and active field footprints.
-Tile_coord gate_landing(Actor* actor, Actor* destination) {
+Tile_coord gate_landing(Actor* actor, Actor* destination, Barge_object* leaving = nullptr) {
     const auto center = destination->get_tile();
     auto* map = destination->get_map();
     auto* origin = destination->get_chunk();
@@ -1371,6 +1371,7 @@ Tile_coord gate_landing(Actor* actor, Actor* destination) {
             if (std::max(std::abs(dx), std::abs(dy)) != r) continue;
             Tile_coord tile(center.tx + dx, center.ty + dy, center.tz);
             tile.fixme();
+            if (leaving && leaving->get_tile_footprint().has_world_point(tile.tx,tile.ty)) continue;
             const int cx = tile.tx / c_tiles_per_chunk, cy = tile.ty / c_tiles_per_chunk;
             if (!map->is_chunk_read(cx, cy)) continue;
             auto* chunk = map->get_chunk_unsafe(cx, cy);
@@ -1390,6 +1391,46 @@ Tile_coord gate_landing(Actor* actor, Actor* destination) {
         }
     }
     return Tile_coord(-1, -1, -1);
+}
+
+// Ordinary steps use Exult's follow schedules. Only a passage, moongate
+// or disembarkation needs an immediate change of neighbourhood.
+void regroup_followers(Game_window* window, Actor* leader) {
+    Actor* group[EXULT_PARTY_MAX];
+    const int count = followers(window,leader,group);
+    for (int i = 0; i < count; ++i) {
+        auto* npc = group[i];
+        if (!live_player(npc) || npc->get_schedule_type() == Schedule::wait || !npc->can_act()) continue;
+        const auto spot = gate_landing(npc,leader);
+        if (spot.tx < 0) continue;
+        npc->set_action(nullptr);
+        npc->move(spot,leader->get_map_num());
+        npc->change_frame(npc->get_dir_framenum(Actor::standing));
+    }
+}
+
+// A session Avatar can disappear anywhere, including on a guest ship.
+// Reunite that group with the permanent Avatar before detaching the actor.
+void release_followers(Game_window* window, int slot, Actor* host) {
+    Actor* group[EXULT_PARTY_MAX];
+    const int count = followers(window,guests[slot].actor.get(),group);
+    if (!count) return;
+    auto* ship = mount(0);
+    // The departing rider may already have been removed from the crew
+    // this tick. Check the actual deck, including a new pilot's vessel.
+    Barge_object* old = nullptr;
+    for (auto& crew : fleet)
+        if (auto* boat = crew.boat(); boat && boat->contains(guests[slot].actor.get())) old = boat;
+    for (int i = 0; i < count; ++i) {
+        auto* npc = group[i];
+        if (live_player(npc) && (ship ? !ship->contains(npc) : old || !transfer_near(npc,host))) {
+            const auto spot = ship ? ship->fp_seat(0) : gate_landing(npc,host,old);
+            if (spot.tx >= 0) npc->move(spot,host->get_map_num());
+        }
+        window->get_party_man()->assign_leader(npc,host);
+    }
+    if (ship) ship->gather();
+    if (old && old != ship) old->gather();
 }
 
 // The network only queues the gate. Resolve the target's current tile on
@@ -1450,6 +1491,7 @@ bool gate_tick(Game_window* window) {
         actor->move(pos.tx, pos.ty, pos.tz, gate.map);
         if (old != actor->get_chunk()) window->emulate_cache(old, actor->get_chunk());
         load_guest_area(actor->get_map(), actor->get_tile());
+        regroup_followers(window,actor);
         g.step = g.attack = now + 400;
         g.heading = -1;
         g.action = 0;
@@ -1464,6 +1506,8 @@ void guest_tick(Game_window* window, Actor* host) {
     for (int slot = 1; slot <= 3; ++slot) {
         auto& g = guests[slot];
         u7_fp_talk_tick(slot, g.retire || !g.connected);
+        if (g.actor && (g.retire || !g.connected || g.actor->get_property(Actor::health) <= 0))
+            release_followers(window,slot,host);
         if (g.retire || !g.connected) {
             if (g.actor) u7_fp_stow_guest(slot, g.actor.get(), host);
             g.detach();
@@ -1526,7 +1570,7 @@ void guest_tick(Game_window* window, Actor* host) {
         if (g.request.serial) {
             const auto request = std::exchange(g.request, Guest_request{});
             g.heading = -1;
-            if (request.verb >= Pilot && request.verb <= Park)
+            if ((request.verb >= Pilot && request.verb <= Park) || request.verb == GiveCompanion)
                 g.result = crew_action(window,slot,request);
             else if (request.verb == 20 && vehicle_part(resolve(request.id).get())) {
                 auto use = request;
@@ -1555,6 +1599,7 @@ void guest_tick(Game_window* window, Actor* host) {
                     a.move(pos.tx, pos.ty, pos.tz, host->get_map_num());
                     if (old != a.get_chunk()) window->emulate_cache(old, a.get_chunk());
                     load_guest_area(a.get_map(), a.get_tile());
+                    regroup_followers(window,&a);
                 }
                 g.step = g.attack = now + 400;
                 g.heading = -1;
@@ -1594,7 +1639,17 @@ void guest_tick(Game_window* window, Actor* host) {
             auto to = a.get_tile().get_neighbor(g.facing);
             // Walk on the world's own collision grid without moving the
             // host's camera or firing Avatar-only plot triggers.
-            if (!a.is_blocked(to)) {
+            bool blocked = a.is_blocked(to);
+            if (blocked) {
+                auto* npc = Party_manager::member_at(&a,to);
+                if (npc && std::abs(npc->get_lift()-a.get_lift()) <= 1 && npc->get_party_id() >= 0
+                    && npc->get_schedule_type() == Schedule::follow_avatar
+                    && window->get_party_man()->follows_avatar(npc,&a) && npc->can_act()) {
+                    npc->move_aside(&a,g.facing);
+                    blocked = to != a.get_tile() && a.is_blocked(to);
+                }
+            }
+            if (!blocked) {
                 // Repeatable passageways (e.g. Despise) move this actor
                 // alone. Never call the party teleport or a story script.
                 const auto portal = u7_fp_guest_portal(host, a.get_tile(), to);
@@ -1609,6 +1664,8 @@ void guest_tick(Game_window* window, Actor* host) {
                 g.left = !g.left;
                 a.change_frame(a.get_dir_framenum(g.facing,
                     g.left ? Actor::step_left_frame : Actor::step_right_frame));
+                if (portal.tx >= 0) regroup_followers(window,&a);
+                else a.get_followers();
                 g.step = now + (g.running ? 105 : 180);
                 continue;
             }
@@ -2850,6 +2907,13 @@ Game_object* u7_fp_delayed_target(Game_object* caller, int function) {
     return target.get();
 }
 
+static bool nearby_companion(Actor* avatar, Actor* member, Barge_object* ship, int roof) {
+    // The Golden Ankh's outer seats are eleven tiles apart.
+    return member->is_in_party() && !member->is_dead() && member->get_chunk()
+        && member->get_map() == avatar->get_map() && visible(member,avatar)
+        && member->get_lift() < roof && (avatar->distance(member) <= 10 || aboard(ship,member));
+}
+
 // Inventory and the event loop use the same roster. Rebuild it for each
 // action, since an actor may have left the party since the last snapshot.
 std::vector<std::pair<unsigned, Actor*>> u7_fp_party(Game_window* window) {
@@ -2862,11 +2926,7 @@ std::vector<std::pair<unsigned, Actor*>> u7_fp_party(Game_window* window) {
     auto* ship = sailing_ship(window, avatar);
     for (int i = 0; i < count; ++i) {
         auto* member = party[i];
-        if (!member->is_in_party() || member->is_dead() || !member->get_chunk()
-            || member->get_map() != avatar->get_map() || !visible(member, avatar)
-            || member->get_lift() >= window->get_render_skip_lift()) continue;
-        // The Golden Ankh's outer seats are eleven tiles apart.
-        if (avatar->distance(member) > 10 && !aboard(ship, member)) continue;
+        if (!nearby_companion(avatar,member,ship,window->get_render_skip_lift())) continue;
         result.emplace_back(identify(member), member);
     }
     return result;
@@ -2971,10 +3031,14 @@ static void append_health(Actor* actor) {
     if (const int loss = handle_for(actor).poison_loss) field("poisonLoss", loss);
 }
 
-static void append_party(Game_window* window) {
+static void append_party(Game_window* window, Actor* guest = nullptr, Barge_object* vessel = nullptr, int roof = 31) {
     Actor* party[EXULT_PARTY_MAX + 1];
-    const int count = window->get_party(party, 1);
-    const auto nearby = u7_fp_party(window);
+    party[0] = guest ? guest : window->get_main_actor();
+    const int count = 1 + followers(window,party[0],party+1);
+    if (!guest) {
+        roof = window->get_render_skip_lift();
+        vessel = sailing_ship(window,party[0]);
+    }
     state += ",\"companions\":[";
     for (int i = 0; i < count; ++i) {
         auto* actor = party[i];
@@ -2982,8 +3046,9 @@ static void append_party(Game_window* window) {
         state += "{\"id\":";
         number(i ? identify(actor) : 0);
         append_name(actor->get_npc_name());
-        const bool near_party = std::any_of(nearby.begin(), nearby.end(), [actor](const auto& p) { return p.second == actor; });
+        const bool near_party = !party[0]->is_dead() && (!i || nearby_companion(party[0],actor,vessel,roof));
         field("near", near_party);
+        if (i && u7_fp_cooperative() && transfer_near(party[0],actor)) field("transferNear",1);
         if (!near_party && i && actor->get_chunk() && actor->get_map() == party[0]->get_map()) {
             const auto from = party[0]->get_tile(), to = actor->get_tile();
             const int dx = Tile_coord::delta(from.tx, to.tx), dy = Tile_coord::delta(from.ty, to.ty);
@@ -2993,7 +3058,7 @@ static void append_party(Game_window* window) {
             // Party shortcuts bypass the crosshair. Check the path without
             // extending the nearby roster used for food and inventory.
             if (!classic && actor->is_in_party() && !actor->is_dead() && visible(actor, party[0])
-                && actor->get_lift() < window->get_render_skip_lift()
+                && actor->get_lift() < roof
                 && dx * dx + dy * dy <= max_spell_range * max_spell_range
                 && Fast_pathfinder_client::is_straight_path(party[0], actor))
                 field("spellReach", 1);
@@ -3072,6 +3137,7 @@ static int wait_blocker(Game_window* window, Actor* avatar, bool shared = false)
             if (const int danger = sleep_danger(g.actor.get())) return danger;
             if ((g.actor->get_framenum() & 15) == Actor::strike1_frame && g.attack > Game::get_ticks()) return 2;
             party[count++] = g.actor.get();
+            count += followers(window,g.actor.get(),party+count);
         }
     }
     int hunger = 0;
@@ -3890,7 +3956,7 @@ EMSCRIPTEN_KEEPALIVE int u7_fp_vehicle_gate(int slot, unsigned expected) {
 }
 
 EMSCRIPTEN_KEEPALIVE int u7_fp_crew(int serial, int verb, unsigned id, int arg, int expected) {
-    if (!ready || serial <= 0 || verb < Pilot || verb > Park || !id || helm_command.serial
+    if (!ready || serial <= 0 || verb < Pilot || (verb > Park && verb != GiveCompanion) || !id || helm_command.serial
         || !u7_fp_cooperative() || wait_depth || u7_fp_guest_owner()) return 0;
     helm_command = {serial,verb,id,arg,expected};
     return 1;
@@ -3973,6 +4039,7 @@ EMSCRIPTEN_KEEPALIVE const char* u7_fp_guest_state(int slot, int detailed) {
     auto* chest = u7_fp_guest_loot(slot);
     field("loot", chest ? identify(chest) : 0);
     append_health(guest);
+    append_party(window,guest,ship,roof);
     append_outfit(guest);
     state += ",\"hero\":";
     append_object(guest, pos.tx, pos.ty, false);
@@ -4865,6 +4932,8 @@ void u7_fp_tick() {
                     for (auto& g : guests) if (g.connected && g.actor) {
                         g.actor->mend_wounds(true);
                         g.actor->use_food();
+                        const int members = followers(window,g.actor.get(),party);
+                        for (int i = 0; i < members; ++i) party[i]->use_food();
                     }
                 }
                 --hours_left;

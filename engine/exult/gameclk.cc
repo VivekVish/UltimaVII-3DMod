@@ -30,6 +30,9 @@
 #include "fnames.h"
 #include "game.h"
 #include "gamewin.h"
+#ifdef U7_FIRST_PERSON
+#	include "party.h"
+#endif
 
 #include <iostream> /* Debugging. */
 
@@ -291,6 +294,16 @@ void Game_clock::set_fog(bool onoff) {
 
 void Game_clock::check_hunger() const {
 	Game_window* gwin = Game_window::get_instance();
+#ifdef U7_FIRST_PERSON
+	// Guests are temporary, but their followers are ordinary saved NPCs.
+	// Include them in the hourly food tick even outside the host's group.
+	auto* members = gwin->get_party_man();
+	for (int i = 0; i < members->get_count(); ++i) {
+		auto* npc = gwin->get_npc(members->get_member(i));
+		auto* leader = members->leader_for(npc);
+		if (leader && leader != gwin->get_main_actor() && leader->get_npc_num() < 0) npc->use_food();
+	}
+#endif
 	for (int slot = 0; slot < (gwin->is_online() ? 4 : 1); ++slot) {
 	if (!gwin->get_online_avatar(slot)) continue;
 	// A player who is away cannot eat; their group waits for them unchanged.

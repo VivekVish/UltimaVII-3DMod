@@ -26,6 +26,11 @@
 .company-members button[aria-pressed=true]{background:linear-gradient(90deg,#72562d4f,#a875310e);border:1px solid #cda35a96}
 .company-members button:hover{background-color:#b6a87218}
 .company-members button:focus-visible{outline-offset:-2px}
+.company-follow:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:.4em;margin-top:.65em}
+.company-follow strong{width:100%;font-weight:normal;color:var(--gold)}
+.company-follow button{flex:1;min-width:0;font-size:.9em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--seat);padding:.55em .45em;border:var(--edge);background:linear-gradient(#1e3841,#0c2027)}
+.company-follow button:is(:hover,:focus-visible){background:#284854;border-color:var(--seat)}
+#company .company-follow p{margin:0;color:var(--gold)}
 .company-care:not(:empty){display:flex;align-items:stretch;gap:.65em;margin-top:.78em}
 .company-care button{font-size:.9em;display:flex;align-items:center;gap:.35em .8em;flex-wrap:wrap;padding:.5em .8em;color:var(--ivory);border:1px solid #cda35a88;background:linear-gradient(120deg,#235045,#173131)}
 .company-care button:not(:disabled):is(:hover,:focus-visible){background:#376754;border-color:var(--gold)}

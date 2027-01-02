@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {worldHost,worldGuest} from '../dist/first-person/multiplayer.js';
+import {worldHost,worldGuest,transferVerb} from '../dist/first-person/multiplayer.js';
 
 const players=[0,1,2,3].map(slot=>({slot,name:'Player '+slot}));
 const actors=players.map(({slot})=>({id:20+slot,guest:slot,actor:1,x:80+slot,y:40,z:0,frame:0}));
@@ -264,6 +264,48 @@ test('the host executes each guest request once and returns private results even
   tick(800);
   tick(900);
   assert.equal(guest.read().receipt.spell,4);
+});
+
+test('a guest passes one named companion to another player and each gets their own party',()=>{
+  const {guest,host,packets,engine}=party(),other=worldGuest(2),orders=[];
+  guest.receive(JSON.stringify(packets.shift()));
+  const state={...live,companions:[{id:0},{id:77,name:'Dupre'}],
+    players:actors.map(({guest:slot,id,x,y,z})=>({slot,id,x,y,z,map:0}))};
+  host.roster(players.slice(0,3));
+  const bard={id:42,name:'Iolo',transferNear:1},ranger={id:43,name:'Shamino',transferNear:1};
+  const ccall=engine.ccall;
+  engine.ccall=(name,type,args,values)=>{
+    const frame=JSON.parse(ccall(name,type,args,values));
+    if(!frame.ready)return JSON.stringify(frame);
+    const giving=values[0]===1;
+    frame.companions=[{id:0},...(giving?[ranger]:[])];
+    if(giving===!orders.length)frame.companions.push(bard);
+    if(giving&&orders.length)Object.assign(frame,{ack:orders[0][1],result:1});
+    return JSON.stringify(frame);
+  };
+  engine._u7_fp_guest_request=(...order)=>{orders.push(order);return 1;};
+  function tick(now){
+    host.update(now,state,scene,false,'');
+    for(const packet of packets.splice(0)){
+      assert.ok(!packet.scene?.base.companions);
+      (packet.slot===1?guest:other).receive(JSON.stringify(packet));
+    }
+  }
+  tick(200);
+  assert.deepEqual(guest.read().light.companions,[{id:0},ranger,bard]);
+  assert.deepEqual(other.read().light.companions,[{id:0}]);
+  assert.ok(guest.request(transferVerb,bard.id,2,actors[2].id));
+  tick(300);
+  tick(400);
+  assert.deepEqual(orders,[[1,1,37,42,2,22,0,0]]);
+  const sender=guest.read(),receiver=other.read();
+  assert.equal(sender.receipt.result,1);
+  assert.deepEqual(sender.light.companions,[{id:0},ranger]);
+  assert.deepEqual(receiver.light.companions,[{id:0},bard]);
+  assert.ok(!receiver.receipt);
+  engine.follow=true;
+  tick(500);
+  assert.equal(guest.read().light.companions,undefined);
 });
 
 test('recovery and reloading a save cancel requests for the previous character',()=>{

@@ -97,7 +97,7 @@ import {sawmillVictim,sawmillDetail} from './sawmill.js';
 import {fieldWarning,spikeJump} from './field-effects.js';
 import {multiplayerMenu} from './multiplayer-menu.js';
 import {multiplayerDialog} from './multiplayer-dialog.js';
-import {worldHost,worldGuest} from './multiplayer.js';
+import {worldHost,worldGuest,transferVerb} from './multiplayer.js';
 import {createOverheardCaptions} from './overheard-captions.js';
 
 const $=id=>document.getElementById(id), canvas=$('world'), engine=window.Module;
@@ -141,7 +141,7 @@ let view,playing=false,paused=false,classic=false,native=false,waiting=false;
 let localMenu=false;
 let host,guest,guestJournal,returning=false;
 let gatePicker,lastGate;
-let crewPicker,crewSerial=0,lastCrewResult=0,crewChange='';
+let crewPicker,crewSerial=0,lastCrewResult=0,crewChange='',partyTransfer;
 let state,lastScene,hover,take,canUse,refresh=0,barkTimer,noticeTimer,ready=false;
 let selection=0,spaceChoice=-1,dialogSerial=0,firstTime=0,intro=false,lastTick=0,lastRead=0,lastWorld=0;
 let opening=false,skipping=false,advanceTimer,submitted=-1,unlockedAt=0;
@@ -180,6 +180,7 @@ const shortcuts=createShortcuts(engine,$('hud'),packOf);
 let quickPending=null,confirmSpell=null,cagePending,directSpell;
 const company=createParty({
   open:()=>openParty(), snapshot:packOf,
+  followers:companionsOnMap,transfer:transferCompanion,
   wait(hours,bed=0){
     if(!guest)return engine._u7_fp_wait_hours(hours,bed);
     if(hours<0){guest.command({type:'wake'});return 0;}
@@ -1003,6 +1004,7 @@ function receiveMultiplayer(event){
     gatePicker?.close();
     crewPicker?.close();
     lastCrewResult=crewSerial=0;
+    partyTransfer=null;
     crewChange='';
     atlas?.setPlayers([]);
     host?.close();
@@ -1034,6 +1036,32 @@ const vehiclePart=o=>o?.shape===251||o?.shape===840||o?.shape===796&&[28,29].inc
 const sharedVehicles=live=>(guest?live.vehicles:host?.vehicles(live))??[];
 const hasGateTarget=live=>companionsOnMap(live).some(reachablePlayer)||sharedVehicles(live).some(v=>v.parked);
 const crewVerbs={pilot:30,board:31,request:32,give:33,leave:34,stop:35};
+// Match a player by both slot and actor. Someone else can reuse a slot
+// while the menu is open or while the request is travelling.
+function submitCrew(verb,id,player){
+  const args=[verb,id,player?.slot??-1,player?.id??0];
+  if(guest)return guest.request(...args);
+  if(!host)return false;
+  release();
+  crewSerial=Math.max(crewSerial,lastCrewResult)+1;
+  return engine._u7_fp_crew(crewSerial,...args);
+}
+function transferCompanion(companion,player){
+  if(!host&&!guest)return notice('Multiplayer has ended.');
+  if(submitCrew(transferVerb,companion.id,player)){
+    partyTransfer={serial:guest?0:crewSerial,companion:companion.name,player:player.name};
+  }else notice('Finish your current action first.');
+}
+function transferFeedback(result){
+  const request=partyTransfer;
+  partyTransfer=null;
+  if(result===1){
+    refresh=1;
+    if(request)notice(request.companion+' is now following '+request.player+'.');
+  }else if(result===-4)notice('Bring both players and the companion within eight tiles on the same floor.');
+  else if(result===-1)notice('That player or companion is no longer available.');
+  else notice('Finish your current action and make sure everyone is on foot.');
+}
 function crewFeedback(result){
   if(result===1){refresh=1;return;}
   notice(({
@@ -1066,14 +1094,7 @@ function travelToVehicle({id}){
 }
 function crewAction(action,v,member){
   if(action==='gate')return travelToPlayer(member.slot,member.id);
-  const verb=crewVerbs[action],args=[verb,v.id,member?.slot??-1,member?.id??0];
-  if(guest){
-    if(!guest.request(...args))crewFeedback(-2);
-  }else if(host){
-    release();
-    crewSerial=Math.max(crewSerial,lastCrewResult)+1;
-    if(!engine._u7_fp_crew(crewSerial,...args))crewFeedback(-2);
-  }
+  if(!submitCrew(crewVerbs[action],v.id,member))crewFeedback(-2);
 }
 function openCrew(){
   if(!playing||!ready||!state?.ready||paused||inventory||waiting||native||placing||
@@ -1137,7 +1158,8 @@ function updatePlayers(live){
   }
   if(live.crewSerial&&live.crewSerial!==lastCrewResult){
     lastCrewResult=live.crewSerial;
-    crewFeedback(live.crewResult);
+    if(partyTransfer?.serial===lastCrewResult)transferFeedback(live.crewResult);
+    else crewFeedback(live.crewResult);
   }
   const gate=live.moongates?.find(g=>g.slot===(guest?.slot??0));
   if(!gate){lastGate=null;return;}
@@ -4302,6 +4324,7 @@ function guestPackAction(verb,id,arg=-1,item){
   else inventoryAction=verb;
 }
 function guestResult({verb,pack,result,book,spell,bookmark,bed}){
+  if(verb===transferVerb)return transferFeedback(result);
   if(verb>=30&&verb<=35)return crewFeedback(result);
   if(verb===29||verb===36)return result===1?undefined:notice(gateError(result,verb===36));
   if(result<-20)return notice(sleepReason(-20-result)||'The group cannot sleep here.');
@@ -4436,9 +4459,11 @@ function guestFrame(now){
       releaseControls();
     }
     state=update.light;
+    if(restored||state.follow)partyTransfer=null;
     updatePlayers(state);
     for(const batch of update.talks)guestJournal.receive(batch);
     const rested=company.tick(state,true);
+    company.update(state,false);
     if(rested)notice(rested);
     guestJournal.observe(state,guest.pending);
     remote.receive(state.prompt);

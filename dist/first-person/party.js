@@ -1,6 +1,7 @@
 import {el, icon, possessions, sprite} from './inventory.js';
 import {insideCube} from './cube.js';
 import {canNavigate} from './atlas.js';
+import {playerColors} from './player-pins.js';
 import {blockers, canEat, canTreat, clockAt, conditions, foodValue, hunger, partyRows, sleepReason, treatments} from './party-state.js';
 
 function meter(amount, max) {
@@ -35,7 +36,14 @@ function dial() {
     '<g class="day-then" fill="#fddd91"><path d="M0-88L3-78 13-75 3-72 0-62 -3-72 -13-75 -3-78Z"/><circle cy="-75" r="4" fill="#673c17"/></g></svg>';
 }
 
-export function createParty({open, finish, snapshot, feed, wait, status, treat, fitParty}) {
+// Player locations on the map use absolute coordinates, even across a seam.
+function nearby(live,player){
+  const gap=d=>Math.min(Math.abs(d),3072-Math.abs(d));
+  return !player.aboard&&!player.vehicle&&player.map===live.map&&Math.abs(player.z-live.z)<5&&
+    Math.hypot(gap(player.x-live.x),gap(player.y-live.y))<=8;
+}
+
+export function createParty({open, finish, snapshot, feed, wait, status, treat, fitParty, followers, transfer}) {
   const hud=document.getElementById('hud'), strip=el('aside','company-strip');
   const hotkey=el('button','company-key');
   hotkey.innerHTML='<kbd>K</kbd> Party';
@@ -53,6 +61,7 @@ export function createParty({open, finish, snapshot, feed, wait, status, treat, 
       <div class="company-left">
         <div class="company-head"><span>Traveller</span><span>Health</span><span>Food</span></div>
         <div class="company-members" role="group" aria-label="Choose a party member"></div>
+        <div class="company-follow" role="group" aria-label="Choose a new leader" hidden></div>
         <div class="company-care" role="group" aria-label="Treatment spells"></div>
         <div class="supply-heading"><h3></h3><span></span></div>
         <div class="company-supplies"></div>
@@ -72,16 +81,19 @@ export function createParty({open, finish, snapshot, feed, wait, status, treat, 
   document.body.append(panel);
   const find=s=>panel.querySelector(s), hours=find('input'), begin=find('.gold');
   const supplies=find('.company-supplies'), people=find('.company-members');
+  const follow=find('.company-follow');
   const care=find('.company-care');
   const helmets=find('.company-helmets'),equip=helmets.querySelector('button');
   const message=find('[role=status]');
   let signature='', selected=0, state, food, advancing=false;
   let shared=false,visitor=false,bed=0,place='',lastCheck,reason;
+  let latest,followKey;
   function close(){
     if(!panel.open)return;
     panel.close();
     people.replaceChildren();supplies.replaceChildren();care.replaceChildren();
-    state=food=null;
+    follow.replaceChildren();follow.hidden=true;followKey=null;
+    state=food=latest=null;
     finish();
   }
   panel.oncancel=e=>{e.preventDefault();close();};
@@ -124,10 +136,52 @@ export function createParty({open, finish, snapshot, feed, wait, status, treat, 
     advancing=!visitor;
     close();
   };
+  function leaders(){
+    if(!shared||!followers||!transfer)return;
+    const member=latest.companions?.find(p=>p.id===state.companions[selected]?.id);
+    const players=!latest.follow&&state.companions.length>1?followers(latest)??[]:[];
+    const targets=players.filter(player=>nearby(latest,player));
+    const prompt=!players.length?'':!member?.id?'Choose a companion to send with another player.':
+      latest.ship||latest.boarding?'Disembark before sending a companion.':
+      latest.combat?'Leave combat before sending a companion.':
+      member.hp<=0||member.asleep||member.paralyzed||member.charmed?member.name+' cannot travel right now.':
+      !member.transferNear?'Move within 8 tiles of '+member.name+'.':
+      !targets.length?'Stand within 8 tiles of another player on foot.':'';
+    const choices=prompt?[]:targets;
+    const key=JSON.stringify([member?.id,member?.name,prompt,choices.map(p=>[p.slot,p.id,p.name])]);
+    if(key===followKey)return;
+    followKey=key;
+    follow.hidden=!players.length;
+    follow.replaceChildren();
+    if(prompt)follow.append(el('p','',prompt));
+    else if(choices.length){
+      const label='Send '+member.name+' with';
+      follow.append(el('strong','',label));
+      for(const player of choices){
+        const name=(player.slot?'P'+(player.slot+1):'Host')+' · '+player.name;
+        const button=el('button','',name);
+        button.setAttribute('aria-label',label+' '+name);
+        button.title=label+' '+name;
+        button.style.setProperty('--seat',playerColors[player.slot]);
+        button.onclick=()=>{
+          // Slots are reused on reconnect. A new player must never inherit
+          // a click on the person who was standing here a moment ago.
+          if(!panel.open||!button.isConnected)return;
+          leaders();
+          if(!button.isConnected)return;
+          close();
+          transfer(member,player);
+        };
+        follow.append(button);
+      }
+    }
+    window.invalidateOverlay?.();
+  }
   function choose(i) {
     const p=state.companions[i];
     if(!p)return;
     selected=i;
+    leaders();
     Array.from(people.children).forEach((node,n)=>node.setAttribute('aria-pressed',i===n));
     care.replaceChildren();
     if(visitor){
@@ -177,20 +231,13 @@ export function createParty({open, finish, snapshot, feed, wait, status, treat, 
     const tip=warning||'Choose one ration from any nearby pack.';
     find('.company-tip').textContent=tip;
   }
-  function show(live,where,options={}) {
-    shared=!!options.shared;
-    visitor=!!options.visitor;
-    bed=options.bed||0;
+  function roster(live,previous) {
     if(visitor)live={...live,companions:[{id:0,name:'You',hp:live.hp,maxHp:live.maxHp,food:live.food,
-      near:true,poisoned:live.poisoned,paralyzed:live.paralyzed,charmed:live.charmed}]};
+      near:true,poisoned:live.poisoned,paralyzed:live.paralyzed,charmed:live.charmed},
+      ...(live.companions??[]).filter(p=>p.id&&!live.follow)]};
     state=live;food=[];
     let helmet,palette;
     const unprotected=live.companions.filter(p=>p.headgear!==638);
-    place=where;
-    heading();
-    find('#company-title').textContent=visitor?'Sleep':'Party';
-    find('.company-dial small').textContent=shared?'Sleep until':'Wait until';
-    updateRest(live,true);
     people.replaceChildren();
     for(const [i,p] of state.companions.entries()) {
       if(!visitor&&p.near) {
@@ -234,7 +281,19 @@ export function createParty({open, finish, snapshot, feed, wait, status, treat, 
     }
     const hungry=state.companions.findIndex(p=>p.near&&hunger(p.food));
     const poisoned=state.companions.findIndex(p=>p.poisoned&&canTreat(p));
-    choose(poisoned>=0?poisoned:hungry<0?0:hungry);
+    if(previous!=null)choose(Math.max(0,state.companions.findIndex(p=>p.id===previous)));
+    else choose(poisoned>=0?poisoned:hungry<0?0:hungry);
+  }
+  function show(live,where,options={}) {
+    shared=!!options.shared;
+    visitor=!!options.visitor;
+    bed=options.bed||0;
+    place=where;
+    latest=live;
+    roster(live);
+    heading();
+    find('.company-dial small').textContent=shared?'Sleep until':'Wait until';
+    updateRest(live,true);
     panel.showModal();
     people.children[selected].focus();
   }
@@ -278,11 +337,21 @@ export function createParty({open, finish, snapshot, feed, wait, status, treat, 
       shared=advancing=true;
       close();
     }else if(shared&&panel.open){
+      latest=s;
       if(state.hour!==s.hour||state.minute!==s.minute||state.day!==s.day){
         Object.assign(state,{hour:s.hour,minute:s.minute,day:s.day});
         heading();
         preview();
       }
+      // Another player can send a companion while this menu is open.
+      // Rebuild the roster only on membership changes, preserving rest hours.
+      const before=state.companions;
+      if(followers&&s.companions?.length&&!s.follow&&(before.length!==s.companions.length||
+          before.some((p,i)=>p.id!==s.companions[i].id))){
+        const focus=people.contains(document.activeElement)||follow.contains(document.activeElement);
+        roster(s,before[selected]?.id);
+        if(focus)people.children[selected].focus();
+      }else leaders();
       if(performance.now()-lastCheck>=500)updateRest(s);
     }
     if(!advancing)return;

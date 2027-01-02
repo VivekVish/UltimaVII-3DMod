@@ -1,6 +1,6 @@
 // Included by first-person.cc in the simulation namespace. A craft owns
 // its helm, never its riders. Slot numbers alone do not survive reconnects.
-enum CrewAction { Pilot = 30, Board, RequestHelm, GiveHelm, LeaveDeck, Park };
+enum CrewAction { Pilot = 30, Board, RequestHelm, GiveHelm, LeaveDeck, Park, GiveCompanion = 37 };
 struct Crew {
     Game_object_weak vessel;
     unsigned riders[4]{};
@@ -39,6 +39,47 @@ Barge_object* mount(int slot) {
     const auto* c = rider(slot);
     return c ? c->boat() : nullptr;
 }
+
+// Guest views, footsteps and travel must all use the same group, without
+// changing the active Exult camera to enumerate another player's followers.
+int followers(Game_window* window, Actor* leader, Actor** members) {
+    auto* party = window->get_party_man();
+    int count = 0;
+    for (int i = 0; i < party->get_count(); ++i) {
+        auto* npc = window->get_npc(party->get_member(i));
+        if (party->follows_avatar(npc,leader)) members[count++] = npc;
+    }
+    return count;
+}
+
+bool transfer_near(Actor* a, Actor* b) {
+    if (!live_player(a) || !live_player(b) || a->get_map() != b->get_map()) return false;
+    const auto from = a->get_tile(), to = b->get_tile();
+    const int dx = Tile_coord::delta(from.tx,to.tx), dy = Tile_coord::delta(from.ty,to.ty);
+    return std::abs(from.tz-to.tz) < 5 && dx*dx + dy*dy <= 8*8;
+}
+
+// Only the current leader may send a recruited NPC. Check the recipient's
+// actor handle too, in case somebody else rejoined in the same slot.
+int give_companion(Game_window* window, int slot, Actor* sender, const Guest_request& cmd) {
+    if (!u7_fp_cooperative() || cmd.arg < 0 || cmd.arg > 3 || cmd.arg == slot || cmd.x <= 0) return -1;
+    auto* recipient = player_at(window,cmd.arg);
+    auto item = resolve(cmd.id);
+    auto* npc = item ? item->as_actor() : nullptr;
+    auto* party = window->get_party_man();
+    if (!live_player(recipient) || identify(recipient) != static_cast<unsigned>(cmd.x)
+        || !live_player(npc) || npc->get_npc_num() <= 0 || npc->get_party_id() < 0
+        || !party->follows_avatar(npc,sender)) return -1;
+    if (!transfer_near(sender,recipient) || !transfer_near(sender,npc)) return -4;
+    if (rider(slot) || rider(cmd.arg) || gates[cmd.arg].opening() || u7_fp_talking(cmd.arg)
+        || !recipient->can_act() || recipient->in_usecode_control() || !npc->can_act()
+        || npc->in_usecode_control() || npc->get_schedule_type() == Schedule::combat
+        || npc->get_flag(Obj_flags::charmed) || u7_fp_reserved_speaker(npc)
+        || (!cmd.arg && u7_fp_jumping())) return -2;
+    return party->assign_leader(npc,recipient) ? 1 : -1;
+}
+
+void regroup_followers(Game_window* window, Actor* leader);
 bool vehicle_part(Game_object* item) {
     if (!item) return false;
     const int shape = item->get_shapenum();
@@ -56,11 +97,14 @@ int vehicle_key(Game_object* control) {
 bool has_title(Game_window* window, int quality) {
     if (quality == 840) return true;
     if (quality <= 0 || quality == 255) return false;
-    Actor* party[EXULT_PARTY_MAX + 1];
-    const int count = window->get_party(party, 1);
-    for (int i = 0; i < count; ++i)
-        if (party[i]->find_item(797, quality, c_any_framenum)) return true;
-    for (int i = 1; i <= 3; ++i) {
+    // A deed is shared by the campaign, even when its carrier walks with
+    // a different player.
+    auto* party = window->get_party_man();
+    for (int i = 0; i < party->get_count(); ++i) {
+        auto* npc = window->get_npc(party->get_member(i));
+        if (npc && npc->find_item(797, quality, c_any_framenum)) return true;
+    }
+    for (int i = 0; i <= 3; ++i) {
         auto* guest = player_at(window,i);
         if (guest && guest->find_item(797, quality, c_any_framenum)) return true;
     }
@@ -144,18 +188,18 @@ int take_seat(Game_window* window, Crew& c, int slot, bool gate) {
         a->set_action(nullptr);
         if (!slot) desired = walking = {};
     }
-    if (slot == 0) {
-        // Companions that followed the Avatar also need real seats, in
-        // particular when the destination carpet is already in flight.
-        Actor* party[EXULT_PARTY_MAX + 1];
-        const int count = window->get_party(party,0);
-        for (int i = 0; i < count; ++i) {
-            auto* npc = party[i];
-            if (!live_player(npc) || npc->get_schedule_type() == Schedule::wait || npc->distance(a)>12) continue;
-            npc->set_action(nullptr);
-            const auto seat = b->fp_seat(i+1);
-            if (seat.tx >= 0) npc->move(seat,b->get_map_num());
-        }
+    // Each player's own followers board with them, including when they
+    // arrive by moongate on a carpet that is already in flight.
+    Actor* party[EXULT_PARTY_MAX];
+    const int count = followers(window,a,party);
+    for (int i = 0; i < count; ++i) {
+        auto* npc = party[i];
+        if (!live_player(npc) || npc->get_schedule_type() == Schedule::wait
+            || (!gate && (npc->get_map() != a->get_map() || npc->distance(a)>12))) continue;
+        npc->set_action(nullptr);
+        auto seat = b->fp_seat(i+1);
+        if (seat.tx < 0) seat = b->fp_seat(0);
+        if (seat.tx >= 0) npc->move(seat,b->get_map_num());
     }
     b->gather();
     c.riders[slot] = identify(a);
@@ -280,6 +324,7 @@ int leave_vehicle(Game_window* window, Crew& c, int slot, Actor* a) {
     c.riders[slot] = 0;
     if (c.request == slot) c.request = -1;
     move_rider(window,slot,a,best,b->get_map_num());
+    if (slot) regroup_followers(window,a);
     b->gather();
     return 1;
 }
@@ -291,6 +336,7 @@ int crew_action(Game_window* window, int slot, const Guest_request& cmd) {
         || (slot && (!guests[slot].container.expired() || !guests[slot].book.expired()))
         || (!slot && (u7_fp_jumping() || pending.id || !loot.expired() || !open_book.expired()))) return -2;
     auto* current = rider(slot);
+    if (cmd.verb == GiveCompanion) return give_companion(window,slot,a,cmd);
     if (cmd.verb == Pilot) {
         if (!u7_fp_cooperative() || current) return -2;
         return start_vehicle(window,slot,a,resolve(cmd.id).get());

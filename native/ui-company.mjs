@@ -182,6 +182,27 @@ function supplies(ui,x,y,w,measureOnly=false){
   const {H,W,find,hit,hover,focus,label,rect,gradient,measure,wrap,scroll,size:s}=ui;
   const care=[...find('.company-care').children];
   const careH=2.08*s,px=.9*s;
+  const follow=find('.company-follow');
+  if(!follow.hidden){
+    y+=s*.65;
+    const buttons=[...follow.querySelectorAll('button')],hint=follow.firstElementChild;
+    const font=buttons.length?'Georgia':system,size=buttons.length?s:s*.82;
+    for(const line of wrap(read(hint),w,size,'',font)){
+      if(!measureOnly)label(line,x,y+s*.6,size,gold,w,'left','',font);
+      y+=s*1.2;
+    }
+    if(buttons.length){
+      const gap=s*.4,width=(w-gap*(buttons.length-1))/buttons.length;
+      y+=gap;
+      if(!measureOnly)buttons.forEach((el,i)=>{
+        const left=x+i*(width+gap),on=hover(el)||focus(el),color=el.style.getPropertyValue('--seat');
+        rect(left,y,width,careH,on?'#284854':gradient(left,y,left,y+careH,'#1e3841','#0c2027'),on?color:edge);
+        label(read(el),left+width/2,y+careH/2,px,color,width-s*.8,'center');
+        hit(el,left,y,width,careH);
+      });
+      y+=careH;
+    }
+  }
   if(care.length){
     y+=s*.78;
     const gap=.65*s;

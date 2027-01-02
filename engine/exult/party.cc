@@ -53,10 +53,27 @@ Party_manager::Party_manager()
 		: party{}, party_count(0), dead_party{}, dead_party_count(0), valid{},
 		  validcnt(0) {}
 
+#ifdef U7_FIRST_PERSON
+static bool guest_avatar(const Actor* actor) {
+	if (actor && actor->get_npc_num() < 0) {
+		for (int slot = 1; slot <= 3; ++slot) {
+			if (u7_fp_guest_actor(slot) == actor) return true;
+		}
+	}
+	return false;
+}
+#endif
+
 Actor* Party_manager::leader_for(const Actor* companion) const {
 	if (!companion) {
 		return nullptr;
 	}
+#ifdef U7_FIRST_PERSON
+	if (const auto it = guest_leaders.find(companion->get_npc_num()); it != guest_leaders.end()) {
+		auto owner = it->second.lock();
+		if (owner && guest_avatar(owner->as_actor())) return owner->as_actor();
+	}
+#endif
 	const auto found = companion_leaders.find(companion->get_npc_num());
 	const int number = found == companion_leaders.end() ? 0 : found->second;
 	Actor* leader = gwin->get_npc(number);
@@ -71,13 +88,29 @@ bool Party_manager::follows_avatar(
 	return companion && avatar && leader_for(companion) == avatar;
 }
 
+void Party_manager::record_leader(int number, Actor* avatar) {
+	// Unnumbered session actors cannot be written to online.dat.
+	companion_leaders[number] = avatar && avatar->get_npc_num() >= 0 ? avatar->get_npc_num() : 0;
+#ifdef U7_FIRST_PERSON
+	if (guest_avatar(avatar)) {
+		guest_leaders[number] = avatar->weak_from_this();
+	} else {
+		guest_leaders.erase(number);
+	}
+#endif
+}
+
 bool Party_manager::assign_leader(Actor* companion, Actor* avatar) {
-	if (!companion || !avatar || gwin->get_online_slot(avatar) < 0
+	bool valid_leader = gwin->get_online_slot(avatar) >= 0;
+#ifdef U7_FIRST_PERSON
+	valid_leader = valid_leader || guest_avatar(avatar);
+#endif
+	if (!companion || !valid_leader || companion->get_npc_num() <= 0
 		|| gwin->get_online_slot(companion) >= 0
 		|| (companion->get_party_id() < 0 && in_dead_party(companion) < 0)) {
 		return false;
 	}
-	companion_leaders[companion->get_npc_num()] = avatar->get_npc_num();
+	record_leader(companion->get_npc_num(), avatar);
 	const int id = companion->get_party_id();
 	if (id >= 0 && id < EXULT_PARTY_MAX) {
 		lag[id] = 0;
@@ -103,6 +136,9 @@ void Party_manager::restore_leader(int member_npc, int leader_npc) {
 
 void Party_manager::clear_online_state() {
 	companion_leaders.clear();
+#ifdef U7_FIRST_PERSON
+	guest_leaders.clear();
+#endif
 	lag.fill(0);
 }
 
@@ -138,11 +174,7 @@ bool Party_manager::add_to_party(Actor* npc    // (Should not be the Avatar.)
 	const bool resurrecting = in_dead_party(npc) >= 0;
 	remove_from_dead_party(npc);
 	if (!resurrecting || companion_leaders.count(npc->get_npc_num()) == 0) {
-		Actor* avatar = gwin->get_main_actor();
-		// A temporary co-op traveller has no persistent NPC number.
-		// Recruit into the shared campaign without writing an invalid
-		// leader to online.dat when the host saves.
-		companion_leaders[npc->get_npc_num()] = avatar && avatar->get_npc_num() >= 0 ? avatar->get_npc_num() : 0;
+		record_leader(npc->get_npc_num(), gwin->get_main_actor());
 	}
 	npc->set_alignment(Actor::good);
 	npc->set_party_id(party_count);
@@ -784,6 +816,9 @@ Actor* Party_manager::member_at(const Actor* except, const Tile_coord& tile) {
 	for (int i = -4; i < count; i++) {
 		Actor* member = i < 0 ? gwin->get_online_avatar(i + 4)
 							  : gwin->get_npc(pman->get_member(i));
+#ifdef U7_FIRST_PERSON
+		if (!member && i < 0) member = u7_fp_guest_actor(i + 4);
+#endif
 		if (!member || member == except
 			|| member->get_map() != except->get_map()) {
 			continue;

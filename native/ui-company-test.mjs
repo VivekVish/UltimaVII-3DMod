@@ -39,6 +39,8 @@ before(async()=>{
     status:id=>({id,book:true,level:8,mana:5,ready:true,learned:true,cost:3,mask:0}),
     treat:(person,id)=>choice=['treat',person.name,id],
     fitParty:id=>choice=['equip',id],
+    followers:live=>live.players,
+    transfer:(member,player)=>choice=['transfer',member.id,player.slot,player.id],
     wait:n=>{if(n>0)choice=['wait',n];return stop;}
   });
   window.addEventListener('keydown',party.key);
@@ -142,7 +144,7 @@ test('rest slider advances across midnight, blocked waiting cannot start and par
 
 test('co-op sleep uses the host clock, without giving guests access to party supplies',()=>{
   items=[sample(1,377),sample(2,638)];
-  const live={...state,hp:12,maxHp:18,food:20};
+  const live={...state,hp:12,maxHp:18,food:20,companions:[state.companions[0]]};
   party.show(live,'Trinsic',{visitor:true,shared:true,bed:12});
   paint();
   assert.equal(find('.company-members').children.length,1);
@@ -164,6 +166,73 @@ test('co-op sleep uses the host clock, without giving guests access to party sup
   assert.match(find('.company-time p').textContent,/conversations/);
   party.close();
   stop=0;
+});
+
+const nearby=(slot,name)=>({slot,name,id:40+slot,map:0,x:state.x-8,y:state.y,z:0});
+const partyState=()=>({...state,z:0,players:[nearby(1,'Mira'),nearby(2,'Sage'),nearby(3,'Finn')],
+  companions:state.companions.map(p=>({...p,transferNear:+!!p.id}))});
+
+test('K sends only the chosen companion to the selected player, including successive handoffs',()=>{
+  const live=partyState();
+  items=[];
+  for(const [key,name,player,id] of [['Digit3','Spark',2,2],['Digit2','Iolo',1,1]]){
+    party.show(live,'Trinsic',{shared:true});
+    assert.equal(find('.company-follow button'),null);
+    input.event({type:'keydown',key,code:key});
+    paint();
+    const targets=find('.company-follow').querySelectorAll('button');
+    assert.equal(targets.length,3);
+    const target=targets[player-1];
+    assert.equal(target.getAttribute('aria-label'),'Send '+name+' with P'+(player+1)+' · '+live.players[player-1].name);
+    click(target);
+    assert.equal(party.open,false);
+    assert.deepEqual(choice,['transfer',id,player,40+player]);
+    live.companions=live.companions.filter(p=>p.id!==id);
+  }
+});
+
+test('a guest can return one follower without gaining inventory or spell access',()=>{
+  items=[sample(1,377),sample(2,638)];
+  const live={...partyState(),hp:13,maxHp:18,food:18,players:[nearby(0,'Rowan')]};
+  const self=live.companions[0];
+  party.show({...live,companions:[self]},'Trinsic',{visitor:true,shared:true,bed:51});
+  party.tick(live,true);
+  paint();
+  assert.equal(find('#company-hours').value,'8');
+  assert.equal(find('.company-members').children.length,3);
+  click(find('.company-members').children[1]);
+  assert.equal(find('.company-care button,.company-supplies button'),null);
+  assert.ok(find('.company-helmets').hidden);
+  const target=find('.company-follow button');
+  assert.equal(target.textContent,'Host · Rowan');
+  party.tick({...live,players:[{...live.players[0],x:live.x+3}]},true);
+  assert.equal(find('.company-follow button'),target,'moving in range keeps click and keyboard focus');
+  click(target);
+  assert.deepEqual(choice,['transfer',1,0,40]);
+});
+
+test('a transfer requires nearby players and companion, and never follows a reused seat',()=>{
+  const live=partyState(),mira=live.players[0];
+  choice=null;
+  party.show(live,'Trinsic',{shared:true});
+  paint();
+  click(find('.company-members').children[1]);
+  const stale=find('.company-follow button');
+  for(const change of [{x:live.x+9},{y:live.y+1},{map:1},{z:5},{aboard:1}]){
+    party.tick({...live,players:[{...mira,...change}]},true);
+    assert.equal(find('.company-follow button'),null);
+  }
+  for(const changed of [{ship:{}},{combat:1},{companions:live.companions.map(p=>({...p,transferNear:0}))}]){
+    party.tick({...live,...changed},true);
+    assert.equal(find('.company-follow button'),null);
+  }
+  party.tick({...live,y:0,x:1,players:[{...mira,id:99,x:3071,y:0}]},true);
+  assert.equal(find('.company-follow button').textContent,'P2 · Mira');
+  stale.click();
+  assert.equal(choice,null);
+  party.tick({...live,companions:[live.companions[0]]},true);
+  assert.equal(find('.company-follow button'),null);
+  party.close();
 });
 
 test('keyboard selection reveals the last traveller and supplies scroll independently',()=>{

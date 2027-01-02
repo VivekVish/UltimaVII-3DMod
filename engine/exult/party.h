@@ -29,10 +29,12 @@
 #include <array>
 #include <cstddef>
 #include <map>
+#include <memory>
 #include <utility>
 #include <vector>
 
 class Actor;
+class Game_object;
 
 #define EXULT_PARTY_MAX 8
 
@@ -54,8 +56,14 @@ class Party_manager : public Game_singletons {
 	size_t validcnt;
 	// NPC numbers survive saves and roster changes, unlike party positions.
 	std::map<int, int> companion_leaders;
+#ifdef U7_FIRST_PERSON
+	// Temporary players have no NPC number. Track the actual actor, never
+	// a reusable connection slot, and leave the saved leader as the host.
+	std::map<int, std::weak_ptr<Game_object>> guest_leaders;
+#endif
 	// Per member: Avatar steps in a row spent out of touch with the leader.
 	std::array<unsigned char, EXULT_PARTY_MAX> lag{};
+	void record_leader(int number, Actor* avatar);
 	// Formation-walking:
 	void move_followers(Actor* npc, int vindex, int dir);
 	int  step(Actor* npc, Actor* leader, int dir, const Tile_coord& dest);

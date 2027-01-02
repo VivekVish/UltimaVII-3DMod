@@ -4,7 +4,7 @@ import {spawn} from 'node:child_process';
 import assert from 'node:assert/strict';
 import {resolve} from 'node:path';
 import {attachMultiplayer} from './multiplayer.mjs';
-import {worldGuest} from '../dist/first-person/multiplayer.js';
+import {worldGuest,transferVerb} from '../dist/first-person/multiplayer.js';
 
 export async function createTest({window,engine,hud}){
   const joining=process.argv.includes('--test-guest');
@@ -19,6 +19,7 @@ export async function createTest({window,engine,hud}){
   let sample,settled,aimed,asked,job,answered,replySerial,lastAction=0,menuAt;
   let runner,runnerStart,walkedDuringTalk=false,hostMenus;
   let sleep,otherPlayersAsleep=false;
+  let sentIolo,returnedIolo=false;
   let sendGiftAt,giftSent=false,receivedGift=false;
   let room,quit,error,world,started,first,walk,stopped,previous,choices=0,voice=0;
   window.onMultiplayer=event=>{
@@ -30,6 +31,10 @@ export async function createTest({window,engine,hud}){
         lastAction=world.receipt.serial;
         console.log('Guest action',world.receipt.verb,'result',world.receipt.result);
         if(world.receipt.verb===28)assert.equal(world.receipt.result,1,'Guest could not start group sleep');
+        if(world.receipt.verb===transferVerb){
+          assert.equal(world.receipt.result,1,'Guest could not return Iolo to the host');
+          returnedIolo=true;
+        }
       }
       if(world.pack?.items.some(item=>item.shape===594))receivedGift=true;
       observer.receive(event.data);
@@ -209,6 +214,19 @@ export async function createTest({window,engine,hud}){
     }else if(!online)$('multiplayerRelay').click();
     $('multiplayerConnect').click();
   }
+  function sendIolo(to){
+    press('KeyK','k');
+    const panel=$('company');
+    assert.ok(panel.open,'Open Party after sleep');
+    const row=[...panel.querySelectorAll('.company-members button')].find(el=>/Iolo/.test(el.textContent));
+    assert.ok(row,'Iolo must appear in the current leader’s party');
+    row.click();
+    const button=[...panel.querySelectorAll('.company-follow button')].find(el=>el.textContent.startsWith(to));
+    assert.ok(button,'Missing recipient '+to+' in '+panel.querySelector('.company-follow').textContent);
+    button.click();
+    assert.ok(!panel.open);
+    assert.ok(!engine.u7Paused);
+  }
   function hostStep(now){
     if(!started){
       started=true;
@@ -235,6 +253,18 @@ export async function createTest({window,engine,hud}){
     if(live.waitHours&&additional.length===2&&additional.every(p=>p.read()?.asleep&&p.read()?.locked)){
       assert.ok(live.asleep&&live.locked,'Host must sleep alongside the guests');
       otherPlayersAsleep=true;
+    }
+    // The engine can wake up a frame before the HUD samples the new state.
+    if(otherPlayersAsleep&&!live.waitHours&&!live.locked&&!sentIolo&&$('hud').querySelector('.time-lapse').hidden){
+      sendIolo('P2 ·');
+      sentIolo=now;
+    }
+    if(sentIolo&&live.crewSerial&&!returnedIolo){
+      assert.equal(live.crewResult,1,'Host could not send Iolo to P2');
+      if(live.companions.some(p=>p.name==='Iolo')){
+        returnedIolo=true;
+        console.log('Iolo returned to the host after both players used the Party panel');
+      }
     }
     if(engine._u7_fp_talking(1))checkGuestTurn(now,live);
     else if(!$('speech').hidden){
@@ -272,6 +302,7 @@ export async function createTest({window,engine,hud}){
     }
     if(quit===0&&!actor&&additional.length&&additional.every(p=>p.ready())){
       assert.ok(otherPlayersAsleep,'The host and both other guests never slept together');
+      assert.ok(returnedIolo,'Iolo must rejoin the host before P2 leaves');
       hostMenus??=checkHostMenus();
       if(!hostMenus.next(now).done)return;
       console.log('Four players received the shared world');
@@ -442,6 +473,15 @@ export async function createTest({window,engine,hud}){
     // Finish UI-driven requests before Iolo's fallback command, which
     // reserves the next request number outside the normal guest controls.
     if(!sleep?.done)return checkGuestSleep(now);
+    if(!returnedIolo){
+      assert.ok(now-sleep.start<18000,'Timed out waiting for the companion transfer');
+      if(!sentIolo&&sample?.companions?.some(p=>p.name==='Iolo')){
+        sendIolo('Host ·');
+        sentIolo=now;
+      }
+      return;
+    }
+    assert.ok(!sample?.companions?.some(p=>p.name==='Iolo'),'Iolo left the guest party');
     if(!spoke){
       const mark=speakToIolo(now);
       if(mark!=='done')return mark;

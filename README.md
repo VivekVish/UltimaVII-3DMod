@@ -45,7 +45,9 @@ Guests start near the Avatar and can explore Britannia independently with no dis
 
 **Find each other on the map.** The world atlas (**M**), local map (**J**) and cloth map show the other players by name and colour, even without a sextant. The local map points toward players beyond its edges. The usual sextant rule still applies to your own position.
 
-**Travel to any player.** From on foot, press **O**, choose **Moongate** on the map or open the Multiplayer menu. Select a player in the Orb of the Moons and choose **Open gate**. You can do this without carrying the Orb. Its holder can still choose **Aim Orb** for ordinary travel. A red gate opens where you stand and a blue gate appears at your destination. You arrive beside the player or aboard their vehicle, even in flight. The host’s NPC companions follow the Avatar. If the destination player leaves or there’s nowhere safe to land, you stay where you are.
+**Split the party.** Press **K** on foot, choose a companion, then select a player under **Send [name] with**. Stand on the same floor within eight tiles of both the companion and the other player. Only the selected companion changes leaders. Repeat for another companion, or have the new leader use **K** to send someone back. Guests can also send companions to each other.
+
+**Travel to any player.** From on foot, press **O**, choose **Moongate** on the map or open the Multiplayer menu. Select a player in the Orb of the Moons and choose **Open gate**. You can do this without carrying the Orb. Its holder can still choose **Aim Orb** for ordinary travel. A red gate opens where you stand and a blue gate appears at your destination. You arrive beside the player or aboard their vehicle, even in flight. Your companions follow you. If the destination player leaves or there’s nowhere safe to land, you stay where you are.
 
 **Vehicles and crew**
 
@@ -84,7 +86,7 @@ When the host saves, everyone can continue the live voyage. Loading that save re
 
 **Forge of Virtue rewards are shared.** When any player completes a trial, everyone receives the attribute bonus. Lord British’s blessing raises every player’s Strength to 60. Players who join later inherit these rewards from the host’s adventure.
 
-The world and quest progress are shared. Scripted scenes and the host’s pause and save menus can still pause everyone. The host controls the Avatar, companions and Avatar-specific story triggers. Finish all conversations before the host saves or loads a game.
+The world and quest progress are shared. Scripted scenes and the host’s pause and save menus can still pause everyone. The host controls the Avatar and Avatar-specific story triggers. Companions follow their assigned leader during play and return to the host when their leader leaves or the host reloads a save. Finish all conversations before the host saves or loads a game.
 
 **Only the host needs to save.** That save includes guest belongings. When a guest leaves or the host loads a save, the Avatar holds their gear until they return. Rejoin from the same Windows profile with the same host to reclaim it automatically, even with a different name or game code. Held items count toward the Avatar’s carry weight. The host can use or move them if needed. Moving an item releases it from the guest’s pack.
 
