@@ -211,7 +211,8 @@ export function humanFalls(model,obj,create){
       const skin=body.children[0],bones=skin.skeleton.bones;
       const {trunk,head,sides}=skin.userData.fallJoints;
       box=fallenBounds(body);
-      body.position.y=.012-box.min.y;
+      const floor=box.min.y;
+      body.position.y=.012-floor;
       box.translate(body.position);
       model.remove(...standing);
       model.add(body);
@@ -244,6 +245,14 @@ export function humanFalls(model,obj,create){
         // tumble needs clearance for the boot toes as the knees fold.
         const dip=backward?.075*ease(.08,.19)*buckle:-.03*Math.sin(Math.PI*ease(.24,.48));
         skin.position.y=y+(stand-y)*Math.cos(half*drop)-dip*skin.scale.y;
+        // As weight shifts off the heels, the next contact can be a knee,
+        // boot or sleeve. Fit the figure independently of the loose spear.
+        if(age>0&&age<.63){
+          body.updateWorldMatrix(true,false);
+          const low=fallenBounds(skin,body,29).min.y;
+          if(Number.isFinite(low))
+            skin.position.y+=(floor+.006-low)*ease(0,.07)*(1-ease(.55,.63));
+        }
         if(spear){
           const t=ease(0,.43),pitch=half*(1-t)+.052*Math.sin(Math.PI*ease(.43,.58));
           spear.rotation.set(pitch,spear.rotation.y,0,'YXZ');

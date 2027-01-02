@@ -294,8 +294,11 @@ async function run(mode,saveDir){
     if(camera)camera.verify(held);
     else game._u7_web_pause(0);
     assert.ok(state().kill.age-paused.kill.age<60);
-    if(kill.body)await waitFor(()=>sceneSnapshot(game).objects.some(o=>o.id===kill.body&&o.body&&o.liveNpc===victim.npc),
-      'exact corpse available');
+    if(kill.body){
+      await waitFor(()=>sceneSnapshot(game).objects.some(o=>o.id===kill.body&&o.body&&o.liveNpc===victim.npc&&
+        o.fallenActor===victim.id),'exact corpse linked to the living rig');
+      if(mode==='sword')assert.equal(state().lastFallenBody,kill.body,'request the scenery before losing the actor');
+    }
     assert.equal(state().killSerial,1);
     await waitFor(()=>!state().kill,'event expired');
     assert.equal(state().killSerial,1);

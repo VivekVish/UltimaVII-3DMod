@@ -161,7 +161,10 @@ export function dressCast(actor,obj,portrait){
     // the base appearance for the entire replay if it is still loading.
     const ticket=lease=acquireCast(id,replay);
     ready=(async()=>{
-      const file=replay?ticket?.model:await ticket.ready;
+      // Bind an already visible face before the first frame of the fall.
+      // Even awaiting a resolved ticket briefly shows the base head.
+      let file=ticket?.model;
+      if(!file&&!replay)file=await ticket.ready;
       if(lease!==ticket||!file)return false;
       fit(file);
       return true;

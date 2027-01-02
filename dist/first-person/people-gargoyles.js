@@ -2,6 +2,7 @@ import * as T from 'three';
 import {gait} from './people-gait.js';
 import {motion} from './people-motion.js';
 import {fallenCreature} from './people-fallen-creatures.js';
+import {fallenBounds} from './people-stance.js';
 import {mouthOpening} from './people-speech.js';
 import {mouthCurve} from './people-mouth.js';
 import {fitMonster} from './people-monsters.js';
@@ -1171,6 +1172,61 @@ export function createGargoyle(rig,obj){
     group.userData.eyeHeight=((eyeLine-dip-g.dip-.31*stoop)*(1-sleep)+.24*sleep)*size;
   };
   group.userData.animate(0,false);
+  // Only a live actor handed to its own container takes the fall. Scenery,
+  // inventory previews and finishers already have a fully posed skeleton.
+  if(obj.fallVariant==null&&!obj.finisher)group.userData.collapse=(variant,floor)=>{
+    const data=group.userData,bones=mesh.skeleton.bones;
+    const sample=()=>bones.map(b=>[b.position.clone(),b.quaternion.clone(),b.scale.clone()]);
+    const live=sample(),strength=clamp((hip.position.y-.27)/.67,0,1);
+    data.animate(0,false,0,13,false,{actor:{...obj,hp:0,fallVariant:variant}});
+    const rest=sample(),box=new T.Box3();
+    const faceDown=hip.rotation.x>0,leading=variant%2?1:-1;
+    const ground=(moving=false)=>{
+      group.updateMatrixWorld(true);
+      // While moving, sample across triangle corners with a little extra
+      // clearance. Use all visible vertices at rest and for the loot box.
+      const bounds=fallenBounds(mesh,null,moving?29:1);
+      const dy=floor+(moving?.018:.012)-bounds.min.y;
+      mesh.position.y+=dy;
+      bounds.min.y+=dy;
+      bounds.max.y+=dy;
+      return bounds;
+    };
+    // Search uses the settled footprint throughout. A fitted head can load
+    // after touchdown, in which case the horns need one last floor check.
+    box.copy(ground());
+    data.monsterReady?.then(ok=>{if(ok&&!data.falling)box.copy(ground());});
+    let age=0;
+    data.falling=dt=>{
+      age+=dt;
+      const ease=(a,b)=>T.MathUtils.smoothstep(age,a,b);
+      const buckle=sin(PI*ease(0,.46))*strength;
+      const drop=ease(.04,.53),reach=ease(.02,.48),turn=ease(.12,.65);
+      for(let i=0;i<bones.length;i++){
+        const b=bones[i],[p,q,s]=live[i],[end,r,scale]=rest[i];
+        const t=b===hip?drop:b===head?turn:b===spine?ease(.07,.57):reach;
+        b.position.lerpVectors(p,end,t);
+        b.quaternion.slerpQuaternions(q,r,t);
+        b.scale.lerpVectors(s,scale,t);
+      }
+      spine.rotation.x+=(faceDown?.32:-.12)*buckle;
+      spine.rotation.y+=leading*.18*buckle;
+      for(const {thigh,shin,arm,fore,k} of arms){
+        const bend=(k===leading?.63:.41)*buckle;
+        thigh.rotation.x-=bend;
+        shin.rotation.x+=2*bend;
+        arm.rotation.x-=(faceDown?.66:.2)*buckle;
+        fore.rotation.x-=.29*buckle;
+      }
+      const bounds=ground(age>0&&age<.65);
+      if(age>=.65){
+        box.copy(bounds);
+        data.falling=undefined;
+      }
+    };
+    data.falling(0);
+    return box;
+  };
   group.userData.dispose=()=>{mesh.skeleton.dispose();mesh.geometry.dispose();};
   if(!resident||shape===805||shape===274){
     const look=shape===805?'forskis':c.wingless?'gargoyle-wingless':

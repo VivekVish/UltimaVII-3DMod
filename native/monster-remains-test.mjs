@@ -16,7 +16,7 @@ globalThis.fetch=async url=>new Response(readFileSync(new URL(url.url??url)))
 const T=await import('./three.mjs')
 const {createPerson}=await import('../dist/first-person/people.js')
 const {fallenBody}=await import('../dist/first-person/arch-body.js')
-const {animalRemains}=await import('../dist/first-person/arch-remains.js')
+const {animalRemains,fallVariant}=await import('../dist/first-person/arch-remains.js')
 const {fallenBounds,keepFallenPoses}=await import('../dist/first-person/people-stance.js')
 
 function grounded(figure,y){
@@ -128,5 +128,73 @@ test('a fresh kill keeps its fitted rig and ground contact through the handoff',
       grounded(model,1)
       if(shape===354)assert.equal(model.getObjectByName('Monster sparks').visible,false)
     }finally{model.userData.dispose()}
+  }
+})
+
+test('the Black Gate opponents have distinct poses that survive a change of handle or tile',()=>{
+  const variants=[291,298,300].map(npc=>{
+    const pose=fallVariant({npc,id:9,x:7,y:8})
+    assert.equal(fallVariant({liveNpc:npc,id:81,x:61,y:45}),pose)
+    return pose
+  })
+  assert.equal(new Set(variants).size,3)
+})
+
+test('named opponents and wild gargoyles finish their fall across the live-to-loot transition',async()=>{
+  for(const [npc,shape,sheet,frame] of [[291,506,892,19],[300,881,892,2],[298,805,892,4],[-1,274,414,2]]){
+    const actor={actor:1,npc,id:9,shape,frame:0,hp:20,x:7,y:8,z:2}
+    const model=createPerson(actor),fallen=new Map(),people=new Map([[9,{model,o:actor}]])
+    const corpse={id:15,shape:sheet,body:1,frame:0,x:7,y:8,z:2,fallenActor:9,
+      ...(npc>0?{liveNpc:npc,liveShape:shape}:{})}
+    model.position.set(7,1,8)
+    model.rotation.y=1.05
+    model.userData.animate(1,true,0,1,false,{actor,distance:4,battle:{wind:.6}})
+    const skin=model.children[0],bones=skin.skeleton.bones
+    const start=bones[0].quaternion.clone(),yaw=model.quaternion.clone()
+    const survey=body=>{
+      const objects=[body]
+      keepFallenPoses(objects,people,fallen,entry=>entry.model.userData.dispose())
+      return objects[0]
+    }
+    try{
+      for(const other of [{x:10},{z:4},{liveNpc:123},{fallenActor:8}]){
+        assert.ok(!survey({...corpse,...other}).fallPose)
+        assert.ok(people.has(9))
+      }
+      assert.ok(survey(corpse).fallPose)
+      assert.equal(people.size,0)
+      const pose=fallen.get(9)
+      assert.equal(pose.entry.model,model)
+      const {userData:data}=model
+      assert.ok(data.falling)
+      data.falling(0)
+      const gargoyle=shape===805||shape===274
+      const root=(gargoyle?skin:model.children[0].children[0]).skeleton.bones[0]
+      assert.ok(root.quaternion.angleTo(start)<.001,'no first frame rotation '+npc)
+      assert.ok(fallenBounds(model).max.y>2.35,'begins standing '+npc)
+      const revealed={...corpse,frame}
+      await data.monsterReady
+      for(let i=1;i<=20;i++){
+        if(i===5){
+          assert.equal(survey(revealed).id,corpse.id)
+          assert.equal(fallen.get(9),pose)
+        }
+        data.falling?.(1/30)
+        assert.ok(model.quaternion.angleTo(yaw)<.001)
+        const clearance=fallenBounds(model).min.y-1
+        assert.ok(clearance>=-.001&&clearance<.02,'floor contact for '+npc+' at frame '+i)
+        if(i===9){
+          const pitch=root.quaternion.angleTo(start)
+          assert.ok(pitch>.25&&pitch<1.45,'visible intermediate pose '+npc)
+        }
+      }
+      assert.equal(data.falling,undefined)
+      grounded(model,1)
+      assert.ok(pose.box.max.y<2.2)
+      assert.ok(!survey({...revealed,x:12}).fallPose)
+      assert.equal(fallen.size,0)
+    }finally{
+      if(people.size||fallen.size)model.userData.dispose()
+    }
   }
 })

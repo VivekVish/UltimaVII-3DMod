@@ -196,6 +196,16 @@ test('cast models load, animate and render in the DirectX player',{skip},async t
       const capture=process.env.U7_CAST_IDS||actor.party||actor.shape===864||
         [299,317,519].includes(actor.shape)||['erethian','time-lord','shape-806','npc-291'].includes(id);
       exercise(model,id,actor,capture?draw:null);
+      if(id==='npc-300'){
+        // Check the first render synchronously. The living Elizabeth's
+        // portrait is already resident when the new skeleton takes over.
+        const face=model.getObjectByName('Cast face');
+        assert.ok(face);
+        model.userData.collapse(4);
+        model.userData.falling(0);
+        assert.equal(model.getObjectByName('Cast face')?.geometry,face.geometry);
+        model.userData.falling(1);
+      }
       if(actor.npc===1||actor.npc===7||actor.npc===141){
         // Swapping distance bands must restore the inexpensive figure, then
         // recover the fitted wardrobe on the same live skeleton.

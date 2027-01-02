@@ -4812,10 +4812,12 @@ void Actor::die(Game_object* attacker) {
 #ifdef U7_FIRST_PERSON
 		extern void u7_fp_kill_body(Actor*, Dead_body*);
 		u7_fp_kill_body(this, body);
-		// Let the 3D view hand a sleeper's pose to the searchable body
-		// immediately, without changing where Exult placed the container.
-		if (prone || (npc_num > 0 && (get_framenum() & 15) == Actor::sleep_frame
-					  && info.get_shape_class() == Shape_info::human && bp == pos)) {
+		// The fast poll discards the live rig. Give the renderer the exact
+		// link in time to animate a kill, including unnamed opponents. Keep
+		// the existing sleeper handoff and Exult's container placement.
+		const bool sleeper = npc_num > 0 && (get_framenum() & 15) == Actor::sleep_frame
+				&& info.get_shape_class() == Shape_info::human && bp == pos;
+		if (prone || sleeper || (GAME_BG && !is_in_party() && (npc_num > 0 || is_monster()))) {
 			extern void u7_fp_fallen_body(Actor*, Dead_body*);
 			u7_fp_fallen_body(this, body);
 		}

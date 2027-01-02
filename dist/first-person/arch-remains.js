@@ -53,7 +53,9 @@ export const humanRemains=o=>humans[o.shape]?.[o.frame&31]
 // as the live actor and container handles are reassigned on every restore.
 export function fallVariant(o){
   const npc=o.liveNpc??o.npc
-  if(npc>0)return npc%6
+  // Mix neighbouring identity bits so numbered groups don't all land
+  // on their backs. Keep this independent of transient actor handles.
+  if(npc>0)return (npc^(npc>>1))%6
   const x=o.x??o.fallenActor??o.id??0,y=o.y??0
   const shape=o.liveShape??humanRemains(o)??animalRemains(o)?.[0]??o.shape??0
   return Math.abs(Math.floor(x)+3*Math.floor(y)+shape)%6

@@ -11,7 +11,7 @@ export const isProne=actor=>actor.hp<=0||!!actor.asleep
 
 // The tailor trims the index. Ignore unused vertices and hidden equipment
 // both when fitting a saved body and when picking one that has just fallen.
-export function fallenBounds(model,relativeTo){
+export function fallenBounds(model,relativeTo,stride=1){
   model.updateMatrixWorld(true)
   const inverse=relativeTo?.matrixWorld.clone().invert()
   const box=new T.Box3(),p=new T.Vector3()
@@ -21,7 +21,7 @@ export function fallenBounds(model,relativeTo){
     const end=Math.min(start+count,index?.count??position.count)
     const transform=inverse?mesh.matrixWorld.clone().premultiply(inverse):mesh.matrixWorld
     const seen=index&&new Uint8Array(position.count)
-    for(let i=start;i<end;i++){
+    for(let i=start;i<end;i+=stride){
       const j=index?index.getX(i):i
       if(seen){
         if(seen[j])continue
@@ -42,8 +42,7 @@ export function fallenBounds(model,relativeTo){
 // its actual transform also preserves half tiles and the direction of the head.
 export function keepFallenPoses(objects,people,fallen,dispose){
   const current=new Set(),finished=new Map()
-  // Only a previously downed actor normally has fallenActor. For a
-  // finisher the death event supplies the container's exact handle.
+  // A finisher also has the container's exact handle, even after a reload.
   for(const [id,pose] of fallen)if(pose.finisher)finished.set(pose.body.id,id)
   for(let i=0;i<objects.length;i++){
     const o=objects[i]
@@ -51,24 +50,28 @@ export function keepFallenPoses(objects,people,fallen,dispose){
     const id=finished.get(o.id)??o.fallenActor
     if(!id)continue
     let pose=fallen.get(id)
-    if(pose?.finisher){
+    if(!pose?.finisher&&(harpiePlinth(o)||shrineHarpieRest(o,objects)))continue
+    if(pose){
       if(o.id!==pose.body.id||o.fallenActor&&o.fallenActor!==id)continue
-      // The engine can show a blank frame while the death script runs.
-      if(pose.body.shape==null)pose.body=o
+      if(!pose.finisher&&(o.liveNpc!==pose.body.liveNpc||o.liveShape!==pose.body.liveShape))continue
+      // A death script can reveal the body several ticks into the fall.
+      if(pose.finisher&&pose.body.shape==null)pose.body=o
       else if(blankBody(pose.body)&&o.shape===pose.body.shape&&
         o.x===pose.body.x&&o.y===pose.body.y&&o.z===pose.body.z)pose.body=o
-    }else if(blankBody(o)||harpiePlinth(o)||shrineHarpieRest(o,objects))continue
-    if(!pose){
+    }else{
       const entry=people.get(id)
       if(!entry||entry.o.aboard||entry.o.z!==o.z)continue
-      // Only keep a named person's pose when it is anchored to a bed.
-      if(o.liveNpc&&!entry.sleeping)continue
       const {model,o:actor}=entry
       const collapse=model.userData.collapse
-      if(!actor.downed&&!collapse)continue
+      if(!collapse&&(!actor.downed||o.liveNpc||blankBody(o)))continue
+      if(o.liveNpc&&(o.liveNpc!==actor.npc||o.liveShape!==actor.shape))continue
+      // The loot container may have been forced into a different square.
+      // Keep the established handoff for a prone, unnumbered creature.
+      const shift=max(Math.abs(o.x-actor.x),Math.abs(o.y-actor.y))
+      if((o.liveNpc||!actor.downed)&&shift>(entry.sleeping?0:1))continue
       let box
       if(collapse){
-        box=collapse(fallVariant(o))
+        box=collapse(fallVariant(blankBody(o)?{...o,liveShape:actor.shape}:o),o.z*.5)
         // A sleeper is already lying down. Skip the standing fall.
         if(entry.sleeping)model.userData.falling?.(1)
         if(entry.prints)for(const {patch} of entry.prints)patch.visible=false
