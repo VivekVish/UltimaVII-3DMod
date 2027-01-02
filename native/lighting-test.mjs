@@ -153,6 +153,51 @@ test('The player lamp, sunlight through glass, haze and distant street follow th
   assert.equal(backdrop.visibility,0)
 })
 
+test('Overhead light clears the Avatar throughout a doorway crossing and at night',()=>{
+  const {state,weather,at,lantern}=fixture()
+  const climate=weatherCycle(),camera=new T.OrthographicCamera()
+  const eye=at(0,0),foot=eye.clone().setY(0)
+  camera.position.copy(foot).add(new T.Vector3(9,10,9))
+  camera.lookAt(foot.clone().setY(1))
+  function step(t,power){
+    state.sky=climate(state,t)
+    weather(camera,state,t,[],null,false,[],foot,eye)
+    assert.deepEqual(eye,at(0,0),'windows and fog still use the eye')
+    assert.ok(lantern.position.y-eye.y>1.5,'keep the point light above the hair')
+    assert.ok(lantern.position.distanceTo(eye)<3,'keep the light near the party')
+    assert.ok(Math.abs(lantern.intensity-power)<.001)
+  }
+  step(1,0)
+  state.inside=1
+  step(1.18,1.6)
+  step(1.36,3.2)
+  state.inside=0
+  step(1.54,1.6)
+  step(1.72,0)
+  state.hour=0
+  step(2,1)
+  state.inside=state.dungeon=1
+  step(3,9.6)
+})
+
+test('Overhead torches and light spells never pull the lamp back through a visible head',()=>{
+  const {state,weather,camera,at,lantern}=fixture({inside:1})
+  const overhead=new T.OrthographicCamera(),eye=at(0,0),foot=eye.clone().setY(0)
+  overhead.position.copy(foot).add(new T.Vector3(9,10,9))
+  for(const [t,torch,magic] of [[1,0,0],[1.1,1,0],[3,1,0],[3.1,1,1],[5,1,1],[5.1,0,0],[8,0,0]]){
+    state.torch=torch
+    state.magicLight=magic
+    weather(overhead,state,t,[],null,false,[],foot,eye)
+    assert.ok(lantern.position.y-eye.y>1.5)
+    if(torch)assert.ok(lantern.intensity>3.2)
+  }
+  for(const distance of [0,4]){
+    camera.position.copy(at(0,distance))
+    weather(camera,state,9+distance,[],null,false,[],foot)
+    assert.deepEqual(lantern.position,camera.position,'restore eye and chase lighting')
+  }
+})
+
 test('The survey edge cannot create a ring of surf across open water',()=>{
   const radius=16,side=radius*2+1,cells=new Uint16Array(side*side).fill(0x8008)
   const state={x:1000,y:1700,radius,cells,map:0,objects:[]}

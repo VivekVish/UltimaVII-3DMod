@@ -117,6 +117,7 @@ export function atmosphere(scene,compact,readTerrain,towns,mountains=towns?.moun
   Object.assign(sun.shadow.camera,{left:-22,right:22,bottom:-22,top:22,near:1,far:93});
   sun.shadow.normalBias=.014;sun.shadow.bias=-.000085;
   const lantern=new T.PointLight(0xffc07a,2,8);
+  const overheadLamp=new T.Vector3();
   const glow=new T.Color(0xb5e5ff),flame=new T.Color(0xffae5a);
   const daylightMist=new T.Color(0xb4c8d9),outward=new T.Vector3(),toOpening=new T.Vector3();
   let magical=0,torch=0,lastTime=null,lastMap,lastDungeon,lastRevision;
@@ -321,7 +322,12 @@ export function atmosphere(scene,compact,readTerrain,towns,mountains=towns?.moun
     fill.intensity=lerp((.22+day*.77+.24*(1.-day))*(1-.21*sunlight),.22+day*.32,inside);
     scene.environmentIntensity=day*lerp(.175*(1-.25*sunlight),.06,inside);
     fill.color.set(0x799bd7).lerp(new T.Color(0xb8d7ff),day);
-    lantern.position.copy(lightOrigin);
+    // In overhead view the eye is inside the visible Avatar. Keep it as
+    // the reference for fog and windows, but light the party from above
+    // and to one side, even while entering a room or lighting a torch.
+    const overhead=camera.isOrthographicCamera;
+    const lampOrigin=overhead?overheadLamp.set(.75,2.12,.55).add(lightOrigin):lightOrigin;
+    lantern.position.copy(lampOrigin);
     lantern.intensity=lerp(1-day,3.2-1.7*windowFill,inside);
     // Let the four original candles shape the stable. In the rear room,
     // rake light across the planks from the side of the remaining window.
@@ -344,7 +350,7 @@ export function atmosphere(scene,compact,readTerrain,towns,mountains=towns?.moun
       fill.intensity=.98;
       fill.color.set(0x86b9dc);
       fill.groundColor.set(0x837582);
-      lantern.position.set(.62,.08,.52).applyQuaternion(camera.quaternion).add(lightOrigin);
+      if(!overhead)lantern.position.set(.62,.08,.52).applyQuaternion(camera.quaternion).add(lightOrigin);
       lantern.intensity=9.6;
       lantern.color.set(0xffd39b);
     } else lantern.color.set(0xffc07a);
@@ -370,8 +376,8 @@ export function atmosphere(scene,compact,readTerrain,towns,mountains=towns?.moun
     lantern.distance=(state.dungeon?13:8)+6*cold+2*warm;
     if(cold+warm>.001) {
       lantern.color.lerp(flame,warm).lerp(glow,cold);
-      lantern.position.lerp(lightOrigin,cold+warm);
-      lantern.position.y+=1.14*cold+.42*warm;
+      lantern.position.lerp(lampOrigin,cold+warm);
+      if(!overhead)lantern.position.y+=1.14*cold+.42*warm;
       const daylight=lerp(sunlight,windowFill*.48,inside);
       const strength=1-.78*daylight;
       lantern.intensity+=strength*(cold*(7+.18*Math.sin(t*2.4))+warm*(4+.34*Math.sin(t*9)+.25*Math.sin(t*19)));
