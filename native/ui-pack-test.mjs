@@ -229,15 +229,13 @@ test('Equipping the first carried item keeps focus in the pack until it is empty
   assert.equal(document.activeElement.dataset.id,'12');
 });
 
-test('The host sees a held item note and can give it to a companion or player',t=>{
+test('The host can give items to companions or nearby players without browsing another player’s pack',t=>{
   const {paint}=harness();
   const state=pack(2),calls=[];
-  state.items[0].heldForGuest=true;
   const inventory=openInventory({snapshot:()=>state,recipients:[{id:91,name:'Robin'}],
     action:(verb,id,slot)=>calls.push([verb,id,slot]),close(){}});
   t.after(()=>inventory.dismiss());
   paint();
-  assert.match(find('.inv-details .inv-note').textContent,/Held for a guest/);
   assert.equal(find('.inv-party [data-member="91"]'),null);
   for(const [id,verb] of [[1,'give'],[91,'givePlayer']]){
     const give=find('.inv-actions .inv-give');
@@ -246,6 +244,97 @@ test('The host sees a held item note and can give it to a companion or player',t
     assert.deepEqual(calls.pop(),[verb,1,id]);
     inventory.refresh('Out of reach',-1);
   }
+});
+
+test('Offline storage shows named packs and nested items, preserving the caller’s equipment and weight',t=>{
+  const {paint,click}=harness();
+  const sword={...item(55,'Sword',3),equippable:true,usable:true};
+  const bag={...item(50,'Bag',1),contents:[sword,item(53,'Ring')]};
+  const state=pack(3),calls=[],snapshot=()=>state;
+  state.offline=[{id:1,name:'Mira',items:[bag,item(52,'Torch',8)]},{id:2,name:'Tess',items:[]}];
+  const shortcuts=createShortcuts({},document.getElementById('hud'),snapshot);
+  const inventory=openInventory({snapshot,shortcuts,recipients:[{id:91,name:'Robin'}],
+    action:(verb,id,slot)=>calls.push([verb,id,slot]),close(){}});
+  t.after(()=>inventory.dismiss());
+  paint();
+  assert.ok(!find('[data-offline="1"]').dataset.member);
+  assert.equal(find('[data-offline="1"]').textContent,'Mira · Offline');
+  assert.ok(!find('.inv-give').textContent.includes('Mira'));
+  const weight=find('.inv-mass strong').textContent;
+  click(find('[data-offline="1"]'));paint();
+  assert.equal(find('.inv-mass strong').textContent,weight);
+  assert.equal(find('.inv-party [aria-pressed=true]').dataset.offline,'1');
+  assert.equal(find('.inv-grid [data-id="52"]').draggable,false,'stored hand items are in the storage grid');
+  assert.equal(find('.inv-equipment [data-slot="3"]').dataset.id,'200');
+  assert.ok(find('.quick-editor').hidden);
+  click(find('.inv-contents button'));paint();
+  assert.match(find('.inv-details .inv-location').textContent,/Mira · Offline › Bag/);
+  assert.deepEqual([...modal().querySelectorAll('[data-action]')].map(e=>e.dataset.action),['takeOffline']);
+  click(find('[data-action=takeOffline]'));
+  assert.deepEqual(calls, [['takeOffline',55,1]]);
+  state.items.push({...bag.contents.shift(),slot:-1});
+  inventory.refresh('Taken',1);paint();
+  assert.equal(find('.inv-grid [data-id="55"]'),null);
+  click(find('[data-offline="2"]'));paint();
+  assert.match(find('.inv-grid').textContent,/empty/);
+  assert.equal(find('[data-action]'),null);
+  click(find('.inv-equipment [data-id="200"]'));paint();
+  assert.equal(find('.inv-party [aria-pressed=true]').dataset.member,'0');
+  assert.equal(find('.inv-equipment [aria-pressed=true]').dataset.id,'200');
+  assert.ok(find('.inv-grid [data-id="55"]'));
+  assert.ok(!find('.quick-editor').hidden);
+});
+
+test('A guest can take a bag once and a returning player closes access to the rest of the pack',t=>{
+  const {paint,click}=harness();
+  const bag={...item(101,'Bag'),contents:[item(102,'Flask')]};
+  const state=pack(2),calls=[],recipients=[];
+  state.party.length=1;
+  state.offline=[{id:40,name:'Juniper',items:[bag,item(103,'Dagger')]}];
+  const inventory=openInventory({snapshot:()=>state,recipients,
+    action:(verb,id,slot)=>calls.push([verb,id,slot]),close(){}});
+  t.after(()=>inventory.dismiss());
+  paint(800,520);
+  click(find('[data-offline]'));paint(800,520);
+  click(find('[data-id="101"]'));
+  click(find('[data-id="103"]'),{shiftKey:true});paint(800,520);
+  assert.equal(find('.inv-selection').children.length,2);
+  click(find('[data-action=takeOffline]'));
+  assert.deepEqual(calls,[['takeOffline',101,40]]);
+  state.items.push(bag);
+  state.offline=[];
+  recipients.push({id:71,name:'Juniper'});
+  inventory.refresh('Taken',1);paint(800,520);
+  assert.equal(find('.inv-party').hidden,true);
+  assert.equal(find('[data-offline]'),null);
+  assert.equal(find('[data-id="103"]'),null);
+  assert.equal(find('[data-action=takeOffline]'),null);
+  assert.match(find('[data-action=give]').textContent,/Juniper/);
+  assert.deepEqual(calls,[['takeOffline',101,40]],'no further takes after rejoining');
+});
+
+test('The shared quest tab lets players use a single item without moving other players’ gear',t=>{
+  const {paint,click}=harness();
+  const state=pack(1),calls=[],orb={...item(88,'Orb of the Moons'),shared:true};
+  state.party.length=1;
+  state.shared=[orb,{...item(89,'Key'),keyId:89,shared:true}];
+  const inventory=openInventory({snapshot:()=>state,action:(...args)=>calls.push(args),close(){}});
+  t.after(()=>inventory.dismiss());
+  paint();
+  click(find('[data-shared]'));paint();
+  assert.equal(find('.inv-grid [data-id="88"]').draggable,false);
+  assert.deepEqual([...modal().querySelectorAll('[data-action]')].map(e=>e.dataset.action),['useShared']);
+  click(find('[data-action=useShared]'));
+  assert.deepEqual(calls,[['useShared',88,-1,orb]]);
+  inventory.refresh('Used',1);paint();
+  click(find('[data-id="89"]'),{ctrlKey:true});paint();
+  assert.match(find('.inv-note').textContent,/Everyone can open matching locks/);
+  assert.equal(find('[data-action]'),null);
+  state.shared=[];
+  inventory.refresh();paint();
+  assert.equal(find('.inv-party').hidden,true);
+  assert.equal(find('[data-id="89"]'),null);
+  assert.ok(find('[data-id="1"]'));
 });
 
 test('A solo guest can give a selection to a nearby player without opening their inventory',t=>{

@@ -256,7 +256,7 @@ async function session(saveDir,mode){
       assert.equal(game._u7_fp_item(8,deed.id,player(1)),1);
       await until(()=>view(0).transfer!==0,'give title to guest');
       assert.equal(view(0).transfer,1);
-      assert.ok(!game._u7_fp_party_has(797,-1,29));
+      assert.equal(game._u7_fp_party_count(797,-1,29),1,'a deed in a guest pack remains shared');
       const previous=marker(29).id;
       assert.equal(await command(1,6,deed.id,0),1,'drop title');
       assert.equal(marker(29),undefined);

@@ -360,6 +360,42 @@ test('a guest can request sleep and wake the group while a local chart closes',(
   assert.deepEqual(wakes,[-1]);
 });
 
+test('an offline withdrawal updates the guest pack once and closes access when the owner returns',()=>{
+  const {guest,host,packets,engine}=party(),calls=[];
+  const ccall=engine.ccall,dagger={id:105,shape:594},key={id:231,shape:641,shared:true};
+  const offline=[{id:17,name:'Mira',items:[dagger]}],items=[];
+  let ack,result;
+  engine._u7_fp_guest_request=(slot,serial,verb,id,arg)=>{
+    calls.push([slot,verb,id,arg]);
+    if(verb===38)items.push(offline[0].items.pop());
+    ack=serial;result=1;
+    return 1;
+  };
+  engine.ccall=(name,...args)=>name==='u7_fp_guest_pack'
+    ?JSON.stringify({items,offline,shared:[key]})
+    :JSON.stringify({...JSON.parse(ccall(name,...args)),ack,result});
+  const tick=now=>{
+    host.update(now,live,scene,false,'');
+    for(const packet of packets.splice(0))guest.receive(JSON.stringify(packet));
+    return guest.read();
+  };
+  tick(100);
+  guest.request(22);
+  tick(200);
+  const opened=tick(300).receipt.pack;
+  assert.deepEqual(opened.offline,offline);
+  assert.deepEqual(opened.shared,[key]);
+  guest.request(38,dagger.id,17);
+  tick(400);
+  const taken=tick(500).receipt;
+  assert.equal(taken.verb,38);
+  assert.deepEqual(taken.pack.items,[dagger]);
+  assert.deepEqual(taken.pack.offline[0].items,[]);
+  assert.deepEqual(calls,[[1,22,0,-1],[1,38,105,17]]);
+  offline.length=0;
+  assert.deepEqual(tick(1200).pack.offline,[]);
+});
+
 test('a gift refreshes the receiving player’s open pack and stops polling when closed',()=>{
   const {guest,host,packets,engine}=party();
   const ccall=engine.ccall,items=[];

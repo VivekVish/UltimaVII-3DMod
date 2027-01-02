@@ -97,18 +97,8 @@ int vehicle_key(Game_object* control) {
 bool has_title(Game_window* window, int quality) {
     if (quality == 840) return true;
     if (quality <= 0 || quality == 255) return false;
-    // A deed is shared by the campaign, even when its carrier walks with
-    // a different player.
-    auto* party = window->get_party_man();
-    for (int i = 0; i < party->get_count(); ++i) {
-        auto* npc = window->get_npc(party->get_member(i));
-        if (npc && npc->find_item(797, quality, c_any_framenum)) return true;
-    }
-    for (int i = 0; i <= 3; ++i) {
-        auto* guest = player_at(window,i);
-        if (guest && guest->find_item(797, quality, c_any_framenum)) return true;
-    }
-    return false;
+    // A disconnected pilot's deed still lets the party recover the ship.
+    return u7_fp_shared_find(797,quality,c_any_framenum) != nullptr;
 }
 
 // Unattended vehicles can be in unloaded regions. Keep a centre tile,

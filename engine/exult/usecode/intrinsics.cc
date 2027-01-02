@@ -88,6 +88,7 @@ static Game_object* sailor = nullptr;    // The current barge captain.  Maybe
 
 #ifdef U7_FIRST_PERSON
 extern bool u7_fp_prepare_carpet(Barge_object* barge);
+extern Game_object* u7_fp_script_origin(const Stack_frame* call, Game_object* item);
 
 bool u7_fp_retry_carpet_step(Actor* actor) {
 	return u7_fp_prepare_carpet(Get_barge(actor));
@@ -356,6 +357,9 @@ USECODE_INTRINSIC(get_object_position) {
 	Game_object* obj = get_item(parms[0]);
 	Tile_coord   c(0, 0, 0);
 	if (obj) {    // (Watch for animated objs' wiggles.)
+#ifdef U7_FIRST_PERSON
+		obj = u7_fp_script_origin(frame, obj);
+#endif
 		c = obj->get_outermost()->get_original_tile_coord();
 	}
 	Usecode_value vx(c.tx);
@@ -374,6 +378,10 @@ USECODE_INTRINSIC(get_distance) {
 	if (!obj0 || !obj1) {
 		return Usecode_value(0);
 	}
+#ifdef U7_FIRST_PERSON
+	obj0 = u7_fp_script_origin(frame, obj0);
+	obj1 = u7_fp_script_origin(frame, obj1);
+#endif
 	obj0 = obj0->get_outermost();
 	obj1 = obj1->get_outermost();
 	const auto position = [this](Game_object* obj) {
@@ -775,6 +783,12 @@ USECODE_INTRINSIC(find_object) {
 			return Usecode_value(static_cast<Game_object*>(nullptr));
 		}
 		Game_object* f = obj->find_item(shnum, qual, frnum);
+#ifdef U7_FIRST_PERSON
+		if (!f && obj == gwin->get_main_actor()) {
+			const auto items = extra_quest_items(shnum, qual, frnum);
+			if (!items.empty()) return Usecode_value(items.front().get());
+		}
+#endif
 		return Usecode_value(f);
 	}
 	// Look through whole party.
@@ -789,6 +803,10 @@ USECODE_INTRINSIC(find_object) {
 			}
 		}
 	}
+#ifdef U7_FIRST_PERSON
+	const auto items = extra_quest_items(shnum, qual, frnum, &party);
+	if (!items.empty()) return Usecode_value(items.front().get());
+#endif
 	return Usecode_value(static_cast<Game_object*>(nullptr));
 }
 
@@ -2506,6 +2524,10 @@ USECODE_INTRINSIC(get_container) {
 	Game_object*  obj = get_item(parms[0]);
 	Usecode_value u(static_cast<Game_object*>(nullptr));
 	if (obj) {
+#ifdef U7_FIRST_PERSON
+		auto* user = u7_fp_script_origin(frame, obj);
+		if (user != obj) return Usecode_value(user);
+#endif
 		u = Usecode_value(obj->get_owner());
 	}
 	return u;

@@ -180,6 +180,10 @@ class Usecode_internal : public Usecode_machine, private Usecode_execution {
 			Usecode_value& objval, Usecode_value& shapeval,
 			Usecode_value& distval);
 	Usecode_value find_direction(Usecode_value& from, Usecode_value& to);
+#ifdef U7_FIRST_PERSON
+	std::vector<Game_object_shared> extra_quest_items(
+			int shape, int quality, int frame, const Usecode_value* party = nullptr);
+#endif
 	Usecode_value count_objects(
 			Usecode_value& objval, Usecode_value& shapeval,
 			Usecode_value& qualval, Usecode_value& frameval);

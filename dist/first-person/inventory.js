@@ -122,8 +122,8 @@ export function transferRows(selection) {
   });
 }
 
-// Players are transfer targets only. Never add them to the party tabs,
-// which would also make their inventories selectable.
+// Connected players are transfer targets only. Never add them to the
+// party tabs, which would also make their inventories selectable.
 export function giveControl(party,member,name,give,steal=false,recipients=[]) {
   const others=party.filter(p=>p.id!==member).concat(recipients);
   if(!others.length)return null;
@@ -185,7 +185,6 @@ function properties(item, comparison) {
 
 function itemStats(row) {
   const info=[properties(row.item,row.comparison)];
-  if(row.item.heldForGuest)info.push(el('span','inv-note','Held for a guest until moved.'));
   if(row.comparison)info.push(el('span','inv-compare','Replaces '+row.comparison.replaced.map(label).join(' + ')));
   return info;
 }
@@ -355,7 +354,7 @@ export function openInventory({snapshot, action, close, targeting = false, membe
   const {makeTile,hide}=tiles;
   const search = find('input'), sort = find('select');
   let avatar, rows, selected, dragging, hovered, pending = false, restoreFocus = false;
-  let recipient, anchor, selection = [], batch;
+  let recipient, anchor, selection = [], batch, storage;
   const quick = !targeting && shortcuts?.editor(find('.inv-bags'), () => pending);
 
   function message(text = '') {
@@ -365,34 +364,65 @@ export function openInventory({snapshot, action, close, targeting = false, membe
 
   function send(verb, id, slot = -1) {
     if (pending || !dialog.open) return;
+    if (storage && verb !== (storage.shared ? 'useShared' : 'takeOffline')) return;
+    if (!storage && (verb === 'useShared' || verb === 'takeOffline')) return;
     pending = true;
     recipient = verb === 'givePlayer' ? recipients.find(p => p.id === slot)?.name :
       verb === 'give' ? avatar.party.find(p => p.id === slot)?.name : '';
     restoreFocus = !!document.activeElement?.matches('.inventory [data-action]');
     dialog.setAttribute('aria-busy', 'true');
     for (const button of dialog.querySelectorAll('[data-action],.inv-give')) button.disabled = true;
-    if (selection.length > 1 && (verb === 'give' || verb === 'givePlayer' || verb === 'drop')) {
+    if (selection.length > 1 && ['give','givePlayer','drop','takeOffline'].includes(verb)) {
       const ids = transferRows(selection).map(row => row.item.id);
       batch = {ids, verb, slot, index: 0, moved: 0};
       search.disabled = sort.disabled = true;
       id = ids[0];
     }
-    action(verb, id, slot, verb === 'place' || verb === 'use' ? rows.find(r=>r.item.id===id)?.item : undefined);
+    action(verb, id, slot, ['place','use','useShared'].includes(verb) ? rows.find(r=>r.item.id===id)?.item : undefined);
   }
 
   function meter(node, value, max) {
     node.style.setProperty('--value', Math.min(100, Math.max(0, value / (max || 1) * 100)) + '%');
   }
 
-  function profile() {
+  // Stored items always go to the caller. Keep the caller's equipment,
+  // weight and vitals visible alongside the pack being browsed.
+  function switchPack(id, source, itemId) {
+    if (pending || (id === member && source === storage)) return;
+    member = id;
+    storage = source;
+    selected = dragging = null;
+    highlight();
+    search.value = '';
+    pack.scrollTop = 0;
+    initialItem = itemId;
+    refresh();
+    initialItem = undefined;
+    if (itemId) selected?.tile.focus();
+    else party.querySelector('[aria-pressed=true]')?.focus();
+  }
+
+  function profile(sources) {
     const members = avatar.party || [];
-    party.hidden = targeting || members.length < 2;
-    if (!party.hidden) {
-      find('.inv-hint').textContent = 'Ctrl-click to toggle items · Shift-click for a range · Drag onto a name to give';
+    party.hidden = targeting || (members.length < 2 && !sources.length);
+    const title = storage?.shared ? 'Shared' : storage ? 'Stored' : 'Carried';
+    find('.inv-pack h3').textContent = title;
+    const area = storage ? storage.name + (storage.shared ? '' : ' · Offline') : 'Carried items';
+    pack.setAttribute('aria-label', area);
+    find('.inv-pack').setAttribute('aria-label', area);
+    search.setAttribute('aria-label', 'Search ' + title.toLowerCase() + ' items');
+    sort.setAttribute('aria-label', 'Sort ' + title.toLowerCase() + ' items');
+    if (!targeting) find('.inv-hint').textContent = storage?.shared
+      ? 'Everyone can use shared quest items.'
+      : storage ? 'Take items into your own pack · Ctrl-click or Shift-click to select several'
+      : 'Ctrl-click to toggle items · Shift-click for a range · ' + (members.length > 1 ? 'Drag onto a name to give' : 'Drag to equip');
+    if (party.hidden) party.replaceChildren();
+    else {
+      party.setAttribute('aria-label', sources.length ? 'Party and storage' : 'Nearby party members');
       party.replaceChildren(...members.map(p => {
         const button = el('button', '', p.name);
         button.dataset.member = p.id;
-        button.setAttribute('aria-pressed', p.id === member);
+        button.setAttribute('aria-pressed', !storage && p.id === member);
         button.title = p.name + ' · ' + weight(p.weight) + ' / ' + p.capacity + ' stones';
         const stats = companions.find(c=>c.id===p.id);
         if (stats) {
@@ -403,17 +433,20 @@ export function openInventory({snapshot, action, close, targeting = false, membe
             button.style.setProperty('--life', Math.max(0, stats.hp / stats.maxHp * 100) + '%');
           }
         }
-        button.onclick = () => {
-          if (p.id === member || pending) return;
-          member = p.id;
-          selected = null;
-          search.value = '';
-          pack.scrollTop = 0;
-          refresh();
-          party.querySelector('[aria-pressed=true]')?.focus();
-        };
+        button.onclick = () => switchPack(p.id);
         return button;
       }));
+      for (const source of sources) {
+        const button = el('button', 'inv-storage', source.name);
+        if (source.shared) button.dataset.shared = '';
+        else {
+          button.dataset.offline = source.id;
+          button.append(el('span', '', ' · Offline'));
+        }
+        button.setAttribute('aria-pressed', source === storage);
+        button.onclick = () => switchPack(0, source);
+        party.append(button);
+      }
     }
     find('.inv-profile').setAttribute('aria-label', avatar.name || 'Avatar');
     find('.inv-profile h3').textContent = avatar.name || 'Avatar';
@@ -437,11 +470,11 @@ export function openInventory({snapshot, action, close, targeting = false, membe
     }
   }
 
-  function tile(row, slot) {
+  function tile(row, slot, owned = rows) {
     if (!row) {
       const empty = el('div', 'inv-slot inv-vacant');
       empty.dataset.slot = slot;
-      const reserved=rows.find(r=>r.equipped && r.item.occupiedSlots?.includes(slot));
+      const reserved=owned.find(r=>r.equipped && r.item.occupiedSlots?.includes(slot));
       empty.title = slots[slot][0] + (reserved ? ' · Occupied by '+reserved.name : '');
       if (reserved) empty.classList.add('inv-reserved');
       empty.innerHTML = icon(slots[slot][1]);
@@ -449,11 +482,11 @@ export function openInventory({snapshot, action, close, targeting = false, membe
     }
     const {name, equipped} = row;
     const button = makeTile(row, avatar.palette);
-    button.draggable = !targeting;
+    button.draggable = !targeting && !storage;
     if (equipped) button.dataset.slot = slot;
-    button.onclick = event => pick(row, event);
+    button.onclick = event => storage && equipped ? switchPack(0, undefined, row.item.id) : pick(row, event);
     button.ondragstart = event => {
-      if (pending) return event.preventDefault();
+      if (pending || storage || targeting) return event.preventDefault();
       dragging = row;
       event.dataTransfer.effectAllowed = 'move';
       event.dataTransfer.setData('text/plain', name);
@@ -485,7 +518,7 @@ export function openInventory({snapshot, action, close, targeting = false, membe
     const items = rows.filter(r => !r.equipped && r.name.toLocaleLowerCase().includes(q));
     if (sort.value === 'name') items.sort((a, b) => a.name.localeCompare(b.name));
     else if (sort.value !== 'default') items.sort((a, b) => b.item[sort.value] - a.item[sort.value]);
-    grid(pack, items, q ? 'No matching items' : 'No items carried');
+    grid(pack, items, q ? 'No matching items' : storage ? 'This pack is empty' : 'No items carried');
     return items;
   }
 
@@ -496,7 +529,7 @@ export function openInventory({snapshot, action, close, targeting = false, membe
     const order = event.shiftKey && !targeting ? rows
       .filter(r => r.tile?.parentElement === row.tile.parentElement)
       .sort((a,b) => a.tile.offsetTop - b.tile.offsetTop || a.tile.offsetLeft - b.tile.offsetLeft) : [];
-    const next = pickItems(selection, anchor, row, order, targeting ? {} : event);
+    const next = pickItems(selection, anchor, row, order, targeting || storage?.shared ? {} : event);
     select(next.items, next.anchor);
   }
 
@@ -509,13 +542,13 @@ export function openInventory({snapshot, action, close, targeting = false, membe
     const multiple = items.length > 1;
     const row = multiple ? undefined : selected;
     dialog.classList.toggle('inv-multiple', multiple);
-    wearer.select(avatar, row);
+    wearer.select(avatar, storage ? undefined : row);
     details.replaceChildren();
     for (const cell of gear.querySelectorAll('.inv-replaced')) cell.classList.remove('inv-replaced');
     details.scrollTop = 0;
     message();
-    const usable = row && canUse(row.item, row.parent);
-    if (quick) quick.select(shortcuts.itemShortcut(row?.item, usable), avatar, !!member);
+    const usable = row && !storage && canUse(row.item, row.parent);
+    if (quick) quick.select(storage ? null : shortcuts.itemShortcut(row?.item, usable), avatar, !!member || !!storage);
     if (selected) tabStop(selected.tile.parentElement, selected.tile);
     if (multiple) {
       const moving = transferRows(items);
@@ -529,6 +562,14 @@ export function openInventory({snapshot, action, close, targeting = false, membe
       details.append(el('h3', '', items.length + ' selected'), el('span', 'inv-location', weight(total) + ' st total'));
       if (moving.some(r => r.item.contents?.length)) details.append(el('p', 'inv-note', 'Bags include all their contents.'));
       const actions = el('div', 'inv-actions');
+      if (storage) {
+        const take = el('button', '', 'Take selected');
+        take.dataset.action = 'takeOffline';
+        take.onclick = () => send('takeOffline', selected.item.id, storage.id);
+        actions.append(take);
+        details.append(list, actions);
+        return;
+      }
       const give = giveControl(avatar.party || [], member, items.length + ' items',
         (id,verb) => send(verb,selected.item.id,id), false, recipients);
       if (give) actions.append(give);
@@ -556,17 +597,7 @@ export function openInventory({snapshot, action, close, targeting = false, membe
       button.onclick = () => send(verb, subject.id, destination);
       actions.append(button);
     }
-    const bond=advised&&!member&&!targeting&&bondAction(item,rows);
-    const dispatch=(item.shape===798||item.shape===799)&&(item.quality??item.variant)===1;
-    const sealed=dispatch&&item.shape===798;
-    if(silverleafContract(item))details.append(el('p','inv-note',signedContract?
-      'Signed by Ben. Return it to Salamon.':'Unsigned. The woodcutter must sign this agreement.'));
-    if(wispWhistle(item))details.append(el('p','inv-note','Press E near a quiet Wisp to call it.'));
-    if(sealed)details.append(el('p','inv-note','Opening the box breaks Batlin’s seal. Elynor will know.'));
-    if(bond){
-      details.append(el('p','inv-note',bond.hint));
-      option(bond.verb,bond.label,bond.verb==='equip'?-2:-1,bond.item);
-    } else if (item.contents) {
+    function showContents() {
       const contents = el('div', 'inv-contents');
       contents.append(el('h4', '', item.contents.length ? 'Contents · ' + item.contents.length : 'Empty'));
       for (const child of item.contents) {
@@ -582,12 +613,35 @@ export function openInventory({snapshot, action, close, targeting = false, membe
         contents.append(button);
       }
       details.append(contents);
+    }
+    if (storage) {
+      if (!storage.shared) {
+        if (item.contents) showContents();
+        option('takeOffline', 'Take', storage.id);
+      } else if (item.keyId || item.shape === 641) {
+        details.append(el('p', 'inv-note', 'Everyone can open matching locks automatically.'));
+      } else option('useShared', 'Use');
+      details.append(actions);
+      return;
+    }
+    const bond=advised&&!member&&!targeting&&bondAction(item,rows);
+    const dispatch=(item.shape===798||item.shape===799)&&(item.quality??item.variant)===1;
+    const sealed=dispatch&&item.shape===798;
+    if(silverleafContract(item))details.append(el('p','inv-note',signedContract?
+      'Signed by Ben. Return it to Salamon.':'Unsigned. The woodcutter must sign this agreement.'));
+    if(wispWhistle(item))details.append(el('p','inv-note','Press E near a quiet Wisp to call it.'));
+    if(sealed)details.append(el('p','inv-note','Opening the box breaks Batlin’s seal. Elynor will know.'));
+    if(bond){
+      details.append(el('p','inv-note',bond.hint));
+      option(bond.verb,bond.label,bond.verb==='equip'?-2:-1,bond.item);
+    } else if (item.contents) {
+      showContents();
     } else if (markedStone(item)&&!targeting) {
       const map=el('button','','View map');
       map.dataset.action='map';
       map.onclick=()=>tiles.examine(row);
       actions.append(map);
-    } else if (item.shape === 638 && !targeting && !party.hidden) {
+    } else if (item.shape === 638 && !targeting && avatar.party?.length > 1) {
       details.append(el('p', 'inv-note', 'Equip party shares spare helmets nearby.'));
     } else if (item.shape===760&&item.frame===14&&!targeting) {
       details.append(el('p','inv-note','Shows the castle entrance. The crystal may shatter near the island.'));
@@ -624,7 +678,7 @@ export function openInventory({snapshot, action, close, targeting = false, membe
       if (!preparing && equipped && item.swapSlots) option('equip','Equip · '+slots[item.wearSlot??item.swapSlots[0]][0],-2);
       if (equipped) option('unequip', 'Unequip');
       else if (!preparing && !dispatch && item.equippable && !consumable && !readable && item.shape !== 644) option('equip', 'Equip');
-      if (!party.hidden && item.shape === 638) option('fitParty', 'Equip party');
+      if (avatar.party?.length > 1 && item.shape === 638) option('fitParty', 'Equip party');
       if ((!member || wispWhistle(item)) && !readable && !markedStone(item) && item.shape !== 641 && item.shape !== 638 && !item.keyId && !item.contents && usable
         && !honorFlag(item) && !bettingMarker(item) && !goldLocket(item.shape,item.frame)
         && !(bond?.verb==='use'&&bond.item===item)) option('use', item.shape===707?'Speak to Arcadion':
@@ -645,6 +699,27 @@ export function openInventory({snapshot, action, close, targeting = false, membe
   function refresh(text = '', result) {
     hide();
     avatar = snapshot(member);
+    if (!avatar && member) {
+      member = 0;
+      avatar = snapshot(0);
+      text = 'That companion is out of reach.';
+    }
+    // The host supplies only disconnected players' inventories. Refresh
+    // the source by handle, even if a different player uses the same name.
+    const sources = [...(avatar?.offline || [])];
+    if (avatar?.shared?.length) sources.unshift({id:'shared', name:'Quest items', shared:true, items:avatar.shared});
+    if (initialItem != null && !targeting && avatar?.shared?.some(item => item.id === initialItem))
+      storage = sources[0];
+    if (storage) {
+      const source = sources.find(p => p.id === storage.id);
+      if (!source) {
+        if (!text) text = storage.shared ? 'No shared quest items.' : 'That pack is no longer available.';
+        selected = null;
+        search.value = '';
+        pack.scrollTop = 0;
+      }
+      storage = source;
+    }
     let retry;
     if (batch) {
       // The engine accepts one action at a time. Recheck ownership after
@@ -655,13 +730,14 @@ export function openInventory({snapshot, action, close, targeting = false, membe
       const next = ids[++batch.index];
       if (next && result != null && avatar) {
         if (verb === 'give' && !avatar.party.some(p => p.id === slot)) batch.error = 'That companion is out of reach.';
-        else if (possessions(avatar.items).some(r => r.item.id === next)) {
+        else if (verb === 'takeOffline' && storage?.id !== slot) batch.error = 'That pack is no longer available.';
+        else if (possessions(storage?.items ?? avatar.items).some(r => r.item.id === next)) {
           message('Moving ' + (batch.index + 1) + ' of ' + ids.length);
           return action(verb, next, slot);
         } else batch.error = 'An item is no longer available.';
       }
       const count = batch.moved + ' of ' + ids.length;
-      text = (recipient ? 'Given to ' + recipient : 'Dropped') + ' · ' + count;
+      text = (verb === 'takeOffline' ? 'Taken' : recipient ? 'Given to ' + recipient : 'Dropped') + ' · ' + count;
       if (batch.error) text += ' · ' + batch.error;
       retry = new Set(ids);
       batch = null;
@@ -669,11 +745,6 @@ export function openInventory({snapshot, action, close, targeting = false, membe
     }
     pending = false;
     dialog.removeAttribute('aria-busy');
-    if (!avatar && member) {
-      member = 0;
-      avatar = snapshot(0);
-      text = 'That companion is out of reach.';
-    }
     if (!avatar) {
       if (!dialog.open) throw new Error('No inventory available');
       return close();
@@ -684,11 +755,12 @@ export function openInventory({snapshot, action, close, targeting = false, membe
     const previousId = old?.tile.previousElementSibling?.dataset.id;
     const focus = restoreFocus || !!document.activeElement?.matches('.inventory .inv-slot');
     restoreFocus = false;
-    profile();
-    rows = possessions(avatar.items);
+    profile(sources);
+    const owned = possessions(avatar.items);
+    rows = storage ? possessions(storage.items, storage.shared ? 'Shared quest item' : storage.name + ' · Offline') : owned;
     for (const row of rows) row.comparison=compareGear(row.item,avatar.items);
     gear.replaceChildren(...layout.map(slot => {
-      const cell=tile(rows.find(r => r.equipped && r.displaySlot === slot), slot);
+      const cell=tile(owned.find(r => r.equipped && r.displaySlot === slot), slot, owned);
       const side=around.findIndex(column=>column.includes(slot));
       const index=around[side].indexOf(slot);
       cell.style.setProperty('--fit-column',side===2?index+2:side?7:1);
@@ -719,6 +791,7 @@ export function openInventory({snapshot, action, close, targeting = false, membe
 
   // Groups can only be dragged to another party member.
   function destination(target) {
+    if (storage) return;
     const number = target.closest('[data-quick]');
     if (number && quick?.active) return {node: number, verb: 'bind', index: Number(number.dataset.quick)-1};
     const person = target.closest('[data-member]');

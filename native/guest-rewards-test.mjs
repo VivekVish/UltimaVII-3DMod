@@ -30,7 +30,11 @@ function prepare(fs){
     ...push(frame),0x21,0,0,0x39,0x13,0,2,...event,0x21,0,0,0x47,0x56,3];
   const spend=(prop,n)=>[...push(-n),...push(prop),...push(-356),0x39,0x21,0,3];
   onUse(1,[...stand(74,1078,2214),...stand(2,1079,2213),...stand(24,1078,2213),
-    ...stand(102,1080,2214),...stand(11,1079,2215),...flag(0x316),...flag(0x31a),...flag(0x329)]);
+    ...stand(102,1080,2214),...stand(11,1079,2215),...stand(153,1078,2215),
+    ...flag(0x316),...flag(0x31a),...flag(0x329)]);
+  // Usecode awards half of each XP delta. Cross the 16-bit boundary and
+  // spend two training points to catch truncation and repeated level-ups.
+  onUse(153,[...Array(5).fill(spend(8,-30000)).flat(),...spend(7,2),...spend(9,6)]);
   onUse(2,shrine(16));
   onUse(24,shrine(14));
   onUse(11,shrine(15));
@@ -66,6 +70,10 @@ async function session(saveDir){
       assert.fail('Timed out waiting for '+label);
     }
     async function joinGuests(...slots){
+      for (const slot of slots){
+        const id=profiles[slot].repeat(32);
+        game.ccall('u7_fp_guest_name',null,['number','string','string'],[slot,'Guest '+slot,id]);
+      }
       await until(()=>{
         for(const slot of slots)game._u7_fp_guest(slot,1,-1,0,0,0);
         return slots.every(slot=>view(slot).ready);
@@ -88,12 +96,21 @@ async function session(saveDir){
         for(const [key,n] of Object.entries(expected))assert.equal(stats[key],n,key+' for player '+slot);
       }
     }
+    const profiles=['','a','b','c'];
     game.play();
     await until(()=>view(0).ready&&!view(0).locked,'Trinsic');
     const initial=pack(0);
     await visit(0,1,()=>target(0,102)&&target(0,74));
     game._u7_fp_coop(1);
-    await joinGuests(1,2);
+    await joinGuests(1,2,3);
+    const before=pack(3);
+    await visit(3,153,()=>pack(3).experience===before.experience+75000);
+    const {experience,level,training}=pack(3);
+    assert.equal(training,before.training+3*(level-before.level)-2);
+    assert.equal(view(3).food,18);
+    assert.equal(pack(3).items.length,0,'character data is independent of belongings');
+    game._u7_fp_guest(3,0,-1,0,0,0);
+    await until(()=>!view(3).ready,'experienced guest left before the trials');
     const first=[0,1,2],all=[...first,3];
     check(first,{strength:initial.strength,dexterity:initial.dexterity,intelligence:initial.intelligence});
     await visit(1,2,()=>game._u7_fp_flag(0x318));
@@ -105,6 +122,8 @@ async function session(saveDir){
     await visit(2,11,()=>game._u7_fp_flag(0x341));
     await joinGuests(3);
     check(all,{...love,strength:30,health:30});
+    check([3],{experience,level,training});
+    assert.equal(view(3).food,18,'rejoining does not feed the guest');
     await visit(3,102,()=>game._u7_fp_flag(0x30d));
     const complete={...love,strength:60,health:60};
     check(all,complete);
@@ -114,9 +133,30 @@ async function session(saveDir){
     check([2,3],complete);
     await saves.request(1,false,'Shared boons',{});
     await saves.request(1,true,'',{});
+    profiles.splice(1,3,'b','c','a');
     await joinGuests(1,2,3);
     check([0],{...complete,health:53,mana:26});
-    check([1,2,3],complete);
+    check([1,2],complete);
+    check([2],{experience,level,training});
+    assert.equal(view(2).food,18);
+    const wounded={...complete,intelligence:27,health:53,mana:26};
+    check([3],wounded);
+    assert.notEqual(pack(1).experience,experience);
+
+    // A solo save must retain both offline characters. Return in another
+    // order with a fresh player occupying the previously experienced slot.
+    for(const slot of [1,2,3])game._u7_fp_guest(slot,0,-1,0,0,0);
+    await until(()=>[1,2,3].every(s=>!view(s).ready),'all guests left');
+    game._u7_fp_coop(0);
+    await saves.request(2,false,'Host alone',{});
+    await saves.request(2,true,'',{});
+    game._u7_fp_coop(1);
+    profiles.splice(1,3,'c','d','a');
+    await joinGuests(1,2,3);
+    check([1],{...complete,experience,level,training});
+    assert.equal(view(1).food,18);
+    check([2],{...complete,experience:pack(0).experience});
+    check([3],wounded);
   }finally{await game.close();}
 }
 

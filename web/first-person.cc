@@ -15,6 +15,7 @@
 #include "effects.h"
 #include "exult.h"
 #include "frflags.h"
+#include "first-person-profiles.h"
 #include "first-person-talk.h"
 #include "game.h"
 #include "gameclk.h"
@@ -44,6 +45,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <iterator>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -425,7 +427,7 @@ Game_object* matching_key(Game_window* window, Game_object* target) {
         for (auto* key : keys)
             if (!key->inside_locked()) return key;
     }
-    return nullptr;
+    return u7_fp_shared_find(641,target->get_quality(),c_any_framenum);
 }
 
 int carried_picks(Actor* avatar, Game_object** first = nullptr) {
@@ -1133,9 +1135,8 @@ void append_outfit(Actor* actor) {
 // actors, doors, items and other objects with variable fields.
 std::vector<int> scene_props;
 
-// Guests belong to this session only. An unnumbered actor is neither in
-// npc.dat nor the monster list, and Actor::write_ireg writes nothing. Never
-// issue a companion schedule or let a script give one the Avatar's pack.
+// The actor exists only for this session. Its attributes and gear are
+// saved under the guest's identity, outside npc.dat and the monster list.
 class Guest_actor final : public Main_actor {
 public:
     explicit Guest_actor(int shape) : Main_actor("Traveller", shape) {}
@@ -1547,6 +1548,9 @@ void guest_tick(Game_window* window, Actor* host) {
                 a.set_flag(Obj_flags::in_party);
                 a.set_alignment(Actor::good);
                 a.set_attack_mode(Actor::manual);
+                // First visits (including older saves without player stats)
+                // start from the Avatar. A returning guest replaces these
+                // defaults with their own saved progression below.
                 for (int prop : {Actor::strength, Actor::dexterity, Actor::intelligence, Actor::combat, Actor::magic, Actor::exp})
                     a.set_property(prop, host->get_property(prop));
                 a.set_property(Actor::health, a.get_property(Actor::strength));
@@ -2101,6 +2105,7 @@ namespace {
 struct Forge_reward {
     int flag, first, second, minimum;
 };
+// Order defines bits 0–3 of the guest save's completed rewards.
 constexpr Forge_reward forge_rewards[] = {
     {0x318, Actor::intelligence, Actor::magic, 30}, // Truth
     {0x327, Actor::dexterity, Actor::combat, 30},   // Love
@@ -2119,6 +2124,48 @@ void grant_forge_reward(Actor* actor, const Forge_reward& reward, bool restore) 
         actor->set_property(Actor::mana, minimum);
 }
 } // namespace
+
+void u7_fp_capture_guest_stats(Actor* guest, Guest_stats& values) {
+    // Use the engine's ten numeric property IDs as field indices. Effective
+    // attributes would apply equipment bonuses a second time on rejoining.
+    static_assert(Actor::food_level + 2 == Guest_stats{}.size());
+    for (int prop = 0; prop <= Actor::food_level; ++prop)
+        values[prop] = guest->get_property(prop);
+    if (values[Actor::health] <= 0 || guest->is_dead()) {
+        // Preserve the usual respawn without discarding earned levels.
+        values[Actor::health] = values[Actor::strength];
+        values[Actor::mana] = values[Actor::magic];
+        values[Actor::food_level] = 24;
+    }
+    values.back() = 0;
+    auto* usecode = Game_window::get_instance()->get_usecode();
+    for (size_t i = 0; i < std::size(forge_rewards); ++i)
+        if (usecode->get_global_flag(forge_rewards[i].flag)) values.back() |= 1 << i;
+}
+
+void u7_fp_restore_guest_stats(Actor* guest, const Guest_stats& values) {
+    // A damaged record must leave all the first-visit defaults intact.
+    // XP is a full-width field. The other properties fit in one byte.
+    if (values[Actor::strength] < 1 || values[Actor::health] < 1
+        || values[Actor::combat] > 30 || values[Actor::magic] > 30
+        || values[Actor::food_level] > 31 || values.back() < 0
+        || values.back() >= (1 << std::size(forge_rewards))) return;
+    for (int prop = 0; prop <= Actor::food_level; ++prop)
+        if (values[prop] < 0 || values[prop] > (prop == Actor::exp ? 999999 : 255)) return;
+
+    // Setting experience can award training points. Restore the exact
+    // unspent balance last so reconnects cannot repeat a level-up bonus.
+    for (int prop = 0; prop <= Actor::food_level; ++prop)
+        if (prop != Actor::training) guest->set_property(prop, values[prop]);
+    guest->set_property(Actor::training, values[Actor::training]);
+    // A guest can miss a boon while away. Only new boons may heal them.
+    auto* usecode = Game_window::get_instance()->get_usecode();
+    for (size_t i = 0; i < std::size(forge_rewards); ++i) {
+        const auto& reward = forge_rewards[i];
+        if (!(values.back() & (1 << i)) && usecode->get_global_flag(reward.flag))
+            grant_forge_reward(guest, reward, true);
+    }
+}
 
 void u7_fp_share_reward(int flag) {
     for (const auto& reward : forge_rewards) {
@@ -2151,6 +2198,11 @@ Actor* u7_fp_gift_recipient(Actor* sender, unsigned id) {
 
 const std::string& u7_fp_guest_identity(int slot) {
     return guests[slot > 0 && slot <= 3 ? slot : 0].identity;
+}
+
+bool u7_fp_guest_online(const std::string& identity) {
+    for (const auto& g : guests) if (g.connected && g.next_identity == identity) return true;
+    return false;
 }
 
 Container_game_object* u7_fp_guest_loot(int slot) {
@@ -3402,6 +3454,7 @@ int guest_interact(Game_window* window, Guest& g, const Guest_request& r) {
     const auto item = resolve(r.id);
     if (!item || item->inside_locked() || dynamic_cast<Main_actor*>(item.get()) || item->as_egg()) return -1;
     auto* chest = u7_fp_guest_loot(slot);
+    if (r.verb == take_offline_verb) return u7_fp_offline_transfer(actor,item.get(),r.arg);
     if ((r.verb >= 1 && r.verb <= 6) || r.verb == 8) {
         if (r.verb == 4 && (r.arg < -2 || r.arg > 18)) return -4;
         if (r.verb == 6 && (r.arg < 0 || r.arg > 7)) return -5;
@@ -3420,7 +3473,7 @@ int guest_interact(Game_window* window, Guest& g, const Guest_request& r) {
         return r.x < 0 ? 1 : cast_spell(actor, book, r.x);
     }
     if (r.verb == 7) {
-        if (item->get_shapenum() == 641 || (!mine && (!chest ||
+        if (item->get_shapenum() == 641 || (!mine && !u7_fp_is_shared_quest_item(item.get()) && (!chest ||
             !u7_fp_can_read_scroll(actor, item.get(), chest)))) return -1;
         g.container.reset();
         window->get_usecode()->init_conversation();
@@ -3433,7 +3486,9 @@ int guest_interact(Game_window* window, Guest& g, const Guest_request& r) {
     }
     if (r.verb == 24 || r.verb == 25) {
         const bool world = r.verb == 25;
-        if (world ? item->get_owner() != nullptr : !mine) return -1;
+        const int shape = item->get_shapenum();
+        const bool offering = (shape == 981 || shape == 726 || shape == 955) && u7_fp_is_shared_quest_item(item.get());
+        if (world ? item->get_owner() != nullptr : !mine && !offering) return -1;
         if (r.x < -c_num_tiles || r.x >= 2*c_num_tiles || r.y < -c_num_tiles ||
             r.y >= 2*c_num_tiles || r.z < 0 || r.z > 255) return -5;
         Tile_coord dest(r.x,r.y,r.z);
@@ -3459,6 +3514,17 @@ int guest_interact(Game_window* window, Guest& g, const Guest_request& r) {
         return is_locked(item.get()) ? -10 : 1;
     }
     if (r.verb != 20) return -1;
+    // Resolve a guest's pedestal interaction against the one real prism.
+    if (item->get_shapenum() == 577 && item->get_framenum() < 3) {
+        if (auto* prism = u7_fp_shared_find(981,c_any_qual,item->get_framenum())) {
+            auto destination = item->get_tile();
+            destination.tz += 2;
+            Game_object_shared support;
+            const int check = u7_fp_place_transfer(prism,destination,false,false,support,0);
+            if (check != 1 || support != item) return check == 1 ? -1 : check;
+            return u7_fp_place_transfer(prism,destination,false,true,support,0);
+        }
+    }
     if (shared_bed(item.get())) {
         const int error = bed_blocker(actor, item.get());
         return error ? -20 - error : 3;
@@ -3715,6 +3781,12 @@ EMSCRIPTEN_KEEPALIVE int u7_fp_party_count(int shape, int frame, int quality) {
     for (int i = 0; i < count; ++i)
         total += party[i]->count_objects(shape, quality < 0 ? c_any_qual : quality,
                 frame < 0 ? c_any_framenum : frame);
+    for (const auto& item : u7_fp_shared_quest_items()) {
+        if (item->get_shapenum() != shape || (quality >= 0 && item->get_quality() != quality)
+            || (frame >= 0 && (item->get_framenum() & 31) != frame)) continue;
+        if (std::find(party,party+count,item->get_outermost()) == party+count)
+            total += item->get_quantity();
+    }
     return total;
 }
 EMSCRIPTEN_KEEPALIVE int u7_fp_party_has(int shape, int frame, int quality) {
@@ -4031,6 +4103,22 @@ EMSCRIPTEN_KEEPALIVE const char* u7_fp_guest_state(int slot, int detailed) {
     field("reach", guest->get_effective_range(info));
     field("ranged", info && info->get_uses() == Weapon_info::ranged);
     field("sextant", guest->find_item(650, c_any_qual, c_any_framenum) != nullptr);
+    if (!guest->get_map_num() && pos.distance_2d(Tile_coord(2216,1514,2)) <= 15) {
+        state += ",\"ritualItems\":[";
+        bool first = true;
+        for (const auto& item : u7_fp_shared_quest_items()) {
+            const int shape = item->get_shapenum(), frame = item->get_framenum();
+            if (shape != 726 && !(shape == 955 && frame >= 8 && frame <= 10)) continue;
+            if (!first) state += ',';
+            first = false;
+            state += "{\"id\":";
+            number(identify(item.get()));
+            field("shape",shape);
+            field("frame",frame);
+            state += '}';
+        }
+        state += ']';
+    }
     field("mana", guest->get_property(Actor::mana));
     field("maxMana", guest->get_property(Actor::magic));
     if (const auto book = guests[slot].book.lock()) field("spellbook", identify(book.get()));
@@ -4345,6 +4433,10 @@ EMSCRIPTEN_KEEPALIVE void u7_fp_dismiss_book() { open_book.reset(); }
 
 EMSCRIPTEN_KEEPALIVE int u7_fp_take(unsigned id) {
     return queue_action(id, 1, true);
+}
+
+EMSCRIPTEN_KEEPALIVE int u7_fp_take_offline(unsigned id, int pack) {
+    return pack > 0 && queue_action(id,take_offline_verb,false,pack);
 }
 
 EMSCRIPTEN_KEEPALIVE int u7_fp_item(int verb, unsigned id, int slot) {
@@ -5094,6 +5186,10 @@ void u7_fp_tick() {
         return;
     }
     if (!action.world) {
+        if (action.verb == take_offline_verb) {
+            transfer_result = u7_fp_offline_transfer(avatar,target.get(),action.slot);
+            return;
+        }
         if (action.verb == feed_verb) {
             transfer_result = -1;
             if (!target || target->inside_locked()
@@ -5124,7 +5220,7 @@ void u7_fp_tick() {
                     transfer_result = -5;
                     return;
                 }
-            } else if (target->get_outermost() != avatar) {
+            } else if (target->get_outermost() != avatar && !u7_fp_is_shared_quest_item(target.get())) {
                 // 02b5 plays the actual whistle in place. The original gift
                 // can land in a companion's bag when the Avatar is full.
                 // Recheck reach on the game thread, just as for reagents.

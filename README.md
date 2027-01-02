@@ -88,7 +88,13 @@ When the host saves, everyone can continue the live voyage. Loading that save re
 
 The world and quest progress are shared. Scripted scenes and the host’s pause and save menus can still pause everyone. The host controls the Avatar and Avatar-specific story triggers. Companions follow their assigned leader during play and return to the host when their leader leaves or the host reloads a save. Finish all conversations before the host saves or loads a game.
 
-**Only the host needs to save.** That save includes guest belongings. When a guest leaves or the host loads a save, the Avatar holds their gear until they return. Rejoin from the same Windows profile with the same host to reclaim it automatically, even with a different name or game code. Held items count toward the Avatar’s carry weight. The host can use or move them if needed. Moving an item releases it from the guest’s pack.
+**Only the host needs to save.** Each guest keeps their own attributes, experience, training points, health, mana, hunger and equipment in that adventure. Rejoin the same host from the same Windows profile, even with a different name, player slot or game code. A first visit starts from the host’s attributes. Returning players receive any Forge rewards earned while they were away.
+
+**Offline packs.** Press **I** and select **[name] · Offline** to browse an absent player’s gear. Anyone still playing can choose **Take**, including the host playing alone. Stored items add no carry weight until someone takes them. The returning player gets everything left in their pack. While a player is online, you can give them items nearby, and only they manage their inventory.
+
+**Shared quest items.** Open **I → Quest items** to use an item carried by someone else, including an offline player. Keys work automatically on matching locks. Press **E** at a matching Black Gate pedestal to place a shared prism. The party has one physical item, so turning it in, consuming it or placing it removes it from the original pack for everyone.
+
+Older saves retain tagged guest belongings. Until a guest returns, their pack may be labelled **Traveller**. Older saves did not record personal stats, so the first return uses the host’s starting values for that session.
 
 Guests can press **Esc → Leave game** to return to the title screen. **Stop hosting** lets the host continue solo. Joining leaves your own single-player adventure intact.
 

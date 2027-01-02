@@ -948,6 +948,11 @@ void Read_special_ireg(
 		if (scr) {
 			scr->start(scr->get_delay());
 		}
+#ifdef U7_FIRST_PERSON
+	} else if (type == 0x75) {    // One co-op character record, separate from usecode attributes.
+		extern void u7_fp_read_guest_profile(Game_object*, const unsigned char*, int);
+		u7_fp_read_guest_profile(obj, buf, len);
+#endif
 	} else if (type == IREG_ATTS) {    // Attribute/value pairs?
 #ifdef U7_FIRST_PERSON
 		extern bool u7_fp_read_held_item(Game_object*, const unsigned char*, int);

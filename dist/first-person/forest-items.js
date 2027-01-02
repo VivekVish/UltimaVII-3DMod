@@ -41,6 +41,8 @@ export function findQuestItem(shape,snapshot){
     const item=find(pack?.items);
     if(item)return {item,owner:member.id,name:pack.name||member.name||'Avatar'};
   }
+  const item=find(avatar?.shared);
+  if(item)return {item,owner:0,name:'Quest items'};
 }
 
 export function lostForestItem(shape,spot){

@@ -48,7 +48,7 @@ using std::ostream;
 #ifdef U7_FIRST_PERSON
 extern bool u7_fp_guest_has_items(const Actor*);
 extern void u7_fp_write_guest_items(ODataSource*);
-extern void u7_fp_write_held_item(ODataSource*, Game_object*);
+extern void u7_fp_write_guest_profiles(ODataSource*);
 #endif
 
 /*
@@ -818,6 +818,9 @@ void Actor::write(ODataSource* nfile    // Generally 'npc.dat'.
 	}
 	nfile->write(namebuf, 16);
 	write_contents(nfile);    // Write what he holds.
+#ifdef U7_FIRST_PERSON
+	if (npc_num == 0) u7_fp_write_guest_profiles(nfile);
+#endif
 	namebuf[16] = 0;
 	if (atts) {
 		Actor::Atts_vector attlist;
@@ -875,11 +878,6 @@ void Actor::write_contents(ODataSource* out) {
 				out->write1(0x02);
 				out->write2(0xff);
 				obj->write_ireg(out);
-#ifdef U7_FIRST_PERSON
-				if (npc_num == 0) {
-					u7_fp_write_held_item(out, obj);
-				}
-#endif
 			}
 		}
 #ifdef U7_FIRST_PERSON

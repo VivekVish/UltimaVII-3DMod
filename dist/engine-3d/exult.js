@@ -10669,111 +10669,111 @@ function checkIncomingModuleAPI() {
   ignoredModuleProp('fetchSettings');
 }
 var ASM_CONSTS = {
-  392372: () => { return Module.u7Paused ? 1 : 0; },
- 392408: () => { return Module.fpMusic.length(); },
- 392444: () => { return Module.fpMusic.position(); },
- 392482: ($0, $1, $2, $3, $4) => { return Module.fpMusic && Module.fpMusic.play( HEAPU8.subarray($0, $0 + $1), !!$2, $3, UTF8ToString($4)) ? 1 : 0; },
- 392599: () => { Module.fpMusic.stop(); },
- 392626: ($0) => { Module.fpMusic.repeat(!!$0); },
- 392659: ($0) => { Module.fpMusic.volume($0); },
- 392690: () => { return Module.fpMusic.playing() ? 1 : 0; },
- 392735: ($0, $1, $2) => { Module.fpBark(UTF8ToString($0), $1, $2); },
- 392780: ($0) => { Module.fpBark(UTF8ToString($0)); },
- 392817: ($0, $1, $2, $3, $4) => { if (Module.fpSpark) Module.fpSpark($0,$1,$2,$3,$4); },
- 392873: ($0, $1, $2, $3) => { if (Module.fpSpark) Module.fpSpark($0,$1,$2,$3,0); },
- 392928: ($0, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) => { if (Module.fpLaunch) Module.fpLaunch($0,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13); },
- 393017: ($0, $1, $2, $3, $4, $5) => { if (Module.fpAdvance) Module.fpAdvance($0,$1,$2,$3,$4,$5); },
- 393080: ($0) => { if (Module.fpContact) Module.fpContact($0); },
- 393128: ($0) => { if (Module.fpContact) Module.fpContact($0); },
- 393176: ($0) => { return Module.fpQuake && Module.fpQuake($0) ? 1 : 0; },
- 393233: () => { return Module.fpHurry ? 1 : 0; },
- 393268: ($0) => { Module.u7Paused = !!$0; },
- 393296: ($0) => { if (Module.fpMusic) Module.fpMusic.pause(!!$0); },
- 393348: () => { return Module.fpRoyalGift ? 1 : 0; },
- 393387: () => { Module.fpFileDone(false, true); },
- 393423: ($0) => { Module.fpFileDone(!!$0); },
- 393452: () => { return Module.fpSeedFiles() ? 1 : 0; },
- 393493: () => { return Module.fpRestoreFiles(true) ? 1 : 0; },
- 393541: () => { return Module.fpRestoreFiles() ? 1 : 0; },
- 393585: ($0) => { return Module.fpStoreArchive($0) ? 1 : 0; },
- 393631: () => { Module.fpWaiting(true, true, 0, 0, 0, 0, false); },
- 393684: () => { Module.fpWaiting(false, false); },
- 393720: ($0) => { Module.fpTalkContext?.($0); },
- 393752: ($0) => { Module.fpTalkDone?.($0); },
- 393781: () => { Module.fpTalkContext?.(-1); },
- 393813: ($0, $1, $2) => { Module.fpBark($0 ? '!defend-toddler' : '!defend-child', $1, $2); },
- 393882: ($0, $1, $2, $3, $4, $5, $6, $7, $8, $9) => { Module.fpStatement?.($0, UTF8ToString($1), UTF8ToString($2), $3, $4, $5, $6, $7, $8, $9); },
- 393976: () => { Module.fpConversationEnded?.(); },
- 394012: ($0, $1, $2) => { Module.fpSpellShop = ({offers: [], gold: $0, avatarGold: $1, hasBook: !!$2}); },
- 394094: ($0, $1, $2) => { Module.fpSpellShop.offers.push({id: $0, price: $1, owned: !!$2}); },
- 394164: ($0) => { const order = Module.fpSpellShop.order; Module.fpSpellShop = null; if (!Array.isArray(order) || order.length > 32) return 0; for (const id of order) if (!Number.isInteger(id) || id < 8 || id >= 72) return 0; HEAP32.set(order, $0 >> 2); return order.length; },
- 394425: ($0, $1) => { Module.fpSpellPurchase?.($0, $1); },
- 394463: ($0, $1, $2) => { Module.fpReagentShop = ({offers: [], gold: $0, avatarGold: $1, canHaggle: !!$2}); },
- 394549: ($0, $1, $2, $3) => { Module.fpReagentShop.offers.push({frame: $0, price: $1, owned: $2, max: $3}); },
- 394631: ($0, $1) => { const order = Module.fpReagentShop.order; Module.fpReagentShop = null; if (order === 'haggle') return -1; if (!Array.isArray(order) || order.length > 8) return 0; const amounts = Array(8).fill(0); let count = 0; for (const row of order) { if (!row || !Number.isInteger(row.frame) || row.frame < 0 || row.frame >= 8 || amounts[row.frame] || !Number.isInteger(row.quantity) || row.quantity < 1 || row.quantity > $1) return 0; amounts[row.frame] = row.quantity; count += row.quantity; } HEAP32.set(amounts, $0 >> 2); return count; },
- 395163: ($0, $1) => { Module.fpReagentPurchase?.($0, $1); },
- 395203: () => { Module.fpCast(-1); },
- 395226: () => { Module.fpCast(-1); },
- 395249: ($0, $1) => { Module.fpBed?.($0, $1); },
- 395277: () => { Module.fpTalkBusy?.(); },
- 395304: ($0, $1) => { Module.fpSceneProps = HEAP32.subarray($0 >> 2, ($0 >> 2) + $1); },
- 395372: ($0, $1) => { Module.fpGround = HEAPU16.slice($0 >> 1, ($0 >> 1) + $1); },
- 395434: () => { Module.fpCast(-1); },
- 395457: ($0) => { return Module.fpVehicleIndex?.($0) || 0; },
- 395502: ($0, $1, $2) => { Module.fpVehicleParked?.($0,$1,$2); },
- 395542: () => { Module.fpCast(-1); },
- 395565: ($0) => { return Module.fpAimSpell($0); },
- 395599: ($0) => { Module.fpCast($0); },
- 395622: ($0, $1, $2, $3, $4, $5, $6, $7, $8) => { Module.fpLeftItem?.($0, $1, $2, $3, $4, $5, $6, $7, $8); },
- 395683: () => { Module.u7OnlineInputOwner = 0; },
- 395718: ($0) => { Module.u7OnlineInputOwner = $0; },
- 395754: () => { const mask = Module.u7OnlineFrameMask; return typeof mask === 'number' ? mask : 14; },
- 395842: ($0, $1, $2, $3, $4) => { if (Module.u7OnlinePixels) Module.u7OnlinePixels($0, $1, $2, $3, new Uint8ClampedArray(HEAPU8.slice($4, $4 + $2 * $3 * 4))); },
- 395971: () => { Module.u7Exited = true; if (Module.onGameExit) Module.onGameExit(); },
- 396043: ($0, $1, $2, $3, $4, $5) => { Module.fpWaiting(true, !!$0, $1, $2, $3, $4, !!$5); },
- 396099: () => { Module.fpWaiting(false, false); },
- 396135: ($0) => { stringToUTF8(Module.fpName || 'Avatar', $0, 17); },
- 396188: () => { return Module.fpFemale ? 1 : 0; },
- 396224: ($0) => { stringToUTF8(Module.fpName || 'Avatar', $0, 17); },
- 396277: ($0) => { if (Module.fpEnding) Module.fpEnding(!!$0); },
- 396325: ($0, $1) => { if (!Module.fpFilmStart || !Module.fpFilmTick || !Module.fpFilmClose) return 0; try { return Module.fpFilmStart(!!$0, !!$1) === true ? 1 : -1; } catch (error) { console.warn("Ending setup failed", error); return -1; } },
- 396547: ($0) => { try { const stage = Module.fpFilmTick($0 / 1000); return Number.isInteger(stage) && stage >= 0 && stage <= 4 ? stage : -1; } catch (error) { console.warn("Ending playback failed", error); return -1; } },
- 396752: () => { try { Module.fpFilmClose(); } catch (error) { console.warn("Ending cleanup failed", error); } },
- 396850: ($0, $1, $2, $3) => { return Module.fpNumber($0, $1, $2, $3); },
- 396894: () => { return Module.fpFinishNumber(); },
- 396930: () => { return Module.fpFinishNumber(); },
- 396966: () => { return stringToNewUTF8(Module.fpWriteChronicle?.() || ""); },
- 397029: ($0) => { Module.fpReadChronicle?.(UTF8ToString($0)); },
- 397077: ($0, $1, $2, $3, $4, $5) => { return Module.fpRead && Module.fpRead(UTF8ToString($0), !!$1, $2, $3, $4, $5); },
- 397160: ($0, $1) => { Module.fpQuestion = UTF8ToString($0); Module.fpPortraitFrame = $1; },
- 397231: ($0, $1) => { Module.fpLine($0, UTF8ToString($1)); },
- 397272: ($0, $1) => { Module.fpLine($0, UTF8ToString($1)); },
- 397313: ($0, $1) => { if (Module.fpInscription) Module.fpInscription($0, UTF8ToString($1)); },
- 397387: ($0, $1, $2) => { return Module.fpClothMap?.($0, $1, !!$2) ? 1 : 0; },
- 397441: ($0, $1) => { Module.fpGuardian?.(UTF8ToString($0), $1); },
- 397488: () => { Module.fpAnswers = []; },
- 397515: ($0) => { Module.fpAnswers.push(UTF8ToString($0)); },
- 397560: () => { const n = Module.fpReply; Module.fpReply = undefined; return Number.isInteger(n) ? n : -1; },
- 397655: () => { Module.fpAnswers = []; },
- 397682: ($0) => { Module.fpReplyAccepted?.(UTF8ToString($0)); },
- 397730: () => { return Module.fpHeardIskander?.() ? 1 : 0; },
- 397777: ($0) => { var str = UTF8ToString($0) + '\n\n' + 'Abort/Retry/Ignore/AlwaysIgnore? [ariA] :'; var reply = window.prompt(str, "i"); if (reply === null) { reply = "i"; } return reply.length === 1 ? reply.charCodeAt(0) : -1; },
- 397992: () => { if (typeof(AudioContext) !== 'undefined') { return true; } else if (typeof(webkitAudioContext) !== 'undefined') { return true; } return false; },
- 398139: () => { if ((typeof(navigator.mediaDevices) !== 'undefined') && (typeof(navigator.mediaDevices.getUserMedia) !== 'undefined')) { return true; } else if (typeof(navigator.webkitGetUserMedia) !== 'undefined') { return true; } return false; },
- 398373: ($0) => { if(typeof(Module['SDL2']) === 'undefined') { Module['SDL2'] = {}; } var SDL2 = Module['SDL2']; if (!$0) { SDL2.audio = {}; } else { SDL2.capture = {}; } if (!SDL2.audioContext) { if (typeof(AudioContext) !== 'undefined') { SDL2.audioContext = new AudioContext(); } else if (typeof(webkitAudioContext) !== 'undefined') { SDL2.audioContext = new webkitAudioContext(); } if (SDL2.audioContext) { if ((typeof navigator.userActivation) === 'undefined') { autoResumeAudioContext(SDL2.audioContext); } } } return SDL2.audioContext === undefined ? -1 : 0; },
- 398925: () => { var SDL2 = Module['SDL2']; return SDL2.audioContext.sampleRate; },
- 398993: ($0, $1, $2, $3) => { var SDL2 = Module['SDL2']; var have_microphone = function(stream) { if (SDL2.capture.silenceTimer !== undefined) { clearInterval(SDL2.capture.silenceTimer); SDL2.capture.silenceTimer = undefined; SDL2.capture.silenceBuffer = undefined } SDL2.capture.mediaStreamNode = SDL2.audioContext.createMediaStreamSource(stream); SDL2.capture.scriptProcessorNode = SDL2.audioContext.createScriptProcessor($1, $0, 1); SDL2.capture.scriptProcessorNode.onaudioprocess = function(audioProcessingEvent) { if ((SDL2 === undefined) || (SDL2.capture === undefined)) { return; } audioProcessingEvent.outputBuffer.getChannelData(0).fill(0.0); SDL2.capture.currentCaptureBuffer = audioProcessingEvent.inputBuffer; dynCall('vp', $2, [$3]); }; SDL2.capture.mediaStreamNode.connect(SDL2.capture.scriptProcessorNode); SDL2.capture.scriptProcessorNode.connect(SDL2.audioContext.destination); SDL2.capture.stream = stream; }; var no_microphone = function(error) { }; SDL2.capture.silenceBuffer = SDL2.audioContext.createBuffer($0, $1, SDL2.audioContext.sampleRate); SDL2.capture.silenceBuffer.getChannelData(0).fill(0.0); var silence_callback = function() { SDL2.capture.currentCaptureBuffer = SDL2.capture.silenceBuffer; dynCall('vp', $2, [$3]); }; SDL2.capture.silenceTimer = setInterval(silence_callback, ($1 / SDL2.audioContext.sampleRate) * 1000); if ((navigator.mediaDevices !== undefined) && (navigator.mediaDevices.getUserMedia !== undefined)) { navigator.mediaDevices.getUserMedia({ audio: true, video: false }).then(have_microphone).catch(no_microphone); } else if (navigator.webkitGetUserMedia !== undefined) { navigator.webkitGetUserMedia({ audio: true, video: false }, have_microphone, no_microphone); } },
- 400686: ($0, $1, $2, $3) => { var SDL2 = Module['SDL2']; SDL2.audio.scriptProcessorNode = SDL2.audioContext['createScriptProcessor']($1, 0, $0); SDL2.audio.scriptProcessorNode['onaudioprocess'] = function (e) { if ((SDL2 === undefined) || (SDL2.audio === undefined)) { return; } if (SDL2.audio.silenceTimer !== undefined) { clearInterval(SDL2.audio.silenceTimer); SDL2.audio.silenceTimer = undefined; SDL2.audio.silenceBuffer = undefined; } SDL2.audio.currentOutputBuffer = e['outputBuffer']; dynCall('vp', $2, [$3]); }; SDL2.audio.scriptProcessorNode['connect'](SDL2.audioContext['destination']); if (SDL2.audioContext.state === 'suspended') { SDL2.audio.silenceBuffer = SDL2.audioContext.createBuffer($0, $1, SDL2.audioContext.sampleRate); SDL2.audio.silenceBuffer.getChannelData(0).fill(0.0); var silence_callback = function() { if ((typeof navigator.userActivation) !== 'undefined') { if (navigator.userActivation.hasBeenActive) { SDL2.audioContext.resume(); } } SDL2.audio.currentOutputBuffer = SDL2.audio.silenceBuffer; dynCall('vp', $2, [$3]); SDL2.audio.currentOutputBuffer = undefined; }; SDL2.audio.silenceTimer = setInterval(silence_callback, ($1 / SDL2.audioContext.sampleRate) * 1000); } },
- 401861: ($0, $1) => { var SDL2 = Module['SDL2']; var numChannels = SDL2.capture.currentCaptureBuffer.numberOfChannels; for (var c = 0; c < numChannels; ++c) { var channelData = SDL2.capture.currentCaptureBuffer.getChannelData(c); if (channelData.length != $1) { throw 'Web Audio capture buffer length mismatch! Destination size: ' + channelData.length + ' samples vs expected ' + $1 + ' samples!'; } if (numChannels == 1) { for (var j = 0; j < $1; ++j) { setValue($0 + (j * 4), channelData[j], 'float'); } } else { for (var j = 0; j < $1; ++j) { setValue($0 + (((j * numChannels) + c) * 4), channelData[j], 'float'); } } } },
- 402466: ($0, $1) => { var SDL2 = Module['SDL2']; var buf = $0 >>> 2; var numChannels = SDL2.audio.currentOutputBuffer['numberOfChannels']; for (var c = 0; c < numChannels; ++c) { var channelData = SDL2.audio.currentOutputBuffer['getChannelData'](c); if (channelData.length != $1) { throw 'Web Audio output buffer length mismatch! Destination size: ' + channelData.length + ' samples vs expected ' + $1 + ' samples!'; } for (var j = 0; j < $1; ++j) { channelData[j] = HEAPF32[buf + (j*numChannels + c)]; } } },
- 402955: ($0) => { var SDL2 = Module['SDL2']; if ($0) { if (SDL2.capture.silenceTimer !== undefined) { clearInterval(SDL2.capture.silenceTimer); } if (SDL2.capture.stream !== undefined) { var tracks = SDL2.capture.stream.getAudioTracks(); for (var i = 0; i < tracks.length; i++) { SDL2.capture.stream.removeTrack(tracks[i]); } } if (SDL2.capture.scriptProcessorNode !== undefined) { SDL2.capture.scriptProcessorNode.onaudioprocess = function(audioProcessingEvent) {}; SDL2.capture.scriptProcessorNode.disconnect(); } if (SDL2.capture.mediaStreamNode !== undefined) { SDL2.capture.mediaStreamNode.disconnect(); } SDL2.capture = undefined; } else { if (SDL2.audio.scriptProcessorNode != undefined) { SDL2.audio.scriptProcessorNode.disconnect(); } if (SDL2.audio.silenceTimer !== undefined) { clearInterval(SDL2.audio.silenceTimer); } SDL2.audio = undefined; } if ((SDL2.audioContext !== undefined) && (SDL2.audio === undefined) && (SDL2.capture === undefined)) { SDL2.audioContext.close(); SDL2.audioContext = undefined; } },
- 403961: ($0) => { window.open(UTF8ToString($0), "_blank") },
- 404001: ($0, $1, $2) => { var w = $0; var h = $1; var pixels = $2; if (!Module['SDL2']) Module['SDL2'] = {}; var SDL2 = Module['SDL2']; if (SDL2.ctxCanvas !== Module['canvas']) { SDL2.ctx = Browser.createContext(Module['canvas'], false, true); SDL2.ctxCanvas = Module['canvas']; } if (SDL2.w !== w || SDL2.h !== h || SDL2.imageCtx !== SDL2.ctx) { SDL2.image = SDL2.ctx.createImageData(w, h); SDL2.w = w; SDL2.h = h; SDL2.imageCtx = SDL2.ctx; } var data = SDL2.image.data; var src = pixels / 4; var dst = 0; var num; if (typeof CanvasPixelArray !== 'undefined' && data instanceof CanvasPixelArray) { num = data.length; while (dst < num) { var val = HEAP32[src]; data[dst ] = val & 0xff; data[dst+1] = (val >> 8) & 0xff; data[dst+2] = (val >> 16) & 0xff; data[dst+3] = 0xff; src++; dst += 4; } } else { if (SDL2.data32Data !== data) { SDL2.data32 = new Int32Array(data.buffer); SDL2.data8 = new Uint8Array(data.buffer); SDL2.data32Data = data; } var data32 = SDL2.data32; num = data32.length; data32.set(HEAP32.subarray(src, src + num)); var data8 = SDL2.data8; var i = 3; var j = i + 4*num; if (num % 8 == 0) { while (i < j) { data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; } } else { while (i < j) { data8[i] = 0xff; i = i + 4 | 0; } } } SDL2.ctx.putImageData(SDL2.image, 0, 0); },
- 405467: ($0, $1, $2, $3, $4) => { var w = $0; var h = $1; var hot_x = $2; var hot_y = $3; var pixels = $4; var canvas = document.createElement("canvas"); canvas.width = w; canvas.height = h; var ctx = canvas.getContext("2d"); var image = ctx.createImageData(w, h); var data = image.data; var src = pixels / 4; var dst = 0; var num; if (typeof CanvasPixelArray !== 'undefined' && data instanceof CanvasPixelArray) { num = data.length; while (dst < num) { var val = HEAP32[src]; data[dst ] = val & 0xff; data[dst+1] = (val >> 8) & 0xff; data[dst+2] = (val >> 16) & 0xff; data[dst+3] = (val >> 24) & 0xff; src++; dst += 4; } } else { var data32 = new Int32Array(data.buffer); num = data32.length; data32.set(HEAP32.subarray(src, src + num)); } ctx.putImageData(image, 0, 0); var url = hot_x === 0 && hot_y === 0 ? "url(" + canvas.toDataURL() + "), auto" : "url(" + canvas.toDataURL() + ") " + hot_x + " " + hot_y + ", auto"; var urlBuf = _malloc(url.length + 1); stringToUTF8(url, urlBuf, url.length + 1); return urlBuf; },
- 406455: ($0) => { if (Module['canvas']) { Module['canvas'].style['cursor'] = UTF8ToString($0); } },
- 406538: () => { if (Module['canvas']) { Module['canvas'].style['cursor'] = 'none'; } },
- 406607: () => { return window.innerWidth; },
- 406637: () => { return window.innerHeight; }
+  392436: () => { return Module.u7Paused ? 1 : 0; },
+ 392472: () => { return Module.fpMusic.length(); },
+ 392508: () => { return Module.fpMusic.position(); },
+ 392546: ($0, $1, $2, $3, $4) => { return Module.fpMusic && Module.fpMusic.play( HEAPU8.subarray($0, $0 + $1), !!$2, $3, UTF8ToString($4)) ? 1 : 0; },
+ 392663: () => { Module.fpMusic.stop(); },
+ 392690: ($0) => { Module.fpMusic.repeat(!!$0); },
+ 392723: ($0) => { Module.fpMusic.volume($0); },
+ 392754: () => { return Module.fpMusic.playing() ? 1 : 0; },
+ 392799: ($0, $1, $2) => { Module.fpBark(UTF8ToString($0), $1, $2); },
+ 392844: ($0) => { Module.fpBark(UTF8ToString($0)); },
+ 392881: ($0, $1, $2, $3, $4) => { if (Module.fpSpark) Module.fpSpark($0,$1,$2,$3,$4); },
+ 392937: ($0, $1, $2, $3) => { if (Module.fpSpark) Module.fpSpark($0,$1,$2,$3,0); },
+ 392992: ($0, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) => { if (Module.fpLaunch) Module.fpLaunch($0,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13); },
+ 393081: ($0, $1, $2, $3, $4, $5) => { if (Module.fpAdvance) Module.fpAdvance($0,$1,$2,$3,$4,$5); },
+ 393144: ($0) => { if (Module.fpContact) Module.fpContact($0); },
+ 393192: ($0) => { if (Module.fpContact) Module.fpContact($0); },
+ 393240: ($0) => { return Module.fpQuake && Module.fpQuake($0) ? 1 : 0; },
+ 393297: () => { return Module.fpHurry ? 1 : 0; },
+ 393332: ($0) => { Module.u7Paused = !!$0; },
+ 393360: ($0) => { if (Module.fpMusic) Module.fpMusic.pause(!!$0); },
+ 393412: () => { return Module.fpRoyalGift ? 1 : 0; },
+ 393451: () => { Module.fpFileDone(false, true); },
+ 393487: ($0) => { Module.fpFileDone(!!$0); },
+ 393516: () => { return Module.fpSeedFiles() ? 1 : 0; },
+ 393557: () => { return Module.fpRestoreFiles(true) ? 1 : 0; },
+ 393605: () => { return Module.fpRestoreFiles() ? 1 : 0; },
+ 393649: ($0) => { return Module.fpStoreArchive($0) ? 1 : 0; },
+ 393695: () => { Module.fpWaiting(true, true, 0, 0, 0, 0, false); },
+ 393748: () => { Module.fpWaiting(false, false); },
+ 393784: ($0) => { Module.fpTalkContext?.($0); },
+ 393816: ($0) => { Module.fpTalkDone?.($0); },
+ 393845: () => { Module.fpTalkContext?.(-1); },
+ 393877: ($0, $1, $2) => { Module.fpBark($0 ? '!defend-toddler' : '!defend-child', $1, $2); },
+ 393946: ($0, $1, $2, $3, $4, $5, $6, $7, $8, $9) => { Module.fpStatement?.($0, UTF8ToString($1), UTF8ToString($2), $3, $4, $5, $6, $7, $8, $9); },
+ 394040: () => { Module.fpConversationEnded?.(); },
+ 394076: ($0, $1, $2) => { Module.fpSpellShop = ({offers: [], gold: $0, avatarGold: $1, hasBook: !!$2}); },
+ 394158: ($0, $1, $2) => { Module.fpSpellShop.offers.push({id: $0, price: $1, owned: !!$2}); },
+ 394228: ($0) => { const order = Module.fpSpellShop.order; Module.fpSpellShop = null; if (!Array.isArray(order) || order.length > 32) return 0; for (const id of order) if (!Number.isInteger(id) || id < 8 || id >= 72) return 0; HEAP32.set(order, $0 >> 2); return order.length; },
+ 394489: ($0, $1) => { Module.fpSpellPurchase?.($0, $1); },
+ 394527: ($0, $1, $2) => { Module.fpReagentShop = ({offers: [], gold: $0, avatarGold: $1, canHaggle: !!$2}); },
+ 394613: ($0, $1, $2, $3) => { Module.fpReagentShop.offers.push({frame: $0, price: $1, owned: $2, max: $3}); },
+ 394695: ($0, $1) => { const order = Module.fpReagentShop.order; Module.fpReagentShop = null; if (order === 'haggle') return -1; if (!Array.isArray(order) || order.length > 8) return 0; const amounts = Array(8).fill(0); let count = 0; for (const row of order) { if (!row || !Number.isInteger(row.frame) || row.frame < 0 || row.frame >= 8 || amounts[row.frame] || !Number.isInteger(row.quantity) || row.quantity < 1 || row.quantity > $1) return 0; amounts[row.frame] = row.quantity; count += row.quantity; } HEAP32.set(amounts, $0 >> 2); return count; },
+ 395227: ($0, $1) => { Module.fpReagentPurchase?.($0, $1); },
+ 395267: () => { Module.fpCast(-1); },
+ 395290: () => { Module.fpCast(-1); },
+ 395313: ($0, $1) => { Module.fpBed?.($0, $1); },
+ 395341: () => { Module.fpTalkBusy?.(); },
+ 395368: ($0, $1) => { Module.fpSceneProps = HEAP32.subarray($0 >> 2, ($0 >> 2) + $1); },
+ 395436: ($0, $1) => { Module.fpGround = HEAPU16.slice($0 >> 1, ($0 >> 1) + $1); },
+ 395498: () => { Module.fpCast(-1); },
+ 395521: ($0) => { return Module.fpVehicleIndex?.($0) || 0; },
+ 395566: ($0, $1, $2) => { Module.fpVehicleParked?.($0,$1,$2); },
+ 395606: () => { Module.fpCast(-1); },
+ 395629: ($0) => { return Module.fpAimSpell($0); },
+ 395663: ($0) => { Module.fpCast($0); },
+ 395686: ($0, $1, $2, $3, $4, $5, $6, $7, $8) => { Module.fpLeftItem?.($0, $1, $2, $3, $4, $5, $6, $7, $8); },
+ 395747: () => { Module.u7OnlineInputOwner = 0; },
+ 395782: ($0) => { Module.u7OnlineInputOwner = $0; },
+ 395818: () => { const mask = Module.u7OnlineFrameMask; return typeof mask === 'number' ? mask : 14; },
+ 395906: ($0, $1, $2, $3, $4) => { if (Module.u7OnlinePixels) Module.u7OnlinePixels($0, $1, $2, $3, new Uint8ClampedArray(HEAPU8.slice($4, $4 + $2 * $3 * 4))); },
+ 396035: () => { Module.u7Exited = true; if (Module.onGameExit) Module.onGameExit(); },
+ 396107: ($0, $1, $2, $3, $4, $5) => { Module.fpWaiting(true, !!$0, $1, $2, $3, $4, !!$5); },
+ 396163: () => { Module.fpWaiting(false, false); },
+ 396199: ($0) => { stringToUTF8(Module.fpName || 'Avatar', $0, 17); },
+ 396252: () => { return Module.fpFemale ? 1 : 0; },
+ 396288: ($0) => { stringToUTF8(Module.fpName || 'Avatar', $0, 17); },
+ 396341: ($0) => { if (Module.fpEnding) Module.fpEnding(!!$0); },
+ 396389: ($0, $1) => { if (!Module.fpFilmStart || !Module.fpFilmTick || !Module.fpFilmClose) return 0; try { return Module.fpFilmStart(!!$0, !!$1) === true ? 1 : -1; } catch (error) { console.warn("Ending setup failed", error); return -1; } },
+ 396611: ($0) => { try { const stage = Module.fpFilmTick($0 / 1000); return Number.isInteger(stage) && stage >= 0 && stage <= 4 ? stage : -1; } catch (error) { console.warn("Ending playback failed", error); return -1; } },
+ 396816: () => { try { Module.fpFilmClose(); } catch (error) { console.warn("Ending cleanup failed", error); } },
+ 396914: ($0, $1, $2, $3) => { return Module.fpNumber($0, $1, $2, $3); },
+ 396958: () => { return Module.fpFinishNumber(); },
+ 396994: () => { return Module.fpFinishNumber(); },
+ 397030: () => { return stringToNewUTF8(Module.fpWriteChronicle?.() || ""); },
+ 397093: ($0) => { Module.fpReadChronicle?.(UTF8ToString($0)); },
+ 397141: ($0, $1, $2, $3, $4, $5) => { return Module.fpRead && Module.fpRead(UTF8ToString($0), !!$1, $2, $3, $4, $5); },
+ 397224: ($0, $1) => { Module.fpQuestion = UTF8ToString($0); Module.fpPortraitFrame = $1; },
+ 397295: ($0, $1) => { Module.fpLine($0, UTF8ToString($1)); },
+ 397336: ($0, $1) => { Module.fpLine($0, UTF8ToString($1)); },
+ 397377: ($0, $1) => { if (Module.fpInscription) Module.fpInscription($0, UTF8ToString($1)); },
+ 397451: ($0, $1, $2) => { return Module.fpClothMap?.($0, $1, !!$2) ? 1 : 0; },
+ 397505: ($0, $1) => { Module.fpGuardian?.(UTF8ToString($0), $1); },
+ 397552: () => { Module.fpAnswers = []; },
+ 397579: ($0) => { Module.fpAnswers.push(UTF8ToString($0)); },
+ 397624: () => { const n = Module.fpReply; Module.fpReply = undefined; return Number.isInteger(n) ? n : -1; },
+ 397719: () => { Module.fpAnswers = []; },
+ 397746: ($0) => { Module.fpReplyAccepted?.(UTF8ToString($0)); },
+ 397794: () => { return Module.fpHeardIskander?.() ? 1 : 0; },
+ 397841: ($0) => { var str = UTF8ToString($0) + '\n\n' + 'Abort/Retry/Ignore/AlwaysIgnore? [ariA] :'; var reply = window.prompt(str, "i"); if (reply === null) { reply = "i"; } return reply.length === 1 ? reply.charCodeAt(0) : -1; },
+ 398056: () => { if (typeof(AudioContext) !== 'undefined') { return true; } else if (typeof(webkitAudioContext) !== 'undefined') { return true; } return false; },
+ 398203: () => { if ((typeof(navigator.mediaDevices) !== 'undefined') && (typeof(navigator.mediaDevices.getUserMedia) !== 'undefined')) { return true; } else if (typeof(navigator.webkitGetUserMedia) !== 'undefined') { return true; } return false; },
+ 398437: ($0) => { if(typeof(Module['SDL2']) === 'undefined') { Module['SDL2'] = {}; } var SDL2 = Module['SDL2']; if (!$0) { SDL2.audio = {}; } else { SDL2.capture = {}; } if (!SDL2.audioContext) { if (typeof(AudioContext) !== 'undefined') { SDL2.audioContext = new AudioContext(); } else if (typeof(webkitAudioContext) !== 'undefined') { SDL2.audioContext = new webkitAudioContext(); } if (SDL2.audioContext) { if ((typeof navigator.userActivation) === 'undefined') { autoResumeAudioContext(SDL2.audioContext); } } } return SDL2.audioContext === undefined ? -1 : 0; },
+ 398989: () => { var SDL2 = Module['SDL2']; return SDL2.audioContext.sampleRate; },
+ 399057: ($0, $1, $2, $3) => { var SDL2 = Module['SDL2']; var have_microphone = function(stream) { if (SDL2.capture.silenceTimer !== undefined) { clearInterval(SDL2.capture.silenceTimer); SDL2.capture.silenceTimer = undefined; SDL2.capture.silenceBuffer = undefined } SDL2.capture.mediaStreamNode = SDL2.audioContext.createMediaStreamSource(stream); SDL2.capture.scriptProcessorNode = SDL2.audioContext.createScriptProcessor($1, $0, 1); SDL2.capture.scriptProcessorNode.onaudioprocess = function(audioProcessingEvent) { if ((SDL2 === undefined) || (SDL2.capture === undefined)) { return; } audioProcessingEvent.outputBuffer.getChannelData(0).fill(0.0); SDL2.capture.currentCaptureBuffer = audioProcessingEvent.inputBuffer; dynCall('vp', $2, [$3]); }; SDL2.capture.mediaStreamNode.connect(SDL2.capture.scriptProcessorNode); SDL2.capture.scriptProcessorNode.connect(SDL2.audioContext.destination); SDL2.capture.stream = stream; }; var no_microphone = function(error) { }; SDL2.capture.silenceBuffer = SDL2.audioContext.createBuffer($0, $1, SDL2.audioContext.sampleRate); SDL2.capture.silenceBuffer.getChannelData(0).fill(0.0); var silence_callback = function() { SDL2.capture.currentCaptureBuffer = SDL2.capture.silenceBuffer; dynCall('vp', $2, [$3]); }; SDL2.capture.silenceTimer = setInterval(silence_callback, ($1 / SDL2.audioContext.sampleRate) * 1000); if ((navigator.mediaDevices !== undefined) && (navigator.mediaDevices.getUserMedia !== undefined)) { navigator.mediaDevices.getUserMedia({ audio: true, video: false }).then(have_microphone).catch(no_microphone); } else if (navigator.webkitGetUserMedia !== undefined) { navigator.webkitGetUserMedia({ audio: true, video: false }, have_microphone, no_microphone); } },
+ 400750: ($0, $1, $2, $3) => { var SDL2 = Module['SDL2']; SDL2.audio.scriptProcessorNode = SDL2.audioContext['createScriptProcessor']($1, 0, $0); SDL2.audio.scriptProcessorNode['onaudioprocess'] = function (e) { if ((SDL2 === undefined) || (SDL2.audio === undefined)) { return; } if (SDL2.audio.silenceTimer !== undefined) { clearInterval(SDL2.audio.silenceTimer); SDL2.audio.silenceTimer = undefined; SDL2.audio.silenceBuffer = undefined; } SDL2.audio.currentOutputBuffer = e['outputBuffer']; dynCall('vp', $2, [$3]); }; SDL2.audio.scriptProcessorNode['connect'](SDL2.audioContext['destination']); if (SDL2.audioContext.state === 'suspended') { SDL2.audio.silenceBuffer = SDL2.audioContext.createBuffer($0, $1, SDL2.audioContext.sampleRate); SDL2.audio.silenceBuffer.getChannelData(0).fill(0.0); var silence_callback = function() { if ((typeof navigator.userActivation) !== 'undefined') { if (navigator.userActivation.hasBeenActive) { SDL2.audioContext.resume(); } } SDL2.audio.currentOutputBuffer = SDL2.audio.silenceBuffer; dynCall('vp', $2, [$3]); SDL2.audio.currentOutputBuffer = undefined; }; SDL2.audio.silenceTimer = setInterval(silence_callback, ($1 / SDL2.audioContext.sampleRate) * 1000); } },
+ 401925: ($0, $1) => { var SDL2 = Module['SDL2']; var numChannels = SDL2.capture.currentCaptureBuffer.numberOfChannels; for (var c = 0; c < numChannels; ++c) { var channelData = SDL2.capture.currentCaptureBuffer.getChannelData(c); if (channelData.length != $1) { throw 'Web Audio capture buffer length mismatch! Destination size: ' + channelData.length + ' samples vs expected ' + $1 + ' samples!'; } if (numChannels == 1) { for (var j = 0; j < $1; ++j) { setValue($0 + (j * 4), channelData[j], 'float'); } } else { for (var j = 0; j < $1; ++j) { setValue($0 + (((j * numChannels) + c) * 4), channelData[j], 'float'); } } } },
+ 402530: ($0, $1) => { var SDL2 = Module['SDL2']; var buf = $0 >>> 2; var numChannels = SDL2.audio.currentOutputBuffer['numberOfChannels']; for (var c = 0; c < numChannels; ++c) { var channelData = SDL2.audio.currentOutputBuffer['getChannelData'](c); if (channelData.length != $1) { throw 'Web Audio output buffer length mismatch! Destination size: ' + channelData.length + ' samples vs expected ' + $1 + ' samples!'; } for (var j = 0; j < $1; ++j) { channelData[j] = HEAPF32[buf + (j*numChannels + c)]; } } },
+ 403019: ($0) => { var SDL2 = Module['SDL2']; if ($0) { if (SDL2.capture.silenceTimer !== undefined) { clearInterval(SDL2.capture.silenceTimer); } if (SDL2.capture.stream !== undefined) { var tracks = SDL2.capture.stream.getAudioTracks(); for (var i = 0; i < tracks.length; i++) { SDL2.capture.stream.removeTrack(tracks[i]); } } if (SDL2.capture.scriptProcessorNode !== undefined) { SDL2.capture.scriptProcessorNode.onaudioprocess = function(audioProcessingEvent) {}; SDL2.capture.scriptProcessorNode.disconnect(); } if (SDL2.capture.mediaStreamNode !== undefined) { SDL2.capture.mediaStreamNode.disconnect(); } SDL2.capture = undefined; } else { if (SDL2.audio.scriptProcessorNode != undefined) { SDL2.audio.scriptProcessorNode.disconnect(); } if (SDL2.audio.silenceTimer !== undefined) { clearInterval(SDL2.audio.silenceTimer); } SDL2.audio = undefined; } if ((SDL2.audioContext !== undefined) && (SDL2.audio === undefined) && (SDL2.capture === undefined)) { SDL2.audioContext.close(); SDL2.audioContext = undefined; } },
+ 404025: ($0) => { window.open(UTF8ToString($0), "_blank") },
+ 404065: ($0, $1, $2) => { var w = $0; var h = $1; var pixels = $2; if (!Module['SDL2']) Module['SDL2'] = {}; var SDL2 = Module['SDL2']; if (SDL2.ctxCanvas !== Module['canvas']) { SDL2.ctx = Browser.createContext(Module['canvas'], false, true); SDL2.ctxCanvas = Module['canvas']; } if (SDL2.w !== w || SDL2.h !== h || SDL2.imageCtx !== SDL2.ctx) { SDL2.image = SDL2.ctx.createImageData(w, h); SDL2.w = w; SDL2.h = h; SDL2.imageCtx = SDL2.ctx; } var data = SDL2.image.data; var src = pixels / 4; var dst = 0; var num; if (typeof CanvasPixelArray !== 'undefined' && data instanceof CanvasPixelArray) { num = data.length; while (dst < num) { var val = HEAP32[src]; data[dst ] = val & 0xff; data[dst+1] = (val >> 8) & 0xff; data[dst+2] = (val >> 16) & 0xff; data[dst+3] = 0xff; src++; dst += 4; } } else { if (SDL2.data32Data !== data) { SDL2.data32 = new Int32Array(data.buffer); SDL2.data8 = new Uint8Array(data.buffer); SDL2.data32Data = data; } var data32 = SDL2.data32; num = data32.length; data32.set(HEAP32.subarray(src, src + num)); var data8 = SDL2.data8; var i = 3; var j = i + 4*num; if (num % 8 == 0) { while (i < j) { data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; data8[i] = 0xff; i = i + 4 | 0; } } else { while (i < j) { data8[i] = 0xff; i = i + 4 | 0; } } } SDL2.ctx.putImageData(SDL2.image, 0, 0); },
+ 405531: ($0, $1, $2, $3, $4) => { var w = $0; var h = $1; var hot_x = $2; var hot_y = $3; var pixels = $4; var canvas = document.createElement("canvas"); canvas.width = w; canvas.height = h; var ctx = canvas.getContext("2d"); var image = ctx.createImageData(w, h); var data = image.data; var src = pixels / 4; var dst = 0; var num; if (typeof CanvasPixelArray !== 'undefined' && data instanceof CanvasPixelArray) { num = data.length; while (dst < num) { var val = HEAP32[src]; data[dst ] = val & 0xff; data[dst+1] = (val >> 8) & 0xff; data[dst+2] = (val >> 16) & 0xff; data[dst+3] = (val >> 24) & 0xff; src++; dst += 4; } } else { var data32 = new Int32Array(data.buffer); num = data32.length; data32.set(HEAP32.subarray(src, src + num)); } ctx.putImageData(image, 0, 0); var url = hot_x === 0 && hot_y === 0 ? "url(" + canvas.toDataURL() + "), auto" : "url(" + canvas.toDataURL() + ") " + hot_x + " " + hot_y + ", auto"; var urlBuf = _malloc(url.length + 1); stringToUTF8(url, urlBuf, url.length + 1); return urlBuf; },
+ 406519: ($0) => { if (Module['canvas']) { Module['canvas'].style['cursor'] = UTF8ToString($0); } },
+ 406602: () => { if (Module['canvas']) { Module['canvas'].style['cursor'] = 'none'; } },
+ 406671: () => { return window.innerWidth; },
+ 406701: () => { return window.innerHeight; }
 };
 function __asyncjs__u7_fp_protect_previous() { return Asyncify.handleAsync(async () => { return (await Module.fpProtectArchive()) ? 1 : 0; }); }
 function __asyncjs__u7_fp_queue_recovery(first) { return Asyncify.handleAsync(async () => { return (await Module.fpQueueRecovery(!!first)) ? 1 : 0; }); }
@@ -10836,6 +10836,7 @@ var _u7_fp_guest_grimoire = Module['_u7_fp_guest_grimoire'] = makeInvalidEarlyAc
 var _u7_fp_finish_book = Module['_u7_fp_finish_book'] = makeInvalidEarlyAccess('_u7_fp_finish_book');
 var _u7_fp_dismiss_book = Module['_u7_fp_dismiss_book'] = makeInvalidEarlyAccess('_u7_fp_dismiss_book');
 var _u7_fp_take = Module['_u7_fp_take'] = makeInvalidEarlyAccess('_u7_fp_take');
+var _u7_fp_take_offline = Module['_u7_fp_take_offline'] = makeInvalidEarlyAccess('_u7_fp_take_offline');
 var _u7_fp_item = Module['_u7_fp_item'] = makeInvalidEarlyAccess('_u7_fp_item');
 var _u7_fp_feed = Module['_u7_fp_feed'] = makeInvalidEarlyAccess('_u7_fp_feed');
 var _u7_fp_wait_hours = Module['_u7_fp_wait_hours'] = makeInvalidEarlyAccess('_u7_fp_wait_hours');
@@ -10897,6 +10898,7 @@ var dynCall_viiiiiiiii = makeInvalidEarlyAccess('dynCall_viiiiiiiii');
 var dynCall_viiiiii = makeInvalidEarlyAccess('dynCall_viiiiii');
 var dynCall_iiji = makeInvalidEarlyAccess('dynCall_iiji');
 var dynCall_iiiiiiiiii = makeInvalidEarlyAccess('dynCall_iiiiiiiiii');
+var dynCall_viiiiiii = makeInvalidEarlyAccess('dynCall_viiiiiii');
 var dynCall_vif = makeInvalidEarlyAccess('dynCall_vif');
 var dynCall_jii = makeInvalidEarlyAccess('dynCall_jii');
 var dynCall_iiiiiiiiiii = makeInvalidEarlyAccess('dynCall_iiiiiiiiiii');
@@ -10906,7 +10908,6 @@ var dynCall_ij = makeInvalidEarlyAccess('dynCall_ij');
 var dynCall_viijii = makeInvalidEarlyAccess('dynCall_viijii');
 var dynCall_iiiiiiiiiiii = makeInvalidEarlyAccess('dynCall_iiiiiiiiiiii');
 var dynCall_ji = makeInvalidEarlyAccess('dynCall_ji');
-var dynCall_viiiiiii = makeInvalidEarlyAccess('dynCall_viiiiiii');
 var dynCall_iiiiiiiiiiiii = makeInvalidEarlyAccess('dynCall_iiiiiiiiiiiii');
 var dynCall_iiiiiiiiiiiiii = makeInvalidEarlyAccess('dynCall_iiiiiiiiiiiiii');
 var dynCall_viiiiiiiiiii = makeInvalidEarlyAccess('dynCall_viiiiiiiiiii');
@@ -10997,6 +10998,7 @@ function assignWasmExports(wasmExports) {
   Module['_u7_fp_finish_book'] = _u7_fp_finish_book = createExportWrapper('u7_fp_finish_book', 3);
   Module['_u7_fp_dismiss_book'] = _u7_fp_dismiss_book = createExportWrapper('u7_fp_dismiss_book', 0);
   Module['_u7_fp_take'] = _u7_fp_take = createExportWrapper('u7_fp_take', 1);
+  Module['_u7_fp_take_offline'] = _u7_fp_take_offline = createExportWrapper('u7_fp_take_offline', 2);
   Module['_u7_fp_item'] = _u7_fp_item = createExportWrapper('u7_fp_item', 3);
   Module['_u7_fp_feed'] = _u7_fp_feed = createExportWrapper('u7_fp_feed', 2);
   Module['_u7_fp_wait_hours'] = _u7_fp_wait_hours = createExportWrapper('u7_fp_wait_hours', 2);
@@ -11058,6 +11060,7 @@ function assignWasmExports(wasmExports) {
   dynCalls['viiiiii'] = dynCall_viiiiii = createExportWrapper('dynCall_viiiiii', 7);
   dynCalls['iiji'] = dynCall_iiji = createExportWrapper('dynCall_iiji', 4);
   dynCalls['iiiiiiiiii'] = dynCall_iiiiiiiiii = createExportWrapper('dynCall_iiiiiiiiii', 10);
+  dynCalls['viiiiiii'] = dynCall_viiiiiii = createExportWrapper('dynCall_viiiiiii', 8);
   dynCalls['vif'] = dynCall_vif = createExportWrapper('dynCall_vif', 3);
   dynCalls['jii'] = dynCall_jii = createExportWrapper('dynCall_jii', 3);
   dynCalls['iiiiiiiiiii'] = dynCall_iiiiiiiiiii = createExportWrapper('dynCall_iiiiiiiiiii', 11);
@@ -11067,7 +11070,6 @@ function assignWasmExports(wasmExports) {
   dynCalls['viijii'] = dynCall_viijii = createExportWrapper('dynCall_viijii', 6);
   dynCalls['iiiiiiiiiiii'] = dynCall_iiiiiiiiiiii = createExportWrapper('dynCall_iiiiiiiiiiii', 12);
   dynCalls['ji'] = dynCall_ji = createExportWrapper('dynCall_ji', 2);
-  dynCalls['viiiiiii'] = dynCall_viiiiiii = createExportWrapper('dynCall_viiiiiii', 8);
   dynCalls['iiiiiiiiiiiii'] = dynCall_iiiiiiiiiiiii = createExportWrapper('dynCall_iiiiiiiiiiiii', 13);
   dynCalls['iiiiiiiiiiiiii'] = dynCall_iiiiiiiiiiiiii = createExportWrapper('dynCall_iiiiiiiiiiiiii', 14);
   dynCalls['viiiiiiiiiii'] = dynCall_viiiiiiiiiii = createExportWrapper('dynCall_viiiiiiiiiii', 12);
@@ -11975,6 +11977,17 @@ function invoke_iiiiiiiiii(index,a1,a2,a3,a4,a5,a6,a7,a8,a9) {
   }
 }
 
+function invoke_viiiiiii(index,a1,a2,a3,a4,a5,a6,a7) {
+  var sp = stackSave();
+  try {
+    dynCall_viiiiiii(index,a1,a2,a3,a4,a5,a6,a7);
+  } catch(e) {
+    stackRestore(sp);
+    if (!(e instanceof EmscriptenEH)) throw e;
+    _setThrew(1, 0);
+  }
+}
+
 function invoke_vif(index,a1,a2) {
   var sp = stackSave();
   try {
@@ -12084,17 +12097,6 @@ function invoke_ji(index,a1) {
     if (!(e instanceof EmscriptenEH)) throw e;
     _setThrew(1, 0);
     return 0n;
-  }
-}
-
-function invoke_viiiiiii(index,a1,a2,a3,a4,a5,a6,a7) {
-  var sp = stackSave();
-  try {
-    dynCall_viiiiiii(index,a1,a2,a3,a4,a5,a6,a7);
-  } catch(e) {
-    stackRestore(sp);
-    if (!(e instanceof EmscriptenEH)) throw e;
-    _setThrew(1, 0);
   }
 }
 

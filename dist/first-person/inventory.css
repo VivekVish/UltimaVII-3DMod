@@ -179,6 +179,8 @@ dialog.inventory.plaque-pack {
   background: linear-gradient(transparent,#bb8c3b2a);
   color: var(--gold);
 }
+.inv-party button.inv-storage:not([aria-pressed=true]) { color: #99d4ce; }
+.inv-party .inv-storage span { font: var(--small) system-ui, sans-serif; }
 .inv-party button:hover, .inv-party button.inv-target { background-color: #bb8c3b22; }
 .inv-party button.inv-target { outline-offset: -1px; }
 .inv-search, .inventory select {
@@ -232,6 +234,7 @@ dialog.inventory.plaque-pack {
   box-shadow: inset 0 0 12px #0308097d;
 }
 button.inv-slot { cursor: grab; }
+button.inv-slot:not([draggable=true]) { cursor: pointer; }
 .inv-slot.inv-vacant { background: #06111359; color: #89a59b80; border-color: #95a49444; }
 .inv-vacant svg { width: 55%; }
 .inv-slot.inv-reserved { opacity: .58; background: linear-gradient(135deg,transparent 48%,#bca97e88 49% 51%,transparent 52%); }

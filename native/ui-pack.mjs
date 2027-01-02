@@ -486,13 +486,20 @@ function bags(p,r){
     const px=p.fit&&people.length>=6?.52:W<=760?.62:.82,positions=[];
     let left=x,top=0;
     for(const el of people){
-      const width=min(w,measure(read(el),size,serif)+2*size*px);
+      const offline=find(el,'span'),note=offline?.textContent??'';
+      const name=read(el.firstChild),extra=note?measure(note,small):0;
+      const width=min(w,measure(name,size,serif)+extra+2*size*px);
       if(left>x&&left+width>x+w){left=x;top+=h+4;}
-      positions.push({el,left,top,width});left+=width+4;
+      positions.push({el,left,top,width,name,extra,note});left+=width+4;
     }
     const height=min(top+h+1,(end-y)*.3);
+    if(party.lastFocus!==document.activeElement){
+      party.lastFocus=document.activeElement;
+      const focus=positions.find(v=>v.el===party.lastFocus);
+      if(focus)party.scrollTop=clamp(max(0,focus.top+h-height),party.scrollTop,focus.top);
+    }
     scroll(p,party,x,y,w,height,top+h+1,start=>{
-      for(const {el,left,top,width} of positions){
+      for(const {el,left,top,width,name,extra,note} of positions){
         const cy=start+top,selected=pressed(el),target=el.matches('.inv-target');
         if(p.over(el)||target)box(left,cy,width,h,'#bb8c3b22');
         if(selected){
@@ -501,7 +508,12 @@ function bags(p,r){
         }
         if(target)box(left,cy,width,h,null,gold);
         if(el.matches('.inv-injured'))box(left+3,cy+h-5,(width-6)*parseFloat(el.style.getPropertyValue('--life'))/100,2,'#cb6251');
-        heading(read(el),left+width/2,cy+h/2-1,size,selected?gold:muted,width-4,'center',0);
+        const ink=selected?gold:el.matches('.inv-storage')?'#99d4ce':muted;
+        const margin=min(size*px,width*.08),suffix=min(extra,width*.47);
+        const textWidth=min(measure(name,size,serif),width-2*margin-suffix);
+        const nameX=left+(width-textWidth-suffix)/2;
+        heading(name,nameX,cy+h/2-1,size,ink,textWidth,'left',0);
+        if(note)label(note,nameX+textWidth,cy+h/2,small,ink,suffix);
         hit(el,left,cy,width,h,y,y+height);
       }
     });

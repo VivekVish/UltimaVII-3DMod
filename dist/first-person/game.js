@@ -352,8 +352,8 @@ function toggleFocus(){
   if(!view.focus(state,hover))notice(message);
   else if($('notice').textContent===message)notice('');
 }
-const verbs={take:1,takeAll:2,store:3,equip:4,unequip:5,drop:6,use:7,give:8,givePlayer:8,fitParty:13};
-const completed={take:'Taken',takeAll:'Taken all',store:'Stored',equip:'Equipped',unequip:'Unequipped',drop:'Dropped',give:'Transferred',givePlayer:'Transferred',unseal:'Seal broken'};
+const verbs={take:1,takeAll:2,store:3,equip:4,unequip:5,drop:6,use:7,give:8,givePlayer:8,fitParty:13,takeOffline:38};
+const completed={take:'Taken',takeOffline:'Taken',takeAll:'Taken all',store:'Stored',equip:'Equipped',unequip:'Unequipped',drop:'Dropped',give:'Transferred',givePlayer:'Transferred',unseal:'Seal broken'};
 const errors=['','This item is no longer available.','Too heavy to carry.','No room in that container.',
   'No free compatible equipment slot.','Out of reach or blocked.','This item cannot be moved.','Nothing to take.',
   'This prism does not fit here.'];
@@ -532,7 +532,11 @@ function focusExhibit(dest){
   pointCamera(Math.atan2(dx,-dz),0,{range:Math.hypot(dx,dz),height:exhibit.height,item:exhibit.id});
   return true;
 }
-const carriedOrb=()=>possessions(packOf().items).find(({item})=>item.shape===785)?.item;
+function questTool(shape){
+  const pack=packOf();
+  return possessions(pack.items).find(({item})=>item.shape===shape)?.item??pack.shared?.find(item=>item.shape===shape);
+}
+const carriedOrb=()=>questTool(785);
 const carriedWhistle=()=>findQuestItem(693,packOf)?.item;
 const carriedSmoke=()=>possessions(packOf()?.items||[]).find(({item})=>item.shape===769)?.item;
 const heardMessage=()=>!!engine._u7_fp_flag(0x134);
@@ -1927,6 +1931,7 @@ function confirmPlacement() {
 const opensPanel=item=>item?.shape===178||item?.shape===761;
 function packAction(verb,id,slot=-1,item) {
   if(inventoryAction)return;
+  if(verb==='useShared')verb='use';
   if(host&&inventory&&!state.loot&&verb==='use'&&item?.shape===785&&hasGateTarget(state)){
     closePack();
     return openPlayerTravel(()=>useOrb(item));
@@ -1943,7 +1948,8 @@ function packAction(verb,id,slot=-1,item) {
     return;
   }
   if(verb==='drop')slot=(round(view.yaw*4/PI)+8)%8;
-  if(!engine._u7_fp_item(verbs[verb],id,slot))return inventory?inventory.refresh(errors[1]):notice(errors[1]);
+  const queued=verb==='takeOffline'?engine._u7_fp_take_offline(id,slot):engine._u7_fp_item(verbs[verb],id,slot);
+  if(!queued)return inventory?inventory.refresh(errors[1]):notice(errors[1]);
   // Run the mutation on the game thread. A usecode script can itself
   // open a conversation, another container, or a targeting prompt.
   if(verb==='use') {
@@ -2365,7 +2371,7 @@ function interact(pickup=false,held=false,click=false) {
   const gateway=!pickup&&!state.combat&&blackGateState(hover,lastScene);
   if(gateway){
     if(gateway!=='open')return notice('The Gate is protected.');
-    const wand=possessions(packOf().items).find(({item})=>item.shape===771)?.item;
+    const wand=questTool(771);
     if(wand)return packAction('use',wand.id,-1,wand);
     return notice(engine._u7_fp_party_has(771,-1,-1)?
       'Move the wand into your own inventory first.':'Walk through the Gate to leave Britannia.');
@@ -2383,6 +2389,7 @@ function interact(pickup=false,held=false,click=false) {
     const pack=packOf();
     for(const member of [pack,...pack.party.filter(p=>p.id).map(p=>packOf(p.id))]){
       const items=possessions(member?.items??[]).map(row=>row.item);
+      if(member===pack&&[981,726,955].includes(socket.shape))items.push(...(pack.shared??[]));
       const item=placeOffering(socket,items,engine._u7_fp_place);
       if(item){placementPending=item;return;}
     }
@@ -4310,6 +4317,7 @@ function guestPlace(){
   cancelPlacement();
 }
 function guestPackAction(verb,id,arg=-1,item){
+  if(verb==='useShared')verb='use';
   if(verb==='use'&&item?.shape===785&&!guestPack?.loot&&hasGateTarget(state)){
     closeGuestPack();
     return openPlayerTravel(()=>guest.request(7,id,arg));
@@ -4385,6 +4393,11 @@ function guestAction(action,bookmark=false){
   }
   if(action===21&&!hover.movable)return notice('This cannot be picked up.');
   releaseControls();
+  if(action===20&&state.ritualItems?.length&&!state.combat){
+    const items=state.ritualItems;
+    const socket=coreOffering(hover,lastScene.objects,(shape,frame)=>items.some(i=>i.shape===shape&&i.frame===frame));
+    if(placeOffering(socket,items,(id,x,y,z)=>Number(guest.request(24,id,0,x,y,z))))return;
+  }
   guest.request(action,hover.id);
 }
 function guestDrive(now,action,target){
@@ -4712,6 +4725,7 @@ $('start').onclick=()=>{
         const supplies=[];
         function visit(items){for(const i of items){supplies.push(i);if(i.contents)visit(i.contents);}}
         visit(guestPack?.items||[]);
+        visit(guestPack?.shared||[]);
         return supplies;
       });
       const surface=terrainReader(engine.FS);

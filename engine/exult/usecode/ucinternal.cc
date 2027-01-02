@@ -852,6 +852,24 @@ Actor* Usecode_internal::as_actor(Game_object* obj) {
 	return obj->as_actor();
 }
 
+#ifdef U7_FIRST_PERSON
+// A borrowed quest tool acts where it was used. A remote pack may be in
+// another town or off-map. Project only this activation's source, never
+// the target or the actual owner when transferring or consuming the item.
+Game_object* u7_fp_script_origin(const Stack_frame* call, Game_object* item) {
+	if (!item || !call || call->eventid != Usecode_machine::double_click
+		|| call->caller_item.get() != item || !item->get_owner()) return item;
+	extern bool u7_fp_is_shared_quest_item(Game_object*);
+	if (!u7_fp_is_shared_quest_item(item)) return item;
+	auto* window = Game_window::get_instance();
+	auto* avatar = window->get_main_actor();
+	auto* owner = item->get_outermost()->as_actor();
+	if (owner == avatar || (owner && owner->get_npc_num() > 0
+			&& window->get_party_man()->follows_avatar(owner, avatar))) return item;
+	return avatar;
+}
+#endif
+
 /*
  *  Get a position.
  */
@@ -860,6 +878,9 @@ Tile_coord Usecode_internal::get_position(Usecode_value& itemval) {
 	Game_object* obj;    // An object?
 	if ((itemval.get_array_size() == 1 || !itemval.get_array_size())
 		&& (obj = get_item(itemval))) {
+#ifdef U7_FIRST_PERSON
+		obj = u7_fp_script_origin(frame, obj);
+#endif
 		return obj->get_outermost()->get_tile();
 	} else if (itemval.get_array_size() == 3) {
 		// An array of coords.?
@@ -1384,6 +1405,9 @@ Usecode_value Usecode_internal::find_nearby(
 		if (!obj) {
 			return Usecode_value(0, nullptr);
 		}
+#ifdef U7_FIRST_PERSON
+		obj = u7_fp_script_origin(frame, obj);
+#endif
 		obj = obj->get_outermost();    // Might be inside something.
 		obj->find_nearby(
 				vec, shapenum, distval.get_int_value(), mval.get_int_value());
@@ -1454,6 +1478,9 @@ Usecode_value Usecode_internal::find_nearest(
 		return Usecode_value(static_cast<Game_object*>(nullptr));
 	}
 	Game_object_vector vec;                    // Gets list.
+#ifdef U7_FIRST_PERSON
+	obj = u7_fp_script_origin(frame, obj);
+#endif
 	obj             = obj->get_outermost();    // Might be inside something.
 	int       dist  = distval.get_int_value();
 	const int shnum = shapeval.get_int_value();
@@ -1493,6 +1520,45 @@ Usecode_value Usecode_internal::find_direction(
 	return Usecode_value(angle);
 }
 
+#ifdef U7_FIRST_PERSON
+// Keep the script's usual inventory search first. Only explicit quest
+// shapes can reach another player's pack. A general inventory query must
+// stay local, including when the speaker is the host in a solo session.
+std::vector<Game_object_shared> Usecode_internal::extra_quest_items(
+		int shape, int quality, int frame, const Usecode_value* party) {
+	if (!GAME_BG || shape < 0) return {};
+	extern std::vector<Game_object_shared> u7_fp_shared_quest_items();
+	auto items = u7_fp_shared_quest_items();
+	const auto skip = [&](const Game_object_shared& item) {
+		if (item->get_shapenum() != shape
+			|| (quality != c_any_qual && item->get_quality() != quality)
+			|| (frame != c_any_framenum && (item->get_framenum() & 31) != frame)
+			|| !item->get_owner() || item->inside_locked()) return true;
+		const auto* carrier = item->get_outermost();
+		if (carrier == gwin->get_main_actor()) return true;
+		// get_party() starts with the initiating Avatar, followed by their
+		// own companions. Their nested packs have already been searched.
+		if (party) {
+			for (size_t i = 1; i < party->get_array_size(); ++i)
+				if (carrier == party->get_elem(i).get_ptr_value()) return true;
+		}
+		return false;
+	};
+	items.erase(std::remove_if(items.begin(), items.end(), skip), items.end());
+	return items;
+}
+
+// Match Container_game_object::remove_quantity on the actual items, not
+// their carriers. A matching trade good in the same pack stays private.
+static int remove_quest_items(const std::vector<Game_object_shared>& items, int quantity) {
+	for (const auto& item : items) {
+		if (quantity <= 0) break;
+		quantity = -item->modify_quantity(-quantity);
+	}
+	return quantity;
+}
+#endif
+
 /*
  *  Count objects of a given shape in a container, or in the whole party.
  */
@@ -1510,8 +1576,14 @@ Usecode_value Usecode_internal::count_objects(
 	const int  framenum = frameval.get_int_value();
 	if (oval != -357) {
 		Game_object* obj = get_item(objval);
-		return Usecode_value(
-				!obj ? 0 : obj->count_objects(shapenum, qualnum, framenum));
+		int total = !obj ? 0 : obj->count_objects(shapenum, qualnum, framenum);
+#ifdef U7_FIRST_PERSON
+		if (obj && obj == gwin->get_main_actor()) {
+			for (const auto& item : extra_quest_items(shapenum, qualnum, framenum))
+				total += item->get_quantity();
+		}
+#endif
+		return Usecode_value(total);
 	}
 	// Look through whole party.
 	Usecode_value party = get_party();
@@ -1523,6 +1595,10 @@ Usecode_value Usecode_internal::count_objects(
 			total += obj->count_objects(shapenum, qualnum, framenum);
 		}
 	}
+#ifdef U7_FIRST_PERSON
+	for (const auto& item : extra_quest_items(shapenum, qualnum, framenum, &party))
+		total += item->get_quantity();
+#endif
 	return Usecode_value(total);
 }
 
@@ -1594,6 +1670,10 @@ Usecode_value Usecode_internal::remove_party_items(
 					quantity, shapenum, quality, framenum);
 		}
 	}
+#ifdef U7_FIRST_PERSON
+	if (quantity > 0)
+		quantity = remove_quest_items(extra_quest_items(shapenum, quality, framenum, &party), quantity);
+#endif
 	return Usecode_value(quantity != orig_cnt);
 }
 
@@ -1741,9 +1821,12 @@ Usecode_value Usecode_internal::remove_cont_items(
 		quantity = quantval.get_int_value();
 	}
 
-	return Usecode_value(
-			quantity
-			- obj->remove_quantity(quantity, shapenum, quality, framenum));
+	int left = obj->remove_quantity(quantity, shapenum, quality, framenum);
+#ifdef U7_FIRST_PERSON
+	if (left > 0 && obj == gwin->get_main_actor())
+		left = remove_quest_items(extra_quest_items(shapenum, quality, framenum), left);
+#endif
+	return Usecode_value(quantity - left);
 }
 
 /*

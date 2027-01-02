@@ -8,7 +8,7 @@ export const transferVerb=37;
 const fields=('x y z map revision radius inside dungeon skipLift day hour minute weather lightning fog overcast '+
   'hero ship moving hp maxHp weapon shield outfit outfitFrames combat torch magicLight locked vision '+
   'wizardEye boarding workItems lastFallenBody reunited reach ranged mana maxMana sextant flags '+
-  'waitHours waitReason asleep poisoned paralyzed charmed food moongates').split(' ');
+  'waitHours waitReason asleep poisoned paralyzed charmed food moongates ritualItems').split(' ');
 const itemFlags=[3,4,5,0x12b,0x1af,0x317,0x32f,0x330,0x333,0x338];
 function environment(state){
   const data={};
@@ -92,7 +92,7 @@ export function worldHost(engine,send,remote,changed,journal){
     if(event?.type==='act'){
       const view=views.get(slot),{serial,verb,id,arg,x,y,z}=event;
       if(!view||view.work||![serial,verb,id,arg,x,y,z].every(n=>Number.isInteger(n)&&Math.abs(n)<=0x7fffffff)||
-          ![1,2,3,4,5,6,7,8,12,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,transferVerb].includes(verb)||serial<1||id<0||
+          ![1,2,3,4,5,6,7,8,12,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,transferVerb,38].includes(verb)||serial<1||id<0||
           serial<=view.lastRequest||view.follow)return;
       view.lastRequest=serial;
       view.work={serial,verb,id,arg,x,y,z,now};
@@ -141,7 +141,7 @@ export function worldHost(engine,send,remote,changed,journal){
         const result=!follow&&guest.ack===serial?guest.result:-5;
         receipt={serial,verb,result};
         if(verb===20&&result===3)receipt.bed=id;
-        if(!follow&&(verb<=8||verb===22||guest.loot)){
+        if(!follow&&(verb<=8||verb===22||verb===38||guest.loot)){
           const contents=readPack();
           receipt.pack=JSON.parse(contents);
           if(view.openPack||result>0&&(verb===22||receipt.pack?.loot)){

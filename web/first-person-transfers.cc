@@ -5,6 +5,7 @@
 #include "barge.h"
 #include "cheat.h"
 #include "chunks.h"
+#include "first-person-profiles.h"
 #include "gamemap.h"
 #include "gamewin.h"
 #include "objiter.h"
@@ -253,7 +254,8 @@ Actor* recipient(Game_window* window, Actor* sender, int verb, int slot) {
 }
 
 int transfer(Game_window* window, Actor* avatar, int verb, Game_object* item,
-             Container_game_object* loot, int slot, const Tile_coord* aim = nullptr) {
+             Container_game_object* loot, int slot, const Tile_coord* aim = nullptr,
+             bool offering = false) {
     if (!item || item->as_actor() || item->as_egg()) return Invalid;
     if (u7_fp_golem_identity(item)) return CannotRemove;
     auto* owner = item->get_owner();
@@ -262,11 +264,11 @@ int transfer(Game_window* window, Actor* avatar, int verb, Game_object* item,
     const bool from_loot = loot && (verb == Give || verb == Drop);
     const bool reposition = aim && !owner;
     const bool gear = verb == Equip || verb == Unequip || (verb == Drop && !reposition) || verb == Give;
-    auto* actor = gear && !from_loot ? item->get_outermost()->as_actor() : avatar;
+    auto* actor = gear && !from_loot && !offering ? item->get_outermost()->as_actor() : avatar;
     if (!actor) return Invalid;
     auto* receiver = gear ? recipient(window, actor, verb, slot) : actor;
     if (!receiver) return Invalid;
-    const bool carried = item->get_outermost() == actor;
+    const bool carried = offering || item->get_outermost() == actor;
     const int worn = owner ? owner->find_readied(item) : -1;
     if (worn == ucont || !item->is_dragable()) return CannotRemove;
     if (item->inside_locked()) return Blocked;
@@ -463,6 +465,24 @@ bool u7_fp_can_read_scroll(Actor* avatar, Game_object* item, Game_object* source
         && inside(item, bag) && reachable(avatar, bag);
 }
 
+// Mirror infinity.js. Remote placement is a quest action only at the
+// real, intact Dark Core. Leave ordinary drops under the owner's control.
+static bool core_offering(Actor* avatar, Game_object* item, const Tile_coord& dest) {
+    const Tile_coord center(2216,1514,2);
+    if (avatar->get_map_num() || avatar->get_tile().distance_2d(center) > 15) return false;
+    const int frame = item->get_framenum();
+    if (item->get_shapenum() == 726) {
+        if (frame > 1 || dest.ty != 1514 || dest.tz || (dest.tx != 2212 && dest.tx != 2219)) return false;
+    } else if (item->get_shapenum() == 955) {
+        const Tile_coord sockets[] = {{2215,1514,4},{2216,1513,4},{2216,1514,4}};
+        if (frame < 8 || frame > 10 || dest != sockets[frame-8]) return false;
+    } else return false;
+    Game_object_vector nearby;
+    Game_object::find_nearby(nearby,center,990,1,0);
+    for (auto* core : nearby) if (core->get_tile() == center && !core->get_framenum()) return true;
+    return false;
+}
+
 int u7_fp_place_transfer(Game_object* item, const Tile_coord& destination, bool world, bool commit,
                          Game_object_shared& pedestal, int amount) {
     auto* window = Game_window::get_instance();
@@ -483,9 +503,15 @@ int u7_fp_place_transfer(Game_object* item, const Tile_coord& destination, bool 
     if (!item->is_dragable() || (owner && owner->find_readied(item) == ucont)) return CannotRemove;
     if (item->inside_locked()) return Blocked;
     auto* source = item->get_outermost();
+    // A remote prism can only be placed on its matching pedestal, never
+    // dropped as ordinary loot at the feet of another player.
+    const bool shared_prism = !world && source != avatar && item->get_shapenum() == 981
+        && u7_fp_is_shared_quest_item(item);
+    const bool offering = !world && source != avatar && !amount && core_offering(avatar,item,destination)
+        && u7_fp_is_shared_quest_item(item);
     if (world) {
         if (!reachable(avatar, item)) return Blocked;
-    } else if (source != avatar) {
+    } else if (source != avatar && !shared_prism && !offering) {
         auto* member = source->as_actor();
         if (!member || !member->is_in_party() || member->is_dead() || !member->get_chunk()
             || member->get_map() != avatar->get_map()) return Invalid;
@@ -493,7 +519,7 @@ int u7_fp_place_transfer(Game_object* item, const Tile_coord& destination, bool 
             || member->get_lift() >= window->get_render_skip_lift() || avatar->distance(member) > 10
             || !Fast_pathfinder_client::is_grabable(avatar, member)) return Blocked;
     }
-    if (!placement_spot(window, avatar, item, destination, source == avatar ? nullptr : source))
+    if (!placement_spot(window, avatar, item, destination, source == avatar || shared_prism || offering ? nullptr : source))
         return Blocked;
 
     // Split only at commit, after revalidating both the carrier and destination.
@@ -530,6 +556,7 @@ int u7_fp_place_transfer(Game_object* item, const Tile_coord& destination, bool 
             support = obj;
         }
     }
+    if (shared_prism && !support) return Invalid;
     if (commit && support != pedestal.get()) return Invalid;
     if (support) {
         if (support->get_framenum() != item->get_framenum()) return WrongPrism;
@@ -537,7 +564,7 @@ int u7_fp_place_transfer(Game_object* item, const Tile_coord& destination, bool 
             pedestal = shared_from_obj(support);
             return Done;
         }
-        if (!world && !recipient(window, source->as_actor(), Drop, -1)) return Invalid;
+        if (!world && !shared_prism && !recipient(window, source->as_actor(), Drop, -1)) return Invalid;
         // Event 1 owns removal, placement and the barrier recount. Keep
         // both references alive across script waits and never fall back
         // to a plain move if the script declines the action.
@@ -546,7 +573,7 @@ int u7_fp_place_transfer(Game_object* item, const Tile_coord& destination, bool 
         return !item->get_owner() && item->get_chunk() && item->get_map() == map
             && item->get_tile() == destination ? Done : Blocked;
     }
-    return commit ? transfer(window, avatar, Drop, item, nullptr, -1, &destination) : Done;
+    return commit ? transfer(window, avatar, Drop, item, nullptr, -1, &destination, offering) : Done;
 }
 
 int u7_fp_transfer(int verb, Game_object* item, Game_object* loot, int slot) {
